@@ -63,7 +63,11 @@ window.fetch=async(input,init={})=>{
  if(path==='/api/novels/n1')return Response.json({novel:{id:'n1',title:'作品',volumes:[],characters:[],settings:[],theme:null},jobs:[]});
  return Response.json({});
 };
-window.desktop={command:async()=>{},onEvent:()=>()=>{},showTextContextMenu:async r=>{f.menus++;return {requestId:r.requestId,command:null}},cancelTextContextMenu:async()=>{},readClipboardText:async()=>'',writeClipboardText:async t=>{f.writes.push(t)}};
+window.desktop={command:async()=>{},onEvent:()=>()=>{},showTextContextMenu:async r=>{f.menus++;return {requestId:r.requestId,command:null}},cancelTextContextMenu:async()=>{},readClipboardText:async()=>'',writeClipboardText:async t=>{f.writes.push(t)},
+ readerFonts:{list:async()=>[...f.fontDownloaded],install:id=>new Promise(r=>{f.fontInstalls.push(id);f.fontPending[id]=r}),cancel:async id=>{f.fontCancels.push(id);f.fontPending[id]?.({error:'FONT_CANCELLED'})},onProgress:l=>{f.fontListener=l;return()=>{}}}};
+f.fontDownloaded=[];f.fontInstalls=[];f.fontCancels=[];f.fontPending={};
+f.fontProgress=(id,percent)=>f.fontListener?.({id,percent});
+f.fontDone=(id,result)=>{if(!result)f.fontDownloaded.push(id);f.fontPending[id](result??{id})};
 f.localFonts=null;window.queryLocalFonts=async()=>{if(!f.localFonts)throw new Error('denied');return f.localFonts.map(family=>({family}))};
 installTextPreviewSelection(document);
 const bootstrap={...defaultState,platform:'darwin',settings:{...defaultState.settings,appearance:{...defaultState.settings.appearance,bodyFontSize:16,lineHeight:1.8,bodyFont:'serif'}}};
@@ -107,6 +111,10 @@ async function scenario(options: { mode?: string; width?: number; refId?: string
     await context.route("**/*", async route => {
       const path = new URL(route.request().url()).pathname
       if (path === "/monaco-worker.js" || path.endsWith("editor.worker.js")) { await route.fulfill({ contentType: "text/javascript", body: built.worker }); return }
+      // docs/612: bundled reader fonts are served from public/, as the packaged app serves out/fonts/reader
+      if (path.startsWith("/fonts/reader/") && path.endsWith(".woff2")) { await route.fulfill({ contentType: "font/woff2", body: await readFile(resolve("public" + path)) }); return }
+      // docs/613: downloaded fonts come from shakeink://app/reader-fonts/<id>; the test stands in 得意黑's bytes
+      if (/^\/reader-fonts\/[a-z0-9-]+$/.test(path)) { await route.fulfill({ contentType: "font/woff2", body: await readFile(resolve("public/fonts/reader/SmileySans-Oblique.woff2")) }); return }
       if (route.request().isNavigationRequest()) { await route.fulfill({ contentType: "text/html", body: '<html lang="zh-CN"><body><div id="app"></div></body></html>' }); return }
       await route.abort()
     })
@@ -443,8 +451,11 @@ test("CR611-52/53/54: comments still anchor to the body", () => scenario({ setup
   await selectIn(page, 2, 2, 6)
   const p3 = page.locator(firstP).nth(2), box = (await p3.boundingBox())!
   await page.mouse.move(box.x + 60, box.y + 10); await page.mouse.down(); await page.mouse.up()
+  // docs/612 (approved v9): selecting text shows the AI toolbar, whose first button opens the same comment composer;
+  // the old per-selection round button is hidden. Bring the selection into view so the toolbar is visible.
+  await p3.evaluate(el => el.scrollIntoView({ block: "center" }))
   await selectIn(page, 2, 2, 6); await p3.dispatchEvent("mouseup")
-  await page.getByTitle("添加评论").click()
+  await page.getByRole("toolbar", { name: "AI 助手" }).getByRole("button", { name: "添加评论" }).click()
   await page.getByRole("textbox").last().fill("意见")
   await page.getByRole("button", { name: /^(发表|评论|提交)/ }).last().click()
   await page.waitForFunction(() => (window as any).f.requests.some((r: any) => r.method === "POST" && r.path.endsWith("/comments")))
@@ -676,58 +687,71 @@ const zoomText = async (page: Page) => { const v = await zoomBox(page).inputValu
 const setSlider = (page: Page, position: number) => zoomSlider(page).evaluate((el: HTMLInputElement, v) => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, String(v)); el.dispatchEvent(new Event("input", { bubbles: true }))
 }, position)
-const fontSelect = (page: Page) => popup(page).getByRole("combobox", { name: "正文字体", exact: true })
 const typePercent = async (page: Page, text: string, commit: "Enter" | "blur" = "Enter") => {
   const box = zoomBox(page); await box.click(); await box.fill(text)
   if (commit === "Enter") await box.press("Enter"); else await popup(page).getByText("页面缩放", { exact: true }).click()
 }
-test("CR611-80: 正文字体 dropdown — dozens of grouped fonts, installed ones usable, missing ones marked", () => scenario({ setup: "f.localFonts=['Kaiti SC','PingFang SC','STFangsong','Songti SC','LXGW WenKai','某本机字体']" }, async ({ page }) => {
+/** docs/613: the font picker is a button + listbox. */
+const fontTrigger = (page: Page) => popup(page).getByRole("button", { name: "正文字体", exact: true })
+const fontList = (page: Page) => popup(page).getByRole("listbox", { name: "正文字体", exact: true })
+const fontOption = (page: Page, name: string) => fontList(page).getByRole("option").filter({ has: page.locator(".reader-font-name", { hasText: new RegExp(`^${name}$`) }) })
+const openFonts = async (page: Page) => { if (!(await fontList(page).isVisible())) await fontTrigger(page).click(); await fontList(page).waitFor() }
+const pickFont = async (page: Page, name: string) => { await openFonts(page); await fontOption(page, name).click() }
+const fontRows = (page: Page) => fontList(page).locator('[role="option"]').evaluateAll(els => els.map(e => ({ name: e.querySelector(".reader-font-name")?.textContent, right: [...e.querySelectorAll(".reader-font-tag,.reader-font-size")].map(x => x.textContent).join(" · "), selected: e.getAttribute("aria-selected") === "true" })))
+
+test("CR611-80 / RF-01/02: 正文字体 list — grouped, installed and bundled usable, OFL fonts downloadable, no commercial fonts", () => scenario({ setup: "f.localFonts=['Kaiti SC','PingFang SC','STFangsong','Songti SC','LXGW WenKai','某本机字体']" }, async ({ page }) => {
   await openSettings(page)
-  const select = fontSelect(page)
-  assert.equal(await select.evaluate(el => el.tagName), "SELECT")
-  const groups = await select.locator("optgroup").evaluateAll(els => els.map(e => e.getAttribute("label")))
-  assert.deepEqual(groups, ["宋体 / 明体", "楷体", "黑体", "仿宋", "其他", "本机字体"])
-  const options = await select.locator("option").evaluateAll(els => els.map(e => ({ v: (e as HTMLOptionElement).value, t: e.textContent, d: (e as HTMLOptionElement).disabled })))
-  const builtIn = options.filter(o => o.v !== "inherit" && !o.v.startsWith("local:"))
-  assert.ok(builtIn.length >= 28, `built-in fonts: ${builtIn.length}`)
-  assert.equal(options[0].t, "跟随设置"); assert.equal(await select.inputValue(), "inherit")
-  for (const name of ["宋体", "楷体", "黑体", "仿宋", "微软雅黑", "思源宋体", "思源黑体", "霞鹜文楷", "苹方", "华文中宋", "方正书宋"]) assert.ok(options.some(o => o.t?.startsWith(name)), name)
-  // installed (per the local font list) are enabled; others carry 「（未安装）」 and are disabled
-  const byText = (t: string) => options.find(o => o.t?.startsWith(t))!
-  assert.equal(byText("霞鹜文楷").d, false); assert.ok(!byText("霞鹜文楷").t!.includes("未安装"))
-  assert.equal(byText("方正书宋").d, true); assert.ok(byText("方正书宋").t!.includes("（未安装）"))
-  // the local group lists the rest of the machine's fonts
-  assert.ok(options.some(o => o.v === "local:某本机字体" && o.t === "某本机字体"))
-  // choosing applies to body and header; the popover stays open
+  assert.equal(await popup(page).locator("select").count(), 0, "no native select")
+  assert.equal(await fontTrigger(page).getAttribute("aria-haspopup"), "listbox")
+  assert.equal(await fontTrigger(page).textContent(), "跟随设置")
+  await openFonts(page)
+  const groups = await fontList(page).locator('[role="group"]').evaluateAll(els => els.map(e => e.getAttribute("aria-label")))
+  assert.deepEqual(groups, ["宋体 / 明体", "楷体", "黑体", "仿宋", "本机字体"], "empty groups (其他) are hidden; no 书法 / 古风")
+  const rows = await fontRows(page), row = (n: string) => rows.find(r => r.name === n)
+  assert.equal(rows[0].name, "跟随设置"); assert.equal(rows[0].selected, true)
+  for (const n of ["宋体", "楷体", "黑体", "仿宋", "苹方", "华文仿宋", "宋体-简（macOS）", "楷体-简（macOS）", "某本机字体"]) assert.ok(row(n), n)
+  for (const n of ["朱雀仿宋", "得意黑", "霞鹜文楷"]) assert.equal(row(n)?.right, "内置", n)
+  for (const [n, mb] of [["思源宋体", 12], ["思源黑体", 8], ["霞鹜文楷 屏幕阅读版", 26], ["霞鹜臻楷", 17]] as const) assert.equal(row(n)?.right, `未安装 · ${mb} MB`, n)
+  for (const n of ["方正书宋", "汉仪", "华文行楷", "微软雅黑", "华文中宋"]) assert.ok(!rows.some(r => r.name?.startsWith(n)), `${n} not listed`)
+  assert.equal(await fontList(page).locator("[aria-disabled]").count(), 0, "no disabled rows")
+  // choosing applies to body and header, closes the list, keeps 阅读设置 open
   for (const [label, re] of [["楷体", /^"Kaiti SC"/], ["苹方", /^"PingFang SC"/], ["华文仿宋", /^"?STFangsong"?,/], ["霞鹜文楷", /^"LXGW WenKai"/]] as const) {
-    await select.selectOption({ value: byText(label).v })
+    await pickFont(page, label)
     assert.match(await fontOf(page), re, label); assert.match(await fontOf(page, ".chapter-reader-head h1"), re, label + " header")
-    assert.ok(await popup(page).isVisible())
+    assert.equal(await fontList(page).count(), 0, "list closes"); assert.ok(await popup(page).isVisible())
+    assert.equal(await fontTrigger(page).textContent(), label)
   }
-  await select.selectOption("local:某本机字体"); assert.match(await fontOf(page), /^"?某本机字体"?,/)
+  await pickFont(page, "某本机字体"); assert.match(await fontOf(page), /^"?某本机字体"?,/)
   assert.equal((await stored(page)).font, "local:某本机字体")
   // 跟随设置 still follows 设置 › 正文字体; meta lines keep the UI font
-  await page.evaluate(() => (window as any).f.setBodyFont("system")); await select.selectOption("inherit"); assert.match(await fontOf(page), /^system-ui/)
-  await select.selectOption({ value: byText("楷体").v }); assert.match(await fontOf(page, ".chapter-reader-meta"), /^system-ui/)
+  await page.evaluate(() => (window as any).f.setBodyFont("system")); await pickFont(page, "跟随设置"); assert.match(await fontOf(page), /^system-ui/)
+  await pickFont(page, "楷体"); assert.match(await fontOf(page, ".chapter-reader-meta"), /^system-ui/)
 }))
 
-test("CR611-80b: a chosen font that is not installed falls back to 宋体 and says so; old saved values keep working", () => scenario({ setup: "f.localFonts=['Kaiti SC']" }, async ({ page, remount }) => {
-  // A value saved by the previous version (short id "kai") is read back after reload.
-  const reload = async (state: object) => {
+test("CR611-80b / RF-12: a chosen font that is not installed falls back to 宋体 and says so; old saved values keep working", () => scenario({ setup: "f.localFonts=['Kaiti SC']" }, async ({ page, remount }) => {
+  const reload = async (state: object, fonts: string[]) => {
     await page.evaluate(st => localStorage.setItem("chapter-reader-v1", JSON.stringify({ state: st, version: 0 })), state)
     await page.reload(); const built = await bundled
     await page.addStyleTag({ content: built.css }); await page.addScriptTag({ content: built.script, type: "module" })
-    await page.waitForFunction(() => !!(window as any).f?.mount); await page.evaluate(() => { (window as any).f.localFonts = ["Kaiti SC"] }); await remount()
+    await page.waitForFunction(() => !!(window as any).f?.mount); await page.evaluate(list => { (window as any).f.localFonts = list }, fonts); await remount()
   }
-  await reload({ font: "kai" })
+  await reload({ font: "kai" }, ["Kaiti SC"])
   assert.match(await fontOf(page), /^"Kaiti SC"/, "old value kai still works")
-  await openSettings(page)
-  const select = fontSelect(page)
-  assert.equal(await select.locator("option:checked").textContent(), "楷体")
-  await reload({ font: "fz-shusong" })
+  await openSettings(page); await openFonts(page)
+  assert.equal((await fontRows(page)).find(r => r.selected)?.name, "楷体")
+  // a removed commercial id: without the font the stack still ends in 宋体 and the hint shows
+  await reload({ font: "fz-shusong" }, ["Kaiti SC"])
   assert.match(await fontOf(page), /^"?FZShuSong-Z01"?,.*"Noto Serif SC"/, "the stack still ends in 宋体 so text renders")
   await openSettings(page)
   assert.ok(await popup(page).getByText("此字体未安装，正文暂以宋体显示", { exact: false }).isVisible())
+  // with it installed, it reads in it and shows as selected under 本机字体
+  await reload({ font: "fz-kaiti" }, ["Kaiti SC", "FZKai-Z03"])
+  assert.match(await fontOf(page), /^"?FZKai-Z03"?,/)
+  await openSettings(page); assert.equal(await popup(page).getByText("此字体未安装", { exact: false }).count(), 0)
+  assert.equal(await fontTrigger(page).textContent(), "FZKai-Z03")
+  await openFonts(page)
+  const selected = await fontList(page).locator('[aria-selected="true"]').evaluateAll(els => els.map(e => [e.closest('[role="group"]')?.getAttribute("aria-label"), e.textContent]))
+  assert.deepEqual(selected, [["本机字体", "FZKai-Z03"]])
 }))
 
 test("CR611-81: 页面缩放 slider — 100% (900px) in the middle, 60% at the left end, 铺满 at the right end", () => scenario({}, async ({ page, cdp }) => {
@@ -803,4 +827,152 @@ test("CR611-83: with another chapter tab mounted but hidden, the slider and Ctrl
   await cdp.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: box.x + 40, y: box.y + 10, deltaX: 0, deltaY: -100, modifiers: 2 })
   await page.waitForFunction(() => ![...document.querySelectorAll<HTMLElement>(".chapter-reader")].some(el => el.dataset.readerZooming))
   assert.ok(await visible.evaluate(el => Math.round(el.getBoundingClientRect().width)) > 720)
+}))
+
+test("CR612-F01: bundled OFL fonts load from the shipped files and render (no fallback), even with no local fonts", () => scenario({ setup: "f.localFonts=['Songti SC']" }, async ({ page }) => {
+  await openSettings(page)
+  for (const [label, family] of [["朱雀仿宋", "Zhuque Fangsong (technical preview)"], ["得意黑", "Smiley Sans"], ["霞鹜文楷", "LXGW WenKai"]] as const) {
+    await openFonts(page)
+    assert.equal((await fontRows(page)).find(r => r.name === label)?.right, "内置", label)
+    await pickFont(page, label)
+    assert.ok((await fontOf(page)).startsWith(`"${family}"`), label)
+    const loaded = await page.evaluate(async fam => { await document.fonts.load(`20px "${fam}"`, "雨"); return document.fonts.check(`20px "${fam}"`, "雨") && [...document.fonts].some(f => f.family.replace(/"/g, "") === fam && f.status === "loaded") }, family)
+    assert.equal(loaded, true, `${label} @font-face loaded`)
+    const widths = await page.evaluate(fam => [`"${fam}"`, '"Songti SC", serif'].map(f => { const c = document.createElement("canvas").getContext("2d")!; c.font = `40px ${f}`; return c.measureText("雨下到第三天的时候 Ink 123").width }), family)
+    assert.notEqual(Math.round(widths[0]), Math.round(widths[1]), `${label} renders with its own glyphs`)
+  }
+  // docs/613: commercial fonts (方正瘦金书 …) are no longer listed at all
+  await openFonts(page)
+  assert.ok(!(await fontRows(page)).some(r => /方正|汉仪|瘦金|小篆/.test(r.name ?? "")))
+}))
+
+// ---------- docs/613: downloadable OFL fonts install in place (approved v4) ----------
+const F = (page: Page) => page.evaluate(() => { const f = (window as any).f; return { installs: [...f.fontInstalls], cancels: [...f.fontCancels] } })
+const progress = (page: Page, id: string, pct: number) => page.evaluate(([i, p]) => (window as any).f.fontProgress(i, p), [id, pct] as const)
+const done = (page: Page, id: string, result?: object) => page.evaluate(([i, r]) => (window as any).f.fontDone(i, r ?? undefined), [id, result ?? null] as const)
+const rowOf = (page: Page, name: string) => fontRows(page).then(rows => rows.find(r => r.name === name))
+
+test("RF-03/04/06: clicking 思源黑体 downloads it with a fixed-start ring, keeps the list open and switches to it", () => scenario({ setup: "f.localFonts=['Songti SC']" }, async ({ page }) => {
+  await openSettings(page); await pickFont(page, "思源黑体")
+  assert.deepEqual((await F(page)).installs, ["source-han-sans"])
+  assert.equal(await fontTrigger(page).textContent(), "跟随设置", "selection unchanged while installing")
+  const row = fontOption(page, "思源黑体")
+  await row.locator(".reader-font-ring").waitFor()
+  assert.ok(await fontList(page).isVisible(), "the list stays open")
+  // the ring never rotates: the arc keeps its -90° start and only its end advances with the percentage
+  const samples: { t: string; o: number; pct: number }[] = []
+  for (const pct of [5, 20, 45, 70, 99]) {
+    await progress(page, "source-han-sans", pct)
+    for (let i = 0; i < 6; i++) {
+      await page.waitForTimeout(40)
+      samples.push(await row.evaluate(el => {
+        const arc = el.querySelector<SVGCircleElement>(".arc")!, chain = [] as string[]
+        for (let n: Element | null = arc; n && n !== el; n = n.parentElement) chain.push(getComputedStyle(n).transform)
+        return { t: chain.join("|"), o: Number(arc.style.strokeDashoffset), pct: Number(el.querySelector('[data-part="pct"]')!.textContent!.replace("%", "")) }
+      }))
+    }
+  }
+  assert.equal(new Set(samples.map(s => s.t)).size, 1, "transforms constant")
+  for (let i = 1; i < samples.length; i++) assert.ok(samples[i].o <= samples[i - 1].o + 1e-6, "arc end only advances")
+  for (const s of samples) assert.ok(Math.abs((1 - s.o / 31.4) * 360 - s.pct * 3.6) <= 4, `ring ${s.o} vs ${s.pct}%`)
+  assert.ok(samples.at(-1)!.pct >= 95, "eases up to the reported value")
+  await done(page, "source-han-sans")
+  await fontList(page).locator(".just-installed").waitFor()
+  assert.ok(await fontList(page).isVisible(), "list still open after success")
+  assert.deepEqual(await rowOf(page, "思源黑体"), { name: "思源黑体", right: "已安装", selected: true })
+  assert.equal(await fontTrigger(page).textContent(), "思源黑体")
+  assert.match(await fontOf(page), /^"ShakeInk Reader source-han-sans"/)
+  assert.equal(await page.evaluate(() => [...document.fonts].some(f => f.family.replace(/"/g, "") === "ShakeInk Reader source-han-sans" && f.status === "loaded")), true)
+  const widths = await page.evaluate(() => ['"ShakeInk Reader source-han-sans"', '"Songti SC", serif'].map(f => { const c = document.createElement("canvas").getContext("2d")!; c.font = `40px ${f}`; return c.measureText("雨下到第三天的时候 Ink 123").width }))
+  assert.notEqual(Math.round(widths[0]), Math.round(widths[1]), "renders with the downloaded face")
+  await page.waitForTimeout(1800)
+  assert.match(await fontOption(page, "思源黑体").evaluate(el => getComputedStyle(el).backgroundColor), /^rgba\(0, 0, 0, 0\)$|\/ 0\)$/, "tint fades out")
+  // reopening shows it as a normal installed font
+  await fontTrigger(page).click(); await openFonts(page)
+  assert.deepEqual(await rowOf(page, "思源黑体"), { name: "思源黑体", right: "", selected: true })
+}))
+
+test("RF-05: closing the list while installing shows a progress bar with 取消", () => scenario({}, async ({ page }) => {
+  await openSettings(page); await pickFont(page, "思源宋体")
+  await fontTrigger(page).click(); assert.equal(await fontList(page).count(), 0)
+  const status = popup(page).locator(".reader-font-status")
+  await status.waitFor(); assert.match((await status.textContent())!, /正在安装 思源宋体…/)
+  await progress(page, "source-han-serif", 50); await page.waitForTimeout(600)
+  assert.ok(Number((await status.locator(".reader-font-bar i").evaluate(el => (el as HTMLElement).style.width)).replace("%", "")) >= 45)
+  await status.getByRole("button", { name: "取消" }).click()
+  assert.deepEqual((await F(page)).cancels, ["source-han-serif"])
+  await status.waitFor({ state: "detached" })
+  assert.equal(await page.getByRole("alertdialog").count(), 0, "cancel is not a failure")
+  await openFonts(page); assert.equal((await rowOf(page, "思源宋体"))?.right, "未安装 · 12 MB")
+}))
+
+test("RF-07/09: picking another font during an install keeps it; a second download waits", () => scenario({}, async ({ page }) => {
+  await openSettings(page); await pickFont(page, "思源宋体"); await fontOption(page, "思源黑体").click()
+  assert.equal((await rowOf(page, "思源黑体"))?.right, "等待中")
+  await fontOption(page, "得意黑").click()
+  assert.equal(await fontTrigger(page).textContent(), "得意黑")
+  // the main process runs installs one at a time (RFI-08); the renderer shows the second as 等待中 until the first ends
+  assert.deepEqual((await F(page)).installs, ["source-han-serif", "source-han-sans"])
+  await done(page, "source-han-serif")
+  assert.equal(await fontTrigger(page).textContent(), "得意黑", "the author's later choice wins")
+  await openFonts(page)
+  // it finished while the list was closed, so it is simply an installed font now
+  assert.deepEqual(await rowOf(page, "思源宋体"), { name: "思源宋体", right: "", selected: false })
+  await fontOption(page, "思源黑体").locator(".reader-font-ring").waitFor()
+  assert.equal((await rowOf(page, "思源黑体"))?.right, "", "the second one is now installing (ring, no 等待中)")
+}))
+
+test("RF-08: a failed install shows the dialog with the reason; 重试 installs again; the row says 安装失败", () => scenario({}, async ({ page }) => {
+  await openSettings(page); await pickFont(page, "霞鹜臻楷")
+  await done(page, "lxgw-zhenkai", { error: "FONT_NETWORK" })
+  const dialog = page.getByRole("alertdialog"); await dialog.waitFor()
+  assert.match((await dialog.textContent())!, /字体安装失败[\s\S]*霞鹜臻楷[\s\S]*网络连接失败/)
+  assert.equal(await fontList(page).count(), 0, "the list closed")
+  await dialog.getByRole("button", { name: "重试" }).click()
+  assert.deepEqual((await F(page)).installs, ["lxgw-zhenkai", "lxgw-zhenkai"])
+  await done(page, "lxgw-zhenkai", { error: "FONT_CHECKSUM" }); await dialog.waitFor()
+  await dialog.getByRole("button", { name: "关闭" }).click(); await dialog.waitFor({ state: "detached" })
+  assert.ok(await popup(page).isVisible(), "阅读设置 stays open")
+  await openFonts(page); assert.match((await rowOf(page, "霞鹜臻楷"))!.right, /^安装失败，点击重试/)
+  assert.equal(await fontTrigger(page).textContent(), "跟随设置")
+}))
+
+test("RF-10/11: keyboard — Enter opens, arrows move, Enter installs or picks; Esc closes only the list", () => scenario({}, async ({ page, key }) => {
+  await openSettings(page); await fontTrigger(page).focus()
+  await key("Enter"); await fontList(page).waitFor()
+  await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "listbox")
+  await key("ArrowDown"); await key("ArrowDown")
+  const active = () => fontList(page).locator(".reader-font-option.active .reader-font-name").textContent()
+  assert.equal(await active(), "思源宋体")
+  await key("End"); assert.equal(await active(), (await fontRows(page)).at(-1)!.name)
+  await key("Home"); assert.equal(await active(), "跟随设置")
+  await key("ArrowDown"); await key("Enter")
+  assert.equal(await fontTrigger(page).textContent(), "宋体"); assert.equal(await fontList(page).count(), 0)
+  await key("Enter"); await fontList(page).waitFor(); await key("ArrowDown"); await key("Enter")
+  assert.deepEqual((await F(page)).installs, ["source-han-serif"], "Enter on a downloadable row installs")
+  const before = await page.evaluate(() => (window as any).f.probes.aiStop)
+  await key("Escape")
+  assert.equal(await fontList(page).count(), 0, "Esc closes the list"); assert.ok(await popup(page).isVisible(), "阅读设置 stays open")
+  assert.equal(await page.evaluate(() => (window as any).f.probes.aiStop), before, "Esc does not stop AI")
+  await key("Escape"); await popup(page).waitFor({ state: "hidden" })
+}))
+
+test("RF-11b: a downloaded reading font is registered and used after a restart", () => scenario({}, async ({ page, remount }) => {
+  await page.evaluate(() => localStorage.setItem("chapter-reader-v1", JSON.stringify({ state: { font: "source-han-sans" }, version: 0 })))
+  await page.reload(); const built = await bundled
+  await page.addStyleTag({ content: built.css }); await page.addScriptTag({ content: built.script, type: "module" })
+  await page.waitForFunction(() => !!(window as any).f?.mount); await page.evaluate(() => { (window as any).f.fontDownloaded = ["source-han-sans"] }); await remount()
+  await page.waitForFunction(() => [...document.fonts].some(f => f.family.replace(/"/g, "") === "ShakeInk Reader source-han-sans" && f.status === "loaded"))
+  assert.match(await fontOf(page), /^"ShakeInk Reader source-han-sans"/)
+  await openSettings(page); assert.equal(await fontTrigger(page).textContent(), "思源黑体")
+  assert.equal(await popup(page).getByText("此字体未安装", { exact: false }).count(), 0)
+}))
+
+test("RF-13: list, ring and dialog take their colours from the theme", () => scenario({}, async ({ page }) => {
+  const colours = async () => { await openSettings(page); await openFonts(page); return fontList(page).evaluate(el => [getComputedStyle(el).backgroundColor, getComputedStyle(el.querySelector(".reader-font-dl")!).color]) }
+  const paper = await colours()
+  await page.keyboard.press("Escape").catch(() => {}); await page.evaluate(() => (window as any).f.setTheme("ink")); await page.waitForTimeout(100)
+  await page.locator(firstP).first().click(); await popup(page).waitFor({ state: "hidden" }).catch(() => {})
+  const ink = await colours()
+  assert.notEqual(paper[0], ink[0]); assert.notEqual(paper[1], ink[1])
 }))

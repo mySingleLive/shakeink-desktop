@@ -162,3 +162,41 @@ test("CRU-15: built-in font catalogue", async () => {
   assert.equal(readerFontFamily("local:某字体"), '"某字体", "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif')
   assert.equal(readerFontFamily("inherit"), "")
 })
+
+// docs/612 follow-up (user 2026-11-29): more web-novel fonts. OFL fonts ship with the app (offline);
+// common commercial fonts (瘦金体, 小篆 …) are listed by name and usable only when installed locally.
+test("CRU-16: bundled OFL fonts are always available and have real files with licenses", async () => {
+  const { READER_FONT_GROUPS, fontInstalled, readerFontFamily, BUNDLED_READER_FONTS } = await import("../../src/components/content/reader-fonts")
+  const { createHash } = await import("node:crypto")
+  const provenance = JSON.parse(readFileSync("public/fonts/reader/provenance.json", "utf8")) as { fonts: { file: string; family: string; sha256: string; licenseFile: string; license: string }[] }
+  assert.deepEqual(BUNDLED_READER_FONTS.map(b => b.family).sort(), ["LXGW WenKai", "Smiley Sans", "Zhuque Fangsong (technical preview)"].sort())
+  for (const bundled of BUNDLED_READER_FONTS) {
+    const row = provenance.fonts.find(f => f.family === bundled.family)!
+    assert.ok(row, bundled.family); assert.equal(row.license, "SIL Open Font License 1.1")
+    assert.equal(`/fonts/reader/${row.file}`, bundled.url)
+    assert.equal(createHash("sha256").update(readFileSync(`public/fonts/reader/${row.file}`)).digest("hex"), row.sha256)
+    assert.ok(readFileSync(`public/fonts/reader/${row.licenseFile}`, "utf8").includes("SIL OPEN FONT LICENSE"))
+    const font = READER_FONT_GROUPS.flatMap(g => g.fonts).find(f => f.families[0] === bundled.family)!
+    assert.ok(font, `catalogue lists ${bundled.family}`)
+    assert.equal(fontInstalled(font, new Set()), true, "bundled fonts count as installed even when the local list is empty")
+    assert.match(readerFontFamily(font.id), new RegExp(`^"${bundled.family.replace(/[()]/g, "\\$&")}"`))
+  }
+  const ids = READER_FONT_GROUPS.flatMap(g => g.fonts).map(f => f.id)
+  for (const id of ["zhuque-fangsong", "smiley-sans", "lxgw-wenkai"]) assert.ok(ids.includes(id), id)
+})
+// docs/613 (user 2026-11-29): commercial fonts are no longer listed; removed ids keep resolving (see RFU-01/05).
+test("CRU-17: commercial fonts are not listed, removed ids still resolve", async () => {
+  const { READER_FONT_GROUPS, readerFontFamily, LEGACY_FONTS } = await import("../../src/components/content/reader-fonts")
+  const all = READER_FONT_GROUPS.flatMap(g => g.fonts)
+  for (const label of ["方正瘦金书", "方正小篆体", "汉仪尚巍手书", "方正行楷", "华文隶书", "华文新魏"]) assert.equal(all.some(f => f.label === label), false, label)
+  assert.ok(LEGACY_FONTS["fz-shoujin"].includes("FZShouJinShu-S10"))
+  assert.match(readerFontFamily("fz-shoujin"), /^"FZShouJinShu-S10"/)
+  assert.equal(new Set(all.map(f => f.id)).size, all.length, "ids are unique")
+})
+test("CRU-18: bundled @font-face rules point at the shipped files", () => {
+  const css = readFileSync("src/app/desktop.css", "utf8")
+  for (const [family, file] of [["Zhuque Fangsong (technical preview)", "ZhuqueFangsong-Regular.woff2"], ["Smiley Sans", "SmileySans-Oblique.woff2"], ["LXGW WenKai", "LXGWWenKai-Regular.woff2"]]) {
+    const rule = new RegExp(`@font-face\\s*\\{[^}]*font-family:\\s*"${family.replace(/[()]/g, "\\$&")}"[^}]*src:\\s*url\\("/fonts/reader/${file}"\\)\\s*format\\("woff2"\\)[^}]*font-display:\\s*swap`)
+    assert.match(css, rule, family)
+  }
+})

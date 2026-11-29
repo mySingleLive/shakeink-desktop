@@ -36,6 +36,16 @@ const bridge: DesktopBridge = {
   showInputContextMenu: state => ipcRenderer.invoke("desktop:input-context-menu", state),
   showTextContextMenu: request => ipcRenderer.invoke('desktop:text-context-menu',request),
   cancelTextContextMenu: requestId => ipcRenderer.invoke('desktop:text-context-menu-cancel',requestId),
+  readerFonts: {
+    list: () => ipcRenderer.invoke("desktop:reader-font-list"),
+    install: id => ipcRenderer.invoke("desktop:reader-font-install", id),
+    cancel: id => ipcRenderer.invoke("desktop:reader-font-cancel", id),
+    onProgress(listener) {
+      const receive = (_event: unknown, data: { id: string; percent: number }) => listener(data)
+      ipcRenderer.on("desktop:reader-font-progress", receive)
+      return () => { ipcRenderer.removeListener("desktop:reader-font-progress", receive) }
+    },
+  },
   subscribe(listener) {
     const receive = (_event: unknown, event: DesktopEvent) => listener(event)
     ipcRenderer.on("desktop:event", receive)

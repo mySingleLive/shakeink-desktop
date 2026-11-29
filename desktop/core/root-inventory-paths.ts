@@ -3,6 +3,7 @@
 import {isAbsolute} from 'node:path'
 import {z} from 'zod'
 import {BRAND_NAMES} from '../shared/brand-names'
+import {readerFontOwnedDirectory,readerFontOwnedFile} from '../shared/reader-font-downloads'
 export const closedRootCatalogSchema=z.object({schemaVersion:z.literal(1),revision:z.number().int().nonnegative(),value:z.array(z.object({path:z.string().refine(isAbsolute)}).passthrough())}).strict()
 const uuid="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 export function novelImportOwnedDirectory(path:string){if(path==='novel-imports')return true;const match=/^novel-imports\/([^/]+)$/.exec(path);return !!match&&z.uuid().safeParse(match[1]).success}
@@ -28,9 +29,10 @@ function sessionFile(p:string){
  if(p.endsWith("/index-dir/the-real-index"))return cacheDirs.has(p.slice(0,-"/index-dir/the-real-index".length))
  return /^Code Cache\/electron-preload\/[0-9A-F]{64}-[0-9A-F]{64}\.cache$/.test(p)||/^GPUPersistentCache\/GPUCache\/[A-Z0-9]{32}\/(?:cache\.db(?:-wal|-shm|-journal)?|cache\.journal)$/.test(p)
 }
-export function ownedRootFile(path:string){return novelImportOwnedFile(path)||fixedRoot.has(path)||recovery.test(path)||avatar.test(path)||upgradeSnapshot.test(path)||path.startsWith("inbox/database/")&&postgresFile(path.slice(15))||path.startsWith("session/")&&sessionFile(path.slice(8))}
+// docs/613: downloaded reader fonts belong to the configured data root and move with it.
+export function ownedRootFile(path:string){return readerFontOwnedFile(path)||novelImportOwnedFile(path)||fixedRoot.has(path)||recovery.test(path)||avatar.test(path)||upgradeSnapshot.test(path)||path.startsWith("inbox/database/")&&postgresFile(path.slice(15))||path.startsWith("session/")&&sessionFile(path.slice(8))}
 export function ownedRootDirectory(path:string){
- if(novelImportOwnedDirectory(path))return true
+ if(novelImportOwnedDirectory(path)||readerFontOwnedDirectory(path))return true
  if(["assets","assets/global","inbox","inbox/database","inbox/snapshots","session"].includes(path))return true
  if(path.startsWith("inbox/database/")){const p=path.slice(15);return pgDirs.has(p)||/^base\/\d+$/.test(p)}
  if(!path.startsWith("session/"))return false

@@ -39,7 +39,7 @@ export async function verifyProjectResources(project, appRoot) {
     if (!path.startsWith('node_modules/') && !allowed(path)) throw new Error(`包中含禁止的项目文件：${path}`)
     if (/^node_modules\/.*\/(test|tests|__tests__|example|examples)\//.test(path)) throw new Error(`包中含依赖开发资源：${path}`)
   }
-  const expected = [...entries, 'dist/runtime-dependencies.json', ...seedResources, 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'out/index.html', 'out/fonts/noto-sans-sc/NotoSansSC-Regular.ttf.gz', 'out/fonts/noto-sans-sc/LICENSE', 'out/fonts/noto-sans-sc/README.md', 'out/brand/logo-icon-paper.svg', 'runtime-licenses/provenance.json']
+  const expected = [...entries, 'dist/runtime-dependencies.json', ...seedResources, 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'out/index.html', 'out/fonts/noto-sans-sc/NotoSansSC-Regular.ttf.gz', 'out/fonts/noto-sans-sc/LICENSE', 'out/fonts/noto-sans-sc/README.md', 'out/fonts/reader/ZhuqueFangsong-Regular.woff2', 'out/fonts/reader/ZhuqueFangsong-OFL.txt', 'out/fonts/reader/SmileySans-Oblique.woff2', 'out/fonts/reader/SmileySans-OFL.txt', 'out/fonts/reader/LXGWWenKai-Regular.woff2', 'out/fonts/reader/LXGWWenKai-OFL.txt', 'out/fonts/reader/provenance.json', 'out/brand/logo-icon-paper.svg', 'runtime-licenses/provenance.json']
   for (const directory of ['out', 'prisma/migrations', 'runtime-licenses']) for (const file of await walk(join(project, directory))) {
     const path = `${directory}/${relative(join(project, directory), file.path).split(sep).join('/')}`
     // electron-builder excludes Finder metadata even below positive patterns.

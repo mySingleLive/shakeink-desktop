@@ -5,6 +5,13 @@
 | 资源 | 来源 | 许可证与位置 |
 | --- | --- | --- |
 | Noto Sans SC | 上游 `public/fonts/noto-sans-sc/NotoSansSC-Regular.ttf.gz`，预览解压使用 | SIL Open Font License；`design/assets/NotoSansSC-LICENSE.txt` |
+| 朱雀仿宋（预览测试版） | [TrionesType/zhuque](https://github.com/TrionesType/zhuque) v0.212，TTF 无损转 WOFF2，阅读设置正文字体随包离线加载 | SIL OFL 1.1；`public/fonts/reader/ZhuqueFangsong-OFL.txt`；来源与指纹见 `public/fonts/reader/provenance.json` |
+| 得意黑 Smiley Sans | [atelier-anchor/smiley-sans](https://github.com/atelier-anchor/smiley-sans) v2.0.1，同上 | SIL OFL 1.1（保留字体名 Smiley / 得意黑）；`public/fonts/reader/SmileySans-OFL.txt` |
+| 霞鹜文楷 LXGW WenKai | [lxgw/LxgwWenKai](https://github.com/lxgw/LxgwWenKai) v1.530 Regular，同上 | SIL OFL 1.1（保留字体名 霞鹜 / LXGW 等）；`public/fonts/reader/LXGWWenKai-OFL.txt` |
+| 思源宋体 Source Han Serif CN（按需下载） | [adobe-fonts/source-han-serif](https://github.com/adobe-fonts/source-han-serif) release 分支 SubsetOTF/CN Regular；不随安装包分发，用户点击后下载到应用数据目录 `reader-fonts/`，按 `desktop/shared/reader-font-downloads.ts` 中的 SHA-256 校验 | SIL OFL 1.1（保留字体名 Source） |
+| 思源黑体 Source Han Sans CN（按需下载） | [adobe-fonts/source-han-sans](https://github.com/adobe-fonts/source-han-sans) release 分支 SubsetOTF/CN Regular；同上 | SIL OFL 1.1（保留字体名 Source） |
+| 霞鹜文楷 屏幕阅读版 LXGW WenKai Screen（按需下载） | [lxgw/LxgwWenKai-Screen](https://github.com/lxgw/LxgwWenKai-Screen) v1.530；同上 | SIL OFL 1.1（保留字体名 霞鹜 / LXGW 等） |
+| 霞鹜臻楷 LXGW ZhenKai（按需下载） | [lxgw/LxgwZhenKai](https://github.com/lxgw/LxgwZhenKai) v0.827 Slab GB Regular；同上 | SIL OFL 1.1（保留字体名 霞鹜 / LXGW 等） |
 | Lucide 图标 | 本机随工作区工具提供的 `lucide` 包，UMD 版，仅为离线设计预览 | ISC；`design/assets/Lucide-LICENSE.txt` |
 | 十一家供应商与七份包内模型家族 Logo | [LobeHub Icons](https://github.com/lobehub/lobe-icons)，npm @lobehub/icons-static-svg@1.95.1；静态 SVG，无包代码执行 | MIT；`design/assets/providers/LICENSE.txt`；逐图来源/指纹/着色处理见 `design/provider-logo-provenance.json` 和 `design/model-logo-provenance.json`，Logo 商标仍属各供应商 |
 | 温玉 SVG 与主题令牌 | `mySingleLive/xuanxiang.ink@55a62560dc4818143469abb12717a23c752ade8c` | 作者现有资产；指纹和复制方法见 `design/assets-provenance.json` |

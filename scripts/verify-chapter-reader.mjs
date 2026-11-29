@@ -160,27 +160,31 @@ try {
     check('CR611-R11', { typed, back: { text: await pct(), width: await width() } })
     // Fonts
     const fontOf = () => page.locator('[data-block] p').first().evaluate(el => getComputedStyle(el).fontFamily)
-    const fonts = {}, select = popup().getByRole('combobox', { name: '正文字体', exact: true })
-    assert.equal(await select.evaluate(el => el.tagName), 'SELECT')
-    // Only fonts installed on this machine are selectable; uninstalled ones are disabled 「（未安装）」.
-    for (const [name, value] of [['楷体', 'kai'], ['黑体', 'hei'], ['仿宋', 'fangsong'], ['宋体', 'song'], ['苹方', 'pingfang'], ['兰亭黑', 'lantinghei'], ['手札体', 'hannotate'], ['跟随设置', 'inherit']]) {
-      if (value !== 'inherit' && await select.locator(`option[value="${value}"]`).isDisabled()) { fonts[name] = 'not installed'; continue }
-      await select.selectOption(value); fonts[name] = (await fontOf()).split(',')[0]
+    const fonts = {}
+    // docs/613: the picker is a button + listbox; system fonts are listed only when installed here.
+    const trigger = popup().getByRole('button', { name: '正文字体', exact: true }), list = popup().getByRole('listbox', { name: '正文字体', exact: true })
+    const openList = async () => { if (!(await list.isVisible())) await trigger.click(); await list.waitFor() }
+    const option = name => list.getByRole('option').filter({ has: page.locator('.reader-font-name', { hasText: new RegExp(`^${name}$`) }) })
+    assert.equal(await popup().locator('select').count(), 0)
+    for (const name of ['楷体', '黑体', '仿宋', '宋体', '苹方', '兰亭黑', '手札体-简', '跟随设置']) {
+      await openList()
+      if (!(await option(name).count())) { fonts[name] = 'not installed (not listed)'; continue }
+      await option(name).click(); fonts[name] = (await fontOf()).split(',')[0]
     }
-    fonts.disabledSample = await select.evaluate(el => [...el.querySelectorAll('option:disabled')].map(o => o.textContent).slice(0, 8))
-    // The real installed-font list from this machine (Local Font Access granted to the app page).
-    const list = await select.evaluate(el => ({
-      groups: [...el.querySelectorAll('optgroup')].map(g => g.label),
-      builtIn: [...el.querySelectorAll('optgroup:not([label="本机字体"]) option')].length,
-      missing: [...el.querySelectorAll('option')].filter(o => o.textContent.includes('未安装')).length,
-      local: el.querySelector('optgroup[label="本机字体"]')?.children.length ?? 0,
+    await openList()
+    const listed = await list.evaluate(el => ({
+      groups: [...el.querySelectorAll('[role="group"]')].map(g => g.getAttribute('aria-label')),
+      catalogue: el.querySelectorAll('[role="group"]:not([aria-label="本机字体"]) [role="option"]').length,
+      downloadable: [...el.querySelectorAll('[role="option"]')].filter(o => o.textContent.includes('未安装')).map(o => o.querySelector('.reader-font-name').textContent),
+      local: el.querySelector('[role="group"][aria-label="本机字体"]')?.querySelectorAll('[role="option"]').length ?? 0,
     }))
-    assert.ok(list.builtIn >= 28 && list.local > 0, JSON.stringify(list))
-    fonts.list = list
-    await select.selectOption('kai'); await shot('crr-09b-font-kai')
+    assert.ok(listed.catalogue >= 10 && listed.local > 0, JSON.stringify(listed))
+    assert.deepEqual(listed.downloadable.sort(), ['思源宋体', '思源黑体', '霞鹜文楷 屏幕阅读版', '霞鹜臻楷'].sort())
+    fonts.list = listed
+    await option('楷体').click(); await shot('crr-09b-font-kai')
     assert.match(fonts['楷体'], /Kaiti SC/); assert.match(fonts['黑体'], /PingFang SC/); assert.match(fonts['仿宋'], /STFangsong/); assert.match(fonts['宋体'], /Noto Serif SC/)
-    assert.match(fonts['苹方'], /PingFang SC/); assert.match(fonts['兰亭黑'], /Lantinghei SC/); assert.match(fonts['手札体'], /Hannotate SC/)
-    await select.selectOption('inherit')
+    assert.match(fonts['苹方'], /PingFang SC/); assert.match(fonts['兰亭黑'], /Lantinghei SC/); assert.match(fonts['手札体-简'], /Hannotate SC/)
+    await openList(); await option('跟随设置').click()
     // The popover covers the top right; click the body at its left edge to close it.
     const pb = await page.locator('[data-block] p').nth(2).boundingBox()
     await page.mouse.click(pb.x + 30, pb.y + 10); await popup().waitFor({ state: 'hidden' })

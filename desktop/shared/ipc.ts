@@ -70,5 +70,12 @@ export interface DesktopBridge extends FileExportBridge,ImportBridge,SourcePicke
   showInputContextMenu(state: import("./input-context-menu").InputContextState): Promise<import("./input-context-menu").InputContextCommand | null>
   showTextContextMenu(request:import('./text-context-menu').TextContextRequest):Promise<import('./text-context-menu').TextContextResult>
   cancelTextContextMenu(requestId:string):Promise<void>
+  /** docs/613: OFL reader font downloads into the data root. install resolves with {id} or {error: code}. */
+  readerFonts:{
+    list():Promise<string[]>
+    install(id:string):Promise<{id:string}|{error:string}>
+    cancel(id:string):Promise<void>
+    onProgress(listener:(event:{id:string;percent:number})=>void):()=>void
+  }
   subscribe(listener: (event: DesktopEvent) => void): () => void
 }
