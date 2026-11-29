@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>阅读设置 · 正文字体下载 设计稿 v3</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #ecebe6; color: #302b24; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 28px 56px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  .intro { margin: 6px 0 14px; color: #6f665a; max-width: 900px; font-size: 13px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin-bottom: 16px; }
+  .group { display: flex; align-items: center; gap: 4px; }
+  .group > span { margin-right: 4px; color: #6f665a; font-size: 12px; }
+  .controls button { font: inherit; font-size: 12px; cursor: pointer; border: 1px solid #d3ccbf; border-radius: 6px; background: transparent; padding: 4px 12px; min-height: 30px; color: inherit; }
+  .controls button[aria-pressed="true"] { background: #373329; color: #faf8f0; border-color: #373329; }
+  .stage { display: flex; gap: 28px; align-items: flex-start; }
+  .side { flex: 1; font-size: 12.5px; background: #f7f5ef; border: 1px solid #d8d2c4; border-radius: 9px; padding: 12px 14px; }
+  .side h3 { margin: 0 0 6px; font-size: 13px; }
+  .side ol { margin: 0 0 10px; padding-left: 18px; color: #4f483d; }
+
+  /* theme tokens (globals.css 宣纸 / 玄墨) */
+  .surface { --foreground:#2b251b; --muted-fg:#7d7157; --card:#faf5e8; --popover:#fcf8ee; --border:#d8cba6; --muted:#eae1c8; --primary:#b03524; --primary-fg:#faf3e3; --background:#f6f0de; --hover:rgba(96,74,38,.07); --danger:#9b2c1f; --success:#64804a; --shadow:rgba(96,74,38,.18);
+    position: relative; width: 380px; min-height: 620px; padding: 24px; border-radius: 12px; background: #efe7d2; }
+  .surface.ink { --foreground:#ece7e1; --muted-fg:#9a918a; --card:#141110; --popover:#171312; --border:rgba(255,248,240,.11); --muted:#1b1715; --primary:#e07a5f; --primary-fg:#1d110b; --background:#100d0c; --hover:rgba(255,248,240,.06); --danger:#e5534b; --success:#7cb083; --shadow:rgba(0,0,0,.6); background:#0f0d0c; }
+  .pop { width: 300px; padding: 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--popover); color: var(--foreground); box-shadow: 0 10px 28px -10px var(--shadow); }
+  .label { display: block; font-size: 11.5px; color: var(--muted-fg); margin: 0 0 6px; }
+  .row { display: flex; gap: 6px; margin-bottom: 12px; }
+  .row button { flex: 1; font: inherit; font-size: 12px; padding: 4px 0; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: inherit; }
+  .row button[aria-pressed="true"] { border-color: var(--primary); color: var(--primary); }
+  .muted-block { height: 48px; border-radius: 6px; background: var(--muted); opacity: .5; margin-bottom: 12px; }
+
+  /* font picker trigger */
+  .picker { position: relative; margin-bottom: 12px; }
+  .trigger { width: 100%; height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); color: var(--foreground); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+  .trigger:focus-visible, .trigger[aria-expanded="true"] { outline: 2px solid var(--primary); outline-offset: 1px; }
+  .trigger .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .trigger .chev { color: var(--muted-fg); }
+  .status { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 11.5px; color: var(--muted-fg); }
+  .status .bar { flex: 1; height: 3px; border-radius: 2px; background: var(--muted); overflow: hidden; }
+  .status .bar i { display: block; height: 100%; width: 0; background: var(--primary); border-radius: 2px; }
+  .status .pct, .opt .prog .pct { min-width: 30px; text-align: right; }
+  .status button { border: 0; background: transparent; color: var(--primary); font: inherit; font-size: 11.5px; cursor: pointer; padding: 0 2px; }
+
+  /* list */
+  .list { position: absolute; left: 0; right: 0; top: 34px; z-index: 5; max-height: 330px; overflow-y: auto; padding: 4px; border-radius: 8px; border: 1px solid var(--border); background: var(--popover); box-shadow: 0 12px 30px -10px var(--shadow); }
+  .grp { padding: 6px 8px 2px; font-size: 11px; color: var(--muted-fg); }
+  .opt { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--foreground); font-size: 13.5px; text-align: left; cursor: pointer; }
+  .opt:hover, .opt.active { background: var(--hover); }
+  .opt .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .opt .tag { flex: none; font: 11px -apple-system, "PingFang SC", sans-serif; color: var(--muted-fg); }
+  .opt .size { flex: none; font: 11px -apple-system, sans-serif; color: var(--muted-fg); font-variant-numeric: tabular-nums; }
+  .opt .dl { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 5px; color: var(--primary); }
+  .opt:hover .dl { background: color-mix(in oklab, var(--primary) 12%, transparent); }
+  .opt .check { flex: none; width: 14px; color: var(--primary); }
+  .opt .prog { flex: none; display: flex; align-items: center; gap: 5px; font: 11px -apple-system, sans-serif; color: var(--primary); font-variant-numeric: tabular-nums; }
+  /* progress ring (v3): nothing rotates. The arc starts at 12 o'clock and stays there; only its end advances,
+     clockwise, with the downloaded percentage. */
+  .ring { width: 14px; height: 14px; flex: none; }
+  .ring .track { stroke: color-mix(in oklab, var(--primary) 22%, transparent); }
+  .ring .arc { stroke: var(--primary); stroke-linecap: round; stroke-dasharray: 31.4; stroke-dashoffset: 31.4; transform: rotate(-90deg); transform-origin: 50% 50%; } /* progress is eased per frame in JS; a CSS transition would lag behind the number */
+  .ring .tick { stroke: var(--primary); stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 12; stroke-dashoffset: 12; transition: stroke-dashoffset .3s ease-out .1s; }
+  .ring.done .tick { stroke-dashoffset: 0; }
+  .ring.done .arc { stroke-dashoffset: 0 !important; }
+  .opt.installing { background: color-mix(in oklab, var(--primary) 6%, transparent); }
+  @media (prefers-reduced-motion: reduce) { .ring .tick { transition: none } }
+  .opt.failed .tag { color: var(--danger); }
+  .opt svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* dialog */
+  .scrim { position: absolute; inset: 0; z-index: 20; border-radius: 12px; background: rgba(0,0,0,.28); display: grid; place-items: center; }
+  .dialog { width: 300px; padding: 18px; border-radius: 12px; background: var(--popover); color: var(--foreground); border: 1px solid var(--border); box-shadow: 0 18px 40px -12px var(--shadow); }
+  .dialog h4 { margin: 0 0 6px; font-size: 15px; }
+  .dialog p { margin: 0 0 4px; font-size: 13px; color: var(--muted-fg); }
+  .dialog .why { margin: 8px 0 14px; padding: 8px 10px; border-radius: 6px; background: var(--muted); font-size: 12px; color: var(--foreground); }
+  .dialog .acts { display: flex; justify-content: flex-end; gap: 8px; }
+  .btn { height: 30px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--foreground); font: inherit; font-size: 13px; cursor: pointer; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>阅读设置 · 正文字体下载 · 设计稿 v3</h1>
+  <p class="intro">原生下拉框换成自绘字体列表。未安装的开源字体可以点击，点击即下载安装，进度显示在该行；装好后自动切换到它。失败时弹出对话框。商业字体不再列出（本机已安装的仍出现在「本机字体」里）。字体名与大小为真实开源字体；下载过程为本地模拟。</p>
+  <div class="controls">
+    <div class="group"><span>主题</span><button data-theme="paper" aria-pressed="true">宣纸</button><button data-theme="ink" aria-pressed="false">玄墨</button></div>
+    <div class="group"><span>直达状态</span><button data-jump="closed">收起</button><button data-jump="open">展开列表</button><button data-jump="installing">安装中（列表内）</button><button data-jump="installing-bar">安装中（收起后进度条）</button><button data-jump="installed">安装完成</button><button data-jump="failed">安装失败</button><button data-jump="failed-row">失败后重开列表</button></div>
+  </div>
+  <div class="stage">
+    <div class="surface" id="surface">
+      <div class="pop">
+        <span class="label">章首对齐</span>
+        <div class="row"><button aria-pressed="true">居中</button><button>左对齐</button></div>
+        <div class="muted-block"></div>
+        <span class="label">正文字体</span>
+        <div class="picker" id="picker"></div>
+        <span class="label">页面缩放</span>
+        <div class="muted-block" style="height:26px"></div>
+      </div>
+      <div class="scrim hidden" id="scrim"><div class="dialog" role="alertdialog" aria-labelledby="dlg-t">
+        <h4 id="dlg-t">字体安装失败</h4>
+        <p id="dlg-name">思源宋体</p>
+        <div class="why" id="dlg-why">网络连接失败，未能下载字体文件。请检查网络后重试。</div>
+        <div class="acts"><button class="btn" data-act="dlg-close">关闭</button><button class="btn primary" data-act="dlg-retry">重试</button></div>
+      </div></div>
+    </div>
+    <aside class="side">
+      <h3>列表中的四种状态</h3>
+      <ol>
+        <li><b>已可用</b>：内置字体、已下载字体、本机已装字体。选中项右侧 ✓。</li>
+        <li><b>未安装（可下载）</b>：名字后灰字「未安装」+ 大小 + 下载图标 ↓。整行可点。</li>
+        <li><b>安装中</b>：该行显示转圈 + 百分比；收起列表后，选择框下方显示同样的进度条与「取消」。同一时间只装一个，其他未安装项仍可点，点击后排在后面。</li>
+        <li><b>安装失败</b>：弹出对话框（原因 + 重试），该行标红「安装失败，点击重试」。</li>
+      </ol>
+      <h3>行为</h3>
+      <ol>
+        <li>只从字体官方发布地址下载，校验文件指纹；不经第三方镜像。</li>
+        <li>装在应用自己的数据目录，不写系统字体目录，不影响其他软件；下次启动直接可用，离线也可用。</li>
+        <li>只在点击时联网；未点击时应用不联网，离线启动不受影响。</li>
+        <li>装好后若用户在安装期间没有改选其他字体，自动切换到新字体。</li>
+      </ol>
+    </aside>
+  </div>
+</main>
+<script>
+const FONTS = [
+  { g: "宋体 / 明体", items: [
+    { id: "song", nm: "宋体", st: "ok" },
+    { id: "shs-serif", nm: "思源宋体", st: "dl", size: "12 MB" },
+    { id: "zhuque", nm: "朱雀仿宋", st: "ok", tag: "内置" } ] },
+  { g: "楷体", items: [
+    { id: "wenkai", nm: "霞鹜文楷", st: "ok", tag: "内置" },
+    { id: "wenkai-screen", nm: "霞鹜文楷 屏幕阅读版", st: "dl", size: "26 MB" },
+    { id: "zhenkai", nm: "霞鹜臻楷", st: "dl", size: "18 MB" } ] },
+  { g: "黑体", items: [
+    { id: "pingfang", nm: "苹方", st: "ok" },
+    { id: "shs-sans", nm: "思源黑体", st: "dl", size: "8 MB" },
+    { id: "smiley", nm: "得意黑", st: "ok", tag: "内置" } ] },
+  { g: "本机字体", items: [ { id: "local", nm: "Hannotate SC", st: "ok" } ] },
+]
+const S = { open: false, sel: "song", installing: null, pct: 0, failed: null, timer: null }
+const icon = { dl: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>', chev: '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>', check: '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>' }
+const ring = () => `<svg class="ring" viewBox="0 0 14 14" aria-hidden="true"><g><circle class="track" cx="7" cy="7" r="5" fill="none" stroke-width="2"/><circle class="arc" cx="7" cy="7" r="5" fill="none" stroke-width="2"/></g><path class="tick" d="M4.3 7.2l1.8 1.8 3.6-3.9" fill="none" stroke-width="1.8"/></svg>`
+const all = () => FONTS.flatMap(g => g.items)
+const find = id => all().find(f => f.id === id)
+function render() {
+  const p = document.getElementById("picker"), sel = find(S.sel)
+  let html = `<button class="trigger" aria-haspopup="listbox" aria-expanded="${S.open}" data-act="toggle"><span class="name">${sel.nm}${sel.tag ? `（${sel.tag}）` : ""}</span><span class="chev">${icon.chev}</span></button>`
+  if (S.installing && !S.open) html += `<div class="status" role="status" aria-live="polite">${ring()}<span>正在安装 ${find(S.installing).nm}…</span><span class="pct">0%</span><span class="bar"><i></i></span><button data-act="cancel">取消</button></div>`
+  if (S.open) {
+    html += `<div class="list" role="listbox" aria-label="正文字体"><button class="opt" data-pick="inherit"><span class="nm">跟随设置</span></button>`
+    for (const g of FONTS) {
+      html += `<div class="grp">${g.g}</div>`
+      for (const f of g.items) {
+        const right = S.installing === f.id ? `<span class="prog">${ring()}<span class="pct">0%</span></span>`
+          : S.failed === f.id ? `<span class="tag">安装失败，点击重试</span><span class="dl">${icon.dl}</span>`
+          : f.st === "dl" ? `<span class="tag">未安装</span><span class="size">${f.size}</span><span class="dl">${icon.dl}</span>`
+          : f.tag ? `<span class="tag">${f.tag}</span>` : ""
+        html += `<button class="opt${S.failed === f.id ? " failed" : ""}${S.installing === f.id ? " installing" : ""}" role="option" aria-selected="${S.sel === f.id}" data-pick="${f.id}" title="${f.st === "dl" ? "点击下载并安装" : ""}"><span class="check">${S.sel === f.id ? icon.check : ""}</span><span class="nm">${f.nm}</span>${right}</button>`
+      }
+    }
+    html += `</div>`
+  }
+  p.innerHTML = html
+  document.getElementById("scrim").classList.toggle("hidden", !S.dialog)
+  paint()
+}
+/* Progress updates touch only the existing ring, percent text and bar (no re-render). */
+function paint() {
+  const pct = Math.round(S.pct)
+  for (const el of document.querySelectorAll(".ring .arc")) el.style.strokeDashoffset = String(31.4 * (1 - S.pct / 100))
+  for (const el of document.querySelectorAll(".pct")) el.textContent = pct + "%"
+  for (const el of document.querySelectorAll(".status .bar i")) el.style.width = S.pct + "%"
+}
+/* Simulated download: real bytes arrive unevenly, so progress eases toward the next reported value instead of
+   jumping. Fast start, slows near the end; ~2.4 s total. */
+function install(id, fail) {
+  cancelAnimationFrame(S.timer); S.installing = id; S.failed = null; S.pct = 0; render()
+  const start = performance.now(), total = 2400
+  const step = now => {
+    const t = Math.min(1, (now - start) / total)
+    S.pct = 100 * (1 - Math.pow(1 - t, 2.2))        // ease-out
+    if (fail && S.pct >= 42) {
+      S.installing = null; S.failed = id; S.dialog = true; S.open = false
+      document.getElementById("dlg-name").textContent = find(id).nm; render(); return
+    }
+    if (t >= 1) {
+      S.pct = 100; paint()
+      for (const r of document.querySelectorAll(".ring")) r.classList.add("done")
+      setTimeout(() => { if (S.installing !== id) return; find(id).st = "ok"; S.installing = null; S.sel = id; S.open = false; render() }, 450)
+      return
+    }
+    paint(); S.timer = requestAnimationFrame(step)
+  }
+  S.timer = requestAnimationFrame(step)
+}
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-act]")?.dataset.act, pick = e.target.closest("[data-pick]")?.dataset.pick
+  if (a === "toggle") { S.open = !S.open; render(); return }
+  if (a === "cancel") { cancelAnimationFrame(S.timer); S.installing = null; render(); return }
+  if (a === "dlg-close") { S.dialog = false; render(); return }
+  if (a === "dlg-retry") { S.dialog = false; install(S.failed, false); return }
+  if (pick) {
+    const f = find(pick)
+    if (pick === "inherit" || f?.st === "ok") { S.sel = pick === "inherit" ? "song" : pick; S.open = false; render(); return }
+    install(pick, false); return
+  }
+  if (!e.target.closest(".picker")) { if (S.open) { S.open = false; render() } }
+})
+document.querySelectorAll("[data-theme]").forEach(b => b.onclick = () => { document.getElementById("surface").classList.toggle("ink", b.dataset.theme === "ink"); document.querySelectorAll("[data-theme]").forEach(x => x.setAttribute("aria-pressed", String(x === b))) })
+document.querySelectorAll("[data-jump]").forEach(b => b.onclick = e => {
+  e.stopPropagation(); cancelAnimationFrame(S.timer); S.dialog = false; S.failed = null; S.installing = null
+  find("shs-serif").st = "dl"; S.sel = "song"
+  const j = b.dataset.jump
+  if (j === "closed") S.open = false
+  if (j === "open") S.open = true
+  if (j === "installing") { S.open = true; S.installing = "shs-serif"; S.pct = 45; render(); install("shs-serif", false); return }
+  if (j === "installed") { S.open = false; find("shs-serif").st = "ok"; S.sel = "shs-serif" }
+  if (j === "installing-bar") { S.open = false; S.installing = "shs-serif"; render(); install("shs-serif", false); return }
+  if (j === "failed") { S.open = false; S.failed = "shs-serif"; S.dialog = true; document.getElementById("dlg-name").textContent = "思源宋体" }
+  if (j === "failed-row") { S.open = true; S.failed = "shs-serif" }
+  render()
+})
+render()
+</script>
+</body>
+</html>

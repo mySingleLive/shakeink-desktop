@@ -19,7 +19,9 @@ import { localFontFamilies } from "@/lib/desktop/appearance"
 
 import { CHAPTER_STATUS_LABELS } from "./labels"
 import { MIN_PERCENT, TRACK, parsePercent, percentAt, positionOf } from "./reader-zoom"
-import { LOCAL_PREFIX, READER_FONT_GROUPS, fontById, fontInstalled, readerFontFamily } from "./reader-fonts"
+import { LEGACY_FONTS, LOCAL_PREFIX, fontById, fontInstalled, readerFontFamily } from "./reader-fonts"
+import { ReaderFontPicker } from "./ReaderFontPicker"
+import { registerDownloadedFont, useReaderFontDownloads } from "@/stores/reader-font-downloads"
 import type { ChapterDetail } from "./types"
 
 const PAPER_NAMES: Record<(typeof PAPER_BACKGROUNDS)[number], string> = { default: "米黄（默认）", green: "护眼绿", white: "纯白" }
@@ -84,36 +86,18 @@ function useLocalFonts() {
   return fonts
 }
 
-function ReaderFontRow() {
-  const id = useId()
+function ReaderFontRow({ listOpenRef }: { listOpenRef: { current: (() => void) | null } }) {
   const font = useChapterReaderStore(s => s.font), set = useChapterReaderStore(s => s.setReader)
   const local = useLocalFonts()
-  const builtInFamilies = useMemo(() => new Set(READER_FONT_GROUPS.flatMap(g => g.fonts.flatMap(f => f.families))), [])
-  const others = local ? [...local].filter(f => !builtInFamilies.has(f)).sort((a, b) => a.localeCompare(b, "zh-CN")) : []
+  const downloaded = useReaderFontDownloads(s => s.downloaded)
   const chosen = font.startsWith(LOCAL_PREFIX) ? font.slice(LOCAL_PREFIX.length) : null
-  const builtIn = fontById(font)
-  const missing = !!local && (chosen ? !local.has(chosen) : builtIn ? !fontInstalled(builtIn, local) : font !== "inherit")
-  // A stored local font that is no longer installed still needs an <option> so the select shows it.
-  const extra = chosen && !others.includes(chosen) ? [chosen] : []
+  const builtIn = fontById(font), legacy = LEGACY_FONTS[font]
+  const missing = !!local && (chosen ? !local.has(chosen) : builtIn ? !fontInstalled(builtIn, local, downloaded) : legacy ? !legacy.some(f => local.has(f)) : font !== "inherit")
   return <>
-    <label className="chapter-reader-label" htmlFor={`${id}-font`}>正文字体</label>
+    <div className="chapter-reader-label">正文字体</div>
     <div className="chapter-reader-font">
-      {/* Native select, as in 设置 › 正文字体: its list is a native popup, so picking keeps 阅读设置 open. */}
-      <select id={`${id}-font`} aria-label="正文字体" value={font} style={{ fontFamily: readerFontFamily(font) || undefined }}
-        onChange={event => set({ font: event.target.value })}>
-        <option value="inherit">跟随设置</option>
-        {READER_FONT_GROUPS.map(group => <optgroup key={group.label} label={group.label}>
-          {group.fonts.map(f => {
-            const installed = fontInstalled(f, local)
-            return <option key={f.id} value={f.id} disabled={!installed && f.id !== font} style={{ fontFamily: readerFontFamily(f.id) }}>
-              {f.label}{installed ? "" : "（未安装）"}
-            </option>
-          })}
-        </optgroup>)}
-        {(others.length > 0 || extra.length > 0) && <optgroup label="本机字体">
-          {[...extra, ...others].map(f => <option key={f} value={LOCAL_PREFIX + f} style={{ fontFamily: readerFontFamily(LOCAL_PREFIX + f) }}>{f}</option>)}
-        </optgroup>}
-      </select>
+      {/* docs/613: custom list so downloadable OFL fonts can install in place (approved v4). */}
+      <ReaderFontPicker value={font} onChange={value => set({ font: value })} local={local} listOpenRef={listOpenRef} />
       {missing && <p className="chapter-reader-hint" role="status">此字体未安装，正文暂以宋体显示</p>}
     </div>
   </>
@@ -174,9 +158,15 @@ export function ChapterReaderSettings() {
   const [open, setOpen] = useState(false)
   const popup = useContentDrawerPopup<Popover.Root.ChangeEventDetails>({ open, onOpenChange: setOpen })
   const trigger = useRef<HTMLButtonElement>(null)
+  // Escape while the font list is open closes only the list (docs/613 §3.3).
+  const fontList = useRef<(() => void) | null>(null)
+  const onOpenChange = (next: boolean, details: Popover.Root.ChangeEventDetails) => {
+    if (!next && details.reason === "escape-key" && fontList.current) { details.cancel(); fontList.current(); return }
+    popup.onOpenChange(next, details)
+  }
   const toggles: [keyof Pick<ChapterReaderSettings, "showVolume" | "showNumber" | "showWords">, string][] = [["showVolume", "卷名"], ["showNumber", "章节号"], ["showWords", "字数"]]
   return (
-    <Popover.Root open={popup.open} onOpenChange={popup.onOpenChange}>
+    <Popover.Root open={popup.open} onOpenChange={onOpenChange}>
       <Popover.Trigger ref={trigger} className="chapter-reader-trigger" title="阅读设置"><span aria-hidden="true">Aa</span><span className="chapter-reader-trigger-text">阅读设置</span></Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={6} className="isolate z-50 outline-none"
@@ -197,7 +187,7 @@ export function ChapterReaderSettings() {
                 </div>
               ))}
             </div>
-            <ReaderFontRow />
+            <ReaderFontRow listOpenRef={fontList} />
             <ReaderZoomRow trigger={trigger} />
             <div className="chapter-reader-label" id={`${id}-size`}>字号</div>
             <div className="chapter-reader-row" role="group" aria-labelledby={`${id}-size`}>
@@ -290,6 +280,9 @@ export function useReaderPageZoom() {
 export function useChapterReader(chapter: ChapterDetail, words: number, readOnly: boolean, hasContent: boolean): MarkdownEditorReader {
   const { align, size, paperBackground, inkBackground, pageWidth, pageFill, font } = useChapterReaderStore(useShallow(s => ({ align: s.align, size: s.size, paperBackground: s.paperBackground, inkBackground: s.inkBackground, pageWidth: s.pageWidth, pageFill: s.pageFill, font: s.font })))
   useReaderPageZoom()
+  const downloaded = useReaderFontDownloads(s => s.downloaded), ready = useReaderFontDownloads(s => s.ready)
+  useEffect(() => { if (!ready) void useReaderFontDownloads.getState().load() }, [ready])
+  useEffect(() => { if (downloaded.has(font)) void registerDownloadedFont(font) }, [font, downloaded])
   return useMemo(() => ({
     header: <ChapterReaderHeader chapter={chapter} words={words} />,
     footer: readOnly || !hasContent ? null : <ChapterReaderFooter words={words} />,
@@ -297,6 +290,6 @@ export function useChapterReader(chapter: ChapterDetail, words: number, readOnly
     className: "chapter-reader",
     contentClassName: "chapter-reader-page",
     attributes: { "data-reader-align": align, "data-reader-size": String(size), "data-reader-paper-bg": paperBackground, "data-reader-ink-bg": inkBackground, "data-reader-width": String(pageWidth), "data-reader-fill": String(pageFill), "data-reader-font": font },
-    style: { "--reader-width": `${pageWidth}px`, ...(font === "inherit" ? {} : { "--reader-font": readerFontFamily(font) }) } as CSSProperties,
-  }), [chapter, words, readOnly, hasContent, align, size, paperBackground, inkBackground, pageWidth, pageFill, font])
+    style: { "--reader-width": `${pageWidth}px`, ...(font === "inherit" ? {} : { "--reader-font": readerFontFamily(font, downloaded) }) } as CSSProperties,
+  }), [chapter, words, readOnly, hasContent, align, size, paperBackground, inkBackground, pageWidth, pageFill, font, downloaded])
 }

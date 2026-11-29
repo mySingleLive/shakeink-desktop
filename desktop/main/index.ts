@@ -1,3 +1,4 @@
+import { ReaderFontStore, ReaderFontError, electronFontRequest } from "./reader-fonts"
 import "./console-write-guard"
 import {NovelImportSourcePicker} from "./novel-import-source-picker"
 import {sourcePickerActionSchema} from "../shared/novel-import-source-picker"
@@ -98,6 +99,8 @@ if(startupPaths){
 let window: BrowserWindow | null = null
 let modelService: ModelService
 let modelConfiguration: ModelConfigurationService
+/** docs/613: downloaded reader fonts in <dataRoot>/reader-fonts */
+let readerFonts: ReaderFontStore
 let avatarAssets: AvatarAssetService
 let onboardingService: OnboardingService
 let repository: ModelRepository
@@ -230,7 +233,7 @@ async function repairNovelImportTarget(session:ImportSession){
     if(selection.path!==session.target.path||selection.device!==session.target.device||selection.inode!==session.target.inode)throw Error('请重新选择原导入保存目录')
     const active=await service.call<{active:number}>('task-status');assertCurrent()
     if(active.active||modelService.activeCount||modelConfiguration.activeCount||responseOwners.size)throw Error('请先停止其他创作任务再修复导入保存目录')
-    novelImport?.cancelPdfWork?.();novelImportSourcePicker.cancel();await novelImport?.drainPdfWork?.();await businessGate.close();assertCurrent()
+    novelImport?.cancelPdfWork?.();novelImportSourcePicker.cancel();await novelImport?.drainPdfWork?.();if(readerFonts)await readerFonts.cancelAll();await businessGate.close();assertCurrent()
     const drained=await service.call<{active:number}>('task-status');assertCurrent()
     if(drained.active||responseOwners.size)throw Error('本地任务尚未排空，请稍后重试')
     await service.call('close');workerClosed=true;assertCurrent()
@@ -404,6 +407,8 @@ async function launch() {
   })
   await novelImport.initialize()
   draftJournal = new DraftJournal(dataRoot,metadataWrites)
+  readerFonts = new ReaderFontStore(dataRoot, { request: electronFontRequest() })
+  void readerFonts.list().catch(() => undefined)
   protocol.handle("shakeink", async request => {
     const url = new URL(request.url)
     if (!["GET", "HEAD"].includes(request.method)) return new Response(null, { status: 403 })
@@ -425,6 +430,8 @@ async function launch() {
         return new Response(request.method==="HEAD"?null:new Uint8Array(asset.bytes),{headers:{"Content-Type":asset.mime,"Content-Length":String(asset.bytes.byteLength),"X-Content-Type-Options":"nosniff","Cache-Control":"private, max-age=31536000, immutable","Content-Security-Policy":"default-src 'none'"}})
       }catch{return new Response(null,{status:404})}
     }
+    // docs/613: downloaded reader fonts (only catalogue ids that are downloaded; file names come from the catalogue)
+    if(url.pathname.startsWith("/reader-fonts/")){try{return await businessGate.run(()=>readerFonts.response(url,request.method))}catch{return new Response(null,{status:404})}}
     return staticUiResponse(request,join(app.getAppPath(),"out"))
   })
   const localFontsAllowed = (contents: Electron.WebContents | null, permission: string, details: { isMainFrame: boolean; requestingUrl?: string }) => permission === "local-fonts" && !!window && contents === window.webContents && details.isMainFrame && details.requestingUrl === "shakeink://app/"
@@ -451,6 +458,7 @@ async function launch() {
       novelImportSourcePicker.cancel()
       await novelImport?.drainPdfWork?.()
       await novelImport?.close()
+      if(readerFonts)await readerFonts.cancelAll()
       if(window){recoveryExports.cancelWindow(`${window.webContents.id}:`);fileExports.cancelWindow(`${window.webContents.id}:`);configurationFiles.cancelWindow(`${window.webContents.id}:`);modelConfiguration.cancelOwner(String(window.webContents.id));avatarAssets.cancelOwner(String(window.webContents.id))}
       const drained=businessGate.close()
       conversationDirectories.revokeAll()
@@ -759,6 +767,14 @@ function registerIpc() {
     active();currentWindow!.webContents.setZoomFactor(state.settings.appearance.zoom)
     send({type:"state",state});return state
   })
+  // docs/613: reader font downloads. Progress is pushed to the requesting window only.
+  ipcMain.handle("desktop:reader-font-list", async event => { trusted(event); return businessGate.run(() => readerFonts.list()) })
+  ipcMain.handle("desktop:reader-font-install", async (event, id) => {
+    trusted(event); const fontId = z.string().regex(/^[a-z0-9-]{1,64}$/).parse(id); const contents = event.sender
+    try { return await businessGate.run(() => readerFonts.install(fontId, String(contents.id), percent => { if (!contents.isDestroyed()) contents.send("desktop:reader-font-progress", { id: fontId, percent }) })) }
+    catch (error) { return { error: error instanceof ReaderFontError ? error.code : "FONT_WRITE" } }
+  })
+  ipcMain.handle("desktop:reader-font-cancel", async (event, id) => { trusted(event); readerFonts.cancel(z.string().regex(/^[a-z0-9-]{1,64}$/).parse(id), String(event.sender.id)) })
   ipcMain.handle("desktop:command", async (event, id) => { trusted(event); await executeCommand(z.string().max(100).parse(id),true) })
   ipcMain.handle("desktop:open-project-repository", async event => { trusted(event); await shell.openExternal(PROJECT_REPOSITORY_URL) })
   ipcMain.handle("desktop:cancel", async (event, id) => { trusted(event); z.uuid().parse(id); const active = responseOwners.get(id); if (active?.owner === event.sender.id) await active.cancel() })
@@ -939,6 +955,7 @@ async function createWindow() {
     appPrompts.cancelAll()
     recoveryExports.cancelWindow(`${ownerId}:`)
     fileExports.cancelWindow(`${ownerId}:`)
+    readerFonts?.releaseOwner(String(ownerId))
     configurationFiles.cancelWindow(`${ownerId}:`)
     if(draftSession?.owner===ownerId){void workLease?.cancel().catch(()=>{});draftSession.release();draftSession=null}
     authority.revokeOwner(String(ownerId))

@@ -1,0 +1,41 @@
+{
+  "note": "docs/612 阅读设置 · 正文字体。上游 OFL 1.1 字体，仅由 TTF 无损转为 WOFF2（fontTools，未子集化、未改名、未修改字形），随安装包离线加载。",
+  "fonts": [
+    {
+      "file": "ZhuqueFangsong-Regular.woff2",
+      "family": "Zhuque Fangsong (technical preview)",
+      "label": "朱雀仿宋（预览测试版）",
+      "version": "v0.212",
+      "source": "https://github.com/TrionesType/zhuque/releases/download/v0.212/ZhuqueFangsong-v0.212.zip",
+      "originalFile": "ZhuqueFangsong-Regular.ttf",
+      "license": "SIL Open Font License 1.1",
+      "licenseFile": "ZhuqueFangsong-OFL.txt",
+      "sha256": "121f7dba4905f621714f0bf49ee912f037b100968b8d6c3f854a362908452ee5",
+      "bytes": 4805356
+    },
+    {
+      "file": "SmileySans-Oblique.woff2",
+      "family": "Smiley Sans",
+      "label": "得意黑",
+      "version": "v2.0.1",
+      "source": "https://github.com/atelier-anchor/smiley-sans/releases/download/v2.0.1/smiley-sans-v2.0.1.zip",
+      "originalFile": "SmileySans-Oblique.ttf",
+      "license": "SIL Open Font License 1.1",
+      "licenseFile": "SmileySans-OFL.txt",
+      "sha256": "c9ff1ac4830535053e0d9c0fabd3c2de7d04395ba22648c678de7853681717bf",
+      "bytes": 1151756
+    },
+    {
+      "file": "LXGWWenKai-Regular.woff2",
+      "family": "LXGW WenKai",
+      "label": "霞鹜文楷",
+      "version": "v1.530",
+      "source": "https://github.com/lxgw/LxgwWenKai/releases/download/v1.530/LXGWWenKai-Regular.ttf",
+      "originalFile": "LXGWWenKai-Regular.ttf",
+      "license": "SIL Open Font License 1.1",
+      "licenseFile": "LXGWWenKai-OFL.txt",
+      "sha256": "eceaed03d2c4721ee19d733b4318c75fecf999b9dd2d114df977f4ade03e7023",
+      "bytes": 8098996
+    }
+  ]
+}
