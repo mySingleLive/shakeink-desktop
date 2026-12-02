@@ -6074,6 +6074,44 @@
       "真实目标": "docs/612-selection-ai-toolbar-evidence/real-target-report.json：仅 SA612-R08（无模型禁用）通过，驱动在添加脚本模型一步超时，其余 Electron 项未执行；真实供应商模型由用户验收",
       "代码审核": "docs/612-selection-ai-toolbar-code-review.md"
     }
+  },
+  {
+    "id": "WC-614",
+    "requirement": "世界线时间线画布美化：背景圆点与时间刻度线对齐（格距为刻度间距整数等分，平移缩放后保持）；标尺刻度向画布延伸 1px 背景虚线，位于时期条与时间轴之下；悬停刻度日期时日期与延伸线同时高亮（中性前景色）；标尺下沿关键事件刻度（仅关键，事件类型色）；时间线卡片与子事件已展开的家族框使用中性投影标准档，悬停加深，无彩色发光/内阴影，事件表格与时间点不变（用户 2026-11-29 批准设计稿第 5 轮）",
+    "source": [
+      "docs/614-worldline-canvas-polish-research.md",
+      "design/worldline-canvas-polish/index.html（第 5 轮，已批准）",
+      "docs/614-worldline-canvas-polish-plan.md",
+      "docs/614-worldline-canvas-polish-cases.md",
+      "docs/implementation-boundaries.md（USER-2026-11-29-WORLDLINE-CANVAS-POLISH）"
+    ],
+    "implementation": [
+      "src/lib/planning/timeline-canvas.ts（canvasGrid、gridTransform、keyTickMarks）",
+      "src/lib/planning/timeline.ts（timelineTickStep，timelineTicks 输出不变）",
+      "src/components/content/planning/worldline/EventTimeline.tsx（Ruler 延伸线/刻度悬停/关键刻度、标点层、时期衬底）",
+      "src/components/content/planning/worldline/worldline.module.css",
+      "src/app/globals.css（--canvas-mark、--tick-guide、--tl-card-shadow*、--tl-stack-top-shadow）"
+    ],
+    "testIds": [
+      "tests/unit/worldline-canvas-polish.test.ts WCU-01..08",
+      "tests/unit/worldline-canvas-polish-static.test.ts WCS-01",
+      "tests/browser/planning-worldline-canvas-polish.test.ts WCB-01..37（含 02b、06b、08b、11b、12b、12c、17b、17c、24b、25b、26b..26d）",
+      "~/shakeink-test-roots/worldline-ui-583-evidence/drivers/canvas-614.mjs WCE-01..07（真实 Electron，只读）"
+    ],
+    "verificationKind": "WORLDLINE_CANVAS_TARGETED",
+    "status": "implemented-targeted-verified-real-target-partial",
+    "evidence": [
+      "docs/614-worldline-canvas-polish-code-review.md",
+      "docs/614-worldline-canvas-polish-evidence/pre-change.json",
+      "docs/614-worldline-canvas-polish-evidence/regression-planning.json",
+      "docs/614-worldline-canvas-polish-evidence/real-target-report.json"
+    ],
+    "requirementEvidence": {
+      "单元": "tests/unit/worldline-canvas-polish*.test.ts 9/9 通过；planning-era-calendar 与 worldline-layout 现有用例通过",
+      "浏览器": "tests/browser/planning-worldline-canvas-polish.test.ts 37/37 通过，连续 3 次（内存夹具 + Chromium，不是 Electron 运行）",
+      "回归": "npm test 5321 项中 43 项失败（18 个文件，均与世界线无关），HEAD f73f7bc 干净副本同样失败、无新增；planning-* 浏览器（含新文件）378 项中 374 通过，失败的 CM-02/03/06/10 在 HEAD 同样失败；TSB-15 全量下偶发略超 100ms，单跑 5 次 p95 HEAD 69.6–98.6 / 本改动 74.2–85.5，不慢于 HEAD；CP-07 HEAD 已不通过（长任务 3,3,3,6,4），本改动 1,3,2,3,3，中位数持平",
+      "真实目标": "WCE-01..05、07 通过（LOTM 隔离根，两主题；planning version 与 state.json 不变）；WCE-06 稳定平移 p95 17.0–18.6ms 通过，打开后首次平移 16 次中 3 次 p95 33ms（HEAD 14 次中 0 次）未完全消除，记为未通过的观察项"
+    }
   }
   ],
   "developmentRecordUpdated": "2026-10-09",

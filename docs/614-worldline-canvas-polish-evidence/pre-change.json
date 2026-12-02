@@ -1,0 +1,27 @@
+{
+ "source": "HEAD f73f7bc, F60 fixture, before docs/614 changes (2026-12-01)",
+ "values": {
+  "ink.tableCollapsed": "none",
+  "ink.tableClicked": {
+   "shadow": "rgba(0, 0, 0, 0.6) 0px 8px 24px -8px",
+   "sel": true,
+   "open": "true"
+  },
+  "ink.editing": "color(srgb 0.54902 0.768627 0.541176 / 0.12) 0px 0px 0px 3px, rgba(0, 0, 0, 0.6) 0px 8px 24px -8px",
+  "paper.tableCollapsed": "none",
+  "paper.tableClicked": {
+   "shadow": "rgba(96, 74, 38, 0.14) 0px 8px 24px -8px",
+   "sel": true,
+   "open": "true"
+  },
+  "paper.editing": "color(srgb 0.247059 0.482353 0.239216 / 0.12) 0px 0px 0px 3px, rgba(96, 74, 38, 0.14) 0px 8px 24px -8px"
+ },
+ "cp07LongTasksHead": [
+  3,
+  3,
+  3,
+  6,
+  4
+ ],
+ "realTargetPanBaseline": "~/shakeink-test-roots/worldline-ui-583-evidence/614/base-r2/report.json (pan p95 17.5-17.6 ms)"
+}

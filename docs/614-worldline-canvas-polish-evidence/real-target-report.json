@@ -1,0 +1,158 @@
+{
+ "driver": "~/shakeink-test-roots/worldline-ui-583-evidence/drivers/canvas-614.mjs (copy-free, read-only; isolated root worldline-ui-599, work LOTM-587-wg-r1, 1062 events; LotmVerification.app Electron; window 1860×1200, fullscreen content, lane 1130px)",
+ "final": {
+  "run": "614/final-r1",
+  "pass": true,
+  "checks": [
+   {
+    "name": "WCE-04 ink band pixels unchanged",
+    "pass": true
+   },
+   {
+    "name": "WCE-04 paper band pixels unchanged",
+    "pass": true
+   },
+   {
+    "name": "WCE-02 first",
+    "pass": true
+   },
+   {
+    "name": "WCE-02 pan",
+    "pass": true
+   },
+   {
+    "name": "WCE-02 zoom2",
+    "pass": true
+   },
+   {
+    "name": "WCE-02 zoom3",
+    "pass": true
+   },
+   {
+    "name": "WCE-02 zoom4",
+    "pass": true
+   },
+   {
+    "name": "WCE-04 period covers guide",
+    "pass": true
+   },
+   {
+    "name": "WCE-03 ink tick hover",
+    "pass": true
+   },
+   {
+    "name": "WCE-03 paper tick hover",
+    "pass": true
+   },
+   {
+    "name": "WCE-05 ink card shadow = S0",
+    "pass": true
+   },
+   {
+    "name": "WCE-05 ink frame shadow = S0",
+    "pass": true
+   },
+   {
+    "name": "WCE-01 ink dots + key ticks",
+    "pass": true
+   },
+   {
+    "name": "WCE-05 paper card shadow = S0",
+    "pass": true
+   },
+   {
+    "name": "WCE-05 paper frame shadow = S0",
+    "pass": true
+   },
+   {
+    "name": "WCE-01 paper dots + key ticks",
+    "pass": true
+   },
+   {
+    "name": "state.json unchanged",
+    "pass": true
+   },
+   {
+    "name": "version unchanged",
+    "pass": true
+   },
+   {
+    "name": "no page errors",
+    "pass": true
+   }
+  ],
+  "panFirstP95": 18.4,
+  "panP95": [
+   18.6,
+   18,
+   17,
+   18.2,
+   18.1
+  ],
+  "zoomP95": [
+   44.4,
+   39.6,
+   43.4
+  ]
+ },
+ "baselines": {
+  "base-r2 (HEAD build, 2026-12-01)": "pan p95 17.6, 17.5, 17.5",
+  "base-r3": "pan p95 17.6, 16.9, 17.4; zoom p95 73.6, 74.3, 73.2"
+ },
+ "WCE-06 first-pan investigation": {
+  "finding": "With the first implementation the first pan after opening had p95 ≈ 33 ms in 9 of 12 launches (HEAD build: 18 ms in 16 of 16). Hiding layers one at a time: only hiding the key-event ticks removed it (6 of 6). Fix: key ticks inside one box moved by a transform (EventTimeline.tsx Ruler, .keyTicks), so a pan frame no longer rewrites every tick's left.",
+  "HEAD first pan p95": [
+   17.6,
+   18.6,
+   18.2,
+   18.4,
+   17.8,
+   18.4,
+   18.5,
+   18.6,
+   17.8,
+   18.1,
+   18.6,
+   18.3,
+   17.6,
+   17.8
+  ],
+  "before fix first pan p95": [
+   18.5,
+   18.6,
+   18.3,
+   18.7,
+   18.2,
+   33.4,
+   33.4,
+   33.3,
+   33.1,
+   33.3,
+   18.1,
+   31.5
+  ],
+  "after fix first pan p95": [
+   18.5,
+   33.3,
+   18.4,
+   18.6,
+   18.4,
+   18.4,
+   18.2,
+   18.1,
+   18.2,
+   33.3,
+   18.7,
+   33.3,
+   18.2,
+   18.8,
+   18.4,
+   18.5
+  ],
+  "long tasks during first pan (after fix vs HEAD)": "2 long tasks of 58–71 ms on both builds in every launch (startup work, same on HEAD)",
+  "verdict": "First pan ≥ 25 ms: HEAD 0 of 14; first implementation 6 of 12; after the key-tick fix 3 of 16. The remaining launches are at HEAD level (17.6–18.8 ms). Steady pans after the first: p95 17.0–18.6 ms (within +3 ms of the 17.6 ms baseline). The first-pan spike is reduced but not gone: an open observation, not a pass."
+ },
+ "WCE-07 zoom": "zoom step p95 39.6–44.4 ms after the change; HEAD build same day (head-same-1/2) 39.6–44.4 ms; earlier baseline base-r3 73–74 ms (different day). Not slower.",
+ "writes": "planning version 8 before and after every run; state.json mtime unchanged; second theme by <html> class only",
+ "screenshots": "~/shakeink-test-roots/worldline-ui-583-evidence/614/final-r1/{timeline-ink,timeline-paper,tick-hover-ink,tick-hover-paper}.png (outside the repo: they show real event titles)"
+}
