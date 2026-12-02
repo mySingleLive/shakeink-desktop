@@ -29,7 +29,8 @@ import {
   type ZoomLevel,
   type ZoomPlan,
 } from "@/lib/planning/worldline-layout";
-import { layoutTimelineCards, timelineTicks } from "@/lib/planning/timeline";
+import { layoutTimelineCards, timelineTicks, timelineTickStep } from "@/lib/planning/timeline";
+import { canvasGrid, gridTransform, keyTickMarks } from "@/lib/planning/timeline-canvas";
 import type { ViewportStore, ZoomNoteStore } from "@/lib/planning/worldline-viewport";
 import { EventCard, WorldlineCardContext } from "./EventCard";
 import { EventPoint } from "./EventPoint";
@@ -91,20 +92,43 @@ const POINT_DOUBLE_MS = 400;
 const CARD_DOUBLE_MS = 500;
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 
-/** The time ruler; a component of its own so the render-count case can see it re-render on every window change. */
-function Ruler({ ticks, toX, label, hot }: { ticks: readonly number[]; toX(t: number): number; label(t: number): string; hot?: { x: number; text: string; ec: string } | null }) {
+/** The time ruler; a component of its own so the render-count case can see it re-render on every window change.
+ * docs/614: it also draws each tick's guide line down the timeline (a sibling layer under the periods and the lane), the
+ * key-event ticks, and owns the tick hover, so hovering a date renders only the ruler. */
+function Ruler({ ticks, toX, label, hot, keys, keyShift, dimmed, hotId, viewY }: {
+  ticks: readonly number[]; toX(t: number): number; label(t: number): string; hot?: { x: number; text: string; ec: string } | null;
+  /** Key ticks with their ruler x; `keyShift` is the x of a time that changes only once per window of panning. */
+  keys: readonly { id: string; x: number; ec: string }[]; keyShift: number; dimmed(id: string): boolean; hotId: string | null; viewY: number;
+}) {
   renderProbe("Ruler");
+  const [tickHover, setTickHover] = useState<number | null>(null);
+  // A hovered tick that left the window (pan, zoom) lights nothing; derived, never reset during render.
+  const hotTick = tickHover !== null && ticks.includes(tickHover) ? tickHover : null;
+  const hotAttr = (t: number) => (t === hotTick ? { "data-tick-hot": "" } : {});
   return (
-    <div className={s.ruler} data-ruler="">
-      {ticks.map((t) => (
-        <span key={t} style={{ left: toX(t) }}>{label(t)}</span>
-      ))}
-      {/* docs/592 R6: the hovered event's time on the ruler. */}
-      {hot && <span data-ruler-hot="" className={s.rulerHot} style={{ left: hot.x, "--ec": hot.ec } as React.CSSProperties}>{hot.text}</span>}
-    </div>
+    <>
+      {/* A label that unmounts under the pointer (pan, zoom) sends no pointerleave; leaving the ruler clears the hover. */}
+      <div className={s.ruler} data-ruler="" onPointerLeave={() => setTickHover(null)}>
+        {ticks.map((t) => (
+          <span key={t} data-tick={t} {...hotAttr(t)} style={{ left: toX(t) }} onPointerEnter={() => setTickHover(t)} onPointerLeave={() => setTickHover((h) => (h === t ? null : h))}>{label(t)}</span>
+        ))}
+        {/* Key ticks sit at fixed x inside a box moved by one transform, so a pan frame writes one style, not one per tick. */}
+        <div className={s.keyTicks} style={{ transform: `translateX(${keyShift}px)` }}>
+          {keys.map((k) => (
+            <i key={k.id} data-key-tick={k.id} className={`${s.keyTick} ${dimmed(k.id) ? s.keyDim : ""} ${hotId === k.id ? s.keyHot : ""}`} style={{ left: k.x - keyShift, "--ec": k.ec } as React.CSSProperties} />
+          ))}
+        </div>
+        {/* docs/592 R6: the hovered event's time on the ruler. */}
+        {hot && <span data-ruler-hot="" className={s.rulerHot} style={{ left: hot.x, "--ec": hot.ec } as React.CSSProperties}>{hot.text}</span>}
+      </div>
+      <div data-tick-guides="" className={s.tickGuides} aria-hidden>
+        <div style={{ transform: `translateY(${((viewY % 8) + 8) % 8}px)` }}>
+          {ticks.map((t) => <i key={t} data-tick-guide={t} {...hotAttr(t)} style={{ left: toX(t) }} />)}
+        </div>
+      </div>
+    </>
   );
 }
-
 
 /** docs/577 §4, §10–§11, §15 / docs/580 §5.2, §7.2: the timeline canvas. Families are packed in world coordinates by
  * timelineStep; panning only moves the plane (translateX) and never re-lays out, so cards keep their y. The window
@@ -553,6 +577,12 @@ export function EventTimeline({
     [view.start, view.span, width, ctx.adapter.calendar],
   );
   const toX = (t: number) => PAD + (t - view.start) * scale;
+  // docs/614: the dot grid divides the tick step and is anchored on the first tick at or after the window start (present
+  // even when it lies outside the window), so a column of dots sits on every tick line.
+  const tickStep = width > 0 ? timelineTickStep(view.span, ctx.adapter.calendar, width) : 0;
+  const tickOrigin = tickStep > 0 ? Math.ceil(view.start / tickStep) * tickStep : view.start;
+  const grid = canvasGrid(tickStep * scale, toX(tickOrigin));
+  const gridAt = gridTransform(grid, view.y);
   const node = (id: string): TreeNode | undefined => shown.byId.get(id);
   // The minimap is 420px, or the panel width minus margins on a narrow panel (worldline.module.css).
   const miniWidth = width > 0 ? Math.min(MINIMAP_WIDTH, width + 2 * PAD - 24) : MINIMAP_WIDTH;
@@ -670,6 +700,12 @@ export function EventTimeline({
     }
     return { nodes: out, hidden };
   }, [tree, packedFamilies, built, mini, markH, dimmed]);
+  // docs/614: 关键 events on the ruler, from the (filtered) tree, whatever the zoom level makes of their cards.
+  const keyEvents = useMemo(() => {
+    const out: { id: string; start: number; ec: string }[] = [];
+    for (const n of shown.byId.values()) if (n.start !== null && n.event.importance === 3) out.push({ id: n.id, start: n.start, ec: `var(${CATEGORY_VAR[n.event.category]})` });
+    return out.sort((a, b) => a.start - b.start);
+  }, [shown]);
   // Code review P2: no hover marks while a time drag is in progress (the card keeps no stale highlight).
   const shownHover = timeDrag.preview ? null : hover;
   const hotNode = shownHover ? shown.byId.get(shownHover) : undefined;
@@ -735,7 +771,17 @@ export function EventTimeline({
       onPointerCancel={() => { if (drag.current?.active) restorePan(drag.current); drag.current = null; }}
       onAuxClickCapture={(e) => { if (e.button === 1) { e.preventDefault(); e.stopPropagation(); } }}
     >
-      <Ruler ticks={ticks} toX={toX} label={(t) => ctx.adapter.label(t, view.span)} hot={hotMark} />
+      <Ruler
+        ticks={ticks}
+        toX={toX}
+        label={(t) => ctx.adapter.label(t, view.span)}
+        hot={hotMark}
+        viewY={view.y}
+        keys={width > 0 ? keyTickMarks(keyEvents, view.start, view.span, toX, shownHover) : []}
+        keyShift={toX(Math.floor(view.start / view.span) * view.span)}
+        dimmed={dimmed}
+        hotId={shownHover}
+      />
       <div className={s.periodsRow}>
         {periods.map((p) => {
           const right = width + PAD, a = toX(p.start), b = p.end === null ? Infinity : toX(p.end);
@@ -743,8 +789,9 @@ export function EventTimeline({
           if (r <= l) return null;
           const clippedStart = a < PAD, clippedEnd = b > right, roomy = r - l >= 64;
           return (
+            <div key={p.id} style={{ display: "contents" }}>
+            <i data-period-under="" className={s.periodUnder} style={{ left: l, width: r - l }} />
             <div
-              key={p.id}
               data-period={p.id}
               className={`${s.periodBand} ${p.end === null ? s.periodOpen : ""}`}
               style={{ left: l, width: r - l, "--pc": `var(--chart-${periodColor(p.id)})`, borderLeftStyle: clippedStart ? "dashed" : "solid", borderRightStyle: clippedEnd ? "dashed" : "solid" } as React.CSSProperties}
@@ -765,6 +812,7 @@ export function EventTimeline({
               {p.mutable && p.end !== null && !clippedEnd && roomy && (
                 <button aria-label={`调整${p.title}结束`} className={`${s.periodEdge} ${s.periodEdgeEnd}`} onPointerDown={(ev) => { if (ev.button === 0 && !space.current) timeDrag.startPeriod(ev, p.id, "end"); }}>│</button>
               )}
+            </div>
             </div>
           );
         })}
@@ -841,6 +889,14 @@ export function EventTimeline({
         onPointerOver={(e) => hoverAt(e.target)}
         onPointerLeave={() => setHover(null)}
       >
+        <div
+          data-canvas-grid=""
+          data-tick-step={tickStep}
+          data-tick-origin={tickOrigin}
+          className={s.canvasGrid}
+          aria-hidden
+          style={{ "--cell": `${grid.cell}px`, transform: `translate(${gridAt.x}px, ${gridAt.y}px)` } as React.CSSProperties}
+        />
         <WorldlineCardContext.Provider value={cardCtx}>
         <div ref={plane} data-timeline-plane="" className={s.plane} style={{ transform: `translate(${step.translateX + PAD}px, ${view.y}px)`, height: (step.state.packed?.bottom ?? 0) + 120 }}>
           {step.elements.map((el) => {

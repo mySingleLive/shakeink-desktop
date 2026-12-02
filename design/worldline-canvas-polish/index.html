@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>docs/614 设计稿 · 世界线时间线画布美化（背景标点 / 事件刻度 / 卡片阴影）</title>
+<style>
+/* Theme values copied from src/app/globals.css (.ink 玄墨 / .paper 宣纸). NEW tokens are marked. */
+.ink{--background:#0d0b0a;--foreground:#ece7e1;--card:#141110;--popover:#171312;--primary:#e07a5f;--muted:#181413;--muted-foreground:#9a918a;--border:rgba(255,248,240,.09);--input:rgba(255,248,240,.13);--shadow-2:0 8px 24px -8px rgba(0,0,0,.6);
+ --event-conflict:#e8735f;--event-scheme:#d9ab5b;--event-reveal:#67b6cc;--event-relation:#cf8bbd;--event-growth:#8cc48a;--event-change:#a08cf0;--event-other:#8d837c;
+ /* NEW */--canvas-mark:rgba(255,248,240,.11);--tick-guide:rgba(255,248,240,.13);
+ /* 审核第 3 轮：只用中性黑色投影，没有彩色外发光，也没有内发光/亮边。 */
+ --tl-card-shadow:0 1px 2px rgba(0,0,0,.7),0 4px 10px -2px rgba(0,0,0,.75),0 16px 32px -8px rgba(0,0,0,.95);
+ --tl-card-shadow-hover:0 2px 4px rgba(0,0,0,.75),0 8px 16px -4px rgba(0,0,0,.8),0 26px 48px -10px rgba(0,0,0,1);
+ --tl-card-shadow-strong:0 2px 3px rgba(0,0,0,.75),0 6px 14px -2px rgba(0,0,0,.85),0 24px 46px -8px rgba(0,0,0,1);
+ --tl-card-shadow-strong-hover:0 3px 6px rgba(0,0,0,.8),0 10px 20px -4px rgba(0,0,0,.9),0 34px 60px -10px rgba(0,0,0,1)}
+.paper{--background:#f4edda;--foreground:#2b251b;--card:#faf5e8;--popover:#fcf8ee;--primary:#b03524;--muted:#eae1c8;--muted-foreground:#7d7157;--border:#d8cba6;--input:#cfc29b;--shadow-2:0 8px 24px -8px rgba(96,74,38,.14);
+ --event-conflict:#bf4633;--event-scheme:#8f6721;--event-reveal:#29788e;--event-relation:#a2538d;--event-growth:#3f7b3d;--event-change:#6f5bd0;--event-other:#776d66;
+ /* NEW */--canvas-mark:rgba(43,37,27,.14);--tick-guide:rgba(43,37,27,.17);
+ --tl-card-shadow:0 1px 2px rgba(96,74,38,.2),0 4px 8px -2px rgba(96,74,38,.18),0 14px 28px -8px rgba(96,74,38,.38);
+ --tl-card-shadow-hover:0 2px 4px rgba(96,74,38,.22),0 8px 16px -4px rgba(96,74,38,.22),0 24px 44px -10px rgba(96,74,38,.48);
+ --tl-card-shadow-strong:0 2px 3px rgba(96,74,38,.24),0 6px 12px -2px rgba(96,74,38,.22),0 20px 40px -8px rgba(96,74,38,.5);
+ --tl-card-shadow-strong-hover:0 3px 6px rgba(96,74,38,.26),0 10px 20px -4px rgba(96,74,38,.26),0 32px 56px -12px rgba(96,74,38,.58)}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:var(--background);color:var(--foreground);font:13px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+/* review bar: design-review only, not part of the product */
+.review{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;min-height:40px;padding:6px 18px;background:#000;color:#bbb;font-size:12px}
+.review .grp{display:inline-flex;align-items:center;gap:4px}.review b{color:#fff;font-weight:600;margin-right:2px}
+.review button{padding:2px 9px;border:1px solid #444;border-radius:6px}
+.review button[aria-pressed=true]{background:#fff;color:#000}.review .note{margin-left:auto;color:#888}
+.panel{display:flex;flex-direction:column;height:calc(100% - 40px);padding:14px 24px 0}
+h1{margin:0 0 8px;font-size:20px;font-weight:600;letter-spacing:.04em}
+.status{display:flex;gap:14px;min-height:22px;margin:0 0 8px;color:var(--muted-foreground);font-size:12px}
+
+/* ---------- timeline (worldline.module.css; NEW parts marked) ---------- */
+.timeline{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;border-top:1px solid var(--border);overflow:hidden}
+.ruler{position:relative;flex:none;height:26px;border-bottom:1px solid var(--border)}
+.ruler span{position:absolute;top:6px;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-variant-numeric:tabular-nums;color:var(--muted-foreground)}
+.ruler span::after{content:"";position:absolute;left:50%;top:16px;width:1px;height:4px;background:var(--input)}
+/* NEW 4.2: time ticks one step longer and muted, so the event ticks read above them. */
+.on-ticks .ruler span::after{height:5px;top:15px;background:color-mix(in srgb,var(--muted-foreground) 40%,transparent)}
+/* NEW 4.2: event ticks hang from the ruler's bottom edge; 关键 2×10 with a 5px head, 重要 1×6 at 70%. */
+.ruler i{position:absolute;bottom:-1px;z-index:1;margin-left:-1px;width:2px;height:10px;border-radius:1px 1px 0 0;background:var(--ec);pointer-events:none;transition:opacity .15s,height .15s}
+.ruler i::before{content:"";position:absolute;left:50%;top:-3px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--ec)}
+.ruler i.i2{width:1px;margin-left:-.5px;height:6px;opacity:.7}.ruler i.i2::before{display:none}
+.ruler i.dim{opacity:.25}
+.ruler i.hot{height:14px;opacity:1}
+.ruler .rulerHot{position:absolute;top:3px;z-index:2;transform:translateX(-50%);padding:1px 8px;border-radius:9px;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;color:#fff;background:var(--ec);pointer-events:none}
+.ruler .rulerHot::after{display:none}
+.periodsRow{position:relative;flex:none;height:20px}
+.periodBand{position:absolute;top:3px;height:14px;padding:0 8px;border-radius:7px;font-size:10px;line-height:14px;white-space:nowrap;overflow:hidden;background:color-mix(in srgb,var(--pc) 22%,transparent);border-left:2px solid var(--pc)}
+.lane{position:relative;flex:1;min-height:0;overflow:clip;cursor:default;touch-action:none}
+.lane.panning{cursor:grabbing}
+/* NEW 4.1: the mark grid. 40px larger than the lane on every side and moved by (pan mod 40), so the marks follow the
+ * plane without repainting. Under the family frames (z-index 0 → -1 inside the lane's stacking context). */
+/* 审核第 5 轮: the cell is the tick spacing divided into k equal parts (k = round(spacing / 40), so about 40px), square,
+ * and the layer is shifted so a mark column sits on every tick line (see render). */
+.grid{position:absolute;inset:-120px;z-index:0;pointer-events:none;background-size:var(--cell,40px) var(--cell,40px);will-change:transform;display:none}
+.on-grid .grid{display:block}
+.mark-cross .grid{background-image:var(--cross)}
+.mark-dot .grid{background-image:radial-gradient(circle,var(--canvas-mark) 1.2px,transparent 1.6px)}
+.mark-cross .grid{background-image:var(--crossCell)}
+/* NEW 审核第 4 轮: each ruler tick continues down the canvas as a faint dashed line. The layer spans from the ruler's
+ * bottom edge to the bottom of the timeline (under the periods row and the lane), so it reads as one line from the
+ * tick. The lane never scrolls (the plane moves), so top/bottom 0 covers every row the user can pan to: the line is
+ * endless. The dash pattern shifts with the vertical pan (y mod 8) so it moves with the canvas like the marks. */
+.tickGuides{position:absolute;left:0;right:0;top:26px;bottom:0;z-index:0;pointer-events:none;overflow:hidden;display:none}
+.on-guides .tickGuides{display:block}
+.tickGuides i{position:absolute;top:-8px;bottom:0;width:1px;margin-left:-.5px;background:repeating-linear-gradient(180deg,var(--tick-guide) 0 3px,transparent 3px 8px)}
+.periodsRow,.lane{z-index:1}
+/* 审核第 5 轮: the tick lines pass under the period bands. A band was a 22% tint over transparent, so the line showed
+ * through it; it is now the same tint over the canvas colour (opaque, same look), drawn above the line layer. */
+.periodsRow{position:relative}
+.periodBand{background:color-mix(in srgb,var(--pc) 22%,var(--background))!important}
+/* NEW 审核第 4 轮 hover: pointing at a tick label lights the label and its line together. The label takes the
+ * pointer (6px padding widens the hit area); the line goes from 13% to 55% foreground and its dashes get longer. */
+.ruler span[data-t]{padding:0 6px;border-radius:9px;cursor:default;transition:color .12s,background-color .12s}
+.ruler span[data-t].tickHot{color:var(--foreground);background:color-mix(in srgb,var(--foreground) 10%,transparent)}
+.ruler span[data-t].tickHot::after{background:var(--foreground);height:6px;top:16px}
+.tickGuides i{transition:opacity .12s}
+.tickGuides i.tickHot{background:repeating-linear-gradient(180deg,color-mix(in srgb,var(--foreground) 55%,transparent) 0 5px,transparent 5px 8px)}
+.plane{position:absolute;left:0;top:0;z-index:1;will-change:transform}
+.familyFrame{position:absolute;z-index:0;border-radius:12px;pointer-events:none;border:1px solid color-mix(in srgb,var(--ec) 22%,var(--border));background:linear-gradient(180deg,color-mix(in srgb,var(--ec) 7%,transparent),transparent 85%)}
+/* NEW 4.1 option: a family frame that covers the marks. */
+.frame-solid .familyFrame{background:linear-gradient(180deg,color-mix(in srgb,var(--ec) 7%,var(--background)),color-mix(in srgb,var(--background) 60%,transparent) 85%)}
+.track{position:absolute;z-index:1;height:3px;border-radius:2px;pointer-events:none;background:color-mix(in srgb,var(--ec) 45%,transparent)}
+.tcard{position:absolute;z-index:2}
+.tcard.open{z-index:5}
+.stamp{position:absolute;left:4px;bottom:100%;max-width:calc(100% - 4px);overflow:hidden;text-overflow:ellipsis;margin-bottom:2px;white-space:nowrap;font-size:10.5px;font-variant-numeric:tabular-nums;color:var(--muted-foreground);border-radius:5px;transition:color .15s,background .15s}
+.stamp::before{content:"";display:inline-block;width:5px;height:5px;margin-right:5px;vertical-align:1px;border-radius:50%;background:var(--ec)}
+.tcard.hot .stamp{color:#fff;background:var(--ec);padding:0 6px 0 2px}.tcard.hot .stamp::before{background:#fff}
+.hoverGuide{position:absolute;top:0;bottom:0;z-index:1;width:0;border-left:1px dashed color-mix(in srgb,var(--ec) 60%,transparent);pointer-events:none}
+.minimap{position:absolute;right:18px;bottom:14px;z-index:12;width:300px;height:80px;border-radius:10px;border:1px solid var(--border);background:color-mix(in srgb,var(--popover) 92%,transparent);box-shadow:var(--shadow-2)}
+.minimap b{position:absolute;left:90px;top:10px;width:70px;height:58px;border-radius:5px;border:1.5px solid var(--primary);background:color-mix(in srgb,var(--primary) 12%,transparent)}
+/* ---------- card (worldline.module.css) ---------- */
+.card{--ec:var(--event-other);position:relative;width:100%;border-radius:9px;border:1px solid var(--border);
+ background:linear-gradient(90deg,color-mix(in srgb,var(--ec) 13%,var(--card)),var(--card) 46%);transition:border-color .15s,box-shadow .18s,opacity .15s}
+.card::before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:3px;border-radius:0 3px 3px 0;background:var(--ec)}
+.card:hover{border-color:color-mix(in srgb,var(--ec) 40%,var(--border))}
+.head{display:flex;align-items:center;gap:9px;height:32px;padding:0 6px 0 14px;cursor:pointer;min-width:0}
+.open .head{height:42px}
+.card:not(.open)>.head{align-items:flex-start;height:auto;padding-top:7px;padding-bottom:7px}
+.ln{flex:none;display:flex;align-items:center;height:18px}
+.card:not(.open)>.head .ln>:is(.fold,.btn24){margin-block:-3px}
+.dot{flex:none;border-radius:50%;background:var(--ec)}
+.dot.i1{width:6px;height:6px}.dot.i2{width:9px;height:9px}.dot.i3{width:12px;height:12px;box-shadow:0 0 0 3px color-mix(in srgb,var(--ec) 22%,transparent)}
+.dot.dotWindow{background:transparent;border:1.5px solid var(--ec)}
+.title{flex:1;min-width:0;overflow:hidden;white-space:nowrap;margin:0;font:inherit}
+.title[data-fade]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}
+.card:not(.open) .title{height:18px;line-height:18px}
+.card:not(.open) .title[data-lines="2"]{height:36px;white-space:normal;word-break:break-all}
+.open .title{white-space:normal;font-weight:600;font-size:14px}
+.avatars{flex:none;display:inline-flex;align-items:center;padding-left:4px}
+.avatars i{display:grid;place-items:center;width:16px;height:16px;margin-left:-5px;border-radius:50%;font-style:normal;font-size:9px;font-weight:600;color:var(--background);background:color-mix(in srgb,var(--ec) 70%,var(--foreground));border:1.5px solid var(--card)}
+.avatars i:first-child{margin-left:0}.avatars i.more{width:auto;min-width:16px;padding:0 4px;border-radius:9px;background:var(--muted);color:var(--muted-foreground)}
+.kids{flex:none;padding:0 7px;border-radius:8px;border:1px solid var(--border);color:var(--muted-foreground);font-size:11px;line-height:16px}
+.fold{display:grid;place-items:center;width:20px;height:20px;margin-left:-6px;border-radius:50%;background:color-mix(in srgb,var(--ec) 12%,transparent);color:color-mix(in srgb,var(--ec) 75%,var(--foreground))}
+.fold.closed svg{transform:rotate(-90deg)}
+.btn24{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;color:var(--muted-foreground)}
+.card:not(.open)>.head .addKid{opacity:.55}
+.btn24 svg{display:block}.expandUp{transform:rotate(180deg)}
+.header .card:not(.stack){background:linear-gradient(90deg,color-mix(in srgb,var(--ec) 20%,var(--card)),color-mix(in srgb,var(--ec) 6%,var(--card)))}
+.card.hot{border-color:color-mix(in srgb,var(--ec) 70%,var(--border));box-shadow:0 0 0 2px color-mix(in srgb,var(--ec) 22%,transparent)}
+.card.sel{border-color:color-mix(in srgb,var(--ec) 70%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--ec) 14%,transparent)}
+.card.dim{opacity:.3}
+.card.open{background:linear-gradient(180deg,color-mix(in srgb,var(--ec) 11%,var(--card)),var(--card) 70px);box-shadow:var(--shadow-2)}
+.body{padding:0 16px 14px 30px}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;color:var(--muted-foreground);font-size:12px}
+.tag{padding:0 8px;border-radius:9px;color:var(--ec);background:color-mix(in srgb,var(--ec) 15%,transparent);font-weight:600}
+.when{color:var(--foreground);font-variant-numeric:tabular-nums}
+.fact{font-size:13px;line-height:1.75;color:color-mix(in srgb,var(--foreground) 88%,var(--muted-foreground))}
+.fact p{margin:0 0 8px}.fact p:last-child{margin:0}
+.people{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.who{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px 0 3px;border-radius:12px;border:1px solid var(--border);font-size:12px}
+.who i{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;font-style:normal;font-size:10px;color:var(--background);background:color-mix(in srgb,var(--ec) 65%,var(--foreground))}
+.change{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;padding:7px 10px;border-radius:8px;background:var(--muted);color:var(--muted-foreground);font-size:12px}
+.change b{color:var(--foreground)}
+/* stacked parent (docs/592 R5) */
+.stackWrap{--ec:var(--event-other);position:relative;isolation:isolate;padding-bottom:8px}
+.stackWrap::before,.stackWrap::after{content:"";position:absolute;pointer-events:none;border:1px solid color-mix(in srgb,var(--ec) 26%,var(--border))}
+.stackWrap::before{z-index:-1;left:8px;right:8px;top:4px;bottom:4px;border-radius:11px;background:color-mix(in srgb,var(--ec) 13%,var(--card))}
+.stackWrap::after{z-index:-2;left:16px;right:16px;top:8px;bottom:0;border-radius:10px;background:color-mix(in srgb,var(--ec) 7%,var(--card));border-color:color-mix(in srgb,var(--ec) 16%,var(--border))}
+.card.stack{border-radius:12px;border-color:color-mix(in srgb,var(--ec) 38%,var(--border));background:linear-gradient(90deg,color-mix(in srgb,var(--ec) 22%,var(--card)),color-mix(in srgb,var(--ec) 7%,var(--card)))}
+.card.stack:not(.open)>.head{padding-top:10px;padding-bottom:10px}.card.stack .title{font-weight:600}.card.stack::before{top:9px;bottom:9px}
+
+/* NEW 4.3: timeline card shadows. A contact shadow plus a soft drop; hover one step deeper, no movement. State rings
+ * (hot / selected) are written before the shadow so both show. Open cards keep their deeper float shadow. */
+.on-shadow{--s:var(--tl-card-shadow);--sh:var(--tl-card-shadow-hover)}
+.on-shadow.strong{--s:var(--tl-card-shadow-strong);--sh:var(--tl-card-shadow-strong-hover)}
+.on-shadow .tcard .card{box-shadow:var(--s)}
+.on-shadow .tcard .card:hover{box-shadow:var(--sh)}
+.on-shadow .tcard .card.hot{box-shadow:0 0 0 2px color-mix(in srgb,var(--ec) 22%,transparent),var(--sh)}
+.on-shadow .tcard .card.sel{box-shadow:0 0 0 3px color-mix(in srgb,var(--ec) 14%,transparent),var(--s)}
+.on-shadow .tcard .card.open{box-shadow:var(--sh),var(--shadow-2)}
+/* 审核第 3 轮: the frame round a parent whose children are shown carries the same shadow (outer shadow only, so the
+ * frame stays see-through and the marks still show inside it). */
+.on-shadow .familyFrame{box-shadow:var(--s)}
+/* the peeking sheets of a stacked parent carry a lighter copy, so the stack reads as paper on paper */
+.on-shadow .tcard .stackWrap::after{box-shadow:var(--s)}
+.on-shadow .tcard .stackWrap .card.stack{box-shadow:0 1px 3px rgba(96,74,38,.28)}
+.on-shadow.ink .tcard .stackWrap .card.stack{box-shadow:0 2px 4px rgba(0,0,0,.6)}
+
+/* review: 卡片全览 view (all seven types, collapsed / parent / expanded, plus every state) on the same canvas marks */
+.view[hidden]{display:none!important}
+.catalog{position:relative;flex:1;min-height:0;overflow:auto;border-top:1px solid var(--border);padding:22px 24px 60px}
+.on-grid.mark-cross .catalog{background-image:var(--cross);background-size:40px 40px;background-attachment:local}
+.on-grid.mark-dot .catalog{background-image:radial-gradient(circle,var(--canvas-mark) 1.2px,transparent 1.6px);background-size:40px 40px;background-attachment:local}
+.catalog section{position:relative;z-index:1;margin:0 0 26px}
+.catalog h2{margin:0 0 14px;font-size:12px;font-weight:600;letter-spacing:.08em;color:var(--muted-foreground)}
+.row{display:grid;grid-template-columns:72px 230px 230px 320px;gap:30px 28px;align-items:start}
+.row>.lbl{padding-top:20px;font-size:12px;color:var(--muted-foreground)}
+.row .tcard,.states .tcard{position:relative;margin-top:16px}
+.states{display:flex;flex-wrap:wrap;gap:34px 28px;align-items:flex-start}
+.states figure{margin:0;width:230px}
+.states figcaption{margin-top:12px;font-size:11px;color:var(--muted-foreground)}
+.famDemo{position:relative;height:280px}
+.famDemo .tcard{position:absolute;margin:0}
+/* The product sizes a collapsed card to its head (collapsedCardWidth); the sample does the same with max-content. */
+.tcard:not(.open):not(:has(.stack)){width:max-content!important;min-width:230px;max-width:420px}
+.tcard:has(.stack){width:max-content!important;min-width:250px;max-width:400px}
+.tcard.open{width:320px!important}
+.row{grid-template-columns:72px 330px 400px 320px}
+@media (prefers-reduced-motion:reduce){.card,.ruler i,.ruler span,.tickGuides i{transition:none}}
+</style>
+</head>
+<body class="ink on-grid mark-cross on-ticks ticks-key on-shadow on-guides">
+<div class="review" role="toolbar" aria-label="设计审核开关（不进入产品）">
+  <span class="grp"><b>视图</b><button data-view="tl" aria-pressed="true">时间线</button><button data-view="cat">卡片全览</button></span>
+  <span class="grp"><b>主题</b><button data-set="theme" data-v="ink" aria-pressed="true">玄墨</button><button data-set="theme" data-v="paper">宣纸</button></span>
+  <span class="grp"><b>① 背景标点</b><button data-tog="on-grid" aria-pressed="true">开</button><button data-set="mark" data-v="mark-cross" aria-pressed="true">十字 +</button><button data-set="mark" data-v="mark-dot">圆点</button><button data-tog="frame-solid">家族框遮住标点</button></span>
+  <span class="grp"><b>② 事件刻度</b><button data-tog="on-ticks" aria-pressed="true">开</button><button data-set="ticks" data-v="ticks-key" aria-pressed="true">仅关键</button><button data-set="ticks" data-v="ticks-both">关键+重要</button></span>
+  <span class="grp"><b>③ 卡片阴影</b><button data-tog="on-shadow" aria-pressed="true">开</button><button data-tog="strong">更强</button></span>
+  <span class="grp"><b>④ 刻度延伸线</b><button data-tog="on-guides" aria-pressed="true">开</button></span>
+  <span class="note">拖动画布平移 · 滚轮缩放 · 悬停卡片看刻度联动</span>
+</div>
+<div class="panel">
+  <h1>世界线</h1>
+  <div class="status"><span id="range"></span><span>示例数据，仅用于设计审核</span></div>
+  <div class="timeline view" id="v-tl">
+    <div class="ruler" id="ruler"></div>
+    <div class="tickGuides" id="guides" aria-hidden="true"></div>
+    <div class="periodsRow" id="periods"></div>
+    <div class="lane" id="lane">
+      <div class="grid" id="grid"></div>
+      <div class="plane" id="plane"></div>
+      <i class="hoverGuide" id="guide" hidden></i>
+      <div class="minimap"><b></b></div>
+    </div>
+  </div>
+  <div class="catalog view" id="v-cat" hidden><div id="catBody"></div></div>
+</div>
+<script>
+// Synthetic sample events (design review only). t in days; imp 1 一般 / 2 重要 / 3 关键.
+const C = ["conflict","scheme","reveal","relation","growth","change","other"];
+const EV = [
+  {id:"a",t:12,imp:3,c:0,title:"示例事件 A · 关键冲突",kids:3,top:40,people:2},
+  {id:"a1",t:20,imp:1,c:0,title:"子事件 A-1",top:96,people:1},
+  {id:"a2",t:34,imp:2,c:3,title:"子事件 A-2 · 关系变化",top:146},
+  {id:"b",t:48,imp:2,c:2,title:"示例事件 B · 揭示",top:40,people:4},
+  {id:"c",t:63,imp:3,c:1,title:"示例事件 C · 谋划（层叠）",kids:4,top:120,stack:true},
+  {id:"d",t:80,imp:1,c:6,title:"示例事件 D",top:40},
+  {id:"e",t:94,imp:3,c:4,title:"示例事件 E · 成长",top:190,open:true,people:2,change:true},
+  {id:"f",t:108,imp:2,c:5,title:"示例事件 F · 转变",top:40,sel:true},
+  {id:"g",t:121,imp:1,c:2,title:"示例事件 G · 被筛选淡化",top:110,dim:true},
+  {id:"h",t:136,imp:3,c:0,title:"示例事件 H · 关键冲突",top:40},
+  {id:"i",t:150,imp:2,c:3,title:"示例事件 I",top:120},
+  {id:"j",t:166,imp:3,c:6,title:"示例事件 J · 关键",top:40},
+];
+const W = 230, PAD = 14;
+let start = 0, span = 120, y = 0, hot = null, hotTick = null;
+const lane = document.getElementById("lane"), plane = document.getElementById("plane"), grid = document.getElementById("grid");
+const ruler = document.getElementById("ruler"), guide = document.getElementById("guide");
+const px = () => (lane.clientWidth - 2*PAD) / span;
+const toX = (t) => PAD + (t - start) * px();
+const label = (t) => `第 ${Math.floor(t/30)+1} 月 ${Math.round(t%30)+1} 日`;
+const ec = (e) => `var(--event-${C[e.c]})`;
+const svg = (d, n = 16) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICON = { chev: '<path d="m6 9 6 6 6-6"/>', more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  kid: '<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M15 6a9 9 0 0 0-9 9"/><path d="M18 15v6"/><path d="M21 18h-6"/>' };
+const CAT = ["冲突","谋划","揭示","关系","成长","变故","其他"], IMP = ["一般","重要","关键"];
+const PEOPLE = ["甲","乙","丙","丁"];
+/* A complete card, mirroring EventCard.tsx: [fold] dot title [avatars] [kids] 新建子事件 展开 ⋯, and the open body
+ * (type tag · time · importance, fact, people, character changes). Sample text only. */
+function card(e){
+  const cls = ["card", e.stack?"stack":"", e.open?"open":"", e.sel?"sel":"", e.dim?"dim":"", (hot===e.id||e.hot)?"hot":""].join(" ");
+  const ppl = (e.people ?? 0);
+  const head = `<div class="head">`
+    + (e.kids ? `<span class="ln"><button class="fold ${e.stack?"closed":""}">${svg(ICON.chev,14)}</button></span>` : "")
+    + `<span class="ln"><span class="dot i${e.imp} ${e.window?"dotWindow":""}"></span></span>`
+    + `<p class="title" ${e.lines===2?'data-lines="2"':""} ${e.fade?"data-fade":""}>${e.title}</p>`
+    + (!e.open && ppl ? `<span class="ln"><span class="avatars">${PEOPLE.slice(0,Math.min(3,ppl)).map((n)=>`<i>${n}</i>`).join("")}${ppl>3?`<i class="more">+${ppl-3}</i>`:""}</span></span>` : "")
+    + (e.kids ? `<span class="ln"><span class="kids">${e.open?`${e.kids} 个子事件`:`▸ ${e.kids}`}</span></span>` : "")
+    + `<span class="ln"><button class="btn24 addKid" title="新建子事件">${svg(ICON.kid,15)}</button></span>`
+    + `<span class="ln"><button class="btn24">${svg(ICON.chev)}</button></span>`.replace("<svg", e.open ? '<svg class="expandUp"' : "<svg")
+    + `<span class="ln"><button class="btn24">${svg(ICON.more)}</button></span></div>`;
+  const body = !e.open ? "" : `<div class="body"><div class="meta"><span class="tag">${CAT[e.c]}</span><small class="when">${label(e.t)}</small><span>${IMP[e.imp-1]}</span></div>`
+    + `<div class="fact"><p>示例事件正文第一段，用来检查展开卡片的阴影、渐变底色和正文层次。</p><p>第二段示例文字。</p></div>`
+    + (ppl ? `<div class="people">${PEOPLE.slice(0,ppl).map((n)=>`<span class="who"><i>${n}</i>角色${n}</span>`).join("")}</div>` : "")
+    + (e.change ? `<div class="change"><b>角色甲</b>境界<span>示例前</span>→<span>示例后</span></div>` : "")
+    + `</div>`;
+  const c = `<div class="${cls}" style="--ec:${ec(e)}">${head}${body}</div>`;
+  return e.stack ? `<div class="stackWrap" style="--ec:${ec(e)}">${c}</div>` : c;
+}
+const tc = (e, style = "") => `<div class="tcard ${e.kids&&!e.stack?"header":""} ${e.open?"open":""} ${(hot===e.id||e.hot)?"hot":""}" data-id="${e.id}" style="--ec:${ec(e)};${style}"><span class="stamp">${e.kids&&!e.stack&&!e.noRange?`${label(e.t)} → ${label(e.t+20)}`:label(e.t)}</span>${card(e)}</div>`;
+function catalog(){
+  let h = `<section><h2>全部类型 · 收起 / 父事件（子事件已折叠，层叠） / 展开</h2><div class="row">`;
+  CAT.forEach((name, i) => {
+    const imp = [3,2,3,1,2,3,1][i], t = 10 + i * 9;
+    h += `<div class="lbl">${name}</div>`
+      + tc({id:`k${i}a`, c:i, imp, t, title:`${name}类示例事件`, people: i % 3 + 1})
+      + tc({id:`k${i}b`, c:i, imp, t, title:`${name}类父事件（层叠）`, kids: 3 + i, stack:true, people: 2})
+      + tc({id:`k${i}c`, c:i, imp, t, title:`${name}类示例事件（已展开）`, open:true, people: 2, change: i % 2 === 0});
+  });
+  h += `</div></section><section><h2>状态与变体</h2><div class="states">`;
+  const st = [
+    ["一般 · 时间窗（空心点）", {c:6, imp:1, window:true, title:"时间窗事件"}],
+    ["两行标题", {c:2, imp:2, lines:2, title:"示例事件两行标题，第二行超出时末尾渐隐示例文字", fade:true}],
+    ["悬停（外圈 + 阴影加深）", {c:0, imp:3, hot:true, title:"悬停中的事件", people:2}],
+    ["选中（外圈 + 阴影）", {c:5, imp:2, sel:true, title:"选中的事件", people:1}],
+    ["被筛选淡化", {c:3, imp:1, dim:true, title:"淡化的事件"}],
+    ["父事件 · 子事件已展开（收起）", {c:1, imp:3, kids:3, title:"父事件", people:3}],
+    ["父事件 · 子事件已展开（展开）", {c:4, imp:3, kids:2, open:true, title:"父事件（已展开）", people:2}],
+  ];
+  st.forEach(([cap, e], i) => { h += `<figure>${tc({id:`s${i}`, t: 20 + i * 4, ...e})}<figcaption>${cap}</figcaption></figure>`; });
+  h += `</div></section><section><h2>父事件 · 子事件已展开时的家族框（与卡片同样的阴影）</h2><div class="famDemo">`
+    + `<div class="familyFrame" style="--ec:var(--event-conflict);left:0;top:0;width:620px;height:264px"></div>`
+    + `<i class="track" style="--ec:var(--event-conflict);left:10px;width:300px;top:70px"></i>`
+    + tc({id:"f0", c:0, imp:3, t:12, kids:3, title:"家族父事件 · 冲突", people:2}, "left:10px;top:30px;width:230px")
+    + tc({id:"f1", c:0, imp:1, t:16, title:"子事件 1", people:1}, "left:100px;top:96px;width:230px")
+    + tc({id:"f2", c:3, imp:2, t:22, title:"子事件 2 · 关系"}, "left:250px;top:152px;width:230px")
+    + tc({id:"f3", c:5, imp:1, t:28, title:"子事件 3 · 变故"}, "left:330px;top:208px;width:230px")
+    + `</div></section>`;
+  document.getElementById("catBody").innerHTML = h;
+}
+function render(){
+  const s = px();
+  // plane: world x of an event is PAD + t * s; translateX = -start * s
+  const tx = -start * s;
+  plane.style.transform = `translate(${tx}px, ${y}px)`;
+  const m = (v) => ((v % 40) + 40) % 40;
+  const a = EV.find((e) => e.id === "a");
+  plane.innerHTML =
+    `<div class="familyFrame" style="--ec:${ec(a)};left:${PAD + a.t*s - 10}px;top:${a.top-22}px;width:${(34-12)*s + W + 20}px;height:${146-a.top+66}px"></div>` +
+    `<i class="track" style="--ec:${ec(a)};left:${PAD + a.t*s}px;width:${(34-12)*s}px;top:${a.top+38}px"></i>` +
+    EV.map((e) => tc({...e, noRange:true}, `left:${PAD + e.t*s}px;top:${e.top}px;width:${W}px`)).join("");
+  // ruler: time ticks
+  const step = span > 200 ? 60 : span > 80 ? 15 : span > 30 ? 5 : 1;
+  let html = "";
+  for (let t = Math.ceil(start/step)*step; t <= start + span; t += step) html += `<span data-t="${t}" class="${hotTick===t?"tickHot":""}" style="left:${toX(t)}px">${label(t)}</span>`;
+  // NEW 审核第 4 轮: one dashed line per time tick, at the same x
+  let lines = "";
+  for (let t = Math.ceil(start/step)*step; t <= start + span; t += step) lines += `<i data-t="${t}" class="${hotTick===t?"tickHot":""}" style="left:${toX(t)}px;transform:translateY(${m(y) % 8}px)"></i>`;
+  document.getElementById("guides").innerHTML = lines;
+  // 审核第 5 轮: marks on the tick lines. Tick spacing in px, split into k ≈ 40px square cells; the layer (inset -120px)
+  // is moved so a cross centre (cell / 2 into its tile) lands on the first tick's x, and rows keep pace with y.
+  const t0 = Math.ceil(start/step)*step, gap = step * s, k = Math.max(1, Math.round(gap / 40)), cell = gap / k;
+  const mod = (v, n) => ((v % n) + n) % n;
+  grid.style.setProperty("--cell", cell + "px");
+  grid.style.setProperty("--crossCell", crossAt(cell));
+  grid.style.transform = `translate(${mod(toX(t0) - cell/2 + 120, cell)}px, ${mod(y - cell/2 + 120, cell)}px)`;
+  // NEW 4.2: event ticks (关键, optionally 重要), drawn for every event in the window
+  const both = document.body.classList.contains("ticks-both");
+  if (document.body.classList.contains("on-ticks"))
+    for (const e of EV) if (e.t >= start && e.t <= start + span && (e.imp === 3 || (both && e.imp === 2)))
+      html += `<i class="i${e.imp} ${e.dim?"dim":""} ${hot===e.id?"hot":""}" style="left:${toX(e.t)}px;--ec:${ec(e)}" title="${e.title}"></i>`;
+  const h = EV.find((e) => e.id === hot);
+  if (h) html += `<span class="rulerHot" style="left:${toX(h.t)}px;--ec:${ec(h)}">${label(h.t)}</span>`;
+  ruler.innerHTML = html;
+  guide.hidden = !h;
+  if (h) { guide.style.left = toX(h.t) + "px"; guide.style.setProperty("--ec", ec(h)); }
+  document.getElementById("periods").innerHTML = `<div class="periodBand" style="--pc:var(--event-scheme);left:${Math.max(PAD,toX(40))}px;width:${Math.max(0,toX(115)-Math.max(PAD,toX(40)))}px">示例时期</div>`;
+  document.getElementById("range").textContent = `${label(start)} — ${label(start+span)}`;
+  catalog();
+}
+// NEW 审核第 4 轮: tick hover, by class toggle (no re-render, so the label under the pointer is not replaced)
+const setTick = (t) => {
+  if (t === hotTick) return;
+  hotTick = t;
+  document.querySelectorAll("#ruler span[data-t], #guides i[data-t]").forEach((el) => el.classList.toggle("tickHot", hotTick !== null && Number(el.dataset.t) === hotTick));
+};
+ruler.addEventListener("pointerover", (e) => { const el = e.target.closest("span[data-t]"); setTick(el ? Number(el.dataset.t) : null); });
+ruler.addEventListener("pointerleave", () => setTick(null));
+// pan / zoom / hover
+let drag = null;
+lane.addEventListener("pointerdown", (e) => { drag = {x:e.clientX, y:e.clientY, s:start, top:y}; lane.setPointerCapture(e.pointerId); lane.classList.add("panning"); });
+lane.addEventListener("pointermove", (e) => {
+  if (drag) { start = drag.s - (e.clientX - drag.x) / px(); y = drag.top + (e.clientY - drag.y); render(); return; }
+  const id = e.target.closest(".tcard")?.dataset.id ?? null;
+  if (id !== hot) { hot = id; render(); }
+});
+lane.addEventListener("pointerup", () => { drag = null; lane.classList.remove("panning"); });
+lane.addEventListener("pointerleave", () => { if (!drag && hot) { hot = null; render(); } });
+lane.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const r = lane.getBoundingClientRect(), ratio = (e.clientX - r.left - PAD) / (lane.clientWidth - 2*PAD), at = start + ratio*span;
+  span = Math.min(600, Math.max(10, span * Math.pow(1.2, Math.sign(e.deltaY))));
+  start = at - ratio*span; render();
+}, {passive:false});
+// review switches
+const cross = (c) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><path d='M20 16.5v7M16.5 20h7' stroke='${c}' stroke-width='1'/></svg>`)}")`;
+const crossAt = (n) => { const c = getComputedStyle(document.body).getPropertyValue("--canvas-mark").trim(), h = n / 2;
+  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${n}' height='${n}'><path d='M${h} ${h-3.5}v7M${h-3.5} ${h}h7' stroke='${c}' stroke-width='1'/></svg>`)}")`; };
+const paintCross = () => document.body.style.setProperty("--cross", cross(getComputedStyle(document.body).getPropertyValue("--canvas-mark").trim()));
+document.querySelectorAll(".review button:not([data-view])").forEach((b) => b.addEventListener("click", () => {
+  const cl = document.body.classList;
+  if (b.dataset.tog) { cl.toggle(b.dataset.tog); b.setAttribute("aria-pressed", cl.contains(b.dataset.tog)); }
+  else {
+    document.querySelectorAll(`[data-set="${b.dataset.set}"]`).forEach((o) => { cl.remove(o.dataset.v); o.setAttribute("aria-pressed", "false"); });
+    cl.add(b.dataset.v); b.setAttribute("aria-pressed", "true");
+  }
+  paintCross(); render();
+}));
+document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("[data-view]").forEach((o) => o.setAttribute("aria-pressed", o === b));
+  document.getElementById("v-tl").hidden = b.dataset.view !== "tl";
+  document.getElementById("v-cat").hidden = b.dataset.view !== "cat";
+  document.getElementById("range").parentElement.hidden = b.dataset.view !== "tl";
+  render();
+}));
+addEventListener("resize", render);
+paintCross(); render();
+</script>
+</body>
+</html>

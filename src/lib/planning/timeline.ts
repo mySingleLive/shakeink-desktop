@@ -225,23 +225,14 @@ export function layoutTimelineCards(
   };
 }
 
-/** Round ticks in explicitly configured calendar units, rather than eight arbitrary decimals. */
-export function timelineTicks(
-  start: number,
-  span: number,
-  calendar: Calendar,
-  width: number,
-) {
+/** The ruler tick spacing and whether it is in whole era years (docs/572), shared by the two exports below. */
+function tickPlan(span: number, calendar: Calendar, width: number): { step: number; era: boolean } {
   const target = span / Math.max(2, Math.floor(width / 120));
   // docs/572: era calendars tick in whole mean years once a tick spans a year.
   if (calendar.kind === "gregorian" && calendar.eras?.length && target >= ERA_YEAR_HOURS) {
     const raw = target / ERA_YEAR_HOURS,
-      power = 10 ** Math.floor(Math.log10(raw)),
-      step = ([1, 2, 5, 10].find((n) => n * power >= raw) ?? 10) * power * ERA_YEAR_HOURS,
-      ticks: number[] = [];
-    for (let i = Math.ceil(start / step); i * step <= start + span && ticks.length < 100; i++)
-      ticks.push(i * step);
-    return ticks;
+      power = 10 ** Math.floor(Math.log10(raw));
+    return { step: ([1, 2, 5, 10].find((n) => n * power >= raw) ?? 10) * power * ERA_YEAR_HOURS, era: true };
   }
   const day = calendar.kind === "years" ? null : calendar.hoursPerDay;
   const month =
@@ -258,15 +249,30 @@ export function timelineTicks(
           : 1;
   const raw = target / unit;
   const power = 10 ** Math.floor(Math.log10(Math.max(raw, 1e-12)));
-  const step =
-    ([1, 2, 5, 10].find((n) => n * power >= raw) ?? 10) * power * unit;
+  return { step: ([1, 2, 5, 10].find((n) => n * power >= raw) ?? 10) * power * unit, era: false };
+}
+
+/** The spacing of the ruler ticks: about 120px, rounded to 1 / 2 / 5 / 10 of a configured calendar unit (whole mean
+ * years in an era calendar once a tick spans a year). docs/614: the canvas dots divide this spacing. */
+export function timelineTickStep(span: number, calendar: Calendar, width: number) {
+  return tickPlan(span, calendar, width).step;
+}
+
+/** Round ticks in explicitly configured calendar units, rather than eight arbitrary decimals. */
+export function timelineTicks(
+  start: number,
+  span: number,
+  calendar: Calendar,
+  width: number,
+) {
+  const { step, era } = tickPlan(span, calendar, width);
   const ticks: number[] = [];
   for (
     let i = Math.ceil(start / step);
     i * step <= start + span && ticks.length < 100;
     i++
   )
-    ticks.push(Number((i * step).toPrecision(12)));
+    ticks.push(era ? i * step : Number((i * step).toPrecision(12)));
   return ticks;
 }
 

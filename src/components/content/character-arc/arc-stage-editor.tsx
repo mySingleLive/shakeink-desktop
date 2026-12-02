@@ -93,7 +93,12 @@ function ChapterPicker({
           }}
         >
           <SelectTrigger className="w-44" aria-label="选择卷">
-            <SelectValue placeholder="选择卷…" />
+            <SelectValue placeholder="选择卷…">
+              {(id: string | null) => {
+                const v = volumes.find((x) => x.id === id)
+                return v ? `第${v.index}卷 ${v.title}` : "选择卷…"
+              }}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             {volumes.map((v) => (
@@ -111,7 +116,12 @@ function ChapterPicker({
           }}
         >
           <SelectTrigger className="w-56" aria-label="选择章">
-            <SelectValue placeholder={currentVolume ? "选择章…" : "先选卷"} />
+            <SelectValue placeholder={currentVolume ? "选择章…" : "先选卷"}>
+              {(id: string | null) => {
+                const c = currentVolume?.chapters.find((x) => x.id === id)
+                return c ? `第${c.index}章 ${c.title}` : currentVolume ? "选择章…" : "先选卷"
+              }}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             {(currentVolume?.chapters ?? []).map((c) => (

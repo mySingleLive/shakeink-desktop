@@ -1,0 +1,86 @@
+{
+ "run": "2026-12-01, tests/browser/planning-*.test.ts except canvas-polish, --test-concurrency=1",
+ "result": {
+  "tests": 341,
+  "pass": 336,
+  "fail": 5
+ },
+ "failures": {
+  "CM-02, CM-03, CM-06, CM-10 (planning-card-menu.test.ts)": "also fail on HEAD f73f7bc in a detached worktree (same command): existing failures, not from docs/614",
+  "TSB-15 (event table, F885 production bundle)": "flaky near its 100 ms limit: 1 of 4 runs at 104.4 ms with the first CSS version (base .card box-shadow on every table card). After moving the base shadow to .tcard :where(.card) only (table cards back to box-shadow: none), 6 of 6 runs passed; HEAD 4 of 4"
+ },
+ "CP-07": "passed in this run (it fails on HEAD in 5 of 5 isolated runs: 3, 3, 3, 6, 4 long tasks)",
+ "WCB-37": {
+  "CP-07 long tasks after (5 runs)": [
+   1,
+   3,
+   2,
+   3,
+   3
+  ],
+  "median": 3,
+  "HEAD median": 3,
+  "ZB-20": "pass",
+  "WU-56c": "pass",
+  "verdict": "pass (median not above HEAD); CP-07 itself still exceeds its own ≤ 2 limit, as on HEAD"
+ },
+ "rerunAfterReviewFixes": {
+  "change": {
+   "tests": 341,
+   "pass": 336,
+   "fail": 5,
+   "failing": [
+    "CM-02",
+    "CM-03",
+    "CM-06",
+    "CM-10",
+    "TSB-15 (p95 100.5 ms)"
+   ]
+  },
+  "HEAD f73f7bc (same command, same day)": {
+   "tests": 341,
+   "pass": 337,
+   "fail": 4,
+   "failing": [
+    "CM-02",
+    "CM-03",
+    "CM-06",
+    "CM-10"
+   ]
+  }
+ },
+ "TSB-15 isolated p95 (ms), 5 runs each, logging copy of the test": {
+  "HEAD": [
+   86.1,
+   93.3,
+   92.5,
+   98.6,
+   69.6
+  ],
+  "change": [
+   80.5,
+   77.6,
+   79.2,
+   74.2,
+   85.5
+  ],
+  "verdict": "TSB-15 measures event-table zoom steps (table cards are unchanged: box-shadow none). It runs near its 100 ms limit on HEAD too (98.6); the change is not slower (mean 79 vs 88). The two full-suite misses (100.5, 104.1) are load noise near the limit, not a regression."
+ },
+ "final (with key-tick transform fix, incl. canvas-polish file)": {
+  "tests": 378,
+  "pass": 374,
+  "fail": 4,
+  "failing": [
+   "CM-02",
+   "CM-03",
+   "CM-06",
+   "CM-10 (all also fail on HEAD f73f7bc)"
+  ]
+ },
+ "npm test": {
+  "tests": 5321,
+  "pass": 5278,
+  "fail": 43,
+  "note": "18 files (import, backup, lease, release); the same files on HEAD f73f7bc give the identical failure list (44 lines each, 0 only in the change)"
+ }
+}

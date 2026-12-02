@@ -108,11 +108,11 @@
 .card::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--ec); }
 .card:hover { border-color: color-mix(in srgb, var(--ec) 40%, var(--border)); }
 /* Hovering an event rail dot: its card takes a stronger border and glow so it is easy to find. */
-.card.hot:not(.selected) { border-color: color-mix(in srgb, var(--ec) 70%, var(--border)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ec) 22%, transparent); }
-.card.selected { border-color: color-mix(in srgb, var(--ec) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ec) 14%, transparent); }
-.card.hit { box-shadow: 0 0 0 2px var(--event-scheme); }
+.card.hot:not(.selected) { border-color: color-mix(in srgb, var(--ec) 70%, var(--border)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ec) 22%, transparent), var(--cs, 0 0 0 0 transparent); }
+.card.selected { border-color: color-mix(in srgb, var(--ec) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ec) 14%, transparent), var(--cs, 0 0 0 0 transparent); }
+.card.hit { box-shadow: 0 0 0 2px var(--event-scheme), var(--cs, 0 0 0 0 transparent); }
 .card.dim { opacity: 0.3; }
-.card.open { background: linear-gradient(180deg, color-mix(in srgb, var(--ec) 11%, var(--card)), var(--card) 70px); box-shadow: var(--shadow-2); }
+.card.open { background: linear-gradient(180deg, color-mix(in srgb, var(--ec) 11%, var(--card)), var(--card) 70px); box-shadow: var(--cs-open, var(--shadow-2)); }
 .card:has(details[open]) { z-index: 9; }
 .head { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 6px 0 14px; cursor: pointer; min-width: 0; }
 .open .head { height: 42px; }
@@ -279,16 +279,42 @@
 }
 
 /* ---------- timeline (577 §4, §10–§11, §15) ---------- */
-.timeline { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; outline: none; }
+.timeline { position: relative; isolation: isolate; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; outline: none; }
 .ruler { position: relative; flex: none; height: 26px; border-bottom: 1px solid var(--border); }
 .ruler span { position: absolute; top: 6px; transform: translateX(-50%); white-space: nowrap; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
 .ruler span::after { content: ""; position: absolute; left: 50%; top: 16px; width: 1px; height: 4px; background: var(--input); }
-.periodsRow { position: relative; flex: none; height: 20px; }
+/* docs/614: time ticks one step longer and muted (the key-event ticks read above them); a tick date takes the pointer, and
+ * hovering it lights the date and its guide line in the neutral foreground (event hover keeps the type colour). */
+.ruler span[data-tick] { padding: 0 6px; border-radius: 9px; transition: color 0.12s, background-color 0.12s; }
+.ruler span[data-tick]::after { top: 15px; height: 5px; background: color-mix(in srgb, var(--muted-foreground) 40%, transparent); }
+.ruler span[data-tick][data-tick-hot] { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 10%, transparent); }
+.ruler span[data-tick][data-tick-hot]::after { top: 16px; height: 6px; background: var(--foreground); }
+/* docs/614: 关键 events hang a 2 × 10px type-coloured tick with a 5px head from the ruler's bottom edge. */
+.ruler .keyTicks { position: absolute; left: 0; top: 0; bottom: 0; width: 0; pointer-events: none; will-change: transform; }
+.ruler .keyTick { position: absolute; bottom: -1px; z-index: 1; width: 2px; height: 10px; margin-left: -1px; border-radius: 1px 1px 0 0; background: var(--ec); pointer-events: none; transition: height 0.15s, opacity 0.15s; }
+.ruler .keyTick::before { content: ""; position: absolute; left: 50%; top: -3px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ec); }
+.ruler .keyTick.keyDim { opacity: 0.25; }
+.ruler .keyTick.keyHot { height: 14px; opacity: 1; }
+/* docs/614: every tick continues down the timeline as a 1px dashed line, under the period bands and the lane (both
+ * z-index 1) and clipped to the area under the ruler. The lane never scrolls, so the lines reach every row. */
+.tickGuides { position: absolute; left: 0; right: 0; top: 26px; bottom: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.tickGuides > div { position: absolute; left: 0; right: 0; top: -8px; bottom: 0; }
+.tickGuides i { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -0.5px; background: repeating-linear-gradient(180deg, var(--tick-guide) 0 3px, transparent 3px 8px); }
+.tickGuides i[data-tick-hot] { background: repeating-linear-gradient(180deg, color-mix(in srgb, var(--foreground) 55%, transparent) 0 5px, transparent 5px 8px); }
+.periodsRow { position: relative; z-index: 1; flex: none; height: 20px; }
+/* docs/614: an opaque strip of the panel colour under the bands (and nowhere else), so the guide lines pass under the
+ * bands while overlapping bands still blend as before. Drawn per band by the component (data-period-under). */
+.periodUnder { position: absolute; z-index: 0; top: 3px; height: 14px; border-radius: 7px; pointer-events: none; background: var(--workspace-content-bg, var(--background)); }
+/* Every band above every underlay, so an underlay never covers an earlier band. */
+.periodsRow > * > .periodBand { z-index: 1; }
 .periodBand { position: absolute; top: 3px; height: 14px; overflow: hidden; white-space: nowrap; padding: 0 8px; border-radius: 7px; font-size: 10px; line-height: 14px;
   color: var(--foreground); background: color-mix(in srgb, var(--pc) 22%, transparent); border-left: 2px solid var(--pc); }
 /* docs/584 R1: an infinite canvas. The lane never scrolls (clip, not hidden: hidden still scrolls on focus); the
  * store's y moves the plane. Middle button or Space + left pans; a left drag draws a selection box. */
-.lane { position: relative; flex: 1; min-height: 0; overflow: clip; cursor: default; touch-action: none; }
+.lane { position: relative; z-index: 1; flex: 1; min-height: 0; overflow: clip; cursor: default; touch-action: none; }
+/* docs/614: one dot in the centre of each cell (the cell divides the ruler's tick step); the layer is 64px larger than
+ * the lane on every side and moved by a transform, so the dots follow a pan without a repaint. */
+.canvasGrid { position: absolute; inset: -64px; pointer-events: none; will-change: transform; background-image: radial-gradient(circle, var(--canvas-mark) 1.2px, transparent 1.6px); background-size: var(--cell) var(--cell); }
 .timeline[data-space] .lane { cursor: grab; }
 .timeline[data-panning] .lane, .lane[data-panning] { user-select: none; -webkit-user-select: none; }
 .timeline[data-panning] .lane { cursor: grabbing; }
@@ -298,13 +324,25 @@
 .emptyView button { height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--input); color: var(--foreground); }
 .plane { position: absolute; left: 0; top: 0; width: 1px; will-change: transform; }
 .familyFrame { position: absolute; z-index: 0; border-radius: 12px; pointer-events: none; border: 1px solid color-mix(in srgb, var(--ec) 22%, var(--border));
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ec) 7%, transparent), transparent 85%); }
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ec) 7%, transparent), transparent 85%); box-shadow: var(--tl-card-shadow); }
 .track { position: absolute; z-index: 1; height: 3px; border-radius: 2px; pointer-events: none; background: color-mix(in srgb, var(--ec) 45%, transparent); }
 .durBar { position: absolute; z-index: 1; height: 4px; margin-top: 3px; border-radius: 2px; pointer-events: none; background: linear-gradient(90deg, var(--ec), color-mix(in srgb, var(--ec) 25%, transparent)); }
 .tcard { position: absolute; z-index: 2; }
 .tcard:has([aria-expanded="true"]) { z-index: 5; }
 .tcard:has(details[open]) { z-index: 9; }
 .tcard .card { width: 100%; }
+/* docs/614: timeline cards float on a neutral shadow (standard), one step deeper while hovered (.hot, which a pan or a
+ * drag turns off) and when open. The state rings above put var(--cs) after themselves; tables keep it transparent. */
+.tcard .card { --cs: var(--tl-card-shadow); --cs-open: var(--tl-card-shadow-hover), var(--shadow-2); transition: border-color 0.15s, opacity 0.15s, box-shadow 0.18s; }
+/* (0,1,0): every state rule (.card.selected / .hit / .open / .editing, 0,2,0+) keeps its own box-shadow, which ends with var(--cs). */
+.tcard :where(.card) { box-shadow: var(--cs); }
+.tcard .card.hot { --cs: var(--tl-card-shadow-hover); }
+.tcard .card.stack { --cs: var(--tl-stack-top-shadow); }
+.tcard .card.stack.hot { --cs: var(--tl-card-shadow-hover); }
+/* An editing card keeps its pre-docs/614 look (ring + --shadow-2), also while hovered. */
+.tcard .card.editing { --cs: 0 0 0 0 transparent; }
+.tcard .stackWrap::after { box-shadow: var(--tl-card-shadow); }
+@media (prefers-reduced-motion: reduce) { .tcard .card { transition: none; } .ruler span[data-tick], .ruler .keyTick { transition: none; } }
 /* docs/592: the card sits in a .cardZoom box (code review P1-4). */
 .header > .cardZoom > .card { background: linear-gradient(90deg, color-mix(in srgb, var(--ec) 20%, var(--card)), color-mix(in srgb, var(--ec) 6%, var(--card))); }
 /* docs/585 §4: the stamp stays inside its card's width (ellipsis) and takes the pointer so the title shows the full
@@ -333,7 +371,7 @@
 
 .emptyNote { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); color: var(--muted-foreground); font-size: 13px; pointer-events: none; }
 .workspace.treeOff .tree { width: 0; min-width: 0; overflow: hidden; }
-@keyframes locateFlash { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 30% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ec) 45%, transparent); } }
+@keyframes locateFlash { 0%, 100% { box-shadow: 0 0 0 0 transparent, var(--cs, 0 0 0 0 transparent); } 30% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ec) 45%, transparent), var(--cs, 0 0 0 0 transparent); } }
 .card[data-flash] { animation: locateFlash 0.6s ease-out 2; }
 @media (prefers-reduced-motion: reduce) { .card[data-flash] { animation: none; } .railDot.d3, .railDot.hot { box-shadow: 0 0 0 1.5px var(--ec); } }
 /* docs/581 WU-44: hovering or selecting a card enlarges its rail dot (design views.css .dot.hot scale 1.45). */

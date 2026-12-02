@@ -163,6 +163,12 @@
   --shadow-1: 0 1px 2px rgba(96, 74, 38, 0.14);
   --shadow-2: 0 8px 24px -8px rgba(96, 74, 38, 0.14);
   --shadow-3: 0 18px 44px -18px rgba(96, 74, 38, 0.22);
+  /* docs/614：世界线时间线画布（背景圆点、刻度延伸线）与时间线卡片/家族框的中性投影（标准档） */
+  --canvas-mark: rgba(43, 37, 27, 0.14);
+  --tick-guide: rgba(43, 37, 27, 0.17);
+  --tl-card-shadow: 0 1px 2px rgba(96, 74, 38, 0.2), 0 4px 8px -2px rgba(96, 74, 38, 0.18), 0 14px 28px -8px rgba(96, 74, 38, 0.38);
+  --tl-card-shadow-hover: 0 2px 4px rgba(96, 74, 38, 0.22), 0 8px 16px -4px rgba(96, 74, 38, 0.22), 0 24px 44px -10px rgba(96, 74, 38, 0.48);
+  --tl-stack-top-shadow: 0 1px 3px rgba(96, 74, 38, 0.28);
   --selected-surface: rgba(176, 53, 36, 0.08);
   --shimmer-base: rgba(125, 113, 87, 0.5);
   --shimmer-hi: rgba(43, 37, 27, 0.95);
@@ -243,6 +249,12 @@
   --shadow-1: none;
   --shadow-2: 0 8px 24px -8px rgba(0, 0, 0, 0.6);
   --shadow-3: none;
+  /* docs/614 例外：用户批准时间线卡片与家族框使用中性黑色投影（无发光、无内阴影）；其他界面仍按上方约定 */
+  --canvas-mark: rgba(255, 248, 240, 0.11);
+  --tick-guide: rgba(255, 248, 240, 0.13);
+  --tl-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.7), 0 4px 10px -2px rgba(0, 0, 0, 0.75), 0 16px 32px -8px rgba(0, 0, 0, 0.95);
+  --tl-card-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.75), 0 8px 16px -4px rgba(0, 0, 0, 0.8), 0 26px 48px -10px rgba(0, 0, 0, 1);
+  --tl-stack-top-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
   --selected-surface: rgba(224, 122, 95, 0.14);
   --shimmer-base: rgba(154, 145, 138, 0.55);
   --shimmer-hi: rgba(236, 231, 225, 0.95);
