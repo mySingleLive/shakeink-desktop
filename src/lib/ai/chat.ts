@@ -1,7 +1,8 @@
 import type { ModelMessage } from "ai"
 
 import type { Message } from "@/generated/prisma/client"
-import { buildNovelContext } from "@/lib/ai/context"
+import { buildNovelContext, renderPositionPendingNotice } from "@/lib/ai/context"
+import { prisma } from "@/lib/db"
 import { renderPrompt } from "@/lib/prompts/render"
 import { compactCompletedCall, isReplayableWriteCall } from "./context-protection"
 import { STORY_WORKFLOW_PROMPT } from "@/lib/prompts/story-workflow"
@@ -45,6 +46,12 @@ function summarySection(summary: string): string {
 ${summary}`
 }
 
+/** 作者定位待确认段：默认上下文与任务定向上下文都要带上 */
+async function positionPendingNotice(novelId: string): Promise<string> {
+  const theme = await prisma.theme.findUnique({ where: { novelId }, select: { authorPosition: true } })
+  return renderPositionPendingNotice(theme?.authorPosition)
+}
+
 /**
  * 渲染 chat.system 系统提示：关联小说时注入完整创作上下文
  * （与大纲/评审等场景同源的 buildNovelContext 全文）；
@@ -62,6 +69,7 @@ export async function buildChatSystemPrompt(
   const base =
     (await renderPrompt("chat.system", { novelContext })) +
     (summary.trim() ? summarySection(summary) : "") +
+    (novelId ? await positionPendingNotice(novelId) : "") +
     MENTION_SYNTAX_NOTE + STORY_WORKFLOW_PROMPT
   return mode === "plan" ? base + PLAN_MODE_SUFFIX : base
 }

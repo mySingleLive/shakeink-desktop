@@ -1,0 +1,142 @@
+{
+  "label": "pos-ask-r2",
+  "kind": "ask",
+  "startedAt": "2026-12-03T15:10:31.627Z",
+  "checks": [
+    {
+      "name": "draft typed",
+      "pass": true,
+      "typed": "我想创作一部新小说，请带我一步步完成它。\n\n我的作品定位：\n・频道：男频\n・篇幅：随便写，看心情\n・题材：科幻\n・情节：我自己想的情节"
+    },
+    {
+      "name": "no error toast after send",
+      "pass": true,
+      "toasts": []
+    },
+    {
+      "name": "work created",
+      "pass": true,
+      "count": 1
+    },
+    {
+      "name": "pending stored at creation",
+      "pass": true,
+      "authorPosition": {
+        "tags": [
+          "我自己想的情节"
+        ],
+        "genre": "科幻",
+        "length": "",
+        "channel": "男频",
+        "pending": [
+          {
+            "raw": "随便写，看心情",
+            "field": "length"
+          }
+        ]
+      }
+    },
+    {
+      "name": "panel says length cannot be confirmed",
+      "pass": true
+    },
+    {
+      "name": "option 微型",
+      "pass": true
+    },
+    {
+      "name": "option 短篇",
+      "pass": true
+    },
+    {
+      "name": "option 中篇",
+      "pass": true
+    },
+    {
+      "name": "option 长篇",
+      "pass": true
+    },
+    {
+      "name": "option 不限",
+      "pass": true
+    },
+    {
+      "name": "length written after answer",
+      "pass": true,
+      "length": "中篇"
+    },
+    {
+      "name": "no page errors",
+      "pass": true,
+      "errors": []
+    }
+  ],
+  "timeline": [
+    {
+      "at": 8167,
+      "what": "wizard confirmed"
+    },
+    {
+      "at": 9271,
+      "what": "sent"
+    },
+    {
+      "at": 22339,
+      "what": "turn 1 end: panel"
+    },
+    {
+      "at": 24284,
+      "what": "answered"
+    },
+    {
+      "at": 57382,
+      "what": "turn 2 end: panel"
+    }
+  ],
+  "novelId": "cmx7oz5yv000uqp6vhha1emyx",
+  "themeAtCreate": {
+    "channel": "男频",
+    "genre": "科幻",
+    "length": "",
+    "tags": [
+      "我自己想的情节"
+    ],
+    "authorPosition": {
+      "tags": [
+        "我自己想的情节"
+      ],
+      "genre": "科幻",
+      "length": "",
+      "channel": "男频",
+      "pending": [
+        {
+          "raw": "随便写，看心情",
+          "field": "length"
+        }
+      ]
+    },
+    "title": "未命名作品"
+  },
+  "turn1": "panel",
+  "panelText": "参谋想请你确认\nDeepSeek-V4.1-Flash\n\n无法确认篇幅：作者原文「随便写，看心情」，请选择篇幅\n\n1\n长篇（30 万字以上）——男频科幻连载最常见，能铺开世界与升级线\n2\n中篇（5—30 万字）——节奏紧凑，写完一个完整故事弧\n3\n短篇（1—5 万字）——单一线索，几万字收束\n4\n微型（1 万字以内）——一个概念一个高潮\n5\n不限——先写起来，按灵感自然生长\n6\n其他\n\n科幻这个大筐里，你更想落在哪个方向？（决定世界观与爽点骨架）\n\n1\n末世废土求生：灾变后的秩序重建、资源与人性厮杀\n2\n星际舰队/太空歌剧：文明层级、舰队战与远航开拓\n3\n赛博朋克都市：义体、大公司、底层黑客与阶级鸿沟\n4\n近未来科技觉醒：AI、基因、意识上传带来的现实崩解\n5\n规则/无限流科幻：副本、副本规则、循环与真相揭秘\n6\n其他\n为每个问题选择答案后提交 · Esc 取消\n提交回答",
+  "turn2": "panel",
+  "themeAfter": {
+    "channel": "男频",
+    "genre": "科幻",
+    "length": "中篇",
+    "tags": [
+      "我自己想的情节"
+    ],
+    "authorPosition": {
+      "tags": [
+        "我自己想的情节"
+      ],
+      "genre": "科幻",
+      "length": "中篇",
+      "channel": "男频"
+    },
+    "title": "废土余烬"
+  },
+  "pass": true,
+  "finishedAt": "2026-12-03T15:11:30.114Z"
+}

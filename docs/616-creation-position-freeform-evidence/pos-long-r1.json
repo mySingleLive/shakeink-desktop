@@ -1,0 +1,48 @@
+{
+  "label": "pos-long-r1",
+  "kind": "long",
+  "startedAt": "2026-12-03T16:17:18.529Z",
+  "checks": [
+    {
+      "name": "draft typed",
+      "pass": true,
+      "typed": "我想创作一部新小说，请带我一步步完成它。\n\n我的作品定位：\n・频道：男频\n・篇幅：长篇\n・题材：科幻\n\n补充设定：星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星海星",
+      "length": 4257
+    },
+    {
+      "name": "over-long draft refused with length toast",
+      "pass": true,
+      "toasts": [
+        "消息最长 4000 字，当前 4257 字，请精简后发送"
+      ]
+    },
+    {
+      "name": "no work created",
+      "pass": true,
+      "before": 2,
+      "after": 2
+    },
+    {
+      "name": "draft kept",
+      "pass": true
+    },
+    {
+      "name": "no page errors",
+      "pass": true,
+      "errors": []
+    }
+  ],
+  "timeline": [
+    {
+      "at": 6455,
+      "what": "wizard confirmed"
+    },
+    {
+      "at": 7642,
+      "what": "sent"
+    }
+  ],
+  "worksBefore": 2,
+  "pass": true,
+  "finishedAt": "2026-12-03T16:17:30.264Z"
+}

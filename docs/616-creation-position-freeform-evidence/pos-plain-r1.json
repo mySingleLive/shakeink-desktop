@@ -1,0 +1,128 @@
+{
+  "label": "pos-plain-r1",
+  "kind": "plain",
+  "startedAt": "2026-12-03T16:19:05.133Z",
+  "checks": [
+    {
+      "name": "draft typed",
+      "pass": true,
+      "typed": "我想创作一部新小说，请带我一步步完成它。\n\n我的作品定位：\n・频道：男频\n・篇幅：长篇（30 万字以上）\n・题材：科幻\n・题材子类：星际文明\n・背景：星际\n・风格：烧脑\n・情节：经营",
+      "length": 91
+    },
+    {
+      "name": "no error toast after send",
+      "pass": true,
+      "toasts": []
+    },
+    {
+      "name": "work created",
+      "pass": true
+    },
+    {
+      "name": "plain wizard draft: no pending, preset position stored",
+      "pass": true,
+      "authorPosition": {
+        "tags": [
+          "星际文明",
+          "星际",
+          "烧脑",
+          "经营"
+        ],
+        "genre": "科幻",
+        "length": "长篇",
+        "channel": "男频"
+      }
+    },
+    {
+      "name": "no length-confirmation question when position is clear",
+      "pass": true
+    },
+    {
+      "name": "position unchanged after model turns",
+      "pass": true,
+      "length": "长篇",
+      "channel": "男频",
+      "genre": "科幻"
+    },
+    {
+      "name": "no page errors",
+      "pass": true,
+      "errors": []
+    }
+  ],
+  "timeline": [
+    {
+      "at": 5589,
+      "what": "wizard confirmed"
+    },
+    {
+      "at": 6567,
+      "what": "sent"
+    },
+    {
+      "at": 23785,
+      "what": "turn 1 end: panel"
+    },
+    {
+      "at": 25851,
+      "what": "answered"
+    },
+    {
+      "at": 149492,
+      "what": "turn 2 end: panel"
+    }
+  ],
+  "worksBefore": 3,
+  "novelId": "cmx7rf9qd00006d6vab8q1vi0",
+  "themeAtCreate": {
+    "channel": "男频",
+    "genre": "科幻",
+    "length": "长篇",
+    "tags": [
+      "星际文明",
+      "星际",
+      "烧脑",
+      "经营"
+    ],
+    "authorPosition": {
+      "tags": [
+        "星际文明",
+        "星际",
+        "烧脑",
+        "经营"
+      ],
+      "genre": "科幻",
+      "length": "长篇",
+      "channel": "男频"
+    },
+    "title": "未命名作品"
+  },
+  "turn1": "panel",
+  "panelText": "参谋想请你确认\nDeepSeek-V4.1-Flash\n\n主角「经营」的东西是什么？（决定全书主线与爽点结构）\n\nA\n星际物流与贸易船队：从一艘破船起家，靠航线、运价和情报差距做大\nB\n废弃星域的行星开发：把死人星改造成可居殖民地，卖地、卖水、卖氧气\nC\n舰船与军火工业：造舰、卖舰、承包战争，工业链即权力\nD\n情报与雇佣兵网络：卖消息、卖人、卖解决方案，靠信息差吃利\nE\n其他\n\n「烧脑」的那层真相想往哪个方向藏？\n\nA\n远古文明循环：现代星际文明其实是被复刻的第 N 轮，主角在遗迹里挖到自己\nB\n跃迁网络的隐藏代价：超光速航行的账单埋在别处，越繁荣越接近崩盘\nC\n意识与人格被篡改：账目、记忆、身份都可伪造，谁在改谁的过去\nD\n多势力信息战：没有终极真相，只有层层博弈与互相欺骗的假情报\nE\n其他\n\n主角开局与能力底牌怎么设？\n\nA\n无金手指，纯靠推演与谈判硬起家，最考作者笔力\nB\n继承一艘破船加一份前文明残破数据库：数据即先机，但每次解读都有代价\nC\n能看见交易与决策的「概率分支」，越用力看代价越大\nD\n带着一段未来的记忆回来，知道哪些生意会爆，但历史会被改变\nE\n其他\n\n叙事基调偏哪一种？\n\nA\n冷硬理性权谋流：账本、合同、算计，爽在算赢对手\nB\n热血爽文带经营节奏：每卷一次翻盘，节奏快、打脸足\nC\n史诗沉思流：文明尺度、宿命与代价，厚重但慢热\nD\n其他\n为每个问题选择答案后提交 · Esc 取消\n提交回答",
+  "turn2": "panel",
+  "themeAfter": {
+    "channel": "男频",
+    "genre": "科幻",
+    "length": "长篇",
+    "tags": [
+      "星际文明",
+      "星际",
+      "烧脑",
+      "经营"
+    ],
+    "authorPosition": {
+      "tags": [
+        "星际文明",
+        "星际",
+        "烧脑",
+        "经营"
+      ],
+      "genre": "科幻",
+      "length": "长篇",
+      "channel": "男频"
+    },
+    "title": "第七轮航线"
+  },
+  "pass": true,
+  "finishedAt": "2026-12-03T16:21:35.901Z"
+}
