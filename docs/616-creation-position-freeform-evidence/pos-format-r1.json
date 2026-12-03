@@ -1,0 +1,103 @@
+{
+  "label": "pos-format-r1",
+  "kind": "format",
+  "startedAt": "2026-12-03T16:17:38.550Z",
+  "checks": [
+    {
+      "name": "draft typed",
+      "pass": true,
+      "typed": "我想创作一部新小说，请带我一步步完成它。\n\n## 作品定位\n1. 频道：女生\n2. 篇幅（字数）：十几万字\n3. 题材：纯爱\n\n【我改过的模板】请先帮我梳理主角关系，再给三个书名。\n・篇幅：短篇（这是模板里的示例，不算定位）",
+      "length": 112
+    },
+    {
+      "name": "no error toast after send",
+      "pass": true,
+      "toasts": []
+    },
+    {
+      "name": "work created",
+      "pass": true
+    },
+    {
+      "name": "formatted position parsed: 女频/中篇/纯爱, no pending",
+      "pass": true,
+      "authorPosition": {
+        "tags": [],
+        "genre": "纯爱",
+        "length": "中篇",
+        "channel": "女频"
+      }
+    },
+    {
+      "name": "no length-confirmation question when position is clear",
+      "pass": true
+    },
+    {
+      "name": "position unchanged after model turns",
+      "pass": true,
+      "length": "中篇",
+      "channel": "女频",
+      "genre": "纯爱"
+    },
+    {
+      "name": "no page errors",
+      "pass": true,
+      "errors": []
+    }
+  ],
+  "timeline": [
+    {
+      "at": 5653,
+      "what": "wizard confirmed"
+    },
+    {
+      "at": 6694,
+      "what": "sent"
+    },
+    {
+      "at": 25888,
+      "what": "turn 1 end: panel"
+    },
+    {
+      "at": 27915,
+      "what": "answered"
+    },
+    {
+      "at": 77137,
+      "what": "turn 2 end: panel"
+    }
+  ],
+  "worksBefore": 2,
+  "novelId": "cmx7rdf3y0000aq6vg6ox2xx0",
+  "themeAtCreate": {
+    "channel": "女频",
+    "genre": "纯爱",
+    "length": "中篇",
+    "tags": [],
+    "authorPosition": {
+      "tags": [],
+      "genre": "纯爱",
+      "length": "中篇",
+      "channel": "女频"
+    },
+    "title": "未命名作品"
+  },
+  "turn1": "panel",
+  "panelText": "参谋想请你确认\nDeepSeek-V4.1-Flash\n\n这本书的情感内核想走哪一条？（决定两位主角为什么会相爱、又为什么走不到一起）\n\nA\n破镜重圆：分开多年的旧情人在同一家公司重逢，旧账与新心动一起翻出来\nB\n双向暗恋：从少年时就开始的十年暗恋，谁都不肯先开口\nC\n救赎向：一个把另一个从低谷里拉出来，先救的是对方，后来是自己\nD\n欢喜冤家：被迫搭档的两个人互怼出真感情\nE\n假戏真做：为了应付家里签下假伴侣契约，签着签着退不出来了\nF\n其他\n\n故事放在哪个舞台？（决定世界观、职业与日常质感）\n\nA\n都市职场：写字楼、项目、加班与同事关系\nB\n校园：高中或大学，青春与成长痛\nC\n娱乐圈：剧组、通告、粉丝与舆论压力\nD\n古风架空：朝堂或江湖，含蓄克制的情感\nE\n都市 + 悬疑支线：情感主线之外带一个待解的谜\nF\n其他\n为每个问题选择答案后提交 · Esc 取消\n提交回答",
+  "turn2": "panel",
+  "themeAfter": {
+    "channel": "女频",
+    "genre": "纯爱",
+    "length": "中篇",
+    "tags": [],
+    "authorPosition": {
+      "tags": [],
+      "genre": "纯爱",
+      "length": "中篇",
+      "channel": "女频"
+    },
+    "title": "旧账新欢"
+  },
+  "pass": true,
+  "finishedAt": "2026-12-03T16:18:56.846Z"
+}

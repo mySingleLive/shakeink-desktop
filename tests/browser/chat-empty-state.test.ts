@@ -21,7 +21,7 @@ const stylesheet = (async () => (await postcss([tailwindcss()]).process(await re
 const bundle = build({ stdin: { loader: "tsx", sourcefile: "chat-empty-state-browser-fixture.tsx", resolveDir: process.cwd(), contents: `
 import React,{useState} from 'react';import {createRoot} from 'react-dom/client';import {flushSync} from 'react-dom';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
-import {ThemeProvider} from 'next-themes';
+import {ThemeProvider} from 'next-themes';import {Toaster} from 'sonner';
 import {ChatPanel} from './src/components/layout/ChatPanel';
 import {CreateNovelDialog} from './src/components/layout/CreateNovelDialog';
 import {useChatStore} from './src/stores/chat';import {useDesktopStore} from './src/stores/desktop';import {useTabsStore} from './src/stores/tabs';
@@ -93,7 +93,7 @@ globalThis.mountChatEmpty=(options={})=>{
  };
  const root=createRoot(document.getElementById('app'));let setWidth,setHeight,setSideWizard;
  function App(){const [width,widthSet]=useState(options.width??1000),[height,heightSet]=useState(options.height??900),[sideWizard,sideSet]=useState(false);setWidth=widthSet;setHeight=heightSet;setSideWizard=sideSet;
-  return <ThemeProvider attribute='class' themes={['paper','ink']} enableSystem={false} forcedTheme={options.theme||'paper'}><QueryClientProvider client={client}><div id='fixture-panel' style={{width,height,position:'relative'}}><ChatPanel userId='fixture-author'/></div><CreateNovelDialog open={sideWizard} onOpenChange={sideSet} novels={[]}/></QueryClientProvider></ThemeProvider>;
+  return <ThemeProvider attribute='class' themes={['paper','ink']} enableSystem={false} forcedTheme={options.theme||'paper'}><QueryClientProvider client={client}><div id='fixture-panel' style={{width,height,position:'relative'}}><ChatPanel userId='fixture-author'/></div><CreateNovelDialog open={sideWizard} onOpenChange={sideSet} novels={[]}/><Toaster/></QueryClientProvider></ThemeProvider>;
  }
  document.documentElement.classList.toggle('ink',options.theme==='ink');document.documentElement.classList.toggle('paper',options.theme!=='ink');
  flushSync(()=>root.render(<App/>));let pinnedEditor,pinnedChip;
@@ -352,6 +352,31 @@ test("CES-05c inherited default stays implicit until original send; first messag
   assert.equal(await page.evaluate(() => (window as any).f.sameEditor()), true); assert.equal(await editor(page).count(), 1); assert.equal(await welcome(page).count(), 0)
   await page.evaluate(() => (window as any).f.newDraft()); await welcome(page).waitFor()
   assert.equal(await page.evaluate(() => (window as any).f.sameEditor()), true)
+}))
+
+test("CES-05p freely edited wizard position still creates the work and sends; unrecognized length is recorded as pending", () => scenario({ defaultModel: true }, async page => {
+  await welcome(page).waitFor(); await action(page, "科幻").click(); const dialog = page.getByRole("dialog"); await dialog.waitFor()
+  await dialog.getByRole("button", { name: "确定", exact: true }).click(); await dialog.waitFor({ state: "hidden" })
+  const draft = "我想写一部新小说。\n\n我的作品定位：\n・频道：全频\n・篇幅：随便写\n・题材：赛博修仙\n・情节：我自己写的情节\n\n模板正文里的一行\n・篇幅：短篇"
+  await page.evaluate(draft => (window as any).f.patch({ draft }), draft); await frames(page)
+  assert.equal(await page.evaluate(() => (window as any).f.command("ai.send")), true)
+  await page.waitForFunction(() => !(window as any).f.state().isGenerating && (window as any).f.calls.some((call: any) => call.path === "/api/chat/conversations/fixture-sent-conversation/title" && call.method === "POST"))
+  const sent = await posts(page)
+  assert.deepEqual(sent.map((call: any) => call.path), ["/api/novels", "/api/chat", "/api/chat/conversations/fixture-sent-conversation/title"])
+  assert.equal(sent[1].body.message, draft)
+  assert.equal(await page.locator("[data-sonner-toast]").count(), 0, "no error toast")
+  assert.deepEqual(sent[0].body.position, { channel: "不限", genre: "赛博修仙", length: "", tags: ["我自己写的情节"], pending: [{ field: "channel", raw: "全频" }, { field: "length", raw: "随便写" }, { field: "genre", raw: "赛博修仙" }] })
+}))
+
+test("CES-05q an over-long wizard draft is refused before the work is created and the draft is kept", () => scenario({ defaultModel: true }, async page => {
+  await welcome(page).waitFor(); await action(page, "科幻").click(); const dialog = page.getByRole("dialog"); await dialog.waitFor()
+  await dialog.getByRole("button", { name: "确定", exact: true }).click(); await dialog.waitFor({ state: "hidden" })
+  const draft = `${await page.evaluate(() => (window as any).f.state().draft)}\n\n${"长".repeat(4001)}`
+  await page.evaluate(draft => (window as any).f.patch({ draft }), draft); await frames(page)
+  await page.evaluate(() => (window as any).f.command("ai.send")); await frames(page)
+  await page.getByText(/消息最长 4000 字/).waitFor()
+  assert.deepEqual(await posts(page), []); const state = await page.evaluate(() => (window as any).f.state())
+  assert.equal(state.draft, draft); assert.ok(state.pendingNovelTitle)
 }))
 
 test("CES-06 loading failure stays visible, retries clear it and late old responses cannot poison a new draft", () => scenario({}, async page => {

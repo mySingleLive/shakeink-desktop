@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db"
 import { ContentError } from "@/lib/content-errors"
 import { emptyPlanning } from "@/lib/planning/domain"
 import { lockContentOperation, requestHash } from "./content-commit"
-import { novelPositionSchema } from "@/lib/creation-wizard/position"
+import { novelPositionSchema, positionColumns } from "@/lib/creation-wizard/position"
 
 export const novelCreationSchema = z.object({
   title: z.string().trim().min(1, "书名不能为空").max(100, "书名最长 100 字"),
@@ -35,7 +35,7 @@ export async function createNovelOnce(userId: string, input: unknown,assertCreat
       if (!owned) throw new ContentError("NOVEL_UNAVAILABLE", "此请求创建的作品已删除，请重新创建", 410)
       return previous.result as unknown as NovelCreationReceipt
     }
-    const novel = await tx.novel.create({ data: { userId, title, currentStage: "THEME", theme: { create: { title, synopsis: premise ?? "", referenceCases: "", channel: "", genre: "", tags: [], sellingPoints: "", targetAudience: "", ...(position ? { ...position, authorPosition: position } : {}) } } },
+    const novel = await tx.novel.create({ data: { userId, title, currentStage: "THEME", theme: { create: { title, synopsis: premise ?? "", referenceCases: "", channel: "", genre: "", tags: [], sellingPoints: "", targetAudience: "", ...(position ? { ...positionColumns(position), authorPosition: position } : {}) } } },
       select: { id: true, title: true, status: true, currentStage: true, createdAt: true, updatedAt: true } })
     assertCreation?.()
     // 新书自始接入规划投影：空 PlanningDocument 同事务写入（version=1）

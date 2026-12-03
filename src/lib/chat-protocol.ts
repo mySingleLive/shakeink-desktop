@@ -20,12 +20,14 @@ export type StaleInteractionCode = (typeof STALE_INTERACTION_CODE_LIST)[number]
 export const STALE_INTERACTION_CODES: ReadonlySet<string> = new Set(STALE_INTERACTION_CODE_LIST)
 /** 租约过期后的宽限窗口：执行方条件写可重新获租，无本机执行器存活证明时，轮询方过宽限才回收 */
 export const RECLAIM_GRACE_MS = 10_000
+/** 单条对话消息上限（字）；延迟建书前也按此预检 */
+export const CHAT_MESSAGE_MAX = 4000
 export const chatRequestSchema = z.object({
   action: chatActionSchema.optional(),
   storySelection: storySelectionSchema.optional(),
   clientRequestId: z.string().min(8).max(140),
   conversationId: z.string().optional(), novelId: z.string().optional(),
-  message: z.string().trim().min(1).max(4000).optional(),
+  message: z.string().trim().min(1).max(CHAT_MESSAGE_MAX).optional(),
   retryOfTurnId: z.string().optional(), resume: z.boolean().default(false),
   mode: z.enum(["standard", "plan"]).default("standard"),
   modelId: z.string().nullable().optional(), thinkingEffort: z.string().nullable().optional(),

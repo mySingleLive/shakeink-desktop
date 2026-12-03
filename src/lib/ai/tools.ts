@@ -59,6 +59,22 @@ import * as sopStatusService from "@/lib/sop/status"
 import { isWorldSettingType, SETTING_TYPE_LABELS } from "@/lib/setting-types"
 
 /** 工具执行上下文：由 API 路由按会话注入 */
+
+/** upsertTheme 工具入参（导出供测试核对 confirmPending 透传） */
+export const upsertThemeToolInput = z.object({
+  title: z.string().describe("书名"),
+  synopsis: z.string().describe("简介"),
+  referenceCases: z.string().describe("参考案例（对标作品）"),
+  channel: z.string().describe("频道，如男频/女频"),
+  genre: z.string().describe("题材，如玄幻/都市"),
+  length: z.string().optional().describe("篇幅：微型/短篇/中篇/长篇；未指定为空"),
+  tags: z.array(z.string()).describe("标签数组"),
+  sellingPoints: z.string().describe("核心卖点"),
+  targetAudience: z.string().describe("目标受众"),
+  confirmPending: z.array(z.enum(["channel", "length", "genre", "tags"])).optional()
+    .describe("确认作者定位中的待确认字段（仅系统提示列出待确认时使用）：列出的字段按本次提交值写入并锁定，含「不限」"),
+})
+
 export interface AgentToolContext {
   userId: string
   /** 会话关联的小说；null 表示未关联（不挂载任何工具） */
@@ -660,18 +676,8 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
 
     // ---------- 写 ----------
     upsertTheme: tool({
-      description: "创建或整体更新小说主题（书名/简介/频道/篇幅/题材/标签/核心卖点/目标受众/参考案例）。作者定位由服务端保留，调整定位须请作者在主题面板修改并保存。",
-      inputSchema: z.object({
-        title: z.string().describe("书名"),
-        synopsis: z.string().describe("简介"),
-        referenceCases: z.string().describe("参考案例（对标作品）"),
-        channel: z.string().describe("频道，如男频/女频"),
-        genre: z.string().describe("题材，如玄幻/都市"),
-        length: z.string().optional().describe("篇幅：微型/短篇/中篇/长篇；未指定为空"),
-        tags: z.array(z.string()).describe("标签数组"),
-        sellingPoints: z.string().describe("核心卖点"),
-        targetAudience: z.string().describe("目标受众"),
-      }),
+      description: "创建或整体更新小说主题（书名/简介/频道/篇幅/题材/标签/核心卖点/目标受众/参考案例）。作者定位由服务端保留，调整定位须请作者在主题面板修改并保存；系统提示列出「作者定位待确认」时，分析或询问作者后把对应字段写入，并在 confirmPending 中列出才会生效。",
+      inputSchema: upsertThemeToolInput,
       execute: async (data) => {
         try {
           const theme = await themeService.upsertTheme(novelId, data)

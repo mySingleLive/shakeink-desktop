@@ -127,7 +127,7 @@ import { canShowChatWelcome, hasSelectedModel, quickPromptSuffix, type QuickProm
 import type { WizardPreset } from "@/lib/creation-wizard/presets"
 import "@/components/chat/chat-empty-dock.css"
 import { classifyWireError, type ErrorUserAction } from "@/lib/ai/error-classification"
-import { STALE_INTERACTION_CODES, type StaleInteractionCode } from "@/lib/chat-protocol"
+import { CHAT_MESSAGE_MAX, STALE_INTERACTION_CODES, type StaleInteractionCode } from "@/lib/chat-protocol"
 import { CHAT_FOCUS_COMPOSER_EVENT, CHAT_OPEN_MODEL_PICKER_EVENT, CHAT_SEND_MESSAGE_EVENT, dispatchChatUiEvent } from "@/components/chat/ui-events"
 import {
   editorToText,
@@ -1282,6 +1282,11 @@ export function ChatPanel({
     const before = useChatStore.getState()
     if (sendBusyRef.current || before.recoveryStatus !== "ready" || before.isGenerating || before.creatingNovel) return
     if (!hasSelectedModel(before.modelChoice.modelId, queryClient.getQueryData<ModelsResponse>(["chat-models"]))) return
+    // 延迟建书前预检长度：超长草稿不能先建书再被消息上限拒绝。
+    if (before.pendingNovelTitle && !(before.draftNovelId ?? composerNovelId) && text.trim().length > CHAT_MESSAGE_MAX) {
+      toast.error(`消息最长 ${CHAT_MESSAGE_MAX} 字，当前 ${text.trim().length} 字，请精简后发送`)
+      return
+    }
     const sending = Symbol()
     sendBusyRef.current = sending
     const draftId = before.draftId
