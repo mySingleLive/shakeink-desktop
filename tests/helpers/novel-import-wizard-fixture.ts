@@ -109,11 +109,13 @@ export async function toRoster(f:Awaited<ReturnType<typeof fixture>>){const v=aw
 /** The candidate an entity request is for: the id right after 只导入id为. */
 export const entityTarget=(r:ImportAiRequest)=>r.instruction!.match(/只导入id为([a-z]{1,2}-[0-9a-f]{16})/u)![1]
 export const entityName=(r:ImportAiRequest)=>r.entities!.find(e=>e.id===entityTarget(r))!.name
+/** docs/615: inferred character profiles always carry a complete Big Five. */
+export const SYNTHETIC_BIG_FIVE='{"openness":70,"conscientiousness":62,"extraversion":35,"agreeableness":58,"neuroticism":41}'
 export function entityResult(r:ImportAiRequest,facts:(id:string,name:string)=>Record<string,string>=()=>({})):ImportAiResult{
  const id=entityTarget(r),name=r.entities!.find(e=>e.id===id)!.name
  const unit=r.units.find(u=>u.text.includes(name))??r.units[0],quote=unit.text.includes(name)?name:unit.text.slice(0,Math.min(12,unit.text.length))
  const own=r.entities!.find(e=>e.id===id)!
- const base:Record<string,string>=r.kind==='character'?{roleType:'SUPPORTING'}:r.kind==='scene'?{entityType:'PLACE'}:r.kind==='world'?(own.entityType==='SETTING'?{entityType:'SETTING',worldId:own.worldId!,settingType:own.settingType!,content:JSON.stringify({text:name+'的设定。'})}:{entityType:'WORLD',...(own.parentId?{parentId:own.parentId}:{})}):{}
+ const base:Record<string,string>=r.kind==='character'?{roleType:'SUPPORTING',bigFive:SYNTHETIC_BIG_FIVE}:r.kind==='scene'?{entityType:'PLACE'}:r.kind==='world'?(own.entityType==='SETTING'?{entityType:'SETTING',worldId:own.worldId!,settingType:own.settingType!,content:JSON.stringify({text:name+'的设定。'})}:{entityType:'WORLD',...(own.parentId?{parentId:own.parentId}:{})}):{}
  return {artifacts:[{id,kind:r.kind!,name,text:name+'的资料。',facts:{...base,...facts(id,name)},evidence:[{unitId:unit.id,quote}],sourceUnitIds:[unit.id],origin:'inferred'}]}
 }
 export const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms))
@@ -183,7 +185,7 @@ export function linesAi(base:Ai):Ai{return async r=>{
  return base(r)
 }}
 export async function toStep(f:Awaited<ReturnType<typeof fixture>>,target:string){
- for(let i=0;i<30;i++){const v=await f.settle();if(v.wizard!.step===target)return v;if(v.wizard!.stepState[v.wizard!.step]==='waiting'&&!v.wizard!.tasks.some(t=>t.state==='failed'))await f.act('wizard-next');else throw Error('卡在 '+v.wizard!.step+' '+(v.wizard!.stepError??v.error??''))}
+ for(let i=0;i<30;i++){const v=await f.settle();if(v.wizard!.step===target)return v;if(v.wizard!.stepState[v.wizard!.step]==='waiting'&&!v.wizard!.tasks.some(t=>t.state==='failed'))await f.act('wizard-next');else throw Error('卡在 '+v.wizard!.step+' '+(v.wizard!.stepError??v.error??'')+' '+JSON.stringify(v.wizard!.tasks.filter(t=>t.state==='failed').map(t=>t.error)))}
  throw Error('未到达 '+target)
 }
 

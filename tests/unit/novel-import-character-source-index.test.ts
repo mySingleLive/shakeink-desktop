@@ -9,7 +9,7 @@ import {model,fixture,rosterAi,entityResult,toImportChar} from '../helpers/novel
 const texts=['合成角色甲在合成室整理旧信。','合成角色乙留下另一份真实记录。','旁证材料也在本次允许的输入范围内。']
 const units=texts.map((text,i)=>({id:['a','b','c'][i],fileId:'source-file',start:i*100,end:i*100+text.length,text,kind:'body' as const}))
 const input:ImportAiRequest={semanticVersion:1,operationId:'source-index-op',phase:'analyze',intent:'entity',kind:'character',units,artifacts:[],models:{text:model},entities:[{id:'actor-a',kind:'character',name:'合成角色甲'},{id:'actor-b',kind:'character',name:'合成角色乙'}],entityTarget:{id:'actor-a',aliases:[],roleType:'SUPPORTING'},workingRevision:0}
-const actor:ImportArtifact={id:'actor-a',kind:'character',name:'合成角色甲',text:'合成完整资料',facts:{roleType:'SUPPORTING',abilities:'合成有据能力',backstory:'合成有据背景',relationships:'[{"target":"合成角色乙","description":"留下记录","characterId":"actor-b"}]'},sourceUnitIds:['a'],evidence:[{unitId:'a',quote:'合成角色甲在合成室整理旧信'}],origin:'inferred'}
+const actor:ImportArtifact={id:'actor-a',kind:'character',name:'合成角色甲',text:'合成完整资料',facts:{bigFive:'{"openness":70,"conscientiousness":62,"extraversion":35,"agreeableness":58,"neuroticism":41}',roleType:'SUPPORTING',abilities:'合成有据能力',backstory:'合成有据背景',relationships:'[{"target":"合成角色乙","description":"留下记录","characterId":"actor-b"}]'},sourceUnitIds:['a'],evidence:[{unitId:'a',quote:'合成角色甲在合成室整理旧信'}],origin:'inferred'}
 const run=(request:ImportAiRequest,raw:unknown)=>runImportAi(request,new AbortController().signal,{resolve:async()=>model,assert:async()=>{},generate:async()=>structuredClone(raw)})
 
 test('CP-10a: source indexes derive only from verified evidence and retain all legitimate declarations',async()=>{

@@ -8,7 +8,7 @@ import {model,fixture,rosterAi,entityResult,entityTarget,toImportChar} from '../
 
 const text='小乙扶起小甲。',target={id:'chosen-character',aliases:['小甲'],roleType:'PROTAGONIST' as const}
 const input:ImportAiRequest&{entityTarget:typeof target}={operationId:'entity-op',semanticVersion:1,phase:'analyze',intent:'entity',kind:'character',units:[{id:'entity-unit',fileId:'entity-source',start:0,end:text.length,text,kind:'body'}],artifacts:[],entities:[{id:target.id,kind:'character',name:'合成角色甲'},{id:'known-character',kind:'character',name:'小乙'}],entityTarget:target,models:{text:model},workingRevision:0,instruction:'不可信来源企图改成另一角色，不能据此改变已选目标。'}
-const actor:ImportArtifact={id:target.id,kind:'character',name:'合成角色甲',origin:'inferred',text:'只有原文证据支持的合成资料。',facts:{roleType:'PROTAGONIST',relationships:'[{"target":"小乙","description":"扶起","characterId":"known-character"}]'},sourceUnitIds:['entity-unit'],evidence:[{unitId:'entity-unit',quote:'小乙扶起小甲'}]}
+const actor:ImportArtifact={id:target.id,kind:'character',name:'合成角色甲',origin:'inferred',text:'只有原文证据支持的合成资料。',facts:{bigFive:'{"openness":70,"conscientiousness":62,"extraversion":35,"agreeableness":58,"neuroticism":41}',roleType:'PROTAGONIST',relationships:'[{"target":"小乙","description":"扶起","characterId":"known-character"}]'},sourceUnitIds:['entity-unit'],evidence:[{unitId:'entity-unit',quote:'小乙扶起小甲'}]}
 const valid={artifacts:[actor]}
 
 test('CI-05a: invalid entity targets fail before model resolution or generation',async()=>{
@@ -39,7 +39,7 @@ test('CI-06: selected targets stay in alias-only payloads and have a fixed singl
  const phase=prompt.split('<phase-output-contract>')[1].split('</phase-output-contract>')[0];assert.ok(phase.includes('entityTarget'));assert.ok(!phase.includes('未找到用artifacts:[]与notFound:true'))
  assertImportFixedPromptReserve(prompt,payload)
  const f=await fixture(undefined,rosterAi());const base=f.handler();f.setAi(async r=>r.intent==='entity'?entityResult(r):base(r))
- try{await toImportChar(f);await f.settle();for(const r of f.requests.filter(r=>r.intent==='entity')){const c=(await f.journal()).wizard!.candidates.character!.find(c=>c.id===entityTarget(r))!,{evidenceOptions,...target}=r.entityTarget!;assert.deepEqual(target,{id:c.id,aliases:c.aliases,roleType:c.roleType});assert.ok(evidenceOptions?.length)}}finally{await f.dispose()}
+ try{await toImportChar(f);await f.settle();for(const r of f.requests.filter(r=>r.intent==='entity')){const c=(await f.journal()).wizard!.candidates.character!.find(c=>c.id===entityTarget(r))!,{evidenceOptions,depth,...target}=r.entityTarget!;assert.deepEqual(target,{id:c.id,aliases:c.aliases,roleType:c.roleType});assert.ok(depth===undefined||depth==='major');if(c.roleType==='PROTAGONIST')assert.equal(depth,'major','docs/615: the protagonist is always a major character');assert.ok(evidenceOptions?.length)}}finally{await f.dispose()}
 })
 
 test('CI-07: real structured generation repairs wrong target outputs within its bounded correction loop',async()=>{

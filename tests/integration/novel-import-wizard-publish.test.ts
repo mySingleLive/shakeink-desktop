@@ -163,3 +163,19 @@ test('WG-20/WG-38: grouped events publish as parent and children inside the pare
   assert.ok(planning.events.some(e=>e.category==='揭示'&&e.importance===3))
  }finally{await w.f.controller.close();await rm(w.f.root,{recursive:true,force:true})}
 })
+
+/** docs/615 CD-I01: Big Five passes the real service gate and the publish mapping and is read back from the database. */
+test('CD-I01: an inferred Big Five reaches Character.bigFive through the real service and publish chain',{timeout:180000},async()=>{
+ const {runImportAi,generateImportAiJson}=await import('../../desktop/service/novel-import-ai')
+ const {model}=await import('../helpers/novel-import-wizard-fixture')
+ const scores={沈砚:{openness:72,conscientiousness:81,extraversion:28,agreeableness:55,neuroticism:34},林舟:{openness:64,conscientiousness:47,extraversion:76,agreeableness:69,neuroticism:52},顾三:{openness:41,conscientiousness:66,extraversion:39,agreeableness:18,neuroticism:61}} as Record<string,Record<string,number>>
+ const service=(base:Ai):Ai=>async r=>{
+  if(r.intent!=='entity'||r.kind!=='character')return base(r)
+  const raw=entityResult(r,(_id,name)=>({roleType:r.entityTarget!.roleType!,bigFive:JSON.stringify(scores[name])}))
+  return runImportAi(r,new AbortController().signal,{resolve:async()=>model,assert:async()=>{},generate:async(_r,_m,signal,prompt)=>generateImportAiJson(r,{userId:'synthetic-user',resolvedModel:{} as never},signal,prompt,{generateText:async()=>({text:JSON.stringify(raw),promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'})})})
+ }
+ const w=await worldlineWork(f=>chapterEvents(linesAi(service(f.handler()))))
+ const characters=await works.run(w.workId,()=>prisma.character.findMany({where:{novelId:w.novelId}}))
+ assert.ok(characters.length>=3)
+ for(const c of characters)assert.deepEqual(c.bigFive,scores[c.name],c.name)
+})
