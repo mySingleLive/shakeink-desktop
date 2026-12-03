@@ -6112,7 +6112,41 @@
       "回归": "npm test 5321 项中 43 项失败（18 个文件，均与世界线无关），HEAD f73f7bc 干净副本同样失败、无新增；planning-* 浏览器（含新文件）378 项中 374 通过，失败的 CM-02/03/06/10 在 HEAD 同样失败；TSB-15 全量下偶发略超 100ms，单跑 5 次 p95 HEAD 69.6–98.6 / 本改动 74.2–85.5，不慢于 HEAD；CP-07 HEAD 已不通过（长任务 3,3,3,6,4），本改动 1,3,2,3,3，中位数持平",
       "真实目标": "WCE-01..05、07 通过（LOTM 隔离根，两主题；planning version 与 state.json 不变）；WCE-06 稳定平移 p95 17.0–18.6ms 通过，打开后首次平移 16 次中 3 次 p95 33ms（HEAD 14 次中 0 次）未完全消除，记为未通过的观察项"
     }
-  }
+  },
+    {
+      "id": "CD-615",
+      "requirement": "导入作品：角色大五人格按原文言行推定（单次与汇总请求必填五项，分段可省略）；主角、主要配角（命中正文单元占比 ≥8%）、主要反派（≥4%）做详尽分析，命中超过一批的按时间分段阅读（最多 6 段）再汇总；角色步骤共享 31 路调用名额，重要角色优先（用户 2026-11-29）",
+      "source": [
+        "docs/615-character-import-depth-research.md",
+        "docs/615-character-import-depth-plan.md",
+        "docs/615-character-import-depth-plan-review.md",
+        "docs/615-character-import-depth-cases.md",
+        "docs/615-character-import-depth-cases-review.md",
+        "docs/615-character-import-depth-code-review.md"
+      ],
+      "implementation": [
+        "desktop/core/novel-import-character-depth.ts",
+        "desktop/core/novel-import-ai-payload.ts（五维推定、长度上限、character-depth-contract）",
+        "desktop/core/novel-import-semantics.ts（entityTarget depth/segment/drafts）",
+        "desktop/service/novel-import-ai.ts（五维必填校验、entityTargetSchema、字段标签、重要角色 32768 输出上限）",
+        "desktop/main/novel-import.ts（importEntity 分段/汇总、importCallSlots、characterDepthPlan、mergeFits）"
+      ],
+      "testIds": [
+        "CD-U01–U18",
+        "CD-S01–S11",
+        "CD-M01–M12、M07b、M08b、M10",
+        "CD-I01",
+        "CD-E01–E06（cd-r1）"
+      ],
+      "verificationKind": "unit+service+main+integration+full-suite+real-electron-real-model",
+      "status": "implemented-full-suite-verified-real-target-partial",
+      "requirementEvidence": "docs/615-character-import-depth-verification.md",
+      "evidence": [
+        "全量 5357 项，28 项失败与基线逐条相同",
+        "cd-r1：133/133 角色完整五维；重要角色 24 人与方案公式重算一致；角色步骤 328 秒（>300 秒，用户选质量优先）；8 名重要角色至少一项低于基线、5 名无阶段弧线（质量缺口）",
+        "CD-M13、CD-M14 未实现"
+      ]
+    }
   ],
   "developmentRecordUpdated": "2026-10-09",
   "acceptanceNote": "正式桌面与业务531项仍not-run；development与正式验收status/evidence分开，不能由单元、浏览器、模拟OS、受控picker或部分native脚本推断整条通过。",

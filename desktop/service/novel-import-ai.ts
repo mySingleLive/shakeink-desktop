@@ -30,6 +30,9 @@ import {importHash,safeImportBoundary,validateImportEvidence,validateImportRefer
 import {importStructureCandidateMetadata,importStructureResult} from '../core/novel-import-structure'
 import {sceneParentCycleIds,applySceneParentProposals} from '../core/novel-import-wizard-roster'
 import {supportsStructuredScene,createStructuredSceneContract,structuredSceneModel,supportsStructuredSceneRoster,structuredSceneRosterModel} from './novel-import-structured-scene'
+import {importBigFiveComplete,CHARACTER_DRAFT_TEXT,CHARACTER_DRAFT_FACT,CHARACTER_MAX_SEGMENTS} from '../core/novel-import-character-depth'
+import {supportsNativeSceneJsonModel} from '../core/novel-import-scene-roster-native'
+import {IMPORT_FIELD_LABELS} from '../shared/novel-import-field-labels'
 export {supportsStructuredScene,createStructuredSceneContract,structuredSceneModel,supportsStructuredSceneRoster,structuredSceneRosterModel} from './novel-import-structured-scene'
 import {stripImportKnowledgeAnnotations,IMPORT_KNOWLEDGE_ANNOTATION,IMPORT_THEME_PROFILE_ID,IMPORT_THEME_PROFILE_NAME,IMPORT_THEME_PROFILE_LIMITS,IMPORT_THEME_PROFILE_REQUEST_SYNOPSIS,importThemeSynopsisFallback,IMPORT_WORLD_SETTING_TYPES,IMPORT_RELIABILITIES,IMPORT_SEMANTIC_FACT_FIELDS,importFactFields,importArtifactEditSchema,importArtifactSemanticHash,validateImportSemanticArtifact,importWorldContentIssues,applyImportArtifactFieldEdits,importReviewProjectionSchema,assertImportReviewProjection,assertImportMissingProjection,type ImportSemanticAiRequest,type ImportSemanticAiResult,type ImportSemanticEntity,type ImportSemanticLock,type ImportMissingTarget} from '../core/novel-import-semantics'
 
@@ -470,7 +473,7 @@ function sceneParentResponseSchema(request:ImportSemanticAiRequest):z.ZodType<Im
   }catch{ctx.addIssue({code:'custom',path:['sceneParents'],message:SCENE_PARENT_GRAPH_GUIDANCE})}
  }) as z.ZodType<ImportSemanticAiResult>
 }
-const characterProfileFeedback:Record<string,string>={personalityTags:'personalityTags必须为JSON字符串，解码后是最多20项的字符串数组，每项1–30字符',motivations:'motivations必须为JSON字符串，解码后为[{items:[{text,importance}]}]，最多6组，每组1–8项，text非空且最多200字符，importance为1–5整数；不能使用扁平字符串数组，未知省略',beliefs:'beliefs必须为JSON字符串，解码后是对象，仅允许worldview/values/outlook/other可选字符串，每项最多1000字符',bigFive:'bigFive必须为JSON字符串，解码后为null或对象，仅允许openness/conscientiousness/extraversion/agreeableness/neuroticism可选的0–100整数；未知省略，不造默认分数',arcStages:'arcStages必须为JSON字符串，解码后为最多50项对象数组，每项id/name必填，chapterIndex为非负整数或null；可选description/tags/markers/changes/isDebut按角色面板契约，未知省略'}
+const characterProfileFeedback:Record<string,string>={personalityTags:'personalityTags必须为JSON字符串，解码后是最多20项的字符串数组，每项1–30字符',motivations:'motivations必须为JSON字符串，解码后为[{items:[{text,importance}]}]，最多6组，每组1–8项，text非空且最多200字符，importance为1–5整数；不能使用扁平字符串数组，未知省略',beliefs:'beliefs必须为JSON字符串，解码后是对象，仅允许worldview/values/outlook/other可选字符串，每项最多1000字符',bigFive:'bigFive必须为JSON字符串，解码后为null或对象，仅允许openness/conscientiousness/extraversion/agreeableness/neuroticism可选的0–100整数；依据原文言行推定',bigFiveRequired:'bigFive必须为JSON字符串，解码后为同时含openness/conscientiousness/extraversion/agreeableness/neuroticism五项0–100整数的对象，不能省略、为null或缺项；依据原文言行推定，有倾向的维度拉开距离',arcStages:'arcStages必须为JSON字符串，解码后为最多50项对象数组，每项id/name必填，chapterIndex为非负整数或null；可选description/tags/markers/changes/isDebut按角色面板契约，未知省略'}
 function sceneReviewResponseSchema(request:ImportSemanticAiRequest){
  // Capture only immutable values from this exact packet. No global lookup,
  // quote matching, shortening or fallback participates in the index form.
@@ -572,7 +575,9 @@ export function importAiResponseSchema(request:ImportSemanticAiRequest):z.ZodTyp
  }):requestedArtifact
  const profileArtifact=characterEntityRequest(request)?indexedArtifact.superRefine((item,ctx)=>{
   if(ctx.issues.length)return
-  try{validateImportSemanticArtifact(semanticResultArtifact(request,item))}catch(error){const message=error instanceof Error?error.message:'',field=Object.keys(characterProfileFeedback).find(key=>message===key+'结构无效'||message===key+'结构、字符或字段类型无效');ctx.addIssue({code:'custom',path:field?['facts',field]:['facts'],message:field?characterProfileFeedback[field]:'角色原生字段必须符合本阶段字段与结构契约，不得自增字段或更改角色类型；未知省略，保留有据内容'})}
+  try{validateImportSemanticArtifact(semanticResultArtifact(request,item))}catch(error){const message=error instanceof Error?error.message:'',field=Object.keys(characterProfileFeedback).find(key=>message===key+'结构无效'||message===key+'结构、字符或字段类型无效');ctx.addIssue({code:'custom',path:field?['facts',field]:['facts'],message:field?characterProfileFeedback[field]:'角色原生字段必须符合本阶段字段与结构契约，不得自增字段或更改角色类型；未知省略，保留有据内容'});return}
+  // docs/615 §2.2: single and merge requests must infer all five; a segment may omit them.
+  if(!request.entityTarget?.segment&&!importBigFiveComplete(item.facts.bigFive))ctx.addIssue({code:'custom',path:['facts','bigFive'],message:characterProfileFeedback.bigFiveRequired})
  }):indexedEntityRequest(request)&&kind==='scene'?indexedArtifact.superRefine((item,ctx)=>{
   if(ctx.issues.length)return
   try{validateImportSemanticArtifact(semanticResultArtifact(request,item))}catch{ctx.addIssue({code:'custom',path:['facts'],message:'场景原生字段必须符合PLACE、可信父级和现有字段结构；四个场景资料字段必须为文本，未知省略，不得自增字段，保留有据内容'})}
@@ -838,7 +843,9 @@ export async function generateImportAiJson(request:ImportSemanticAiRequest,conte
   if(staged){staged.activate();frozenRosterRepair={text,data:current.data,boundData:current.boundData,boundSchema:current.boundSchema}}
   return nativeRoster?{correction:next,jsonOutputSchema:structuredClone(current.boundSchema)}:next
  }:undefined
- try{const data=(await generateJSON({userId:context.userId,role,action:'novel.import.'+request.phase,prompt:structured?.prompt??prompt,schema:responseSchema,...(repair?{repair,maxGenerations:4}:{}),...(nativeRoster?{jsonOutputSchema:nativeRoster.first}:{}),...(structured?{jsonOutputSchema:structured.jsonSchema,...('maxOutputTokens' in structured?{maxOutputTokens:structured.maxOutputTokens}:{})}:{}),resolvedModel:context.resolvedModel,abortSignal:signal,usage:context.usage,maxNetworkRetries:context.maxNetworkRetries},generation)).data;return settingsRepairs?{...data,settingsRepairs}:linesRepairs?{...data,linesRepairs}:reviewRepairs?{...data,reviewRepairs}:data}catch(error){
+ // docs/615 §2.3: major-character profiles are long; same DeepSeek scope and capacity rule as docs/276.
+ const characterOutput=!structured&&characterEntityRequest(request)&&request.entityTarget?.depth==='major'?(()=>{const pinned=request.models[role],capacity=pinned?.contextWindow;return pinned&&supportsNativeSceneJsonModel(pinned)&&Number.isSafeInteger(capacity)&&capacity!>0&&Buffer.byteLength(prompt,'utf8')+IMPORT_JSON_WRAPPER_RESERVE_BYTES+32768<=capacity!?32768:undefined})():undefined
+ try{const data=(await generateJSON({userId:context.userId,role,action:'novel.import.'+request.phase,prompt:structured?.prompt??prompt,schema:responseSchema,...(characterOutput?{maxOutputTokens:characterOutput}:{}),...(repair?{repair,maxGenerations:4}:{}),...(nativeRoster?{jsonOutputSchema:nativeRoster.first}:{}),...(structured?{jsonOutputSchema:structured.jsonSchema,...('maxOutputTokens' in structured?{maxOutputTokens:structured.maxOutputTokens}:{})}:{}),resolvedModel:context.resolvedModel,abortSignal:signal,usage:context.usage,maxNetworkRetries:context.maxNetworkRetries},generation)).data;return settingsRepairs?{...data,settingsRepairs}:linesRepairs?{...data,linesRepairs}:reviewRepairs?{...data,reviewRepairs}:data}catch(error){
   if(structured&&!(error instanceof StructuredGenerationError)){
    if(signal.aborted)signal.throwIfAborted()
    if(error instanceof Error&&error.name==='AbortError')throw error
@@ -891,7 +898,7 @@ export async function generateImportAiJson(request:ImportSemanticAiRequest,conte
    throw error
   }
   if(signal.aborted||request.semanticVersion!==1||request.phase!=='analyze'||request.kind!=='character'||request.intent==='reconcile'||!(error instanceof StructuredGenerationError)||error.kind!=='invalid_schema')throw error
-  const fields:Record<string,string>={id:'角色标识',kind:'资料类别',name:'角色名称',text:'角色正文',facts:'角色资料',evidence:'来源证据',sourceUnitIds:'来源单元',origin:'来源类型'},facts:Record<string,string>={roleType:'角色类型',aliases:'别名',age:'年龄',gender:'性别',occupation:'职业',personality:'性格',appearance:'外貌',clothing:'服饰',catchphrase:'口头禅',growthArc:'成长轨迹',relationships:'人物关系',reliability:'可靠性',attribution:'信息归属',temporalScope:'适用时段',characterId:'关联角色',sceneId:'关联地点',itemId:'关联物品'},labels=new Set<string>()
+  const fields:Record<string,string>={id:'角色标识',kind:'资料类别',name:'角色名称',text:'角色正文',facts:'角色资料',evidence:'来源证据',sourceUnitIds:'来源单元',origin:'来源类型'},facts:Record<string,string>={roleType:'角色类型',aliases:'别名',age:'年龄',gender:'性别',occupation:'职业',personality:'性格',appearance:'外貌',clothing:'服饰',catchphrase:'口头禅',growthArc:'成长轨迹',relationships:'人物关系',reliability:'可靠性',attribution:'信息归属',temporalScope:'适用时段',characterId:'关联角色',sceneId:'关联地点',itemId:'关联物品',...Object.fromEntries(importFactFields('character',2).filter(key=>!IMPORT_SEMANTIC_FACT_FIELDS.character.includes(key)).map(key=>[key,key==='bigFive'?'性格五维':IMPORT_FIELD_LABELS[key]??'角色资料']))},labels=new Set<string>()
   const index=(value:string|undefined)=>typeof value==='string'&&/^(?:0|[1-9]\d{0,15})$/u.test(value)&&Number.isSafeInteger(Number(value))&&String(Number(value))===value
   // Only complete known paths from the bounded typed diagnostics are used.
   // No original message, feedback, value, index or unknown key is displayed.
@@ -908,7 +915,7 @@ export async function generateImportAiJson(request:ImportSemanticAiRequest,conte
    else if(parts[0]==='artifacts'&&index(parts[1])){
     if(parts.length===2)label='角色资料'
     else if(parts.length===3&&Object.hasOwn(fields,parts[2]))label=fields[parts[2]]
-    else if(parts.length===4&&parts[2]==='facts'&&IMPORT_SEMANTIC_FACT_FIELDS.character.includes(parts[3]))label=Object.hasOwn(facts,parts[3])?facts[parts[3]]:'角色资料'
+    else if(parts.length===4&&parts[2]==='facts'&&importFactFields('character',2).includes(parts[3]))label=Object.hasOwn(facts,parts[3])?facts[parts[3]]:'角色资料'
     else if(parts.length===4&&parts[2]==='sourceUnitIds'&&index(parts[3]))label='来源单元'
     else if(parts.length===5&&parts[2]==='evidence'&&index(parts[3])&&(parts[4]==='unitId'||parts[4]==='quote'))label=parts[4]==='unitId'?'来源单元':'原文引文'
    }
@@ -919,14 +926,23 @@ export async function generateImportAiJson(request:ImportSemanticAiRequest,conte
 }
 const lockSchema=z.object({artifactId:nonempty,field:nonempty,value:z.string()}).strict()
 const reconcileSchema=z.object({targetIds:uniqueIds.refine(ids=>ids.length>0),locks:z.array(lockSchema),decisionHash:nonempty,workingRevision:z.number().int().nonnegative(),decisions:z.array(z.object({conflictId:nonempty,choice:nonempty,explanation:z.string().optional(),hash:nonempty}).strict()).optional(),fragments:z.array(z.object({artifactId:nonempty,baseHash:nonempty,start:z.number().int().nonnegative(),end:z.number().int().nonnegative(),fields:uniqueIds}).strict()).optional()}).strict()
-const entityTargetSchema=z.object({id:nonempty,aliases:z.array(nonempty).max(50),roleType:z.enum(['PROTAGONIST','SUPPORTING','ANTAGONIST']).optional(),evidenceOptions:z.array(evidence.extend({quote:z.string().min(1).max(512).refine(value=>!!value.trim()&&value.isWellFormed())}).strict()).min(1).max(8).optional()}).strict()
+const wellFormed=(max:number)=>z.string().max(max).refine(value=>value.isWellFormed())
+// docs/615 §3.5: depth, one segment or the merge drafts; drafts are model output carried as data.
+const characterDraftSchema=z.object({segment:z.number().int().min(0).max(CHARACTER_MAX_SEGMENTS-1),text:wellFormed(CHARACTER_DRAFT_TEXT),facts:z.record(z.string().refine(key=>importFactFields('character',2).includes(key)),wellFormed(CHARACTER_DRAFT_FACT))}).strict()
+const entityTargetSchema=z.object({id:nonempty,aliases:z.array(nonempty).max(50),roleType:z.enum(['PROTAGONIST','SUPPORTING','ANTAGONIST']).optional(),evidenceOptions:z.array(evidence.extend({quote:z.string().min(1).max(512).refine(value=>!!value.trim()&&value.isWellFormed())}).strict()).min(1).max(8).optional(),
+ depth:z.literal('major').optional(),segment:z.object({index:z.number().int().min(0),count:z.number().int().min(2).max(CHARACTER_MAX_SEGMENTS)}).strict().optional(),drafts:z.array(characterDraftSchema).min(1).max(CHARACTER_MAX_SEGMENTS).optional()}).strict().superRefine((target,ctx)=>{
+ if((target.segment||target.drafts)&&target.depth!=='major')ctx.addIssue({code:'custom',message:'分段或汇总只用于重要角色'})
+ if(target.segment&&target.drafts)ctx.addIssue({code:'custom',message:'分段与汇总不能同时出现'})
+ if(target.segment&&target.segment.index>=target.segment.count)ctx.addIssue({code:'custom',message:'分段序号无效'})
+ if(target.drafts&&new Set(target.drafts.map(d=>d.segment)).size!==target.drafts.length)ctx.addIssue({code:'custom',message:'汇总草稿分段重复'})
+})
 const semanticContextSchema=z.object({semanticVersion:z.literal(1),intent:z.enum(['reconcile','structure','roster','entity','touches','timeline','grouping']).optional(),entityTarget:entityTargetSchema.optional(),sceneIdentity:sceneIdentityRequestContextSchema.optional(),sceneParentTargets:sceneParentTargetIdsSchema.optional(),reconcile:reconcileSchema.optional(),semanticLocks:z.array(lockSchema).optional(),selectedTargets:z.array(target).refine(values=>new Set(values).size===values.length).optional(),reviewProjection:importReviewProjectionSchema.optional()}).strict()
 const entitySchema=z.object({id:nonempty,kind:target,name:nonempty,unitIds:z.array(nonempty).optional(),parentId:nonempty.optional(),entityType:z.enum(['PLACE','WORLD','SETTING']).optional(),worldId:nonempty.optional(),settingType:z.enum(IMPORT_WORLD_SETTING_TYPES).optional()}).strict()
 function selectedEntityTarget(request:ImportSemanticAiRequest){
  if(request.intent!=='entity'){if(request.entityTarget!==undefined)throw Error('单实体目标只能用于entity阶段');return undefined}
  if(request.semanticVersion!==1||request.phase!=='analyze'||!entityTargetSchema.safeParse(request.entityTarget).success)throw Error('单实体目标或阶段无效')
  const matches=request.entities?.filter(e=>e.id===request.entityTarget!.id)??[],own=matches[0]
- if(matches.length!==1||!entitySchema.safeParse(own).success||own.kind!==request.kind||own.kind==='scene'&&own.entityType!=='PLACE'||own.kind==='character'&&!request.entityTarget!.roleType||own.kind!=='character'&&request.entityTarget!.roleType!==undefined)throw Error('单实体目标不在唯一已选类型目录中')
+ if(matches.length!==1||!entitySchema.safeParse(own).success||own.kind!==request.kind||own.kind==='scene'&&own.entityType!=='PLACE'||own.kind==='character'&&!request.entityTarget!.roleType||own.kind!=='character'&&(request.entityTarget!.roleType!==undefined||request.entityTarget!.depth!==undefined))throw Error('单实体目标不在唯一已选类型目录中')
  for(const entry of request.entityTarget!.evidenceOptions??[]){const unit=request.units.find(u=>u.id===entry.unitId);if(!unit||!unit.text.includes(entry.quote))throw Error('单实体引用选项不在本次原文中')}
  return own
 }

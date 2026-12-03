@@ -46,7 +46,7 @@ test('IC-03: unknown fields and empty effect descriptions stay rejected',async()
 test('IC-04/IC-05: only item entity prompts gain the panel contract; other prompts keep their baseline bytes',()=>{
  const sha=(r:unknown)=>createHash('sha256').update(importAiPrompt(r as ImportAiRequest)).digest('hex'),units=[{id:'u1',fileId:'f',start:0,end:6,text:'合成正文内容',kind:'body'}],base={semanticVersion:1,phase:'analyze',units,artifacts:[],workingRevision:0}
  // Captured from the code before docs/497 (/private/tmp/shakeink-item-493/prompt-baseline.txt).
- assert.equal(sha({...base,intent:'entity',kind:'character',entityTarget:{id:'c-1',aliases:[],roleType:'SUPPORTING'},entities:[{id:'c-1',kind:'character',name:'甲'}]}),'6457fe3eac2a916a5f8b352a88b04420f71ab508cdf01dc79ff373f4115607c9')
+ assert.equal(sha({...base,intent:'entity',kind:'character',entityTarget:{id:'c-1',aliases:[],roleType:'SUPPORTING'},entities:[{id:'c-1',kind:'character',name:'甲'}]}),'3c0abcc891454c32612dfb40bde0729bf5ea03b5f21b776e09c1e31976699e7b')
  assert.equal(sha({...base,intent:'entity',kind:'scene',entityTarget:{id:'s-1',aliases:[]},entities:[{id:'s-1',kind:'scene',name:'乙',entityType:'PLACE'}]}),'34cc6a1a30a0cf37c5a0e44fdb9011a180f5e36f0c58390d018afbfa9d365fbd')
  // docs/506 3R5: world entity prompts gain <world-setting-content-contract>; the others above and below are unchanged.
  const world={...base,intent:'entity',kind:'world',entityTarget:{id:'w-1',aliases:[]},entities:[{id:'w-1',kind:'world',name:'丙',entityType:'WORLD'}]}
@@ -83,7 +83,7 @@ test('IE-05: the item entity prompt uses the indexed evidence contract without c
  assert.ok(prompt.includes('每项evidence优先引用提供的optionIndex'));assert.ok(prompt.includes('sourceUnitIds由应用从已核验evidence计算'));// The shared entity and semantic contracts that scene and world prompts also carry mention roleType; only the character output sentence is excluded above.
  // Prompts that already used options keep their bytes (/private/tmp/shakeink-item-493/prompt-baseline-500.txt).
  const sha=(r:unknown)=>createHash('sha256').update(importAiPrompt(r as ImportAiRequest)).digest('hex'),u=[{id:'u1',fileId:'f',start:0,end:6,text:'合成正文内容',kind:'body'}],opts=[{unitId:'u1',quote:'合成正文'}],b={semanticVersion:1,phase:'analyze',units:u,artifacts:[],workingRevision:0}
- assert.equal(sha({...b,intent:'entity',kind:'character',entityTarget:{id:'c-1',aliases:[],roleType:'SUPPORTING',evidenceOptions:opts},entities:[{id:'c-1',kind:'character',name:'甲'}]}),'e197874fe49c01372efb2c0058037628cd809669ce0f9ef5c74004b57f792476')
+ assert.equal(sha({...b,intent:'entity',kind:'character',entityTarget:{id:'c-1',aliases:[],roleType:'SUPPORTING',evidenceOptions:opts},entities:[{id:'c-1',kind:'character',name:'甲'}]}),'55e83375b1873c0d9b8aa84fdb4fd8c14ee79efa57c6fce62099a9cb46a58032')
  assert.equal(sha({...b,intent:'entity',kind:'scene',entityTarget:{id:'s-1',aliases:[],evidenceOptions:opts},entities:[{id:'s-1',kind:'scene',name:'乙',entityType:'PLACE'}]}),'48468a945f52526b0f8cd158ceacf563c9e926776ad62a76a3053d9bf7a771ee')
 })
 
