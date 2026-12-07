@@ -24,6 +24,8 @@ export interface ChatExecutionScope {
   progress?: (event: Record<string, unknown>) => void
   /** 工具执行抛错时回传 wire 错误码（route 据此给 tool-output-error 补 code；不影响抛出行为） */
   onToolError?: (toolCallId: string, code: string) => void
+  /** 本轮因上下文预算被归档的原话/回执 ID；getConversationEvidence 只允许回读这些 ID（docs/621 C6.4）。 */
+  archivedEvidenceIds?: string[]
 }
 interface ExecutionContext extends ChatExecutionScope { transaction?: Prisma.TransactionClient }
 const context = new AsyncLocalStorage<ExecutionContext | undefined>()

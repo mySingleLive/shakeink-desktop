@@ -37,7 +37,7 @@ test('A1: an unresolved scene is deselected, gets no task or request, and the st
 })
 
 test('A2: with exterior images, the unresolved scene gets no entity or image task and the others complete',async()=>{
- const f=await listed();try{const fake=imageFake();f.setImageModel(imageModel,fake.generate);await f.controller.act({type:'current'});await f.act('wizard-set-images',{exterior:true});const u=unresolvedOf(f)
+ const f=await listed();try{const fake=imageFake();f.setImageModel(imageModel,fake.generate);delete f.session().wizard!.imageQueueVersion;await f.controller.act({type:'current'});await f.act('wizard-set-images',{exterior:true});const u=unresolvedOf(f)
   await f.act('wizard-next',{imageConsent:true});const v=await f.settle(),w=f.session().wizard!
   assert.equal(v.wizard!.step,'verify',v.wizard!.stepError);assert.ok(!w.tasks.some(t=>t.candidateId===u.id));const images=w.tasks.filter(t=>t.kind==='image');assert.equal(images.length,2);assert.ok(images.every(t=>t.state==='done'));assert.equal(fake.calls.length,2)
  }finally{await f.dispose()}
@@ -75,8 +75,16 @@ test('A3c: when every selected scene is unresolved, confirming skips the import 
  await t.test('exterior ticked, then the image model is removed',async()=>{const f=await listed(only,body);try{f.setImageModel(imageModel,imageFake().generate);await f.controller.act({type:'current'});await f.act('wizard-set-images',{exterior:true});f.setImageModel(undefined);await f.act('wizard-next');const v=await f.settle();assert.equal(v.wizard!.stepState['import-scene'],'skipped');assert.equal(v.wizard!.step,'verify',v.wizard!.stepError)}finally{await f.dispose()}})
 })
 
+test('IIQ-U07s: in a queued session the unresolved scene is left out and no image task runs while importing',async()=>{
+ const f=await listed();try{const fake=imageFake();f.setImageModel(imageModel,fake.generate);await f.controller.act({type:'current'});await f.act('wizard-set-images',{exterior:true});const u=unresolvedOf(f)
+  await f.act('wizard-next',{imageConsent:true});const v=await f.settle(),w=f.session().wizard!
+  assert.equal(v.wizard!.step,'verify',v.wizard!.stepError);assert.equal(w.tasks.filter(t=>t.kind==='image').length,0);assert.equal(fake.calls.length,0)
+  assert.deepEqual(w.deferredImages?.scene?.images,['exterior']);assert.equal(w.candidates.scene!.find(c=>c.id===u.id)?.selected,false)
+ }finally{await f.dispose()}
+})
+
 test('A3f: the image grant hash binds only the places still selected after deferral',async()=>{
- const f=await listed();try{f.setImageModel(imageModel,imageFake().generate);await f.controller.act({type:'current'});await f.act('wizard-set-images',{exterior:true});const u=unresolvedOf(f);await f.act('wizard-next',{imageConsent:true});await f.settle();const w=f.session().wizard!,ids=w.candidates.scene!.filter(c=>c.selected).map(c=>c.id)
+ const f=await listed();try{f.setImageModel(imageModel,imageFake().generate);delete f.session().wizard!.imageQueueVersion;await f.controller.act({type:'current'});await f.act('wizard-set-images',{exterior:true});const u=unresolvedOf(f);await f.act('wizard-next',{imageConsent:true});await f.settle();const w=f.session().wizard!,ids=w.candidates.scene!.filter(c=>c.selected).map(c=>c.id)
   assert.ok(!ids.includes(u.id));assert.equal(ids.length,2);assert.equal(w.imageGrants.scene!.hash,importHash({kind:'scene',images:['exterior'],ids}))
  }finally{await f.dispose()}
 })
@@ -121,7 +129,7 @@ test('A5: after returning to detect-scene, an author partition makes the deferre
 test('A6: without unresolved places every selected candidate gets exactly one done entity task (and one image task with images)',async t=>{
  const clear:Row[]=[rows[0],rows[1]],body=bodyOf([P,Q])
  await t.test('no images',async()=>{const f=await listed(clear,body);try{const ids=f.session().wizard!.candidates.scene!.filter(c=>c.selected).map(c=>c.id);await f.act('wizard-next');const v=await f.settle(),w=f.session().wizard!;assert.equal(v.wizard!.step,'verify',v.wizard!.stepError);assert.deepEqual(w.tasks.map(({id,kind,candidateId,state})=>({id,kind,candidateId,state})),ids.map(id=>({id:'e-'+id.slice(2),kind:'entity',candidateId:id,state:'done'})));assert.deepEqual(w.skipped,[]);assert.deepEqual(v.wizard!.sceneIdentitySummary?.deferred??[],[])}finally{await f.dispose()}})
- await t.test('exterior images',async()=>{const f=await listed(clear,body);try{f.setImageModel(imageModel,imageFake().generate);await f.controller.act({type:'current'});await f.act('wizard-set-images',{exterior:true});const ids=f.session().wizard!.candidates.scene!.filter(c=>c.selected).map(c=>c.id);await f.act('wizard-next',{imageConsent:true});const v=await f.settle(),w=f.session().wizard!;assert.equal(v.wizard!.step,'verify',v.wizard!.stepError);for(const id of ids){const e=w.tasks.find(t=>t.kind==='entity'&&t.candidateId===id)!;assert.equal(e.state,'done');const images=w.tasks.filter(t=>t.kind==='image'&&t.dependsOn===e.id);assert.equal(images.length,1);assert.equal(images[0].state,'done')}assert.equal(w.tasks.length,ids.length*2)}finally{await f.dispose()}})
+ await t.test('exterior images',async()=>{const f=await listed(clear,body);try{f.setImageModel(imageModel,imageFake().generate);delete f.session().wizard!.imageQueueVersion;await f.controller.act({type:'current'});await f.act('wizard-set-images',{exterior:true});const ids=f.session().wizard!.candidates.scene!.filter(c=>c.selected).map(c=>c.id);await f.act('wizard-next',{imageConsent:true});const v=await f.settle(),w=f.session().wizard!;assert.equal(v.wizard!.step,'verify',v.wizard!.stepError);for(const id of ids){const e=w.tasks.find(t=>t.kind==='entity'&&t.candidateId===id)!;assert.equal(e.state,'done');const images=w.tasks.filter(t=>t.kind==='image'&&t.dependsOn===e.id);assert.equal(images.length,1);assert.equal(images[0].state,'done')}assert.equal(w.tasks.length,ids.length*2)}finally{await f.dispose()}})
 })
 
 test('C12b: a failed recognition can be skipped although exterior images were ticked and the image model is gone',async()=>{

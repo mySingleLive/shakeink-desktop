@@ -1,0 +1,30 @@
+{
+  "viewport": {
+    "w": 1440,
+    "h": 940
+  },
+  "card": {
+    "left": 1024,
+    "top": 670,
+    "right": 16,
+    "bottom": 150,
+    "width": 400,
+    "height": 120
+  },
+  "collapsed": false,
+  "kind": "active",
+  "title": "正在后台生成《诡秘之主-原始文本》的导入图片 8 / 318",
+  "pill": "8/318",
+  "composer": {
+    "left": 530,
+    "top": 830,
+    "right": 110,
+    "bottom": 16,
+    "width": 800,
+    "height": 94
+  },
+  "dockInert": false,
+  "active": "iin-collapse",
+  "activeText": "",
+  "sonner": []
+}

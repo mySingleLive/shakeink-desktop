@@ -1,0 +1,214 @@
+<title>导入图片浮窗与胶囊</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* 布局：上方一个可操作的桌面窗口样机（右下角浮窗 ⇄ 胶囊），下方四个静态状态对照；宣纸/玄墨取值与应用 globals.css 一致 */
+:root{
+ --bg:#f4edda;--fg:#2b251b;--card:#faf5e8;--sidebar:#efe6cf;--chat:#f0e7d1;--editor:#fbf7ec;--muted:#7d7157;--line:#d8cba6;--primary:#b03524;--wash:rgba(96,74,38,.06);
+ --ring-track:rgba(176,53,36,.18);--toast:#faf5e8;--toast-line:#d8cba6;--page:#e9e1ca;--shadow:0 12px 34px rgba(60,40,10,.18);--avoid:rgba(176,53,36,.10);
+ --ui:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;--serif:"Noto Serif SC","Songti SC","SimSun",serif;
+}
+body.ink{
+ --bg:#0d0b0a;--fg:#ece7e1;--card:#141110;--sidebar:#100d0c;--chat:#0d0b0a;--editor:#110e0d;--muted:#9a918a;--line:rgba(255,248,240,.09);--primary:#e07a5f;--wash:rgba(255,248,240,.05);
+ --ring-track:rgba(224,122,95,.22);--toast:#1d1916;--toast-line:rgba(255,248,240,.13);--page:#060505;--shadow:0 12px 34px rgba(0,0,0,.6);--avoid:rgba(224,122,95,.12);color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--fg);font:14px/1.6 var(--ui);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 40px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.top{max-width:1180px;margin:0 auto;padding-block:26px 18px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+.top h1{margin:0;font:600 20px/1.3 var(--serif);letter-spacing:.04em}
+.top p{margin:0;color:var(--muted);font-size:13px;flex:1 1 320px;min-width:0}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--card);padding:6px 14px;font-size:12px}
+.seg button[aria-pressed="true"]{background:var(--primary);color:var(--card)}
+.wrap{max-width:1180px;margin:0 auto;display:grid;gap:28px}
+h2{margin:0 0 10px;font-size:13px;font-weight:500;color:var(--muted)}
+.scroll{overflow-x:auto;padding-bottom:4px}
+.note{font-size:12px;color:var(--muted);margin:8px 0 0}
+.steps{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
+.steps button{border:1px solid var(--line);background:var(--card);border-radius:7px;padding:5px 12px;font-size:12px}
+.steps span{font-size:12px;color:var(--muted)}
+
+/* ---- 窗口样机 ---- */
+.win{position:relative;width:1100px;height:560px;border-radius:12px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);display:flex;background:var(--chat)}
+.win.sm{width:560px;height:300px}
+.side{width:260px;flex:none;background:var(--sidebar);border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+.cap{height:44px;flex:none;display:flex;align-items:center;gap:4px;padding:0 8px;min-width:0}
+.lights{display:flex;gap:8px;width:76px;flex:none;padding-left:6px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#e0614f}.lights i+i{background:#e5b33f}.lights i+i+i{background:#5fbf4f}
+.ctl{width:28px;height:28px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;color:var(--muted)}
+.ctl svg{width:16px;height:16px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 20px 10px;font:600 17px/24px var(--serif);letter-spacing:.06em}
+.brand b{width:26px;height:26px;border-radius:7px;background:var(--primary);color:var(--card);font:600 15px/26px var(--serif);text-align:center}
+.act{padding:5px 20px;font-size:14px;font-weight:500;display:flex;gap:10px;align-items:center}
+.act::before{content:"";width:16px;height:16px;border:1.6px solid var(--muted);border-radius:4px}
+.tree{padding:8px 16px;font-size:13px;line-height:28px}.tree div{white-space:nowrap;overflow:hidden}.tree .l1{padding-left:16px}.tree .l2{padding-left:32px;color:var(--muted)}
+.chatp{flex:1;display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--line)}
+.chatp:last-child{border-right:0}
+.chatp>.cap{border-bottom:1px solid var(--line);padding:0 12px}
+.title{flex:1;font-size:13px;font-weight:500;min-width:0;white-space:nowrap;overflow:hidden}
+.msgs{flex:1;padding:18px 22px;display:flex;flex-direction:column;gap:12px;font-size:13px;min-height:0;overflow:hidden}
+.msgs .me{align-self:flex-end;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;max-width:70%}
+.msgs .ai{color:var(--fg);max-width:92%}
+.composer{position:relative;margin:0 20px 18px;height:88px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:12px 14px;color:var(--muted);font-size:13px;flex:none}
+.composer .send{position:absolute;right:12px;bottom:10px;width:28px;height:28px;border-radius:50%;background:var(--primary)}
+.composer .model{position:absolute;right:48px;bottom:14px;font-size:12px}
+.content{width:430px;flex:none;display:flex;flex-direction:column;background:var(--bg);min-width:0}
+.content .cap{border-bottom:1px solid var(--line);gap:6px;padding:0 10px}
+.ctab{font-size:12px;padding:3px 10px;border-radius:6px;background:var(--card);border:1px solid var(--line)}
+.ctab.dim{background:none;border-color:transparent;color:var(--muted)}
+.doc{flex:1;margin:10px;border:1px solid var(--line);border-radius:8px;background:var(--editor);padding:14px 18px;font:14px/1.9 var(--serif);color:var(--fg);overflow:hidden;min-height:0}
+.doc h4{margin:0 0 6px;font:600 16px/1.5 var(--serif)}
+.doc p{margin:0 0 8px;text-indent:2em}
+
+/* ---- 右下角浮层列 ---- */
+.dock{position:absolute;right:16px;bottom:16px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;z-index:5;transition:bottom .2s}
+.fl{position:relative;overflow:hidden;background:var(--toast);border:1px solid var(--toast-line);box-shadow:var(--shadow);border-radius:12px;width:400px;transition:width .24s cubic-bezier(.3,.7,.2,1),height .24s cubic-bezier(.3,.7,.2,1),border-radius .24s}
+.fl .full{display:flex;flex-direction:column;gap:6px;padding:14px 16px;width:400px;transition:opacity .14s}
+.fl .arrow{position:absolute;top:10px;right:10px;width:28px;height:28px;border:0!important;background:none!important;padding:0!important;display:flex;align-items:center;justify-content:center;color:var(--muted)}.fl .arrow svg{width:18px;height:18px}.fl .t1{padding-right:28px}
+.fl .full{position:relative}.fl .full .tx{display:flex;align-items:center;gap:12px;min-width:0}.fl .t1{font-weight:600;font-size:14px;line-height:1.5}.fl .t2{flex:1;min-width:0;font-size:12.5px;color:var(--muted);line-height:1.55}
+.fl .full button{border:1px solid var(--toast-line);background:var(--wash);border-radius:8px;padding:5px 12px;font-size:13px;flex:none;white-space:nowrap}
+.nums{font-variant-numeric:tabular-nums}
+.fl .mini{position:absolute;inset:0;display:flex;align-items:center;gap:6px;padding:0 10px 0 4px;border:0;background:none;font-size:12px;line-height:1;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .14s}
+.fl[data-collapsed]{width:104px;border-radius:14px}
+.fl[data-collapsed] .full{opacity:0;pointer-events:none}
+.fl[data-collapsed] .mini{opacity:1;pointer-events:auto;transition-delay:.1s}
+.fl[data-collapsed]:hover{border-color:color-mix(in srgb,var(--primary) 45%,var(--toast-line))}
+.fl.static{transition:none}
+.ring{position:relative;width:20px;height:20px;flex:none;color:var(--primary)}
+.ring svg{position:absolute;inset:0;width:20px;height:20px;transform:rotate(-90deg)}
+.ring .ic{inset:5px;width:10px;height:10px;transform:none}
+.mini .n{font-weight:500;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){.fl,.fl .full,.fl .mini,.dock{transition:none!important}}
+.tip{position:absolute;z-index:6;background:var(--fg);color:var(--bg);font-size:12px;line-height:1.55;padding:7px 10px;border-radius:7px;max-width:290px;box-shadow:var(--shadow)}
+.tip::after{content:"";position:absolute;bottom:-5px;right:var(--ax,40px);border:5px solid transparent;border-bottom:0;border-top-color:var(--fg)}
+.zone{position:absolute;border:1.5px dashed var(--primary);background:var(--avoid);border-radius:14px;pointer-events:none;z-index:4}
+.zone span{position:absolute;left:8px;top:-20px;font-size:11px;color:var(--primary);white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(560px,1fr));gap:24px}
+.grid>section{min-width:0}
+.spec{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px 28px;font-size:13px}
+.spec div{min-width:0}.spec b{display:block;font-size:12px;color:var(--muted);font-weight:500;margin-bottom:2px}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+ <symbol id="i-img" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol>
+ <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+ <symbol id="i-fwd" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+ <symbol id="i-panel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+ <symbol id="i-panel-r" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+</defs></svg>
+
+<header class="top">
+ <h1>导入图片浮窗与胶囊 · 设计稿 v4（右上角箭头隐藏）</h1>
+ <p>导入图片通知移到应用右下角；点「隐藏」后浮窗原地收成胶囊，点胶囊展开回浮窗。作品名、正文与数字均为示意，正式产品取真实状态。</p>
+ <div class="seg" role="group" aria-label="主题"><button id="th-paper" aria-pressed="true">宣纸</button><button id="th-ink" aria-pressed="false">玄墨</button></div>
+</header>
+
+<main class="wrap">
+ <section>
+  <h2>完整流程 · 可操作（内容面板打开）</h2>
+  <div class="steps"><button id="reset">重置为展开</button><span id="hint">点击浮窗里的「隐藏」，再点击右下角胶囊展开。</span></div>
+  <div class="scroll"><div class="win" id="live">
+   <aside class="side">
+    <div class="cap"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="ctl"><svg><use href="#i-back"/></svg></span><span class="ctl"><svg><use href="#i-fwd"/></svg></span><span class="ctl"><svg><use href="#i-panel"/></svg></span></div>
+    <div class="brand"><b>玄</b>玄印写作</div>
+    <div class="act">创建作品</div><div class="act">导入作品</div><div class="act">新对话</div>
+    <div class="tree"><div>诡秘之主5</div><div class="l1">设定</div><div class="l1">角色</div><div class="l2">克莱恩·莫雷蒂</div><div class="l2">邓恩·史密斯</div><div class="l1">正文</div><div class="l2">第一章 绯红</div></div>
+   </aside>
+   <div class="chatp">
+    <div class="cap"><span class="title">第一章节奏讨论</span></div>
+    <div class="msgs"><div class="me">第一章开头的氛围再压一点。</div><div class="ai">可以把醒来后的第一段感官描写前移，先写头痛与绯红月光，再写陌生的房间。</div></div>
+    <div class="composer">说说你的灵感…<span class="model">DeepSeek</span><span class="send"></span></div>
+   </div>
+   <div class="content">
+    <div class="cap"><span class="ctab">第一章 绯红</span><span class="ctab dim">克莱恩·莫雷蒂</span><span style="flex:1"></span><span class="ctl"><svg><use href="#i-panel-r"/></svg></span></div>
+    <div class="doc"><h4>第一章 绯红</h4><p>痛！好痛！头好痛！光怪陆离满是低语的梦境迅速支离破碎，熟睡中的周明瑞只觉脑袋抽痛异常。</p><p>他想要睁开眼睛，却发现眼皮沉重，只能透过缝隙看见一抹绯红的月光。</p><p>窗外传来马车碾过石板路的声音，远处钟楼敲了三下。</p><p>他慢慢坐起，看见书桌上摊开的笔记本，墨迹尚未干透。</p></div>
+   </div>
+   <div class="dock" id="live-dock"></div>
+  </div></div>
+  <p class="note">收起：以右下角为锚点，宽高与圆角同时过渡约 240ms，文字淡出、胶囊内容淡入。展开时反向，焦点回到「隐藏」。数字每 1.5 秒推进一张，演示实时更新。减少动态效果时直接切换。</p>
+ </section>
+
+ <section>
+  <h2>状态对照</h2>
+  <div class="grid">
+   <section>
+    <h2>A · 收起后的胶囊与悬停提示</h2>
+    <div class="scroll"><div class="win sm">
+     <div class="content" style="flex:1;width:auto"><div class="cap"><span class="ctab">第一章 绯红</span><span style="flex:1"></span></div><div class="doc"><h4>第一章 绯红</h4><p>痛！好痛！头好痛！光怪陆离满是低语的梦境迅速支离破碎。</p><p>他想要睁开眼睛，却发现眼皮沉重。</p></div></div>
+     <div class="tip" style="right:16px;bottom:54px;--ax:44px">正在后台生成《诡秘之主5》的导入图片 <span class="nums">1493 / 1505</span>，点击展开</div>
+     <div class="dock" data-items='[{"c":1,"d":1493,"t":1505}]'></div>
+    </div></div>
+    <p class="note">胶囊约 104×28px，背景、描边、阴影与浮窗一致，看得出是收起的浮窗。下方只是正文文字时不移动。</p>
+   </section>
+
+   <section>
+    <h2>B · 避让：内容面板收起，输入框延伸到右下角</h2>
+    <div class="scroll"><div class="win sm">
+     <div class="chatp"><div class="cap"><span class="title">第一章节奏讨论</span><span class="ctl"><svg><use href="#i-panel-r"/></svg></span></div><div class="msgs"><div class="me">第一章开头的氛围再压一点。</div><div class="ai">可以把醒来后的第一段感官描写前移。</div></div><div class="composer">说说你的灵感…<span class="model">DeepSeek</span><span class="send"></span></div></div>
+     <div class="zone" style="right:20px;bottom:18px;width:520px;height:88px"><span>输入框（含发送按钮）：不可遮挡</span></div>
+     <div class="dock" style="bottom:114px" data-items='[{"c":1,"d":1493,"t":1505}]'></div>
+    </div></div>
+    <p class="note">胶囊默认位置下方有输入框，整列上移到输入框上边缘之上 8px；展开的浮窗同样在此高度。</p>
+   </section>
+
+   <section>
+    <h2>C · 多部作品：一列排开</h2>
+    <div class="scroll"><div class="win sm">
+     <div class="content" style="flex:1;width:auto"><div class="cap"><span class="ctab">第一章 绯红</span><span style="flex:1"></span></div><div class="doc"><h4>第一章 绯红</h4><p>痛！好痛！头好痛！光怪陆离满是低语的梦境迅速支离破碎。</p></div></div>
+     <div class="dock" data-items='[{"c":0,"b":"宿命之环","d":40,"t":120},{"c":1,"d":1493,"t":1505}]'></div>
+    </div></div>
+    <p class="note">每部作品一张浮窗或一个胶囊，自下而上、间距 8px；展开或收起其中一个时其余平移让位。</p>
+   </section>
+
+   <section>
+    <h2>D · 收起期间暂停：直接展开为暂停通知</h2>
+    <div class="scroll"><div class="win sm">
+     <div class="content" style="flex:1;width:auto"><div class="cap"><span class="ctab">第一章 绯红</span><span style="flex:1"></span></div><div class="doc"><h4>第一章 绯红</h4><p>痛！好痛！头好痛！光怪陆离满是低语的梦境迅速支离破碎。</p></div></div>
+     <div class="dock"><div class="fl static"><div class="full"><button class="arrow" aria-label="隐藏" title="隐藏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><div class="t1">已暂停后台生成导入图片（<span class="nums">1493 / 1505</span>）</div><div class="tx"><div class="t2">《诡秘之主5》还有 12 张未生成。</div><span style="display:flex;gap:8px;flex:none"><button>取消</button><button>继续</button></span></div></div></div></div>
+    </div></div>
+    <p class="note">暂停、图像模型变化、完成通知没有「隐藏」，状态一变就以展开形态出现在同一位置，文案与按钮沿用现有的。</p>
+   </section>
+  </div>
+ </section>
+
+ <section>
+  <h2>规格</h2>
+  <div class="spec">
+   <div><b>位置</b>应用窗口右下角，距右、底各 16px；下方有按钮、输入框或可编辑区域时整列上移到其上边缘之上 8px。</div>
+   <div><b>尺寸</b>浮窗宽 400px（窄窗口为窗口宽减 32px）；胶囊 104×28px、圆角 14px，环形进度 20px、描边 2px，数字 12px 等宽。</div>
+   <div><b>范围</b>只有导入图片通知移到右下角；保存成功、错误等其他通知仍在顶部居中。</div>
+   <div><b>交互</b>胶囊可 Tab 聚焦，点击、Enter、空格展开；读屏文字同悬停提示，进度变化不播报。对话框打开时浮层在遮罩之下。</div>
+  </div>
+ </section>
+</main>
+
+<script>
+(function(){
+ const R=8,C=2*Math.PI*R
+ const ring=(d,t)=>'<span class="ring"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="'+R+'" fill="none" stroke="var(--ring-track)" stroke-width="2"/><circle cx="10" cy="10" r="'+R+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="'+C+'" stroke-dashoffset="'+(C*(1-(t?d/t:0)))+'"/></svg><svg class="ic"><use href="#i-img"/></svg></span>'
+ function item(o){
+  const book='《'+(o.b||'诡秘之主5')+'》',el=document.createElement('div');el.className='fl'
+  el.innerHTML='<div class="full"><button class="arrow" aria-label="隐藏" title="隐藏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><div class="t1">正在后台生成'+book+'的导入图片 <span class="nums v1"></span></div><div class="tx"><div class="t2">空闲时逐张生成，生成的图片显示在对应面板。</div><span style="display:flex;gap:8px;flex:none"><button>取消</button><button>暂停</button></span></div></div><button class="mini" type="button"></button>'
+  const full=el.querySelector('.full'),mini=el.querySelector('.mini')
+  el.update=(d,t)=>{el.querySelector('.v1').textContent=d+' / '+t;mini.innerHTML=ring(d,t)+'<span class="n">'+d+'/'+t+'</span>';const l='正在后台生成'+book+'的导入图片 '+d+' / '+t+'，点击展开';mini.setAttribute('aria-label',l);mini.title=l}
+  el.update(o.d,o.t)
+  const fullH=()=>full.scrollHeight+2
+  el.collapse=()=>{el.style.height=fullH()+'px';el.offsetHeight;el.setAttribute('data-collapsed','');el.style.height='28px';mini.tabIndex=0;el.querySelectorAll('.full button').forEach(b=>b.tabIndex=-1)}
+  el.expand=()=>{el.removeAttribute('data-collapsed');el.style.height=fullH()+'px';mini.tabIndex=-1;el.querySelectorAll('.full button').forEach(b=>b.tabIndex=0);setTimeout(()=>el.querySelector('.arrow').focus({preventScroll:true}),240)}
+  el.querySelector('.arrow').onclick=()=>{el.collapse();el.onchange&&el.onchange(true)}
+  mini.onclick=()=>{el.expand();el.onchange&&el.onchange(false)}
+  return el
+ }
+ document.querySelectorAll('.dock[data-items]').forEach(dock=>{JSON.parse(dock.dataset.items).forEach(o=>{const el=item(o);el.classList.add('static');dock.append(el);el.style.height=(el.querySelector('.full').scrollHeight+2)+'px';if(o.c){el.collapse()}})})
+
+ const dock=document.getElementById('live-dock'),hint=document.getElementById('hint'),total=1505;let done=1493
+ const live=item({d:done,t:total});dock.append(live);live.style.height=(live.querySelector('.full').scrollHeight+2)+'px'
+ live.onchange=c=>{hint.textContent=c?'浮窗已收成右下角胶囊，点击胶囊展开。':'已展开回浮窗，可以再次隐藏。'}
+ document.getElementById('reset').onclick=()=>{done=1493;live.update(done,total);if(live.hasAttribute('data-collapsed'))live.expand();hint.textContent='点击浮窗里的「隐藏」，再点击右下角胶囊展开。'}
+ setInterval(()=>{if(done<total-1){done++;live.update(done,total)}},1500)
+
+ const set=ink=>{document.body.classList.toggle('ink',ink);document.getElementById('th-ink').setAttribute('aria-pressed',ink);document.getElementById('th-paper').setAttribute('aria-pressed',!ink)}
+ document.getElementById('th-ink').onclick=()=>set(true);document.getElementById('th-paper').onclick=()=>set(false)
+})()
+</script>

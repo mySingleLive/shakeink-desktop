@@ -162,3 +162,27 @@ test("HEAL-08: a stale explicit image id heals to the configured image default",
     assert.equal((await f.service.resolve({ role: "image", id: randomUUID() })).id, c)
   } finally { await f.service.close(); await rm(f.root, { recursive: true, force: true }) }
 })
+
+test("CLM-U40/U42–U45: a keyless custom text model resolves, starts and streams without a credential", async () => {
+  const root = await mkdtemp(join(tmpdir(), "xuanxiang-model-keyless-")); let repository!: ModelRepository; let calls = 0; let sent: Headers | undefined
+  const gateway = new ModelGateway({ keyFor: (id, rev) => repository.keyFor(id, rev), fetch: async (_url, init) => { calls++; sent = new Headers(init?.headers); return new Response("keyless answer") } })
+  repository = new ModelRepository(join(root, "state.json"), protection, gateway); const service = new ModelService(repository, gateway)
+  try {
+    const state = await repository.saveModel(0, { ...draft, endpoint: "http://192.0.2.10:11434/v1", apiKey: "" })
+    const model = state.models[0]
+    const resolved = await service.resolve({ role: "text", id: model.id })
+    assert.equal(JSON.stringify(resolved).includes(draft.apiKey), false)
+    const request = { id: randomUUID(), modelId: model.id, authRevision: model.authRevision, kind: model.kind, url: model.endpoint + "/chat/completions", method: "POST", headers: {}, body: JSON.stringify({ model: model.modelId }) }
+    assert.equal((await service.start(request)).status, 200)
+    assert.equal(sent?.get("authorization"), null)
+    assert.equal(new TextDecoder().decode((await service.read(request.id)).bytes), "keyless answer")
+    await assert.rejects(service.resolve({ role: "image", id: model.id }), /MODEL_KIND_MISMATCH/)
+    const rotated = await repository.saveModel(state.revision, { ...draft, id: model.id, endpoint: model.endpoint, apiKey: "rotated-fixture-key" })
+    await assert.rejects(service.start({ ...request, id: randomUUID() }), /AUTHORIZATION_REVOKED/)
+    const disabled = await repository.saveModel(rotated.revision, { ...draft, id: model.id, endpoint: model.endpoint, apiKey: "rotated-fixture-key", enabled: false })
+    await assert.rejects(service.resolve({ role: "text", id: model.id }), /MODEL_DISABLED/)
+    await repository.removeModel(disabled.revision, model.id)
+    await assert.rejects(service.resolve({ role: "text", id: model.id }), /MODEL_NOT_FOUND/)
+    assert.equal(calls, 1)
+  } finally { await service.close(); await rm(root, { recursive: true, force: true }) }
+})

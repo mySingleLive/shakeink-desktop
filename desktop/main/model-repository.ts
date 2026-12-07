@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto"
 import { CommitDurabilityError, RevisionConflict, VersionedStore, type Snapshot, type StoreOptions } from "../core/versioned-store"
 import { defaultState, stateSchema, publicState, settingsSchema, modelSchema, type AppState, type StoredModel, type Settings } from "../core/settings"
-import { validateModelEndpoint, type ModelGateway } from "../core/model-authorization"
+import { isCustomTextModel, validateModelEndpoint, type ModelGateway } from "../core/model-authorization"
 import { onboardingActionSchema, OnboardingError, type OnboardingAction, type OnboardingProgress } from "../shared/onboarding"
 import type { StateSnapshot } from "../shared/ipc"
 
@@ -32,7 +32,7 @@ export class ModelRepository {
   private publish(state: AppState) {
     const ids = new Set(state.models.map(model => model.id))
     for (const id of this.published) if (!ids.has(id)) this.gateway.remove(id)
-    for (const model of state.models) this.gateway.replace({ id: model.id, authRevision: model.authRevision, endpoint: model.endpoint, kind: model.kind, enabled: model.enabled,
+    for (const model of state.models) this.gateway.replace({ id: model.id, authRevision: model.authRevision, endpoint: model.endpoint, kind: model.kind, enabled: model.enabled, provider: model.provider,
       protocol: model.provider === "google" && model.kind === "IMAGE" ? "google" : model.protocol })
     this.published = ids
   }
@@ -63,6 +63,8 @@ export class ModelRepository {
     const state = await this.store.read()
     const model = state.value.models.find(item => item.id === id && item.authRevision === revision && item.enabled)
     if (!model) throw new Error("模型授权已失效")
+    // A model saved without a Key has no ciphertext to decrypt and needs no OS protection.
+    if (!model.encryptedKey) return ""
     this.assertProtection()
     try { return this.protection.decryptString(Buffer.from(model.encryptedKey, "base64")) }
     catch { throw new Error("系统密钥解密失败，请重新配置此模型") }
@@ -72,23 +74,27 @@ export class ModelRepository {
     const state = await this.store.read()
     const model = state.value.models.find(item => item.id === id)
     if (!model) throw new Error("模型不存在，请重新读取")
+    if (!model.encryptedKey) return ""
     this.assertProtection()
     try { return this.protection.decryptString(Buffer.from(model.encryptedKey, "base64")) }
     catch { throw new Error("系统密钥解密失败，请重新配置此模型") }
   }
   private prepareModel(current:AppState,draft:ModelDraft,creationId?:string):StoredModel {
+    const customText = isCustomTextModel(draft)
     this.assertProtection()
-    validateModelEndpoint(draft.endpoint)
+    try { validateModelEndpoint(draft.endpoint, { allowHttp: customText }) }
+    catch { throw new Error(customText ? "Base URL 需为 http(s):// 地址，且不能包含账号密码、# 或凭据参数" : "Base URL 需为 HTTPS 或本机回环地址（http://localhost、127.0.0.1、[::1]），且不能包含账号密码、# 或凭据参数") }
     const prior = draft.id ? current.models.find(model => model.id === draft.id) : undefined
     if (draft.id && !prior) throw new Error("模型不存在，请重新读取")
     const changedScope = prior && (prior.endpoint !== draft.endpoint || prior.protocol !== draft.protocol || prior.provider !== draft.provider || prior.kind !== draft.kind)
     const { apiKey, id: _id, ...properties } = draft
     const key = apiKey.trim()
     if (key.length > 8192 || /[\r\n\0]/.test(key)) throw new Error("API Key格式无效")
-    if (!key && (!prior || changedScope)) throw new Error("请为此供应商和端点输入API Key")
+    if (!key && (!prior || changedScope) && !customText) throw new Error("请为此供应商和端点输入API Key")
     const revoked = !!key || changedScope || (prior && (prior.enabled !== draft.enabled || prior.modelId !== draft.modelId))
     const next = modelSchema.parse({ ...properties, id: prior?.id ?? creationId ?? randomUUID(), authRevision: prior ? prior.authRevision + (revoked ? 1 : 0) : 1,
-      encryptedKey: key ? this.encrypt(key) : prior!.encryptedKey,
+      // A changed scope never inherits the prior Key; only an unchanged scope keeps it.
+      encryptedKey: key ? this.encrypt(key) : (prior && !changedScope ? prior.encryptedKey : ""),
       keyMask: "••••••••" })
     if (next.defaultThinking !== "default" && !next.thinkingLevels.includes(next.defaultThinking)) throw new Error("模型默认思考档位不在支持列表中")
     if (next.thinkingLevels.some(level => !level || level.length > 30) || new Set(next.thinkingLevels).size !== next.thinkingLevels.length) throw new Error("模型思考档位列表无效")

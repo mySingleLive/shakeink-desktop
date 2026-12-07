@@ -16,7 +16,7 @@ async function fixture(provider = "openai", modelId = "gpt-image-1", kind: "IMAG
   const gateway = new ModelGateway({ keyFor: async () => "isolated-main-only-key", fetch: async (url, init) => {
     calls.push({ url: String(url), init }); return Response.json(response)
   } })
-  const record = { id: model.id, authRevision: 1, endpoint: model.endpoint, kind, enabled: true,
+  const record = { id: model.id, authRevision: 1, endpoint: model.endpoint, kind, enabled: true, provider,
     protocol: provider === "google" ? "google" as const : "openai" as const }
   gateway.replace(record)
   const lease = gateway.begin(model.id, kind)

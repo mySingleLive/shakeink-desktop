@@ -41,3 +41,19 @@ export function wizardImageEstimate(selected:Partial<Record<'character'|'scene'|
  const bytes=WIZARD_IMAGE_KINDS.filter(kind=>images[kind]).reduce((sum,kind)=>sum+(selected[WIZARD_IMAGE_OWNER[kind]]??0)*WIZARD_LIMITS.estimatedImageBytes,0)
  return {bytes,allowed:bytes<=WIZARD_LIMITS.sessionImageBytes}
 }
+
+/** docs/617: images a saved import will make in the background — one per successfully imported entity and chosen kind. */
+export function wizardQueuedImageCount(w:{deferredImages?:Partial<Record<'character'|'scene'|'item',{images:WizardImageKind[]}>>;candidates:Partial<Record<string,WizardCandidate[]>>;tasks:Pick<WizardTask,'kind'|'candidateId'|'state'>[]}){
+ let n=0
+ for(const owner of ['character','scene','item'] as const){const d=w.deferredImages?.[owner];if(!d)continue
+  const ids=new Set((w.candidates[owner]??[]).filter(c=>c.selected).map(c=>c.id))
+  n+=w.tasks.filter(t=>t.kind==='entity'&&t.state==='done'&&!!t.candidateId&&ids.has(t.candidateId)).length*d.images.length}
+ return n
+}
+/** The note under the image options. Queued sessions generate after saving; older sessions keep their wording. */
+export function wizardImageOptionNote(kind:'character'|'scene'|'item',modelName:string|undefined,queued:boolean,issue?:'unselected'|'disabled'){
+ const label=WIZARD_ENTITY_LABELS[kind]
+ if(!modelName)return issue==='unselected'?'已添加图像模型，但尚未选择默认文生图模型。':issue==='disabled'?'默认文生图模型已停用。':'尚未配置图像模型。'
+ return queued?`作品保存后，在后台空闲时为每个导入成功的${label}各生成一张，不占用导入时间。勾选并开始导入即允许把外观描述发送给图像模型 ${modelName}；之后可在面板重新生成。`
+  :`为每个导入成功的${label}各生成一张。勾选并开始导入即允许把外观描述发送给图像模型 ${modelName}；之后可在面板重新生成。`
+}

@@ -6146,6 +6146,175 @@
         "cd-r1：133/133 角色完整五维；重要角色 24 人与方案公式重算一致；角色步骤 328 秒（>300 秒，用户选质量优先）；8 名重要角色至少一项低于基线、5 名无阶段弧线（质量缺口）",
         "CD-M13、CD-M14 未实现"
       ]
+    },
+    {
+     "id": "IIQ-617",
+     "requirement": "导入作品：导入角色/场景/物品时，无论条目多少都能勾选生成头像、立绘、外景图、内景图、物品图标；导入时不同步生成，保存作品后在空闲时异步逐张生成，不影响性能（用户 2026-12-04）",
+     "source": [
+      "docs/617-import-image-queue-research.md",
+      "docs/617-import-image-queue-plan.md",
+      "docs/617-import-image-queue-plan-review.md",
+      "docs/617-import-image-queue-test-cases.md",
+      "docs/617-import-image-queue-test-cases-review.md",
+      "docs/617-import-image-queue-code-review.md"
+     ],
+     "implementation": [
+      "desktop/main/novel-import.ts（新会话不做 200 MiB 预估、不建图片任务、deferredImages）",
+      "desktop/core/novel-import-wizard-state.ts（imageQueueVersion、deferredImages）",
+      "desktop/service/novel-import-publish.ts（发布事务写清单）",
+      "desktop/service/import-image-queue.ts、import-image-queue-store.ts（后台队列）",
+      "desktop/handlers/novels/[id]/import-images/route.ts",
+      "src/lib/ai/image.ts、src/lib/long-task.ts（后台标记、让位前台）",
+      "desktop/main/model-service.ts、business-gate.ts、index.ts（后台调用不阻塞关闭）",
+      "src/components/desktop/ImportImageQueue.tsx、src/lib/desktop/import-image-queue.ts（调度与通知）"
+     ],
+     "testIds": [
+      "IIQ-U01、U02、U04–U15、U07s、U20–U24、U30–U32",
+      "IIQ-I01–I05、I10–I28（已实现项）",
+      "IIQ-B01–B03",
+      "IIQ-E01–E09（iiq-r2 + bg-r2）"
+     ],
+     "verificationKind": "unit+integration+browser+full-suite+real-electron-real-text-model-controlled-image-endpoint",
+     "status": "implemented-full-suite-verified-real-target-controlled-image",
+     "requirementEvidence": "docs/617-import-image-queue-verification.md",
+     "evidence": [
+      "全量 6687 项，失败均与 HEAD 基线相同或为单独重跑通过的时序抖动",
+      "iiq-r2：133 个角色头像与立绘均可勾选，保存前图片请求 0 次；bg-r2：266 张中生成 226、跳过 40（无外观描述），同时最多 1 张，关闭无任务提示，重启续跑完成",
+      "图像端点为受控本机端点，真实图像模型未验证；IIQ-I06 与调度器组件测试未实现"
+     ]
+    },
+    {
+     "id": "IIN-619",
+     "requirement": "导入图片后台生成浮窗：点「隐藏」后能再次找回。浮窗移到应用右下角，隐藏时原地收成胶囊（显示进度），点胶囊展开；浮窗上加「取消」彻底终止该作品的后台生成；标题独占一行，说明与按钮左右排列；文字「隐藏」改为右上角向下箭头，任何状态都可收起（用户 2026-12-06、2026-12-07，UI 设计稿 v2 审核通过，v3、v4 追加）",
+     "source": [
+      "design/import-image-indicator/01-research.md",
+      "design/import-image-indicator/02-product.md",
+      "design/import-image-indicator/index.html",
+      "docs/619-import-image-notice-dock-plan.md",
+      "docs/619-import-image-notice-dock-plan-review.md",
+      "docs/619-import-image-notice-dock-test-cases.md",
+      "docs/619-import-image-notice-dock-test-cases-review.md",
+      "docs/619-import-image-notice-dock-code-review.md"
+     ],
+     "implementation": [
+      "src/components/desktop/ImportImageNotices.tsx、import-image-notices.css（右下角浮层、胶囊、避让、取消）",
+      "src/lib/desktop/import-image-notices.ts（通知存储）",
+      "src/lib/desktop/import-image-queue.ts（kind、标签、进度、resolveDockBottom）",
+      "src/components/desktop/ImportImageQueue.tsx（调度器改写存储，不再用 sonner 显示导入图片通知）",
+      "src/app/desktop.css（通知色值共享给浮层）"
+     ],
+     "testIds": [
+      "IIN-U01–U18",
+      "IIN-B01–B28（合成状态与伪接口，仅为组件验证）",
+      "IIN-E01–E11、IIN-L01（iin-r14）"
+     ],
+     "verificationKind": "unit+browser+full-suite-baseline+real-electron-real-text-model-controlled-image-endpoint",
+     "status": "implemented-real-target-verified-controlled-image",
+     "requirementEvidence": "docs/619-import-image-notice-dock-verification.md",
+     "evidence": [
+      "iin-r14（最终构建）：12 项全部通过，含隐藏后切换节点再找回、避让输入框 40px、暂停、暂停卡片收起再展开、取消后端点 0 个新请求且重启不再出现",
+      "全量 6720 项中 110 项失败；与只撤掉 619 的基线逐文件对比，没有 619 引入的失败（619 自身 2 项负载时序已修，单独 3 轮通过）",
+      "图像端点为受控本机端点，真实图像模型未验证；v3/v4 后未重跑全量"
+     ]
+    },
+    {
+      "id": "IIM-618",
+      "requirement": "导入作品：已配置文生图模型时，角色/场景/物品的生成头像、立绘、外景图、内景图、物品图标选项都可勾选，没有数量限制；向导打开期间修改模型设置后无需任何向导操作即同步；模型已添加但未选默认或已停用时说明准确原因（用户 2026-12-05）",
+      "source": [
+        "docs/618-import-image-model-refresh.md"
+      ],
+      "implementation": [
+        "desktop/main/novel-import.ts（imageModelChanged 推送、imageModelIssue、准确报错）",
+        "desktop/main/index.ts（novelImportImageModelIssue、state 广播后 importModelsChanged）",
+        "desktop/shared/novel-import.ts（ImportView.models.imageIssue）",
+        "src/lib/desktop/novel-import-wizard.ts、src/components/desktop/NovelImportWizard.tsx（说明、选择默认模型按钮、可取消已勾选项）"
+      ],
+      "testIds": [
+        "NIW-C69c",
+        "IIQ-U15/B03-text",
+        "IIQ-U01/U02（数量不限，沿用 617）",
+        "profile-ipc、ONB-08（广播后刷新）",
+        "iiq-618-r2（真实 Electron）"
+      ],
+      "verificationKind": "unit+browser+full-suite-baseline-diff+real-electron-real-text-model-controlled-image-endpoint",
+      "status": "implemented-full-suite-verified-real-target-controlled-image",
+      "requirementEvidence": "docs/618-import-image-model-refresh.md",
+      "evidence": [
+        "全量 5410 项中 28 项失败，全部在撤回本次改动的对照副本上同样失败",
+        "tests/browser/novel-import-wizard.test.ts 55/55",
+        "iiq-618-r2：设置改动在不经向导操作的情况下同步，修订号 45 不变；未调用图像端点，真实图像模型未覆盖"
+      ]
+    },
+    {
+      "id": "CLM-620",
+      "requirement": "自定义文本模型支持本地部署的 LLM 接口：任意 http（非 HTTPS）baseURL；API Key 可留空，保存后仍以占位符展示（实际为空）；仅自定义供应商 + TEXT，预设供应商与文生图不变（用户 2026-12-07）",
+      "source": [
+        "docs/620-custom-local-llm-research.md",
+        "docs/620-custom-local-llm-research-review.md",
+        "docs/620-custom-local-llm-test-cases.md",
+        "docs/620-custom-local-llm-test-cases-review.md"
+      ],
+      "implementation": [
+        "desktop/core/model-authorization.ts（isCustomTextModel、validateModelEndpoint allowHttp、provider 必填、空 Key 不发凭据头）",
+        "desktop/core/settings.ts（encryptedKey 允许空串）",
+        "desktop/main/model-repository.ts（custom TEXT 空 Key、换范围不沿用旧 Key、空密文短路、可读端点错误、发布带 provider）",
+        "desktop/main/model-service.ts（解析允许 custom TEXT 空 Key）",
+        "desktop/main/model-configuration.ts（连接测试空 Key 草稿、空 Key 不入 secrets、临时授权带 provider）",
+        "src/components/desktop/ModelConfigurationDialog.tsx（三态占位符、http 明文提示、Base URL 占位符）"
+      ],
+      "tests": [
+        "CLM-U01–U71",
+        "CLM-B01–B11",
+        "CLM-I01–I09",
+        "CLM-E01–E18"
+      ],
+      "verificationKind": "unit+component+full-suite-baseline-diff+real-ollama-service+real-electron-real-ollama",
+      "status": "implemented-real-target-verified-pending-tools-fallback-decision",
+      "requirementEvidence": "docs/620-custom-local-llm-verification.md",
+      "evidence": [
+        "全量核心：改动前 5156 通过行 / 29 失败行，改动后（最终状态）5411 / 28；新增失败仅 CLM-I08（待用户决策的既有 tools 降级缺口）",
+        "服务层真实 ollama（qwen2.5:0.5b，http://127.0.0.1:11434/v1，Key 留空）：5/5 通过，观测代理记录 0 个凭据头",
+        "真实 Electron：9/9 通过（对话框、连接测试、保存空密钥、重开占位符、真实对话、重开再对话、0 监听端口、0 渲染端 HTTP、预设仍要求 Key）",
+        "非回环 http 主机未做真实 E2E；未做 Windows 与安装包验证"
+      ]
+    },
+    {
+      "id": "LSM-621",
+      "requirement": "自定义 ollama + qwen 小参数开源模型可完成小说创作全流程并独自写完整部小说：真实可用窗口被获知与强制执行（按请求下发 num_ctx）、不再因估算虚高误拦、小窗口提示自适应收缩、工具协议可靠降级、面板生成与摘要链路有窗口保护与截断检测（用户 2026-12-07）",
+      "source": [
+        "docs/621-local-small-model-flow-plan.md",
+        "docs/621-local-small-model-flow-plan-review.md",
+        "docs/621-local-small-model-flow-test-cases.md",
+        "docs/621-local-small-model-flow-test-cases-review.md"
+      ],
+      "implementation": [
+        "desktop/core/model-authorization.ts（native 路径白名单：custom TEXT + 同源 + origin 根 + /api/show|/api/chat|/api/ps 精确路径 + 方法限定 + 路径卫生）",
+        "src/lib/ai/local-runtime.ts（探测与缓存）、src/lib/ai/ollama-transport.ts（OpenAI ⇄ 原生 /api/chat 双向映射）",
+        "desktop/service/models.ts（resolveLocalRuntime、localModelRecord(model, runtime?)）、src/lib/ai/provider.ts（挂载传输、ResolvedModel.runtime）",
+        "src/lib/ai/local-budget.ts（promptSafetyFactor 恒 ≥1.4、safeInputBudget、detectPromptTruncation）、src/lib/ai/prompt-budget.ts（本地双条件）",
+        "src/lib/ai/tools-unsupported.ts（主/worker 共享匹配）、desktop/main/model-service.ts（先读 4KB 再取消 + TOOLS_UNSUPPORTED）、src/lib/ai/tool-compatible-model.ts（读 data.error.code）",
+        "src/lib/prompts/chat-system-compact.ts、src/lib/prompts/story-workflow-compact.ts、prisma/seed-templates.ts（chat.system.compact）、src/lib/ai/chat.ts（精简档 + 小说上下文预算）",
+        "src/lib/ai/compact-tools.ts（core 优先级裁剪、懒加载名称目录 listCreationTools/describeCreationTools）、src/lib/ai/context-fit.ts（fitChatNovelContext / fitNovelSections）",
+        "src/lib/ai/context-protection.ts（token 预算 + 归档 + 回读）、src/lib/ai/tools.ts（getConversationEvidence）、src/lib/chat-execution.ts（archivedEvidenceIds）",
+        "desktop/handlers/chat/route.ts（真实预算划分、最小窗口、截断中止与文案）、src/lib/ai/context-compression.ts（chunkCap 缩放、摘要窗口与截断保护）",
+        "src/lib/ai/generate.ts（一次性生成窗口校验 + 截断检测 + fullStream 守卫）、src/lib/services/chapter.ts、src/lib/services/story-material-review.ts",
+        "desktop/shared/model-catalog.ts、desktop/main/model-configuration.ts（连接测试探测）、src/components/desktop/ModelConfigurationDialog.tsx（文案与结果展示）"
+      ],
+      "tests": [
+        "LSM-U01–U107（含 U03b/U03c/U05b/U22b/U25b/U30b/U53b/U53c/U60b/U76b/U89b/U91b/U94b/U94c/U96b/U104b）",
+        "LSM-I01–I13",
+        "LSM-B01–B06",
+        "LSM-E01–E14"
+      ],
+      "verificationKind": "unit+integration+full-suite-baseline-diff+real-ollama-service",
+      "status": "implemented-real-service-verified-pending-full-suite-and-electron",
+      "requirementEvidence": "docs/621-local-small-model-flow-verification.md",
+      "evidence": [
+        "改动前基线：docs/evidence/621-local-small-model-evidence/baseline-core.tap + baseline-core-summary.json（4333 通过行 / 25 失败行，含 CLM-I08 红）",
+        "服务层真实 ollama（qwen2.5:0.5b）：LSM-E01/E02/E03 通过，观测代理记录 num_ctx=32768 / 8192 如实下发、0 凭据头",
+        "CLM-I08 由红转绿（tools 文本协议降级）",
+        "真实 Electron 端到端与面板章节生成/评审的真实 E2E 未执行；导入作品链路按范围未改未验"
+      ]
     }
   ],
   "developmentRecordUpdated": "2026-10-09",

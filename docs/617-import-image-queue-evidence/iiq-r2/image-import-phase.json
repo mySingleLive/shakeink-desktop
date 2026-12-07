@@ -1,0 +1,11 @@
+{
+  "imageRequestsDuringImport": 0,
+  "imageTasks": 0,
+  "deferredImages": {
+    "character": [
+      "avatar",
+      "portrait"
+    ]
+  },
+  "completionNotices": []
+}

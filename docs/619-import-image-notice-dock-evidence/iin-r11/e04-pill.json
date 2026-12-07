@@ -1,0 +1,30 @@
+{
+  "viewport": {
+    "w": 1440,
+    "h": 940
+  },
+  "card": {
+    "left": 1320,
+    "top": 762,
+    "right": 16,
+    "bottom": 150,
+    "width": 104,
+    "height": 28
+  },
+  "collapsed": true,
+  "kind": "active",
+  "title": "正在后台生成《诡秘之主-原始文本》的导入图片 77 / 312",
+  "pill": "77/312",
+  "composer": {
+    "left": 530,
+    "top": 830,
+    "right": 110,
+    "bottom": 16,
+    "width": 800,
+    "height": 94
+  },
+  "dockInert": false,
+  "active": "iin-pill",
+  "activeText": "77/312",
+  "sonner": []
+}

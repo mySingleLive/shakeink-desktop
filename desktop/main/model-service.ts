@@ -1,5 +1,6 @@
 import { z } from "zod"
-import { ModelGateway, ModelAuthorizationError, type ModelLease } from "../core/model-authorization"
+import { ModelGateway, ModelAuthorizationError, isCustomTextModel, type ModelLease } from "../core/model-authorization"
+import { matchesUnsupportedTools, TOOLS_UNSUPPORTED_CODE } from "../../src/lib/ai/tools-unsupported"
 import type { ModelRepository } from "./model-repository"
 import { generateMainImage, waitImageOperation } from "./image-generation"
 import type { ImageGenerationHeader } from "../shared/image-generation"
@@ -7,14 +8,35 @@ import { freezeTaskDefaults } from "../shared/task-defaults"
 import { modelTaskSchema } from '../shared/model-task'
 const selectionSchema = z.object({ role: z.enum(["text", "review", "image"]), id: z.string().min(1).max(200).nullable().optional(), intent: z.enum(["invoke", "selection"]).optional(), task: modelTaskSchema.optional() }).strict()
 const networkSchema = z.object({ id: z.uuid(), modelId: z.uuid(), authRevision: z.number().int().positive(), kind: z.enum(["TEXT", "IMAGE"]), url: z.url().max(4096), method: z.enum(["GET", "POST"]), headers: z.record(z.string().max(100), z.string().max(2048)), body: z.string().max(16 * 1024 * 1024).optional() }).strict()
-const imageSchema = z.object({ id: z.uuid(), modelId: z.uuid(), authRevision: z.number().int().positive(), prompt: z.string().min(1).max(128000), sizes: z.array(z.string().regex(/^\d{2,5}x\d{2,5}$/)).max(8).optional(), watermark: z.boolean().optional() }).strict()
-interface Transfer { imageAbort?: AbortController; canceled: boolean; pending: Promise<void>; lease?: ModelLease; reader?: ReadableStreamDefaultReader<Uint8Array>; remainder?: Uint8Array; reading: boolean }
+const imageSchema = z.object({ id: z.uuid(), modelId: z.uuid(), authRevision: z.number().int().positive(), prompt: z.string().min(1).max(128000), sizes: z.array(z.string().regex(/^\d{2,5}x\d{2,5}$/)).max(8).optional(), watermark: z.boolean().optional(), background: z.literal(true).optional() }).strict()
+/** docs/617: `background` marks queued import images; they never hold a close and stop at once when data closes. */
+interface Transfer { background?: true; imageAbort?: AbortController; canceled: boolean; pending: Promise<void>; lease?: ModelLease; reader?: ReadableStreamDefaultReader<Uint8Array>; remainder?: Uint8Array; reading: boolean }
+/** 读取错误体前 limit 字节用于能力判定；读取失败不影响脱敏，也不阻塞本轮。 */
+async function readErrorHead(response: Response, limit: number): Promise<string> {
+  if (!response.body) return ""
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const chunk = await reader.read()
+      if (chunk.done) break
+      chunks.push(chunk.value)
+      size += chunk.value.byteLength
+      if (size >= limit) break
+    }
+  } catch { /* 诊断读取失败按未命中处理 */ }
+  finally { reader.releaseLock() }
+  return Buffer.concat(chunks).subarray(0, limit).toString("utf8")
+}
+
 /** Trusted worker calls this service; credentials and HTTP ownership remain in main. */
 export class ModelService {
   private readonly transfers = new Map<string, Transfer>()
   private closing = false
+  private backgroundStopped = false
   constructor(private readonly repository: ModelRepository, private readonly gateway: ModelGateway) {}
-  get activeCount() { return this.transfers.size }
+  get activeCount() { let n = 0; for (const transfer of this.transfers.values()) if (!transfer.background) n++; return n }
   assertAuthorization(value: unknown) {
     const input = z.object({ modelId: z.uuid(), authRevision: z.number().int().positive(), kind: z.enum(["TEXT", "IMAGE"]) }).strict().parse(value)
     if (this.closing) throw new ModelAuthorizationError("AUTHORIZATION_REVOKED")
@@ -23,7 +45,15 @@ export class ModelService {
     finally { this.gateway.finish(lease) }
     return true
   }
-  resume() { this.closing = false }
+  resume() { this.closing = false; this.backgroundStopped = false }
+  /** docs/617: stop background image calls and refuse new ones until resume(); foreground calls are untouched. */
+  async cancelBackground() {
+    this.backgroundStopped = true
+    const ids = [...this.transfers.entries()].filter(([, transfer]) => transfer.background).map(([id]) => id)
+    const pending = ids.map(id => this.transfers.get(id)!.pending)
+    await Promise.allSettled(ids.map(id => this.cancel(id)))
+    await Promise.allSettled(pending)
+  }
   async defaults() {
     const state = await this.repository.read()
     return freezeTaskDefaults(state.settings.agent, state.revision)
@@ -46,7 +76,7 @@ export class ModelService {
     if (model.kind !== kind) throw new ModelAuthorizationError("MODEL_KIND_MISMATCH")
     // Resolving a usable record must also prove its main-only credential is
     // available. No key or raw vault diagnostic is returned to the worker.
-    try { if (!(await this.repository.keyFor(model.id, model.authRevision))) throw new Error() }
+    try { if (!(await this.repository.keyFor(model.id, model.authRevision)) && !isCustomTextModel(model)) throw new Error() }
     catch {
       const current = (await this.repository.read()).models.find(record => record.id === model.id)
       if (!current?.enabled || current.authRevision !== model.authRevision) throw new ModelAuthorizationError("AUTHORIZATION_REVOKED")
@@ -80,8 +110,11 @@ export class ModelService {
       if (transfer.canceled) { await response.body?.cancel(); throw new ModelAuthorizationError("AUTHORIZATION_REVOKED") }
       // Error payloads may echo provider credentials. Preserve status, never their raw diagnostics.
       if (!response.ok) {
+        // 先读有限前缀（判定「模型不支持原生工具调用」），再取消；绝不把供应商原文回显给 worker。
+        const diagnostic = await readErrorHead(response, 4096)
         await response.body?.cancel()
-        response = Response.json({ error: { message: `模型接口请求失败（HTTP ${response.status}）`, code: `HTTP_${response.status}` } }, { status: response.status, headers: { ...(response.headers.has("retry-after") ? { "retry-after": response.headers.get("retry-after")! } : {}) } })
+        const unsupported = matchesUnsupportedTools(diagnostic)
+        response = Response.json({ error: { message: unsupported ? "当前模型不支持原生工具调用" : `模型接口请求失败（HTTP ${response.status}）`, code: unsupported ? TOOLS_UNSUPPORTED_CODE : `HTTP_${response.status}` } }, { status: response.status, headers: { ...(response.headers.has("retry-after") ? { "retry-after": response.headers.get("retry-after")! } : {}) } })
       }
       transfer.reader = (response.body ?? new ReadableStream<Uint8Array>({ start(controller) { controller.close() } })).getReader()
       return { id: input.id, status: response.status, headers: Object.fromEntries([...response.headers].filter(([name]) => ["content-type", "retry-after"].includes(name))) }
@@ -93,10 +126,10 @@ export class ModelService {
   }
   async startImage(value: unknown): Promise<ImageGenerationHeader> {
     const input = imageSchema.parse(value)
-    if (this.closing) throw new ModelAuthorizationError("MODEL_SERVICE_CLOSING")
+    if (this.closing || input.background && this.backgroundStopped) throw new ModelAuthorizationError("MODEL_SERVICE_CLOSING")
     if (this.transfers.has(input.id) || this.transfers.size >= 64) throw new ModelAuthorizationError("MODEL_REQUEST_LIMIT")
     const settled = Promise.withResolvers<void>(), controller = new AbortController()
-    const transfer: Transfer = { canceled: false, pending: settled.promise, reading: false, imageAbort: controller }
+    const transfer: Transfer = { ...(input.background ? { background: true as const } : {}), canceled: false, pending: settled.promise, reading: false, imageAbort: controller }
     this.transfers.set(input.id, transfer)
     const timer = setTimeout(() => controller.abort(new ModelAuthorizationError("IMAGE_TIMEOUT")), 180_000)
     timer.unref()

@@ -1,0 +1,24 @@
+{
+  "novelId": "cmx8smkb0006xpu6v1atp1t8d",
+  "characters": 133,
+  "withLook": 113,
+  "expected": 266,
+  "withAvatar": 113,
+  "withPortrait": 113,
+  "final": {
+    "state": "none",
+    "total": 0,
+    "done": 0,
+    "skipped": 0,
+    "failed": 0,
+    "pending": 0,
+    "failures": []
+  },
+  "finishToasts": [
+    "《诡秘之主-原始文本》导入图片已生成 226 张\n40 张因缺少外观描述或已有图片而跳过。"
+  ],
+  "secondRunMs": 710788,
+  "maxConcurrent": 1,
+  "requests": 225,
+  "root": "/Users/dt_flys/shakeink-test-roots/iiq-617"
+}

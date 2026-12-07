@@ -7,7 +7,7 @@ const key = 'test-secret-main-only-8361'
 function fixture(endpoint = 'https://api.fixture.invalid/v1', fetchResource: typeof fetch = async () => new Response(new Uint8Array([1, 2, 3]))) {
   const gateway = new ModelGateway({ keyFor: async () => key, fetch: async () => Response.json({ data: [{ url: 'https://cdn.fixture.invalid/image?signature=allowed' }] }),
     imageResource: { fetch: fetchResource, lookup: async () => [{ address: '8.8.8.8', family: 4 }] } })
-  const record = { id: randomUUID(), authRevision: 1, endpoint, kind: 'IMAGE' as const, enabled: true }
+  const record = { id: randomUUID(), authRevision: 1, endpoint, kind: 'IMAGE' as const, enabled: true, provider: 'openai' }
   gateway.replace(record)
   const lease = gateway.begin(record.id, 'IMAGE')
   const receipt = () => gateway.fetch(lease, endpoint + '/images/generations', { method: 'POST' })
@@ -85,7 +85,7 @@ test('IMG14-R06: DNS mixed public/private answers reject the resource without HT
   const gateway = new ModelGateway({ keyFor: async () => key, fetch: async () => Response.json({}), imageResource: {
     fetch: async () => { calls++; return new Response('unexpected') }, lookup: async () => { lookups++; return [{ address: '8.8.8.8', family: 4 }, { address: '127.0.0.1', family: 4 }] }
   } })
-  const row = { id: randomUUID(), authRevision: 1, endpoint: 'https://api.fixture.invalid/v1', kind: 'IMAGE' as const, enabled: true }
+  const row = { id: randomUUID(), authRevision: 1, endpoint: 'https://api.fixture.invalid/v1', kind: 'IMAGE' as const, enabled: true, provider: 'openai' }
   gateway.replace(row); const lease = gateway.begin(row.id, 'IMAGE')
   try {
     const receipt = await gateway.fetch(lease, row.endpoint + '/images/generations')
@@ -98,7 +98,7 @@ test('IMG14-R06: DNS mixed public/private answers reject the resource without HT
 test('IMG14-R07: an explicit pre-aborted download cannot perform DNS or HTTP', async () => {
   let lookups = 0, sends = 0
   const gateway = new ModelGateway({ keyFor: async () => key, fetch: async () => Response.json({}), imageResource: { lookup: async () => { lookups++; return [{ address: '8.8.8.8', family: 4 }] }, fetch: async () => { sends++; return new Response('unexpected') } } })
-  const row = { id: randomUUID(), authRevision: 1, endpoint: 'https://api.fixture.invalid/v1', kind: 'IMAGE' as const, enabled: true }
+  const row = { id: randomUUID(), authRevision: 1, endpoint: 'https://api.fixture.invalid/v1', kind: 'IMAGE' as const, enabled: true, provider: 'openai' }
   gateway.replace(row); const lease = gateway.begin(row.id, 'IMAGE')
   try {
     const receipt = await gateway.fetch(lease, row.endpoint + '/images/generations'), grant = await gateway.authorizeImageResource(lease, receipt, 'https://cdn.fixture.invalid/image')
@@ -111,7 +111,7 @@ test('IMG14-R07: an explicit pre-aborted download cannot perform DNS or HTTP', a
 test('IMG14-R08: mapped IPv6/private/reserved answers cannot bypass the public resource policy', async () => {
   let address = '::ffff:127.0.0.1', sends = 0
   const gateway = new ModelGateway({ keyFor: async () => key, fetch: async () => Response.json({}), imageResource: { lookup: async () => [{ address, family: address.includes(':') ? 6 : 4 }], fetch: async () => { sends++; return new Response('unexpected') } } })
-  const row = { id: randomUUID(), authRevision: 1, endpoint: 'https://api.fixture.invalid/v1', kind: 'IMAGE' as const, enabled: true }
+  const row = { id: randomUUID(), authRevision: 1, endpoint: 'https://api.fixture.invalid/v1', kind: 'IMAGE' as const, enabled: true, provider: 'openai' }
   gateway.replace(row); const lease = gateway.begin(row.id, 'IMAGE')
   try {
     const receipt = await gateway.fetch(lease, row.endpoint + '/images/generations')
@@ -136,7 +136,7 @@ test('IMG14-R09: the real undici resource transport reaches only a configured lo
   })
   const port = (server.address() as import('node:net').AddressInfo).port, endpoint = `http://127.0.0.1:${port}/v1`
   const gateway = new ModelGateway({ keyFor: async () => key, fetch: async () => Response.json({}) })
-  const row = { id: randomUUID(), authRevision: 1, endpoint, kind: 'IMAGE' as const, enabled: true }; gateway.replace(row); const lease = gateway.begin(row.id, 'IMAGE')
+  const row = { id: randomUUID(), authRevision: 1, endpoint, kind: 'IMAGE' as const, enabled: true, provider: 'openai' }; gateway.replace(row); const lease = gateway.begin(row.id, 'IMAGE')
   try {
     const receipt = await gateway.fetch(lease, endpoint + '/images/generations'), grant = await gateway.authorizeImageResource(lease, receipt, `http://127.0.0.1:${port}/image/owned.png`, { allowSelfHosted: true })
     assert.deepEqual(await gateway.readImageResource(lease, grant), new Uint8Array([5, 8, 13])); assert.equal(sends, 1)
@@ -163,7 +163,7 @@ test('IMG14-R11: authorization is rechecked after DNS and before the actual reso
   const dns = Promise.withResolvers<readonly import('node:dns').LookupAddress[]>(), entered = Promise.withResolvers<void>()
   let sends = 0
   const gateway = new ModelGateway({ keyFor: async () => key, fetch: async () => Response.json({}), imageResource: { lookup: async () => { entered.resolve(); return dns.promise }, fetch: async () => { sends++; return new Response('unexpected') } } })
-  const row = { id: randomUUID(), authRevision: 1, endpoint: 'https://api.fixture.invalid/v1', kind: 'IMAGE' as const, enabled: true }; gateway.replace(row); const lease = gateway.begin(row.id, 'IMAGE')
+  const row = { id: randomUUID(), authRevision: 1, endpoint: 'https://api.fixture.invalid/v1', kind: 'IMAGE' as const, enabled: true, provider: 'openai' }; gateway.replace(row); const lease = gateway.begin(row.id, 'IMAGE')
   try {
     const receipt = await gateway.fetch(lease, row.endpoint + '/images/generations'), grant = await gateway.authorizeImageResource(lease, receipt, 'https://cdn.fixture.invalid/image')
     const work = gateway.readImageResource(lease, grant); await entered.promise; gateway.replace({ ...row, authRevision: 2 })

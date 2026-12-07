@@ -12,7 +12,7 @@ import { abandonNovelImport, abandonableImport, appendNovelImport, deletableImpo
 import { NovelImportRecord } from './NovelImportRecord'
 import {PdfPageReview} from './PdfPageReview'
 import {NovelImportReading,NovelImportWizard,NovelImportWizardHeader} from './NovelImportWizard'
-import {wizardTaskBarText} from '@/lib/desktop/novel-import-wizard'
+import {wizardQueuedImageCount,wizardTaskBarText} from '@/lib/desktop/novel-import-wizard'
 import {WIZARD_STEPS,WIZARD_STEP_TITLES,type WizardStep} from '@desktop/shared/novel-import-wizard'
 import './novel-import.css'
 
@@ -262,7 +262,7 @@ export function NovelImportDialog({ suspended = false }: { suspended?: boolean }
   else if (screen === 'conflicts') content = <ConflictScreen {...props} />
   else if (screen === 'patches') content = <PatchesScreen {...props} />
   else if (screen === 'replace') content = <><div className="ni-body"><h3>开始新的导入？</h3><p>当前导入《{view.title || '未命名作品'}》尚未完成。开始新的导入会停止并删除它，原始文件不会更改。</p></div><footer className="ni-footer"><Button variant="outline" disabled={!!busy} onClick={keepCurrentNovelImport}>返回当前导入</Button><Button variant="destructive" disabled={!!busy} onClick={() => void replaceNovelImport()}>删除并重新选择</Button></footer></>
-  else if (screen === 'completed') content = <><div className="ni-body"><div className="ni-progress-hero"><Check /><h3>{view.title}</h3><p>作品已导入，可以在工作台继续编辑。</p></div>{view.summary && <div className="ni-summary"><div><strong>{view.summary.source}</strong><span>原文设定</span></div><div><strong>{view.summary.inferred}</strong><span>推断设定</span></div><div><strong>{view.summary.decisions}</strong><span>已确认决定</span></div><div><strong>{view.summary.modified}</strong><span>正文修改</span></div></div>}{view.notFound.length > 0 && <div className="ni-notice">未找到可支持的内容：{joinKinds(view.notFound)}。这些项目保留为空。</div>}</div><footer className="ni-footer"><Button variant="ghost" onClick={hideNovelImport}>关闭</Button><Button variant="outline" disabled={!view.publication?.novelId} onClick={() => setRecordOpen(true)}>查看导入记录</Button><Button disabled={!view.publication?.novelId} onClick={openWork}>打开作品</Button></footer></>
+  else if (screen === 'completed') content = <><div className="ni-body"><div className="ni-progress-hero"><Check /><h3>{view.title}</h3><p>作品已导入，可以在工作台继续编辑。</p></div>{view.summary && <div className="ni-summary"><div><strong>{view.summary.source}</strong><span>原文设定</span></div><div><strong>{view.summary.inferred}</strong><span>推断设定</span></div><div><strong>{view.summary.decisions}</strong><span>已确认决定</span></div><div><strong>{view.summary.modified}</strong><span>正文修改</span></div></div>}{view.notFound.length > 0 && <div className="ni-notice">未找到可支持的内容：{joinKinds(view.notFound)}。这些项目保留为空。</div>}{view.wizard && wizardQueuedImageCount(view.wizard) > 0 && <div className="ni-notice">将在后台空闲时生成 {wizardQueuedImageCount(view.wizard)} 张图片，生成进度显示在通知中，可暂停。</div>}</div><footer className="ni-footer"><Button variant="ghost" onClick={hideNovelImport}>关闭</Button><Button variant="outline" disabled={!view.publication?.novelId} onClick={() => setRecordOpen(true)}>查看导入记录</Button><Button disabled={!view.publication?.novelId} onClick={openWork}>打开作品</Button></footer></>
   else content = <ProgressScreen {...props} cancel={stop} />
   const pdfFile=pdfFileId ? view.files.find(file=>file.id===pdfFileId) : undefined
   const closePdf=()=>{const id=pdfFileId;setPdfFileId(null);requestAnimationFrame(()=>{if(id)document.querySelector<HTMLButtonElement>(`[data-pdf-review-file-id="${CSS.escape(id)}"]`)?.focus()})}

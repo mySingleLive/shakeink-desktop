@@ -1,0 +1,13 @@
+{
+  "titleW": 366,
+  "inner": 366,
+  "titleBottom": 729,
+  "actionsTop": 739,
+  "descRight": 1227,
+  "actionsLeft": 1239,
+  "buttons": [
+    "取消",
+    "隐藏",
+    "暂停"
+  ]
+}

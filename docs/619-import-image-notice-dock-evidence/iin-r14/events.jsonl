@@ -1,0 +1,17 @@
+{"at":"2026-12-06T19:39:07.486Z","event":"start-status","state":"active","total":318,"done":2,"skipped":0,"failed":0,"pending":316,"modelName":"受控图像端点（本机）","failures":[]}
+{"at":"2026-12-06T19:39:21.407Z","event":"pass","id":"IIN-E01","card":{"left":1024,"top":670,"right":16,"bottom":150,"width":400,"height":120},"composer":{"left":531,"top":830,"right":110,"bottom":16,"width":800,"height":94}}
+{"at":"2026-12-06T19:39:28.419Z","event":"pill-progress","from":4,"to":6}
+{"at":"2026-12-06T19:39:32.686Z","event":"e05-covered","covered":[]}
+{"at":"2026-12-06T19:39:32.686Z","event":"pass","id":"IIN-E02","from":4,"to":6,"hit":"pill"}
+{"at":"2026-12-06T19:39:34.030Z","event":"pass","id":"IIN-E03","card":{"left":1024,"top":804,"right":16,"bottom":16,"width":400,"height":120}}
+{"at":"2026-12-06T19:39:34.031Z","event":"pass","id":"IIN-E05","coveredWhileCollapsed":0}
+{"at":"2026-12-06T19:39:37.291Z","event":"e04-expanded-overlaps-above","controls":["历史落笔处，风云再起","科幻向未知，再走一步"]}
+{"at":"2026-12-06T19:39:39.665Z","event":"pass","id":"IIN-E04","gapExpanded":40,"gapPill":40,"composerTop":110,"expandedOverlapsAbove":["历史落笔处，风云再起","科幻向未知，再走一步"]}
+{"at":"2026-12-06T19:39:42.204Z","event":"pass","id":"IIN-E07"}
+{"at":"2026-12-06T19:39:44.158Z","event":"pass","id":"IIN-E08","paper":{"bg":"rgb(252, 248, 238)","border":"rgb(216, 203, 166)","text":"rgb(43, 37, 27)"},"ink":{"bg":"rgb(33, 28, 25)","border":"rgb(75, 64, 57)","text":"rgb(236, 231, 225)"}}
+{"at":"2026-12-06T19:40:02.121Z","event":"pass","id":"IIN-E11","pausedLabel":"已暂停后台生成《诡秘之主-原始文本》的导入图片 11 / 318，点击展开"}
+{"at":"2026-12-06T19:40:02.741Z","event":"pass","id":"IIN-E06","inFlightAtPause":1,"requestsWhilePaused":1}
+{"at":"2026-12-06T19:40:03.137Z","event":"quit","code":0,"signal":null}
+{"at":"2026-12-06T19:40:18.284Z","event":"pass","id":"IIN-E09","card":{"left":1024,"top":748,"right":16,"bottom":72,"width":400,"height":120}}
+{"at":"2026-12-06T19:40:19.012Z","event":"pass","id":"IIN-L01","titleW":366,"inner":366,"titleBottom":729,"actionsTop":739,"descRight":1286,"actionsLeft":1298,"buttons":["取消","暂停"],"arrow":{"label":"隐藏","top":11,"right":11,"chevron":true}}
+{"at":"2026-12-06T19:40:56.128Z","event":"pass","id":"IIN-E10","inFlightAtCancel":1,"imagesKept":6,"requestsAfterCancel":0}

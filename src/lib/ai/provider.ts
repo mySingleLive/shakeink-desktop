@@ -5,10 +5,11 @@ import type { LanguageModel } from "ai"
 import type { SharedV4ProviderOptions } from "@ai-sdk/provider"
 import type { AIModel, ModelTier } from "@/generated/prisma/client"
 import { currentChatExecution } from "@/lib/chat-execution"
-import { assertModelAuthorization, bindModelFetch, localModelFetch, localModelRecord, resolveLocalModel, snapshotForRecord } from "@desktop/service/models"
+import { assertModelAuthorization, bindModelFetch, localModelFetch, localModelRecord, resolveLocalModel, resolveLocalRuntime, snapshotForRecord } from "@desktop/service/models"
 import { officialModel } from "@desktop/shared/provider-capabilities"
 import { authorizeModelOutput, nonStreamingModel } from "./nonstreaming-model"
 import { toolCompatibleModel } from "./tool-compatible-model"
+import { createOllamaTransport } from "./ollama-transport"
 import { modelResponseTimeoutFetch } from "./timeouts"
 import { buildThinkingProviderOptions } from "./thinking-effort"
 import { providerFamily } from "./provider-family"
@@ -25,14 +26,16 @@ export interface GetModelForUserOptions {
   role?: "text" | "review"
   thinkingEffort?: string | null
 }
-export interface ResolvedModel { model: LanguageModel; modelRecord: AIModel; providerOptions?: SharedV4ProviderOptions }
+export interface ResolvedModel { model: LanguageModel; modelRecord: AIModel; providerOptions?: SharedV4ProviderOptions; /** 本地模型运行时事实（docs/621 C3）；非本地模型为 undefined。 */ runtime?: import("@desktop/service/models").LocalRuntime }
 
 export async function getModelForUser(userId: string, opts: GetModelForUserOptions = {}): Promise<ResolvedModel> {
   const execution = currentChatExecution()
   if (!opts.ignoreChatSession && opts.role !== "review" && execution?.userId === userId && execution.resolvedModel) return execution.resolvedModel
   const defaults = execution?.userId === userId && execution.taskDefaults ? execution.taskDefaults : await taskDefaults()
-  const record = localModelRecord(await resolveLocalModel(userId, opts.role ?? "text", modelIdForRole(defaults, opts.role ?? "text")))
-  return instantiateModel(record, { ...opts, ...(opts.role !== "review" && opts.thinkingEffort === undefined ? { thinkingEffort: defaults.thinking === "default" ? null : defaults.thinking } : {}) })
+  const model = await resolveLocalModel(userId, opts.role ?? "text", modelIdForRole(defaults, opts.role ?? "text"))
+  const runtime = await resolveLocalRuntime(model)
+  const record = localModelRecord(model, runtime)
+  return instantiateModel(record, { ...opts, ...(opts.role !== "review" && opts.thinkingEffort === undefined ? { thinkingEffort: defaults.thinking === "default" ? null : defaults.thinking } : {}) }, runtime)
 }
 export function withLightReviewThinking(resolved: ResolvedModel): ResolvedModel {
   const snapshot = snapshotForRecord(resolved.modelRecord)
@@ -51,7 +54,8 @@ export async function resolveModelForUser(userId: string, opts: GetModelForUserO
 }
 export async function getModelByIdForUser(userId: string, modelId: string | null, opts: GetModelForUserOptions = {}): Promise<ResolvedModel> {
   const model = await resolveLocalModel(userId, "text", modelId)
-  return instantiateModel(localModelRecord(model), opts)
+  const runtime = await resolveLocalRuntime(model)
+  return instantiateModel(localModelRecord(model, runtime), opts, runtime)
 }
 /** Legacy callers now resolve only the user-configured desktop default. */
 export function getAutoModelForUser(userId: string, opts: GetModelForUserOptions = {}) { return getModelForUser(userId, { ...opts, role: "text", ignoreChatSession: true }) }
@@ -60,7 +64,7 @@ export async function resolveDefaultModelRecord(userId: string, opts: GetModelFo
   const defaults = execution?.userId === userId && execution.taskDefaults ? execution.taskDefaults : await taskDefaults()
   return localModelRecord(await resolveLocalModel(userId, opts.role ?? "text", modelIdForRole(defaults, opts.role ?? "text")))
 }
-export function instantiateModel(modelRecord: AIModel, opts: GetModelForUserOptions = {}): ResolvedModel {
+export function instantiateModel(modelRecord: AIModel, opts: GetModelForUserOptions = {}, runtime?: import("@desktop/service/models").LocalRuntime): ResolvedModel {
   const snapshot = snapshotForRecord(modelRecord)
   // null/default retains the author's model-default choice in task records,
   // while the call uses the saved model effort. Explicit historical efforts
@@ -79,7 +83,9 @@ export function instantiateModel(modelRecord: AIModel, opts: GetModelForUserOpti
     if (new URL(String(url)).pathname.endsWith("/responses") && typeof init?.body === "string") return fetch(url, { ...init, body: JSON.stringify({ ...JSON.parse(init.body), access_programs: { cyber: capability.accessProgram } }) })
     return fetch(url, init)
   } : fetch
-  const options = { apiKey: "desktop-main-vault", baseURL: sdkEndpoint, fetch: sdkFetch }
+  // 本地 ollama 端点：把 OpenAI 请求改写为原生 /api/chat，才能按请求下发 num_ctx（docs/621 C2）。
+  const transport = runtime?.native ? createOllamaTransport({ endpoint: snapshot.endpoint, contextWindow: modelRecord.contextWindow, fetch: sdkFetch }) : undefined
+  const options = { apiKey: "desktop-main-vault", baseURL: sdkEndpoint, fetch: transport ?? sdkFetch }
   if (openaiProtocol && capability?.wire === "responses") providerOptions = { ...providerOptions, openai: { ...providerOptions?.openai, store: false } }
   let model = snapshot.protocol === "anthropic" ? createAnthropic(options)(snapshot.modelId)
     : ["deepseek", "kimi", "zhipu"].includes(providerFamily(snapshot.provider)) ? createDeepSeek(options)(snapshot.modelId)
@@ -89,5 +95,5 @@ export function instantiateModel(modelRecord: AIModel, opts: GetModelForUserOpti
   if (nonstreaming) model = nonStreamingModel(model)
   model = toolCompatibleModel(model as Exclude<LanguageModel, string>, snapshot.id)
   if (nonstreaming) model = authorizeModelOutput(model, () => assertModelAuthorization(snapshot))
-  return { model, modelRecord, providerOptions }
+  return { model, modelRecord, providerOptions, ...(runtime ? { runtime } : {}) }
 }

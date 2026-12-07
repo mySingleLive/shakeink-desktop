@@ -4,7 +4,7 @@ import type {ImportSemanticRequestFields,ImportSemanticResult,ImportSemanticEnti
 import type {ImportRuntimeAiCall,ImportRuntimePauseProof} from '../core/novel-import-runtime-proof'
 import type {ImportSemanticCheckpoint} from '../core/novel-import-semantic-state'
 import type {ImportStructureDraft} from '../core/novel-import-structure'
-import type {ImportWizardState} from '../core/novel-import-wizard-state'
+import type {ImportWizardState,WizardImageKind} from '../core/novel-import-wizard-state'
 import {sceneIdentityChangeSchema,type NamePart} from './novel-import-scene-identity'
 
 export const IMPORT_KINDS = ['body','outline','theme','style','world','character','scene','item','foreshadow','goldenFinger','trope','worldline','narrative'] as const
@@ -152,7 +152,7 @@ export interface ImportFileView {id:string;name:string;format:ImportFormat|'unsu
 export interface ImportView {
  id:string;revision:number;phase:ImportPhase;title:string;files:ImportFileView[];found:Record<ImportKind,number>
  selected:ImportKind[];targets:ImportTarget[];infer:boolean;steps:ImportStep[];conflicts:ImportConflict[];patches:ImportPatch[];conflictDetail?:ImportConflictDetail
- models:{text?:ImportModel;review?:ImportModel;image?:{id:string;name:string}};targetLabel?:string;targetReady:boolean;sourceReady:boolean;error?:string
+ models:{text?:ImportModel;review?:ImportModel;image?:{id:string;name:string};/** Why no image model is usable although one may be added: none selected as default, or the default is disabled. */imageIssue?:ImportImageModelIssue};targetLabel?:string;targetReady:boolean;sourceReady:boolean;error?:string
  chapters:{id:string;title:string;start:number;end:number;volume?:string}[];notFound:ImportTarget[];modified:boolean
  publication?:{requestId:string;workId?:string;novelId?:string};summary?:{source:number;inferred:number;decisions:number;modified:number}
  pdfReady?:boolean;pdfPendingPages?:number
@@ -170,10 +170,11 @@ export interface ImportSceneIdentityDetail {
  relationTotal?:number
 }
 export interface ImportSceneIdentitySource {ledgerHash:string;memberKey:string;neighbor:-1|0|1;unitId?:string;offset:number;total:number;text:string;nextOffset?:number}
-export type ImportWizardView=Omit<ImportWizardState,'rosterStash'|'touchStash'|'foreshadowRefs'|'structure'|'structureDecision'|'structureHash'|'materializedVolumes'|'selectionHash'|'imageGrants'|'tasks'|'sceneIdentity'|'sceneCleanup'>&{sceneIdentitySummary?:ImportSceneIdentitySummary;rosterFound?:number;rosterIncomplete?:number;foreshadowFound?:number;structure?:{title:string;volume?:string}[];imageGrants:Partial<Record<'character'|'scene'|'item',{model:{id:string;name:string}}|undefined>>;tasks:(Omit<ImportWizardState['tasks'][number],'resultSha256'|'image'>&{image?:{mime:string;bytes:number}})[];lineProgress?:{done:number;total:number}}
+export type ImportWizardView=Omit<ImportWizardState,'rosterStash'|'touchStash'|'foreshadowRefs'|'structure'|'structureDecision'|'structureHash'|'materializedVolumes'|'selectionHash'|'imageGrants'|'deferredImages'|'tasks'|'sceneIdentity'|'sceneCleanup'>&{deferredImages?:Partial<Record<'character'|'scene'|'item',{images:WizardImageKind[];model:{id:string;name:string}}>>;sceneIdentitySummary?:ImportSceneIdentitySummary;rosterFound?:number;rosterIncomplete?:number;foreshadowFound?:number;structure?:{title:string;volume?:string}[];imageGrants:Partial<Record<'character'|'scene'|'item',{model:{id:string;name:string}}|undefined>>;tasks:(Omit<ImportWizardState['tasks'][number],'resultSha256'|'image'>&{image?:{mime:string;bytes:number}})[];lineProgress?:{done:number;total:number}}
 export interface ImportSourcePage {fileId:string;offset:number;total:number;text:string;units:{id:string;start:number;end:number;kind:UnitKind;part?:string}[]}
 export interface ImportResponse {view:ImportView|null;/** docs/560: the import was deleted but its target folder kept unfinished files. */retained?:string;/** docs/563: the save finished while stopping; the work was kept. */saved?:string;source?:ImportSourcePage;sceneIdentityDetail?:ImportSceneIdentityDetail;sceneIdentitySource?:ImportSceneIdentitySource;pdfPage?:ImportPdfPageResponse;image?:{mime:string;bytes:Uint8Array}}
 export interface ImportBridge {novelImport(action:ImportAction):Promise<ImportResponse>}
+export type ImportImageModelIssue='unselected'|'disabled'
 export interface ImportAiRequest extends ImportSemanticRequestFields {sceneFragmentRefs?:{version:1;width:12};sharedSource?:{version:1;windows:{index:number;unitIds:string[]}[];extraUnitIds:string[]};executionBudget?:ImportExecutionBudget;executionLane?:'scene-review-wave-v1'|'wizard-settings-v1'|'wizard-lines-v1'|'wizard-review-v1';/** docs/542: the wizard theme task's single book-level position request (settings lane, kind theme). */themeProfile?:true;chapters?:{id:string;title:string;start:number;end:number}[];entities?:ImportSemanticEntity[];operationId:string;phase:'classify'|'analyze'|'review'|'patch';kind?:ImportTarget;units:ImportUnit[];artifacts:ImportArtifact[];models:{text:ImportModel;review?:ImportModel};instruction?:string;conflict?:ImportConflict;workingRevision?:number}
 export interface ImportAiResult extends ImportSemanticResult {classifications?:{unitId:string;kind:UnitKind}[];artifacts?:ImportArtifact[];conflicts?:ImportConflict[];patches?:ImportPatch[];chapterCuts?:{start:number;title:string;volume?:string;candidateId?:string}[];ignoredStarts?:number[];notFound?:boolean;rosterRepairs?:ImportRosterRepairs;settingsRepairs?:ImportSettingsRepairs;linesRepairs?:ImportLinesRepairs;reviewRepairs?:ImportReviewRepairs}
 export interface ImportRosterRepairs {droppedInvalid:number;droppedUnlocatable:number}

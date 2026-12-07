@@ -1,0 +1,10 @@
+{"at":"2026-12-04T12:30:39.001Z","event":"start-status","state":"active","total":262,"done":2,"skipped":0,"failed":0,"pending":260,"modelName":"受控图像端点（本机）","failures":[]}
+{"at":"2026-12-04T12:30:50.888Z","event":"progress-toast","texts":["正在后台生成《诡秘之主-原始文本》的导入图片 3 / 262\n空闲时逐张生成，生成的图片显示在对应面板。\n隐藏\n暂停"]}
+{"at":"2026-12-04T12:31:09.259Z","event":"probe-paused","lagP95":2,"lagMax":3,"tripP50":42,"tripP95":51,"samples":250,"trips":50}
+{"at":"2026-12-04T12:31:14.746Z","event":"open-paused","samples":[417,411,83,80,81,79,101,85,90,73,79,83],"p50":83,"p95":417}
+{"at":"2026-12-04T12:31:14.782Z","event":"resumed"}
+{"at":"2026-12-04T12:31:32.859Z","event":"probe-generating","lagP95":2,"lagMax":3,"tripP50":44,"tripP95":56,"samples":250,"trips":50,"requestsDuring":6}
+{"at":"2026-12-04T12:31:37.403Z","event":"open-generating","samples":[85,81,78,81,81,80,80,55,95,70,65,64],"p50":80,"p95":95}
+{"at":"2026-12-04T12:32:04.822Z","event":"closed","prompt":false,"exit":{"code":0,"signal":null},"closeMs":308}
+{"at":"2026-12-04T12:32:07.658Z","event":"restart-status","state":"active","total":262,"done":18,"skipped":2,"failed":0,"pending":242,"modelName":"受控图像端点（本机）","failures":[]}
+{"at":"2026-12-04T12:43:40.738Z","event":"readback","novelId":"cmx8xsr1r0077vz6v8zv8jxg3","characters":131,"withLook":108,"expected":262,"withAvatar":108,"withPortrait":108,"final":{"state":"none","total":0,"done":0,"skipped":0,"failed":0,"pending":0,"failures":[]},"finishToasts":["《诡秘之主-原始文本》导入图片已生成 216 张\n46 张因缺少外观描述或已有图片而跳过。"],"secondRunMs":693079,"maxConcurrent":1,"requests":215,"root":"/Users/dt_flys/shakeink-test-roots/iiq-617"}

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState,useRef } from "react"
 import { useTheme } from "next-themes"
 import { useQueryClient } from "@tanstack/react-query"
 import { DashboardShell } from "@/components/layout/DashboardShell"
+import { ImportImageQueue } from "@/components/desktop/ImportImageQueue"
 import { useDesktopStore, receiveDesktopState,flushDesktopSettings } from "@/stores/desktop"
 import { useChatStore } from "@/stores/chat"
 import { installDesktopTransport } from "@/lib/desktop/transport"
@@ -202,6 +203,7 @@ export default function DesktopApp() {
    <WindowsMenuControl /><TemplateManagementDialog open={normalDialogs&&templatesOpen} onOpenChange={setTemplatesOpen}/><SettingsDialog open={normalDialogs&&settingsOpen} onOpenChange={setSettingsOpen} initialSection={settingsSection} />
    <NovelImportDialog suspended={!normalDialogs||settingsOpen||closing||importSourcePickerOpen}/>
    <NovelImportSourcePickerDialog suspended={!normalDialogs||settingsOpen||closing}/>
+   {!closing&&<ImportImageQueue/>}
    {guideRequest&&<OnboardingController key={guideRequest.id} request={guideRequest.mode} suspended={!onboardingVisible||promptOpen} finalFocus={guideFinalFocus} onExit={exitGuide}/>}
    <ModelRequiredDialog notice={normalDialogs?modelRequired:null} onClose={() => setModelRequired(null)} onConfigure={() => {if(modelRequired&&modelOnboardingNeeded(bootstrap,modelRequired)){startGuide('models');return}setModelRequired(null);setSettingsSection(modelRequired?.code === "MODEL_NOT_SELECTED" ? "agent" : "models");setSettingsOpen(true)}} /><RecoveryDialog open={recoveryOpen&&!closing&&!migrationPending&&!leasePending} onOpenChange={value=>{recoveryRef.current=value;setRecoveryOpen(value)}}/>
    <Dialog open={!leasePending&&!promptOpen&&(closing||migrationPending)} onOpenChange={()=>{}}><DialogContent showCloseButton={false}>

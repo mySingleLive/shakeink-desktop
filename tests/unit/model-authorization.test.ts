@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { ModelGateway, ModelAuthorizationError } from "../../desktop/core/model-authorization"
+import { ModelGateway, ModelAuthorizationError, isCustomTextModel, validateModelEndpoint } from "../../desktop/core/model-authorization"
 
-const row = { id: "local-model", authRevision: 1, endpoint: "https://model.test/v1", kind: "TEXT" as const, enabled: true }
+const row = { id: "local-model", authRevision: 1, endpoint: "https://model.test/v1", kind: "TEXT" as const, enabled: true, provider: "openai" }
 function deferred<T>() { let resolve!: (v: T) => void; const promise = new Promise<T>(yes => { resolve = yes }); return { resolve, promise } }
 const blocked = (code: string) => (error: unknown) => error instanceof ModelAuthorizationError && error.code === code
 
@@ -134,4 +134,73 @@ test("NET-01: abort, finish, error and consumer cancellation release the underly
     await new Promise(resolve => setImmediate(resolve))
     assert.equal(body.locked, false, ending)
   }
+})
+
+test("CLM-U01–U04: allowHttp accepts any http host and still rejects credentials, fragments and non-http schemes", () => {
+  for (const value of ["http://192.0.2.10:11434/v1", "http://gpu-box.test:11434/v1", "http://203.0.113.30/v1", "http://[::1]:11434/v1", "https://llm.test/v1"]) assert.equal(validateModelEndpoint(value, { allowHttp: true }).href, new URL(value).href)
+  for (const value of ["http://192.0.2.10:11434/v1", "http://gpu-box.test:11434/v1", "http://203.0.113.30/v1"]) assert.throws(() => validateModelEndpoint(value), blocked("ENDPOINT_NOT_AUTHORIZED"))
+  for (const value of ["http://localhost:11434/v1", "http://127.0.0.1:11434/v1", "http://[::1]:11434/v1"]) assert.equal(validateModelEndpoint(value).protocol, "http:")
+  for (const value of ["ftp://host/v1", "http://user:pw@host/v1", "http://host/v1#frag", "http://host/v1?api_key=x", "http://host/v1?AccessToken=x", "http://host/v1?%6bey=x", "not a url"]) assert.throws(() => validateModelEndpoint(value, { allowHttp: true }), blocked("ENDPOINT_NOT_AUTHORIZED"))
+})
+
+test("CLM-U05: only a custom text model is in the relaxed scope", () => {
+  assert.equal(isCustomTextModel({ provider: "custom", kind: "TEXT" }), true)
+  for (const model of [{ provider: "custom", kind: "IMAGE" as const }, { provider: "deepseek", kind: "TEXT" as const }, { provider: "openai", kind: "TEXT" as const }, { provider: "", kind: "TEXT" as const }]) assert.equal(isCustomTextModel(model), false)
+})
+
+test("CLM-U06–U10: a custom text model may use any http endpoint while presets, image models and foreign requests stay blocked", async () => {
+  const urls: string[] = []
+  const gateway = new ModelGateway({ keyFor: async () => "fixture", fetch: async input => { urls.push(String(input)); return new Response("ok") } })
+  const custom = { id: "custom-text", authRevision: 1, endpoint: "http://192.0.2.10:11434/v1", kind: "TEXT" as const, enabled: true, provider: "custom" }
+  gateway.replace(custom)
+  assert.equal(await (await gateway.fetch(gateway.begin(custom.id, "TEXT"), custom.endpoint + "/chat/completions")).text(), "ok")
+  assert.deepEqual(urls, [custom.endpoint + "/chat/completions"])
+  const lease = gateway.begin(custom.id, "TEXT")
+  for (const url of ["https://192.0.2.10:11434/v1/chat/completions", "http://other.test/v1/x", "http://192.0.2.10:11434/outside"]) await assert.rejects(gateway.fetch(lease, url), blocked("ENDPOINT_NOT_AUTHORIZED"))
+  assert.equal(urls.length, 1)
+  for (const model of [{ ...custom, id: "custom-image", kind: "IMAGE" as const }, { ...custom, id: "preset-text", provider: "deepseek" }]) assert.throws(() => gateway.replace(model), blocked("ENDPOINT_NOT_AUTHORIZED"))
+})
+
+test("CLM-U11/U13/U14: a keyless custom text model sends no credential; presets and image models still require one", async () => {
+  const seen: Headers[] = []
+  const gateway = new ModelGateway({ keyFor: async () => "", fetch: async (_url, init) => { seen.push(new Headers(init?.headers)); return new Response("ok") } })
+  const custom = { id: "custom-text", authRevision: 1, endpoint: "http://192.0.2.10:11434/v1", kind: "TEXT" as const, enabled: true, provider: "custom" }
+  gateway.replace(custom)
+  assert.equal(await (await gateway.fetch(gateway.begin(custom.id, "TEXT"), custom.endpoint + "/chat/completions", { headers: { authorization: "renderer-must-not-choose", "x-api-key": "renderer", cookie: "a=b" } })).text(), "ok")
+  for (const name of ["authorization", "x-api-key", "x-goog-api-key", "cookie"]) assert.equal(seen[0].get(name), null, name)
+  gateway.replace({ ...custom, id: "custom-anthropic", protocol: "anthropic" })
+  await gateway.fetch(gateway.begin("custom-anthropic", "TEXT"), custom.endpoint + "/v1/messages")
+  assert.equal(seen[1].get("x-api-key"), null); assert.equal(seen[1].get("authorization"), null); assert.equal(seen[1].get("anthropic-version"), "2023-06-01")
+  for (const model of [{ ...custom, id: "preset", provider: "deepseek", endpoint: "https://api.deepseek.com" }, { ...custom, id: "image", kind: "IMAGE" as const, endpoint: "https://image.test/v1" }]) {
+    gateway.replace(model)
+    await assert.rejects(gateway.fetch(gateway.begin(model.id, model.kind), model.endpoint + "/chat/completions"), blocked("MODEL_KEY_MISSING"))
+  }
+  assert.equal(seen.length, 2)
+})
+
+test("CLM-U12: a keyed custom text model keeps its own credential per protocol", async () => {
+  const seen: Headers[] = []
+  const gateway = new ModelGateway({ keyFor: async () => "fixture-key", fetch: async (_url, init) => { seen.push(new Headers(init?.headers)); return new Response("ok") } })
+  const custom = { id: "custom-text", authRevision: 1, endpoint: "https://llm.test/v1", kind: "TEXT" as const, enabled: true, provider: "custom" }
+  gateway.replace(custom); await gateway.fetch(gateway.begin(custom.id, "TEXT"), custom.endpoint + "/chat/completions")
+  assert.equal(seen[0].get("authorization"), "Bearer fixture-key")
+  gateway.replace({ ...custom, id: "custom-anthropic", protocol: "anthropic" }); await gateway.fetch(gateway.begin("custom-anthropic", "TEXT"), custom.endpoint + "/messages")
+  assert.equal(seen[1].get("x-api-key"), "fixture-key"); assert.equal(seen[1].get("authorization"), null)
+})
+
+test("CLM-U15–U17: revocation and redirect boundaries do not relax for a keyless custom text model", async () => {
+  const urls: string[] = []
+  let redirect: { status: number; location?: string } | undefined
+  const gateway = new ModelGateway({ keyFor: async () => "", fetch: async input => { urls.push(String(input)); if (redirect) return new Response(null, { status: redirect.status, headers: redirect.location ? { location: redirect.location } : {} }); return new Response("ok") } })
+  const custom = { id: "custom-text", authRevision: 1, endpoint: "http://192.0.2.10:11434/v1", kind: "TEXT" as const, enabled: true, provider: "custom" }
+  gateway.replace(custom)
+  const revoked = gateway.begin(custom.id, "TEXT"); gateway.replace({ ...custom, authRevision: 2 })
+  await assert.rejects(gateway.fetch(revoked, custom.endpoint + "/chat/completions"), blocked("AUTHORIZATION_REVOKED"))
+  redirect = { status: 307, location: "http://other.test/steal" }
+  await assert.rejects(gateway.fetch(gateway.begin(custom.id, "TEXT"), custom.endpoint + "/chat/completions"), blocked("ENDPOINT_NOT_AUTHORIZED"))
+  redirect = { status: 307 }
+  await assert.rejects(gateway.fetch(gateway.begin(custom.id, "TEXT"), custom.endpoint + "/chat/completions"), blocked("MODEL_REDIRECT_REJECTED"))
+  redirect = { status: 302, location: custom.endpoint + "/chat/completions" }
+  await assert.rejects(gateway.fetch(gateway.begin(custom.id, "TEXT"), custom.endpoint + "/chat/completions"), blocked("MODEL_REDIRECT_REJECTED"))
+  assert.deepEqual(urls, [custom.endpoint + "/chat/completions", custom.endpoint + "/chat/completions", custom.endpoint + "/chat/completions"])
 })

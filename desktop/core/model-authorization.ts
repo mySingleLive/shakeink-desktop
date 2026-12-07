@@ -1,18 +1,22 @@
 import { fetchImageResource, type ImageResourceOptions } from "./image-resource"
 
 export type ModelKind = "TEXT" | "IMAGE"
-export interface AuthorizedModel { id: string; authRevision: number; endpoint: string; kind: ModelKind; enabled: boolean; protocol?: "openai" | "anthropic" | "google" }
+export interface AuthorizedModel { id: string; authRevision: number; endpoint: string; kind: ModelKind; enabled: boolean; provider: string; protocol?: "openai" | "anthropic" | "google" }
 export interface ModelLease { modelId: string; authRevision: number; requestId: string; kind: ModelKind; signal: AbortSignal }
 export class ModelAuthorizationError extends Error { constructor(readonly code: string) { super(code); this.name = "ModelAuthorizationError" } }
 export interface ModelGatewayOptions { keyFor: (id: string, revision: number) => Promise<string>; fetch: typeof fetch; imageResource?: ImageResourceOptions }
 
 export interface ImageResourceGrant { readonly kind: "authorized-image-resource" }
 
-export function validateModelEndpoint(value: string) {
+/** Custom text models are the only scope that may use plaintext HTTP or omit the Key. */
+export function isCustomTextModel(model: { provider: string; kind: ModelKind }) { return model.provider === "custom" && model.kind === "TEXT" }
+
+export function validateModelEndpoint(value: string, options: { allowHttp?: boolean } = {}) {
   let url: URL
   try { url = new URL(value) } catch { throw new ModelAuthorizationError("ENDPOINT_NOT_AUTHORIZED") }
   const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
-  if ((url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) || url.username || url.password || url.hash) {
+  const schemeAllowed = url.protocol === "https:" || (url.protocol === "http:" && (loopback || options.allowHttp === true))
+  if (!schemeAllowed || url.username || url.password || url.hash) {
     throw new ModelAuthorizationError("ENDPOINT_NOT_AUTHORIZED")
   }
   const credentialParameters = new Set(["key", "apikey", "token", "accesstoken", "authtoken", "secret", "clientsecret", "password", "credential", "credentials", "authorization", "signature", "auth", "xamzcredential", "xamzsignature", "xamzsecuritytoken"])
@@ -21,11 +25,26 @@ export function validateModelEndpoint(value: string) {
   }
   return url
 }
-function requestUrl(value: string, base: string) {
-  const url = validateModelEndpoint(value); const allowed = validateModelEndpoint(base)
+/**
+ * ollama 原生 API 的唯一允许路径与方法（docs/621 C1）。
+ * 原生路径不参与端点前缀校验，因此必须**精确等于**下列路径，且只在
+ * 「自定义文本模型 + 端点位于 origin 根 + 无 query/hash」时开放；
+ * 预设供应商与文生图一律拒绝，避免子路径端点跨租户逃逸。
+ */
+const NATIVE_PATHS = new Map<string, string>([["/api/chat", "POST"], ["/api/show", "POST"], ["/api/ps", "GET"]])
+function requestUrl(value: string, base: string, allowHttp: boolean, native?: { allowed: boolean; method: string }) {
+  const url = validateModelEndpoint(value, { allowHttp }); const allowed = validateModelEndpoint(base, { allowHttp })
   const prefix = allowed.pathname.replace(/\/+$/, "")
-  if (url.origin !== allowed.origin || (url.pathname !== prefix && !url.pathname.startsWith(prefix + "/")) ||
-    /%(?:2f|5c|00)/i.test(url.pathname) || url.pathname.includes("\\")) throw new ModelAuthorizationError("ENDPOINT_NOT_AUTHORIZED")
+  if (url.origin !== allowed.origin || /%(?:2f|5c|00)/i.test(url.pathname) || url.pathname.includes("\\")) throw new ModelAuthorizationError("ENDPOINT_NOT_AUTHORIZED")
+  const nativeMethod = NATIVE_PATHS.get(url.pathname)
+  if (nativeMethod) {
+    if (!native?.allowed || native.method !== nativeMethod || (prefix !== "" && prefix !== "/v1") || allowed.search || url.search || url.hash) throw new ModelAuthorizationError("ENDPOINT_NOT_AUTHORIZED")
+    return url
+  }
+  // 端点位于 origin 根（前缀为空或恰为 /v1）时，前缀规则会放行该 origin 下任意路径；
+  // 这里把 `/api/*` 收紧为只放行上面三个精确路径。端点自带 `/api/...` 前缀（如阿里云 /api/v1）不受影响。
+  if ((prefix === "" || prefix === "/v1") && url.pathname.startsWith("/api/")) throw new ModelAuthorizationError("ENDPOINT_NOT_AUTHORIZED")
+  if (url.pathname !== prefix && !url.pathname.startsWith(prefix + "/")) throw new ModelAuthorizationError("ENDPOINT_NOT_AUTHORIZED")
   return url
 }
 
@@ -40,7 +59,7 @@ export class ModelGateway {
   private imageGrants = new WeakMap<ImageResourceGrant, { lease: ModelLease; url: URL; endpoint: string; expires: number; selfHosted: boolean }>()
   constructor(private readonly options: ModelGatewayOptions) {}
   replace(model: AuthorizedModel) {
-    validateModelEndpoint(model.endpoint)
+    validateModelEndpoint(model.endpoint, { allowHttp: isCustomTextModel(model) })
     const prior = this.records.get(model.id); const previousRevision = this.revisions.get(model.id) ?? 0
     if (!model.id || !Number.isSafeInteger(model.authRevision) || model.authRevision < 1 || model.authRevision < previousRevision ||
       (model.authRevision === previousRevision && JSON.stringify(prior) !== JSON.stringify(model))) throw new ModelAuthorizationError("INVALID_AUTHORIZATION_REVISION")
@@ -119,17 +138,20 @@ export class ModelGateway {
   }
   async fetch(lease: ModelLease, input: string, init: RequestInit = {}): Promise<Response> {
     const model = this.current(lease)
-    let url = requestUrl(input, model.endpoint)
+    const customText = isCustomTextModel(model)
+    const native = { allowed: customText, method: String(init.method ?? "GET").toUpperCase() }
+    let url = requestUrl(input, model.endpoint, customText, native)
     const key = await this.options.keyFor(lease.modelId, lease.authRevision)
     this.current(lease)
-    if (!key) throw new ModelAuthorizationError("MODEL_KEY_MISSING")
+    // A custom text model may be saved without a Key; it then sends no credential at all.
+    if (!key && !customText) throw new ModelAuthorizationError("MODEL_KEY_MISSING")
     const headers = new Headers(init.headers)
     for (const name of ["authorization", "x-api-key", "x-goog-api-key", "cookie", "host", "proxy-authorization"]) headers.delete(name)
     if (model.protocol === "anthropic") {
-      headers.set("x-api-key", key)
+      if (key) headers.set("x-api-key", key)
       if (!headers.has("anthropic-version")) headers.set("anthropic-version", "2023-06-01")
-    } else if (model.protocol === "google") headers.set("x-goog-api-key", key)
-    else headers.set("Authorization", `Bearer ${key}`)
+    } else if (model.protocol === "google") { if (key) headers.set("x-goog-api-key", key) }
+    else if (key) headers.set("Authorization", `Bearer ${key}`)
     const signal = init.signal ? AbortSignal.any([lease.signal, init.signal]) : lease.signal
     for (let redirect = 0; redirect <= 3; redirect++) {
       // No await between this check and the final fetch invocation.
@@ -143,7 +165,7 @@ export class ModelGateway {
         await response.body?.cancel()
         const location = response.headers.get("location")
         if (!location || redirect === 3) throw new ModelAuthorizationError("MODEL_REDIRECT_REJECTED")
-        url = requestUrl(new URL(location, url).href, model.endpoint)
+        url = requestUrl(new URL(location, url).href, model.endpoint, customText, native)
         // Do not replay a consumed stream or transform a generation POST into GET.
         if (init.body instanceof ReadableStream || ![307, 308].includes(response.status)) throw new ModelAuthorizationError("MODEL_REDIRECT_REJECTED")
         continue

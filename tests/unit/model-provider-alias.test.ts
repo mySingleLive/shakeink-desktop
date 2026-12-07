@@ -30,3 +30,11 @@ for (const [provider, canonical, modelId, endpoint] of [
     assert.match((explicit.model as { provider: string }).provider, /anthropic/)
   })
 }
+
+test("CLM-U70/U71: a custom OpenAI-protocol model follows the official table only when its model id collides", () => {
+  const model = (modelId: string): PublicModel => ({ id: randomUUID(), provider: "custom", modelId, protocol: "openai", endpoint: "http://127.0.0.1:11434/v1", name: "本地", kind: "TEXT", contextWindow: 0, enabled: true, authRevision: 1, keyMask: "••••••••", thinkingLevels: [], defaultThinking: "default" })
+  assert.equal((instantiateModel(localModelRecord(model("codex-mini-latest"))).model as { provider: string }).provider, "openai.responses")
+  const local = instantiateModel(localModelRecord(model("local-text")))
+  assert.equal((local.model as { provider: string }).provider, "openai.chat")
+  assert.deepEqual(local.providerOptions, undefined)
+})

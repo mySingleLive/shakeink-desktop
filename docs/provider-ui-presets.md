@@ -18,7 +18,7 @@
 | MiniMax | OpenAI / https://api.minimax.io/v1 | [官方 OpenAI 格式](https://platform.minimax.io/docs/api-reference/text-openai-api)；模型 ID/计划与接口能力单独确认 |
 | 腾讯 | OpenAI / https://tokenhub.tencentmaas.com/v1 | [2026-09-30 旧平台停服及迁移公告](https://cloud.tencent.com/document/product/1729/131925)：新增配置使用 TokenHub 国内站 Key；不自动修改已有端点或迁移旧 Key，图像预设的国际站凭据另行配置 |
 | 火山引擎 | OpenAI / https://ark.cn-beijing.volces.com/api/v3 | [方舟快速开始](https://docs.volcengine.com/docs/ark/quick-start?lang=zh)；北京区域，目录与 Key 权限分开核验 |
-| 自定义 | 协议空值，用户选择 OpenAI / Anthropic | 用户填写名称、端点、模型 ID；HTTPS 或本机回环 HTTP，禁止 URL 内凭据，草稿改地址/协议须重新输入 Key，成功保存才撤销旧授权 |
+| 自定义 | 协议空值，用户选择 OpenAI / Anthropic | 用户填写名称、端点、模型 ID；HTTPS 或本机回环 HTTP，禁止 URL 内凭据，草稿改地址/协议须重新输入 Key，成功保存才撤销旧授权。**2026-12-07 修订：自定义文本模型可用任意 http 端点（对话框提示明文传输）并可留空 Key；改地址/协议后留空即新授权无 Key，不沿用旧 Key** |
 
 模型配置使用独立草稿，「保存模型 / 测试连接 / 取消」右对齐。外观、快捷键、智能体即时更新，用户资料独立保存。非自定义隐藏协议/地址/参数；必要参数由真实模型元数据与原 Web 契约决定，未支持字段不发送。草稿取消不改旧模型，成功提交供应商/协议/地址变更或替换 Key（含同一端点）才撤销旧授权并增加授权版本；新 Key 不沿用旧权限验证状态。
 

@@ -9,6 +9,7 @@ import {WIZARD_STEPS,type WizardStep,type WizardCandidate} from '../shared/novel
 import {WIZARD_IMAGE_KINDS,WIZARD_IMAGE_OWNER,WIZARD_LIMITS,type WizardImageKind,type WizardStepState,type WizardTaskState,type WizardTask} from '../shared/novel-import-wizard'
 export {WIZARD_IMAGE_KINDS,WIZARD_IMAGE_OWNER,WIZARD_LIMITS,type WizardImageKind,type WizardStepState,type WizardTaskState,type WizardTask}
 export interface WizardImageGrant {hash:string;model:{id:string;name:string;authRevision:number}}
+export interface WizardDeferredImages {images:WizardImageKind[];model:{id:string;name:string;authRevision:number}}
 export interface WizardCheck {key:string;ok:boolean;detail:string}
 export interface WizardVerifyState {failedPackets:{unitIds:string[];error:string;attempts:number}[];repairs:{conflictId:string;attempts:number}[];fixed:{label:string;field:string}[];droppedConflicts:number;outlineAttempts:number;repairable?:boolean}
 export interface ImportWizardState {
@@ -23,6 +24,10 @@ export interface ImportWizardState {
  candidates:Partial<Record<'character'|'scene'|'item'|'world',WizardCandidate[]>>
  images:Record<WizardImageKind,boolean>
  imageGrants:Partial<Record<'character'|'scene'|'item',WizardImageGrant>>
+ /** docs/617: sessions with this flag do not generate images while importing; the chosen kinds and the model the
+  * author allowed are queued in the saved work and made in the background. */
+ imageQueueVersion?:1
+ deferredImages?:Partial<Record<'character'|'scene'|'item',WizardDeferredImages>>
  tasks:WizardTask[]
  skipped:{taskId:string;label:string}[]
  dropped:{kind:'touch'|'materialRef'|'missingTarget'|'relationship'|'parent'|'settings'|'lines'|'verify'|'roster';label:string;reason:string;rosterKind?:'character'|'scene'|'item'|'world';invalid?:number;unlocatable?:number;unfinishedUnits?:number}[]
@@ -46,7 +51,7 @@ export interface ImportWizardState {
  /** Per-batch roster results kept until the recognition step finishes. */
  rosterStash?:Partial<Record<'character'|'scene'|'item'|'world',{unitId?:string;name:string;aliases:string[];roleType?:'PROTAGONIST'|'SUPPORTING'|'ANTAGONIST';parent?:string;itemType?:string;important?:boolean;category?:'item'|'character'|'place'|'organization'|'concept'|'other';parallel?:boolean;settings?:{settingType:'LEVEL_SYSTEM'|'POWER_SYSTEM'|'CONCEPT'|'MAP'|'FACTION'|'SOCIETY'|'CULTURE'|'GEOGRAPHY'|'WORLD_HISTORY';name:string}[]}[]>>
 }
-export function emptyWizardState():ImportWizardState{return {version:1,sceneIdentityVersion:1,step:'files',stepState:{entry:'done',files:'waiting'},candidates:{},images:{avatar:false,portrait:false,exterior:false,interior:false,icon:false},imageGrants:{},tasks:[],skipped:[],dropped:[],deferredConflicts:[]}}
+export function emptyWizardState():ImportWizardState{return {version:1,sceneIdentityVersion:1,step:'files',stepState:{entry:'done',files:'waiting'},candidates:{},images:{avatar:false,portrait:false,exterior:false,interior:false,icon:false},imageGrants:{},imageQueueVersion:1,tasks:[],skipped:[],dropped:[],deferredConflicts:[]}}
 export function recordWizardRosterDropped(w:ImportWizardState,kind:'character'|'scene'|'item'|'world',counts:{droppedInvalid?:number;droppedUnlocatable?:number}={},unfinishedUnits?:number){
  const previous=w.dropped.find(d=>d.kind==='roster'&&d.rosterKind===kind),invalid=(previous?.invalid??0)+(counts.droppedInvalid??0),unlocatable=(previous?.unlocatable??0)+(counts.droppedUnlocatable??0),unfinished=unfinishedUnits??previous?.unfinishedUnits
  if(!previous&&!invalid&&!unlocatable&&unfinished===undefined)return
@@ -77,6 +82,8 @@ export const importWizardStateSchema=z.object({
  candidates:z.object({character:z.array(candidate).max(WIZARD_LIMITS.candidates).optional(),scene:z.array(candidate).max(WIZARD_LIMITS.candidates).optional(),item:z.array(candidate).max(WIZARD_LIMITS.candidates).optional(),world:z.array(candidate).max(WIZARD_LIMITS.candidates).optional()}).strict(),
  images:z.object(Object.fromEntries(WIZARD_IMAGE_KINDS.map(k=>[k,z.boolean()])) as Record<WizardImageKind,z.ZodBoolean>).strict(),
  imageGrants:z.object(Object.fromEntries((['character','scene','item'] as const).map(k=>[k,z.object({hash:z.string().regex(/^[0-9a-f]{64}$/u),model:z.object({id:text(200).min(1),name:text(300),authRevision:index}).strict()}).strict().optional()]))).strict(),
+ imageQueueVersion:z.literal(1).optional(),
+ deferredImages:z.object(Object.fromEntries((['character','scene','item'] as const).map(k=>[k,z.object({images:z.array(z.enum(WIZARD_IMAGE_KINDS)).min(1).max(2).refine(v=>new Set(v).size===v.length&&v.every(i=>WIZARD_IMAGE_OWNER[i]===k),'图片种类与清单不一致'),model:z.object({id:text(200).min(1),name:text(300),authRevision:index}).strict()}).strict().optional()]))).strict().optional(),
  tasks:z.array(task).max(WIZARD_LIMITS.tasks),skipped:z.array(record).max(WIZARD_LIMITS.records),dropped:z.array(dropped).max(WIZARD_LIMITS.records),
  deferredConflicts:z.array(text(200)).max(WIZARD_LIMITS.records),
  checks:z.array(z.object({key:text(80),ok:z.boolean(),detail:text(400)}).strict()).max(20).optional(),

@@ -21,7 +21,8 @@ test("DEFAULT-15/16: retained chat handler uses accepted task model and mode, wi
   let repo!: ModelRepository; const sent: { tools?: { function: { name: string } }[] }[] = []
   const gateway = new ModelGateway({ keyFor: (id, rev) => repo.keyFor(id, rev), fetch: async (_url, init) => {
     assert.equal(new Headers(init?.headers).get("authorization"), "Bearer " + draft.apiKey)
-    const body = JSON.parse(String(init?.body)); sent.push(body)
+    // 只统计对话请求：本地端点能力探测（/api/show）不带 messages，不属于模型调用（docs/621 C1）。
+    const body = JSON.parse(String(init?.body)); if (Array.isArray(body.messages)) sent.push(body)
     return new Response(`data: ${JSON.stringify({ id: "fixture", created: 1, model: draft.modelId, choices: [{ index: 0, delta: { role: "assistant", content: "受控回复" }, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ id: "fixture", created: 1, model: draft.modelId, choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 8, completion_tokens: 3, total_tokens: 11 } })}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } })
   } })
   const protection = { isEncryptionAvailable: () => true, encryptString: (value: string) => Buffer.from(value), decryptString: (value: Buffer) => value.toString() }

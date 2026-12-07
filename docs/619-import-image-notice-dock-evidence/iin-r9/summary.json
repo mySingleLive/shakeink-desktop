@@ -1,0 +1,99 @@
+{
+  "novelId": "cmxc2myr9007lh06v3hfnurzu",
+  "results": [
+    {
+      "id": "IIN-E01",
+      "pass": true,
+      "card": {
+        "left": 1024,
+        "top": 672,
+        "right": 16,
+        "bottom": 150,
+        "width": 400,
+        "height": 118
+      },
+      "composer": {
+        "left": 531,
+        "top": 830,
+        "right": 110,
+        "bottom": 16,
+        "width": 800,
+        "height": 94
+      }
+    },
+    {
+      "id": "IIN-E02",
+      "pass": true,
+      "from": 63,
+      "to": 65,
+      "hit": "pill"
+    },
+    {
+      "id": "IIN-E03",
+      "pass": true,
+      "card": {
+        "left": 1024,
+        "top": 806,
+        "right": 16,
+        "bottom": 16,
+        "width": 400,
+        "height": 118
+      }
+    },
+    {
+      "id": "IIN-E05",
+      "pass": true,
+      "coveredWhileCollapsed": 1
+    },
+    {
+      "id": "IIN-E04",
+      "pass": true,
+      "gapExpanded": 40,
+      "gapPill": 40,
+      "composerTop": 110,
+      "expandedOverlapsAbove": [
+        "历史落笔处，风云再起",
+        "科幻向未知，再走一步"
+      ]
+    },
+    {
+      "id": "IIN-E07",
+      "pass": true
+    },
+    {
+      "id": "IIN-E08",
+      "pass": true,
+      "paper": {
+        "bg": "rgb(252, 248, 238)",
+        "border": "rgb(216, 203, 166)",
+        "text": "rgb(43, 37, 27)"
+      },
+      "ink": {
+        "bg": "rgb(33, 28, 25)",
+        "border": "rgb(75, 64, 57)",
+        "text": "rgb(236, 231, 225)"
+      }
+    },
+    {
+      "id": "IIN-E06",
+      "pass": true,
+      "inFlightAtPause": 1,
+      "requestsWhilePaused": 1
+    },
+    {
+      "id": "IIN-E09",
+      "pass": true,
+      "card": {
+        "left": 1024,
+        "top": 806,
+        "right": 16,
+        "bottom": 16,
+        "width": 400,
+        "height": 118
+      }
+    }
+  ],
+  "requests": 12,
+  "maxConcurrent": 1,
+  "endpoint": "controlled local (not a real image model)"
+}

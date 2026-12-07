@@ -1,0 +1,18 @@
+{
+  "titleW": 366,
+  "inner": 366,
+  "titleBottom": 729,
+  "actionsTop": 739,
+  "descRight": 1286,
+  "actionsLeft": 1298,
+  "buttons": [
+    "取消",
+    "暂停"
+  ],
+  "arrow": {
+    "label": "隐藏",
+    "top": 11,
+    "right": 11,
+    "chevron": true
+  }
+}

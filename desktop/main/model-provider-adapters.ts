@@ -134,7 +134,9 @@ export async function discoverByteDance(ctx: ProviderAdapterContext): Promise<Ca
     signatures.set(id, signature)
     if (!ids.includes(id)) continue
     if (Array.isArray(outputs) && !outputs.includes(ctx.draft.kind === "TEXT" ? "text" : "image")) { excluded.add(id); continue }
-    if (ctx.draft.kind === "IMAGE" && Array.isArray(row.task_type) && !row.task_type.includes("TextToImage")) { excluded.add(id); continue }
+    // The live catalog spells task types in snake_case ("text_to_image");
+    // older documentation used PascalCase ("TextToImage"). Accept both.
+    if (ctx.draft.kind === "IMAGE" && Array.isArray(row.task_type) && !row.task_type.some(t => String(t).replace(/_/g, "").toLowerCase() === "texttoimage")) { excluded.add(id); continue }
     insert(models, ctx.entry({ context_window: limits.context_window, max_output_tokens: limits.max_output_token_length }, id, byteSource, "listed-unverified"))
   }
   const result = finish(ctx, models, unknown, [byteSource, "https://docs.volcengine.com/docs/ark/model-deprecation-notice?lang=zh"])

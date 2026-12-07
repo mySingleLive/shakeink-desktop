@@ -6,7 +6,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { ModelRepository, type ModelDraft } from "../../desktop/main/model-repository"
 import { defaultState } from "../../desktop/core/settings"
-import { onboardingActionSchema, onboardingProgressSchema, type OnboardingAction, type OnboardingPayload } from "../../desktop/shared/onboarding"
+import { OnboardingError, onboardingActionSchema, onboardingProgressSchema, type OnboardingAction, type OnboardingPayload } from "../../desktop/shared/onboarding"
 import type { StoreOptions } from "../../desktop/core/versioned-store"
 import { ConfigurationFiles } from "../../desktop/main/configuration-files"
 import { exportConfiguration } from "../../desktop/core/configuration-transfer"
@@ -115,6 +115,27 @@ test("ONB-08 persisted completed progress rejects unreachable theme/profile stat
  for(const step of ["theme","profile"])assert.equal(onboardingProgressSchema.safeParse({...base,step}).success,false)
  for(const step of ["text","image-choice","image","welcome"])assert.equal(onboardingProgressSchema.safeParse({...base,step}).success,true)
 })
-test("ONB-04 disabled/wrong-kind existing models and changed-scope blank keys reject precisely without adding",async()=>{
- const f=await fixture();try{await f.toText();let state=await f.repo.saveModel((await f.repo.read()).revision,{...draft,enabled:false,modelId:"disabled"});const disabled=state.models[0].id;state=await f.repo.saveModel(state.revision,{...draft,kind:"IMAGE",modelId:"image"});const image=state.models.find(model=>model.kind==="IMAGE")!.id;await assert.rejects(f.apply({type:"model",flow:"full",selection:{type:"existing",id:disabled}}));await assert.rejects(f.apply({type:"model",flow:"full",selection:{type:"existing",id:image}}));state=await f.text();const id=state.models.find(model=>model.modelId===draft.modelId)!.id;await f.apply({type:"back",flow:"full"});const before=await readFile(f.path,"utf8");await assert.rejects(f.apply({type:"model",flow:"full",selection:{type:"draft",model:{...draft,id,endpoint:"https://changed.invalid/v1",apiKey:""}}}));assert.equal(await readFile(f.path,"utf8"),before)}finally{await f.close()}
+test("ONB-04 disabled/wrong-kind existing models and changed-scope blank keys outside custom text reject precisely without adding",async()=>{
+ const f=await fixture();try{await f.toText();let state=await f.repo.saveModel((await f.repo.read()).revision,{...draft,enabled:false,modelId:"disabled"});const disabled=state.models[0].id;state=await f.repo.saveModel(state.revision,{...draft,kind:"IMAGE",modelId:"image"});const image=state.models.find(model=>model.kind==="IMAGE")!.id;await assert.rejects(f.apply({type:"model",flow:"full",selection:{type:"existing",id:disabled}}));await assert.rejects(f.apply({type:"model",flow:"full",selection:{type:"existing",id:image}}));state=await f.text();const id=state.models.find(model=>model.modelId===draft.modelId)!.id;await f.apply({type:"back",flow:"full"});const before=await readFile(f.path,"utf8");await assert.rejects(f.apply({type:"model",flow:"full",selection:{type:"draft",model:{...draft,id,provider:"deepseek",endpoint:"https://api.deepseek.com",apiKey:""}}}));assert.equal(await readFile(f.path,"utf8"),before)}finally{await f.close()}
+})
+
+test("CLM-U60–U63: onboarding saves a keyless custom text model, drops the prior Key on a changed scope and still refuses other scopes",async()=>{
+ const f=await fixture();try{
+  await f.toText()
+  const keyless=await f.apply({type:"model",flow:"full",selection:{type:"draft",model:{...draft,apiKey:"",endpoint:"http://127.0.0.1:4321/v1"},creationId:randomUUID()}})
+  const id=keyless.models[0].id
+  assert.equal(keyless.settings.agent.textModelId,id);assert.equal(keyless.settings.agent.reviewModelId,id);assert.equal(keyless.onboarding?.textModelId,id)
+  assert.equal(JSON.parse(await readFile(f.path,"utf8")).value.models[0].encryptedKey,"")
+  assert.equal(JSON.stringify(keyless).includes(key),false)
+  await f.apply({type:"back",flow:"full"})
+  const moved=await f.apply({type:"model",flow:"full",selection:{type:"draft",model:{...draft,id,apiKey:"",endpoint:"http://127.0.0.1:4322/v1"}}})
+  assert.equal(moved.models[0].authRevision,2)
+  assert.equal(JSON.parse(await readFile(f.path,"utf8")).value.models[0].encryptedKey,"")
+  await f.apply({type:"back",flow:"full"})
+  const before=await readFile(f.path,"utf8")
+  await assert.rejects(f.apply({type:"model",flow:"full",selection:{type:"draft",model:{...draft,id,apiKey:"",provider:"deepseek",endpoint:"https://api.deepseek.com"}}}),error=>error instanceof OnboardingError&&error.code==="SAVE_FAILED")
+  assert.equal(await readFile(f.path,"utf8"),before)
+  const image=await fixture()
+  try{await image.toText();const untouched=await readFile(image.path,"utf8");await assert.rejects(image.apply({type:"model",flow:"full",selection:{type:"draft",model:{...draft,apiKey:"",kind:"IMAGE"},creationId:randomUUID()}}),error=>error instanceof OnboardingError&&error.code==="MODEL_UNAVAILABLE");assert.equal(await readFile(image.path,"utf8"),untouched)}finally{await image.close()}
+ }finally{await f.close()}
 })

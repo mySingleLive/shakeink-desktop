@@ -1,6 +1,7 @@
 // 默认提示词模板（从 prisma/seed.ts 提取的单一来源；seed 与模板迁移脚本共用）
 // 修改模板后：seed 会写入新默认；已部署库用 scripts/migrate-foreshadow-templates.ts 定向更新（hash 保护自定义模板）。
 import { CHAT_SYSTEM_CURRENT } from "../src/lib/prompts/chat-system"
+import { CHAT_SYSTEM_COMPACT_CURRENT } from "../src/lib/prompts/chat-system-compact"
 
 export interface SeedPromptTemplate {
   key: string
@@ -390,6 +391,12 @@ arcStages 结构：[{ "id": "唯一字符串", "name": "阶段名", "markers": [
     name: "AI 对话系统提示",
     variables: ["novelContext"],
     content: CHAT_SYSTEM_CURRENT,
+  },
+  {
+    key: "chat.system.compact",
+    name: "AI 对话系统提示（小窗口精简档）",
+    variables: ["novelContext"],
+    content: CHAT_SYSTEM_COMPACT_CURRENT,
   },
   {
     key: "cascade.revise",

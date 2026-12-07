@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import { setTimeout as delay } from "node:timers/promises"
 import type { ModelRepository } from "./model-repository"
 import { CatalogRepositoryError, type ModelCatalogRepository } from "./model-catalog-repository"
-import { ModelGateway, ModelAuthorizationError, validateModelEndpoint, type ModelLease } from "../core/model-authorization"
+import { ModelGateway, ModelAuthorizationError, isCustomTextModel, validateModelEndpoint, type ModelLease } from "../core/model-authorization"
 import { PROVIDER_PRESETS, type CatalogEntry, type CatalogResult, type ConfigurationDraft, type ConfigurationFailure, type ConfigurationErrorCode, type ConnectionTestResult } from "../shared/model-catalog"
 import { discoverAlibaba, discoverTencent, discoverByteDance, testGoogleImage, testAlibabaImage, testTencentImage, testByteDanceImage, parseUsage, ProviderAdapterError, type ProviderAdapterContext } from "./model-provider-adapters"
 import { officialModel, LEGACY_OFFICIAL_ENDPOINTS, OPENAI_LIFECYCLE_SOURCE, testOutputBudget, openaiUsesCompletionLimit } from "../shared/provider-capabilities"
@@ -144,7 +144,7 @@ export class ModelConfigurationService {
     if (!input || typeof input !== "object") throw new ConfigurationError("INVALID_DRAFT")
     const { id, provider, kind, protocol, endpoint, apiKey, modelId } = input
     if (!PROVIDER_PRESETS.some(p => p.id === provider) || !["TEXT", "IMAGE"].includes(kind) || !["openai", "anthropic"].includes(protocol) || typeof endpoint !== "string" || endpoint.length > 2048 || typeof apiKey !== "string" || apiKey.length > 8192 || /[\x00-\x1f\x7f]/.test(apiKey) || (id !== undefined && (typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))) || (modelId !== undefined && (typeof modelId !== "string" || modelId.length > 200 || /[\x00-\x1f\x7f]/.test(modelId)))) throw new ConfigurationError("INVALID_DRAFT")
-    try { const url = validateModelEndpoint(endpoint); if (url.search) throw Error("query") } catch { throw new ConfigurationError("INVALID_DRAFT") }
+    try { const url = validateModelEndpoint(endpoint, { allowHttp: isCustomTextModel({ provider, kind }) }); if (url.search) throw Error("query") } catch { throw new ConfigurationError("INVALID_DRAFT") }
     return { id, provider, kind, protocol, endpoint, apiKey: apiKey.trim(), modelId: modelId?.trim() }
   }
   private async execute<T extends CatalogResult | ConnectionTestResult>(owner: string, id: string, input: ConfigurationDraft, signal: AbortSignal | undefined, action: (op: Operation) => Promise<T>, commit?: (op: Operation, result: T) => Promise<void>): Promise<T | ConfigurationFailure> {
@@ -193,17 +193,22 @@ export class ModelConfigurationService {
   }
   private async prepareAuthorization(op: Operation) {
     const draft = op.draft
-    if (!draft.apiKey) {
-      if (!draft.id) throw new ConfigurationError("KEY_REQUIRED")
-      const state = await this.options.repository.read(); this.assertCurrent(op)
-      const prior = state.models.find(m => m.id === draft.id)
-      if (!prior?.enabled) throw new ConfigurationError("AUTHORIZATION_REVOKED")
-      if (prior.provider !== draft.provider || prior.protocol !== draft.protocol || prior.endpoint !== draft.endpoint || prior.kind !== draft.kind) throw new ConfigurationError("SAVED_SCOPE_MISMATCH")
-      try { op.savedLease = this.options.gateway.begin(prior.id, prior.kind) } catch { throw new ConfigurationError("AUTHORIZATION_REVOKED") }
-      if (op.savedLease.authRevision !== prior.authRevision) throw new ConfigurationError("AUTHORIZATION_REVOKED")
-      const revoked = () => this.abort(op, "AUTHORIZATION_REVOKED")
-      op.savedLease.signal.addEventListener("abort", revoked, { once: true }); op.removeListeners.push(() => op.savedLease!.signal.removeEventListener("abort", revoked)); if (op.savedLease.signal.aborted) revoked()
-    } else { op.key = draft.apiKey; op.subscription = /^sk-cp-/.test(draft.apiKey) }
+    if (draft.apiKey) { op.key = draft.apiKey; op.subscription = /^sk-cp-/.test(draft.apiKey) }
+    else {
+      const prior = draft.id ? (await this.options.repository.read()).models.find(m => m.id === draft.id) : undefined
+      this.assertCurrent(op)
+      const sameScope = !!prior && prior.provider === draft.provider && prior.protocol === draft.protocol && prior.endpoint === draft.endpoint && prior.kind === draft.kind
+      if (!draft.id) { if (!isCustomTextModel(draft)) throw new ConfigurationError("KEY_REQUIRED") }
+      else if (!prior?.enabled) throw new ConfigurationError("AUTHORIZATION_REVOKED")
+      else if (!sameScope && !isCustomTextModel(draft)) throw new ConfigurationError("SAVED_SCOPE_MISMATCH")
+      else if (sameScope) {
+        try { op.savedLease = this.options.gateway.begin(prior.id, prior.kind) } catch { throw new ConfigurationError("AUTHORIZATION_REVOKED") }
+        if (op.savedLease.authRevision !== prior.authRevision) throw new ConfigurationError("AUTHORIZATION_REVOKED")
+        const revoked = () => this.abort(op, "AUTHORIZATION_REVOKED")
+        op.savedLease.signal.addEventListener("abort", revoked, { once: true }); op.removeListeners.push(() => op.savedLease!.signal.removeEventListener("abort", revoked)); if (op.savedLease.signal.aborted) revoked()
+      }
+      // A keyless custom text model on a changed scope has no saved credential to reuse; it is tested as the new keyless scope.
+    }
     if (draft.provider !== "custom") {
       const preset = PROVIDER_PRESETS.find(p => p.id === draft.provider)!
       const expected = draft.kind === "TEXT" ? preset.textEndpoint : preset.imageEndpoint
@@ -223,7 +228,7 @@ export class ModelConfigurationService {
     let key: string
     try { key = await this.options.repository.keyFor(op.savedLease.modelId, op.savedLease.authRevision) } catch { throw new ConfigurationError("AUTHORIZATION_REVOKED") }
     this.assertCurrent(op); op.savedLease.signal.throwIfAborted()
-    op.secrets.add(key); op.subscription = /^sk-cp-/.test(key)
+    if (key) op.secrets.add(key); op.subscription = /^sk-cp-/.test(key)
     return key
   }
   private useGateway(op: Operation, base: string, protocol: Operation["protocol"]) {
@@ -237,7 +242,7 @@ export class ModelConfigurationService {
         return this.options.fetch(url, { ...init, signal: AbortSignal.any([op.controller.signal, ...(init?.signal ? [init.signal] : [])]) })
       },
     })
-    const id = randomUUID(); op.gateway.replace({ id, authRevision: 1, endpoint: base, kind: op.draft.kind, enabled: true, protocol }); op.lease = op.gateway.begin(id, op.draft.kind); op.base = base; op.draft.apiKey = ""
+    const id = randomUUID(); op.gateway.replace({ id, authRevision: 1, endpoint: base, kind: op.draft.kind, enabled: true, provider: op.draft.provider, protocol }); op.lease = op.gateway.begin(id, op.draft.kind); op.base = base; op.draft.apiKey = ""
   }
   private async request(op: Operation, path: string, body?: Json, headers?: Record<string, string>): Promise<Json> {
     this.assertCurrent(op)
@@ -374,6 +379,7 @@ export class ModelConfigurationService {
       body = { model: modelId, prompt: "A single black dot on a plain white background.", ...(provider === "zai" ? { size: modelId === "glm-image" ? "1280x1280" : "1024x1024", quality: "standard" } : { n: 1 }), ...(provider === "openai" ? { quality: "low" } : {}), ...(provider === "minimax" ? { response_format: "url", aspect_ratio: "1:1", prompt_optimizer: false } : {}) }
     }
     const response = await this.request(op, path, body)
+    const runtime = kind === "TEXT" && isCustomTextModel(op.draft) ? await this.probeLocalRuntime(op) : undefined
     if (kind === "TEXT") {
       const choice = Array.isArray(response.choices) ? object(response.choices[0] ?? {}) : undefined
       if (choice?.finish_reason === "length" || response.stop_reason === "max_tokens" || response.status === "incomplete" && (response.incomplete_details as Json | undefined)?.reason === "max_output_tokens") throw new ConfigurationError("OUTPUT_TRUNCATED")
@@ -389,7 +395,34 @@ export class ModelConfigurationService {
       const validBase64 = typeof image.b64_json === "string" && image.b64_json.length >= 4 && /^[A-Za-z0-9+/]+={0,2}$/.test(image.b64_json)
       if (!validUrl && !validBase64) throw new ConfigurationError("INVALID_RESPONSE")
     }
-    return { ok: true, modelId: modelId!, kind, verifiedAt: new Date().toISOString(), durationMs: Math.round(performance.now() - started), scope: "single-model", ...(response.usage ? { usage: parseUsage(response.usage, path === "/responses" || protocol === "anthropic" ? { input: "input_tokens", output: "output_tokens", total: "total_tokens" } : { input: "prompt_tokens", output: "completion_tokens", total: "total_tokens" }, kind === "IMAGE" ? 1 : undefined) } : {}) }
+    return { ok: true, modelId: modelId!, kind, verifiedAt: new Date().toISOString(), durationMs: Math.round(performance.now() - started), scope: "single-model", ...(runtime ? { runtime } : {}), ...(response.usage ? { usage: parseUsage(response.usage, path === "/responses" || protocol === "anthropic" ? { input: "input_tokens", output: "output_tokens", total: "total_tokens" } : { input: "prompt_tokens", output: "completion_tokens", total: "total_tokens" }, kind === "IMAGE" ? 1 : undefined) } : {}) }
+  }
+  /** 探测本地 ollama 端点能力（docs/621 C8）；失败或非 ollama 时不返回任何信息，不影响连接测试结果。 */
+  private async probeLocalRuntime(op: Operation): Promise<ConnectionTestResult["runtime"]> {
+    try {
+      this.assertCurrent(op)
+      const base = op.base.replace(/\/+$/, "").replace(/\/v1$/, "")
+      const response = await op.gateway!.fetch(op.lease!, base + "/api/show", { method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify({ model: op.draft.modelId }), signal: op.controller.signal })
+      this.assertCurrent(op)
+      if (!response.ok || !response.body) { await response.body?.cancel().catch(() => undefined); return undefined }
+      const reader = response.body.getReader(); const chunks: Uint8Array[] = []; let bytes = 0
+      try {
+        for (;;) { const chunk = await reader.read(); if (chunk.done) break; bytes += chunk.value.byteLength; if (bytes > 262144) { await reader.cancel().catch(() => undefined); return undefined } chunks.push(chunk.value) }
+      } finally { reader.releaseLock() }
+      const parsed = object(JSON.parse(Buffer.concat(chunks, bytes).toString("utf8")))
+      const modelInfo = parsed.model_info
+      const ollama = (!!modelInfo && typeof modelInfo === "object" && !Array.isArray(modelInfo)) || Array.isArray(parsed.capabilities) || typeof parsed.template === "string"
+      if (!ollama) return { kind: "unknown" }
+      let modelContextLength: number | undefined
+      if (modelInfo && typeof modelInfo === "object" && !Array.isArray(modelInfo)) {
+        for (const [key, value] of Object.entries(modelInfo as Json)) {
+          if (!key.endsWith(".context_length")) continue
+          const size = positive(value)
+          if (size !== undefined && (modelContextLength === undefined || size > modelContextLength)) modelContextLength = size
+        }
+      }
+      return { kind: "ollama", ...(modelContextLength ? { modelContextLength } : {}) }
+    } catch { return undefined }
   }
   private adapterContext(op: Operation): ProviderAdapterContext {
     return { draft: op.draft, maxPages: this.maxPages, maxModels: this.maxModels, maxPolls: this.maxPolls, delay: async () => { this.assertCurrent(op); await delay(this.pollIntervalMs, undefined, { signal: op.controller.signal }); this.assertCurrent(op) }, request: (path, body, headers) => this.request(op, path, body, headers), checkText: (value, limit) => this.checkText(op, value, limit), entry: (row, id, source, permission) => this.entry(op, row, id, source, permission) }

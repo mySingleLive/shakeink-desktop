@@ -1,0 +1,14 @@
+{"at":"2026-12-06T17:02:23.197Z","event":"start-status","state":"active","total":312,"done":57,"skipped":4,"failed":0,"pending":251,"modelName":"受控图像端点（本机）","failures":[]}
+{"at":"2026-12-06T17:02:36.325Z","event":"pass","id":"IIN-E01","card":{"left":1024,"top":672,"right":16,"bottom":150,"width":400,"height":118},"composer":{"left":531,"top":830,"right":110,"bottom":16,"width":800,"height":94}}
+{"at":"2026-12-06T17:02:43.166Z","event":"pill-progress","from":63,"to":65}
+{"at":"2026-12-06T17:02:47.780Z","event":"e05-covered","covered":[{"tag":"TEXTAREA","text":"赛琳娜·伍德是梅丽莎的同学兼好友，家住廷","label":null,"cls":"flex field-sizing-content min-h-16 w-full rounded-lg border ","inScrollingContent":true,"monaco":false}]}
+{"at":"2026-12-06T17:02:47.781Z","event":"pass","id":"IIN-E02","from":63,"to":65,"hit":"pill"}
+{"at":"2026-12-06T17:02:49.215Z","event":"pass","id":"IIN-E03","card":{"left":1024,"top":806,"right":16,"bottom":16,"width":400,"height":118}}
+{"at":"2026-12-06T17:02:49.218Z","event":"pass","id":"IIN-E05","coveredWhileCollapsed":1}
+{"at":"2026-12-06T17:02:52.517Z","event":"e04-expanded-overlaps-above","controls":["历史落笔处，风云再起","科幻向未知，再走一步"]}
+{"at":"2026-12-06T17:02:54.933Z","event":"pass","id":"IIN-E04","gapExpanded":40,"gapPill":40,"composerTop":110,"expandedOverlapsAbove":["历史落笔处，风云再起","科幻向未知，再走一步"]}
+{"at":"2026-12-06T17:02:57.595Z","event":"pass","id":"IIN-E07"}
+{"at":"2026-12-06T17:02:59.590Z","event":"pass","id":"IIN-E08","paper":{"bg":"rgb(252, 248, 238)","border":"rgb(216, 203, 166)","text":"rgb(43, 37, 27)"},"ink":{"bg":"rgb(33, 28, 25)","border":"rgb(75, 64, 57)","text":"rgb(236, 231, 225)"}}
+{"at":"2026-12-06T17:03:16.136Z","event":"pass","id":"IIN-E06","inFlightAtPause":1,"requestsWhilePaused":1}
+{"at":"2026-12-06T17:03:16.507Z","event":"quit","code":0,"signal":null}
+{"at":"2026-12-06T17:03:32.357Z","event":"pass","id":"IIN-E09","card":{"left":1024,"top":806,"right":16,"bottom":16,"width":400,"height":118}}

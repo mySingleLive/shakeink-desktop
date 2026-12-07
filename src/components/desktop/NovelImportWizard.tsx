@@ -7,7 +7,7 @@ import {DialogDescription,DialogTitle} from '@/components/ui/dialog'
 import {IMPORT_KINDS,IMPORT_LABELS,IMPORT_TARGETS,type ImportKind,type ImportTarget,type ImportView,type ImportWizardView} from '@desktop/shared/novel-import'
 import {WIZARD_STEPS,WIZARD_STEP_TITLES,WIZARD_IMAGE_KINDS,WIZARD_IMAGE_OWNER,type WizardCandidate,type WizardImageKind,type WizardStep} from '@desktop/shared/novel-import-wizard'
 import {mutateNovelImport,readNovelImportWizardImage} from '@/lib/desktop/novel-import'
-import {WIZARD_ENTITY_LABELS,WIZARD_IMAGE_LABELS,wizardAnalyzeButton,wizardCandidateMatches,wizardImportButton,wizardProgressText,wizardStageText,wizardStepNumber,wizardVolumeToggle,type WizardEntityKind} from '@/lib/desktop/novel-import-wizard'
+import {WIZARD_ENTITY_LABELS,WIZARD_IMAGE_LABELS,wizardAnalyzeButton,wizardImageOptionNote,wizardCandidateMatches,wizardImportButton,wizardProgressText,wizardStageText,wizardStepNumber,wizardVolumeToggle,type WizardEntityKind} from '@/lib/desktop/novel-import-wizard'
 import {SceneIdentityDetails} from './SceneIdentityDetails'
 import {getTabIcon} from '@/stores/tabs'
 import type {SettingType} from '@/generated/prisma/enums'
@@ -124,8 +124,8 @@ function RosterStep(props:Props&{kind:WizardEntityKind}){
  return <><div className="ni-body">
   {notices}
   {sceneSummary&&<Notice title={`具体地点 ${sceneSummary.concreteCount} · 来源限定地点 ${sceneSummary.sourceScopedCount} · 待确认 ${sceneSummary.unresolvedCount}`}>同名地点按各自原文提及区分。请在详情核对待确认归属；未确定上级的来源限定地点可以正常导入。</Notice>}
-  {images.length>0&&<fieldset className="ni-w-genopts"><legend>导入后自动生成</legend>{images.map(k=>{const Icon=IMAGE_ICON[k];return <label key={k} className={imageModel?'':'ni-muted'}><input type="checkbox" checked={w.images[k]} disabled={busy||!imageModel} onChange={event=>void act('wizard-set-images',{[k]:event.target.checked})}/><Icon/>生成{WIZARD_IMAGE_LABELS[k]}</label>})}
-   <small>{imageModel?`为每个导入成功的${WIZARD_ENTITY_LABELS[kind]}各生成一张。勾选并开始导入即允许把外观描述发送给图像模型 ${imageModel.name}；之后可在面板重新生成。`:'尚未配置图像模型。'}</small>{!imageModel&&<Button size="sm" variant="ghost" onClick={()=>window.dispatchEvent(new CustomEvent('desktop:settings-section',{detail:'models'}))}>配置模型</Button>}</fieldset>}
+  {images.length>0&&<fieldset className="ni-w-genopts"><legend>导入后自动生成</legend>{images.map(k=>{const Icon=IMAGE_ICON[k];return <label key={k} className={imageModel?'':'ni-muted'}><input type="checkbox" checked={w.images[k]} disabled={busy||!imageModel&&!w.images[k]} onChange={event=>void act('wizard-set-images',{[k]:event.target.checked})}/><Icon/>生成{WIZARD_IMAGE_LABELS[k]}</label>})}
+   <small>{wizardImageOptionNote(kind as 'character'|'scene'|'item',imageModel?.name,w.imageQueueVersion===1,view.models.imageIssue)}</small>{!imageModel&&<Button size="sm" variant="ghost" onClick={()=>window.dispatchEvent(new CustomEvent('desktop:settings-section',{detail:view.models.imageIssue==='unselected'?'agent':'models'}))}>{view.models.imageIssue==='unselected'?'选择默认模型':'配置模型'}</Button>}</fieldset>}
   <div className="ni-w-toolbar">{kind!=='world'&&<SearchBox value={query} onChange={setQuery} label="搜索名称或别名"/>}<Button size="sm" variant="outline" disabled={busy} onClick={()=>select(list.map(c=>c.id),true)}>全选</Button><Button size="sm" variant="outline" disabled={busy} onClick={()=>select(list.map(c=>c.id),false)}>全不选</Button>
    <span className="ni-w-count" aria-live="polite">已选 {n} / {kind==='world'?list.filter(c=>c.kind==='world-setting'||!list.some(x=>x.parentId===c.id)).length:list.length}</span></div>
   {kind==='world'?<WorldTree list={list} busy={busy} select={select}/>:<div className="ni-w-list">{visible.map(c=><div key={c.id}><div className={`ni-w-node ${kind==='scene'&&c.parentId?'ni-w-ch':''} ${c.selected?'':'ni-muted'}`}>

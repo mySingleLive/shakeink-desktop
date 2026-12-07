@@ -8,6 +8,9 @@ import { commitChapterContent, ownedChapter, type ContentReceipt } from "./conte
 import { submitGeneratedContent, type CreateCandidateInput } from "./content-candidate"
 import { countChineseWords } from "@/lib/text"
 import { currentChatExecution } from "@/lib/chat-execution"
+import { resolveLocalModel, resolveLocalRuntime } from "@desktop/service/models"
+import { fitNovelSections } from "@/lib/ai/context-fit"
+import { safeInputBudget } from "@/lib/ai/local-budget"
 import { chapterProjection, planningSchema } from "@/lib/planning/domain"
 import { assessChapterNarrative, narrativeGateMessage } from "./narrative-assessment"
 import { buildChapterMaterialContext } from "./story-materials"
@@ -104,10 +107,15 @@ export async function prepareChapterGeneration(
   if (assessment.status !== "ready") throw new ContentError("NARRATIVE_NOT_READY", narrativeGateMessage(assessment), 409)
   await assertChapterOutlineEvidence({ userId, novelId, chapterId })
   const materialContext = await buildChapterMaterialContext(novelId, chapterId)
-  const [sections, chapterSections] = await Promise.all([
+  const [rawSections, chapterSections] = await Promise.all([
     buildNovelSections(novelId, chapterId, materialContext, [options.guidance, options.feedback, options.variantHint].filter(Boolean).join("\n")),
     buildChapterSections(novelId, chapterId),
   ])
+  // 本地小窗口：按安全预算收缩章节上下文（docs/621 C7）；章纲、叙事约束与前一章结尾不截断。
+  const runtime = await resolveLocalRuntime(await resolveLocalModel(userId, "text", null)).catch(() => undefined)
+  const fitted = runtime ? fitNovelSections({ ...rawSections, foreshadows: materialContext.foreshadows }, Math.max(1500, Math.floor(safeInputBudget(runtime.contextWindow) * 0.55))) : null
+  if (fitted && !fitted.fits) throw new ContentError("MODEL_CONTEXT_OVERFLOW", "本章创作上下文收缩后仍超过本地模型可用预算；请缩小本章范围，或在模型「高级配置」提高上下文上限", 413)
+  const sections = fitted ? fitted.value : { ...rawSections, foreshadows: materialContext.foreshadows }
 
   const planningRow = await prisma.planningDocument.findUnique({ where: { novelId } })
   const planning = planningRow ? planningSchema.parse(planningRow.data) : null
@@ -124,7 +132,7 @@ export async function prepareChapterGeneration(
     style: sections.style,
     settings: [sections.settings, materialContext.section].filter(Boolean).join("\n\n"),
     characters: sections.characters,
-    foreshadows: materialContext.foreshadows,
+    foreshadows: sections.foreshadows,
     chapterOutline: projection?.outline ?? chapterSections.chapterOutline,
     // 故事板已退役：运行库模板可能仍是含 {{storyboardBeats}} 的旧版，给空值兼容渲染（模板注明未提供则忽略该节）
     storyboardBeats: "",

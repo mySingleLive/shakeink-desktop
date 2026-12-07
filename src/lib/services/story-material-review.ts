@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db"
 import { generateJSON } from "@/lib/ai/generate"
 import { getModelForUser, resolveModelForUser, withLightReviewThinking } from "@/lib/ai/provider"
 import { effectiveBudget, estimateTokens } from "@/lib/ai/context-budget"
+import { safeInputBudget } from "@/lib/ai/local-budget"
 import { currentChatExecution } from "@/lib/chat-execution"
 import { storyCheckpointSchema } from "@/lib/story-workflow"
 import { requestHash } from "./content-commit"
@@ -54,7 +55,9 @@ export async function reviewStoryMaterial(input: {
 }) {
   const generate = input.generate ?? generateJSON
   const resolvedModel = generate === generateJSON ? withLightReviewThinking(await (input.lightReview ? resolveModelForUser(input.scope.userId, { tier: "NORMAL" }) : getModelForUser(input.scope.userId, { role: "review", ignoreChatSession: true }))) : undefined
-  const capacity = effectiveBudget(input.contextWindow ?? resolvedModel?.modelRecord.contextWindow ?? 24000)
+  // 本地模型按安全预算打包素材（docs/621 C7），否则新硬校验会让评审路径从「能跑」变成抛错。
+  const reviewWindow = input.contextWindow ?? resolvedModel?.modelRecord.contextWindow ?? 24000
+  const capacity = resolvedModel?.runtime ? safeInputBudget(reviewWindow) : effectiveBudget(reviewWindow)
   const budget = Math.max(600, Math.min(12000, Math.floor(capacity * .75) - estimateTokens(input.prompt) - 4000))
   const parts = packStoryReviewMaterial(input.material, budget)
   const base = { ...input.scope, resolvedModel, action: "story.checkpoint" }

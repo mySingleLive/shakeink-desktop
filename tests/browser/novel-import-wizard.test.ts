@@ -159,6 +159,18 @@ test('NIW-B06: image options default unchecked, change the button and need an im
  await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.images.avatar=true;v.wizard!.images.portrait=true}))
  await d.getByRole('button',{name:'导入 3 个角色并生成头像与立绘'}).click();const next=(await calls(page)).at(-1)!;assert.equal(next.type,'wizard-next');assert.equal(next.imageConsent,true)
 }))
+test('IIQ-B01/B02: with 200 characters both image options can be ticked; queued sessions explain background generation',()=>mount({step:'detect-char'},async page=>{
+ const d=dialog(page)
+ assert.match(await d.innerText(),/为每个导入成功的角色各生成一张。勾选并开始导入/,'older sessions keep their wording')
+ await page.evaluate(()=>window.wizardFixture.set(v=>{const w=v.wizard!,first=w.candidates.character![0];w.imageQueueVersion=1;w.candidates.character=Array.from({length:200},(_,i)=>({...first,id:'c-'+(0x2000+i).toString(16).padStart(16,'0'),name:'角色'+i}))}))
+ await d.getByRole('checkbox',{name:'选择 角色199'}).waitFor({state:'attached'})
+ assert.match(await d.innerText(),/作品保存后，在后台空闲时为每个导入成功的角色各生成一张，不占用导入时间。勾选并开始导入即允许把外观描述发送给图像模型 受控图像模型/)
+ const avatar=d.getByRole('checkbox',{name:'生成头像'}),portrait=d.getByRole('checkbox',{name:'生成立绘'})
+ assert.equal(await avatar.isDisabled(),false);assert.equal(await portrait.isDisabled(),false)
+ await avatar.click();await portrait.click()
+ const sets=(await calls(page)).filter(c=>c.type==='wizard-set-images');assert.deepEqual(sets.map(c=>[c.avatar,c.portrait]),[[true,undefined],[undefined,true]])
+ assert.equal((await page.evaluate(()=>window.wizardFixture.state().error)),null)
+}))
 test('NIW-B06: without an image model the options are disabled',()=>mount({step:'detect-scene',noImageModel:true},async page=>{
  const d=dialog(page);assert.equal(await d.getByRole('checkbox',{name:'生成外景图'}).isDisabled(),true);assert.equal(await d.getByRole('checkbox',{name:'生成内景图'}).isDisabled(),true);await d.getByRole('button',{name:'配置模型'}).waitFor()
 }))
@@ -331,6 +343,13 @@ test('SD-44b: while the delete waits for the save the window can be hidden and d
  const d=dialog(page);await d.getByRole('button',{name:'停止导入'}).click();const c=stopConfirmation(page);await c.getByRole('button',{name:'停止并删除',exact:true}).click()
  await c.getByRole('button',{name:'正在等待保存结束…',exact:true}).waitFor();await c.getByRole('button',{name:'收起',exact:true}).click();await c.waitFor({state:'hidden'});await d.waitFor({state:'hidden'})
  await page.evaluate(()=>window.wizardFixture.releaseCancel());await page.waitForFunction(()=>window.wizardFixture.state().busy===0);assert.equal((await calls(page)).filter(x=>x.type==='cancel').length,1)
+}))
+test('IIQ-B03: the completed page says how many images will be made in the background',()=>mount({step:'done',phase:'completed',publication:true},async page=>{
+ const d=dialog(page);await d.getByText('作品已导入，可以在工作台继续编辑。').waitFor()
+ assert.equal(await d.getByText(/将在后台空闲时生成/).count(),0,'no notice without queued images')
+ await page.evaluate(()=>window.wizardFixture.set(v=>{const w=v.wizard!,chars=w.candidates.character!;w.imageQueueVersion=1;w.deferredImages={character:{images:['avatar','portrait'],model:{id:'image',name:'受控图像模型'}}}
+  w.tasks=chars.map((c,i)=>({id:'e-'+String(i).padStart(16,'0'),kind:'entity',candidateId:c.id,state:i===2?'failed':'done',attempts:1}))}))
+ await d.getByText('将在后台空闲时生成 4 张图片，生成进度显示在通知中，可暂停。').waitFor()
 }))
 test('SD-47c: the completed page has no stop button',()=>mount({step:'done',phase:'completed',publication:true},async page=>{
  const d=dialog(page);await d.getByText('作品已导入，可以在工作台继续编辑。').waitFor();assert.equal(await d.getByRole('button',{name:'停止导入'}).count(),0)

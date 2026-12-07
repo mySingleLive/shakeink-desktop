@@ -1,0 +1,11 @@
+{
+  "inFlightAtClose": 1,
+  "doneBeforeClose": 20,
+  "taskPrompt": false,
+  "exit": {
+    "code": 0,
+    "signal": null
+  },
+  "closeMs": 307,
+  "maxConcurrent": 1
+}

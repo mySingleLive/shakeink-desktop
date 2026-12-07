@@ -12,8 +12,29 @@ import { renderPrompt } from "@/lib/prompts/render"
 import { checkQuota, recordUsage } from "@/lib/quota"
 import { storyDraftText } from "@/lib/story-draft"
 import { JSON_OUTPUT_INSTRUCTION } from "@/lib/ai/json-output-instruction"
+import { ContentError } from "@/lib/content-errors"
+import { estimateTokens } from "./context-budget"
+import { detectPromptTruncation, safeInputBudget } from "./local-budget"
 
 export type GenerateUsage = { checkQuota: typeof checkQuota; recordUsage: typeof recordUsage }
+
+/**
+ * 一次性生成的窗口保护（docs/621 C7）：本地模型按安全预算校验，超限抛可执行错误。
+ * 非本地模型行为完全不变。
+ */
+export function assertOneShotPromptFits(prompt: string, contextWindow: number, local: boolean) {
+  if (!local) return
+  const estimate = estimateTokens(prompt)
+  const budget = safeInputBudget(contextWindow)
+  if (estimate > budget) throw new ContentError("MODEL_CONTEXT_OVERFLOW", `本次生成所需上下文约 ${estimate} token，超过本地模型可用预算 ${budget}（窗口 ${contextWindow}）；请缩小本轮任务，或在模型「高级配置」提高上下文上限`, 413)
+}
+
+/** 生成后判定服务端是否静默截断（docs/621 C4）。命中即抛错，绝不把截断产物当成功。 */
+export function assertNotTruncated(input: { prompt: string; actual: number; contextWindow: number; local: boolean; native: boolean }) {
+  if (!input.local || !input.actual) return
+  if (!detectPromptTruncation({ estimate: estimateTokens(input.prompt), calibration: 1, actual: input.actual, window: input.contextWindow, local: true, native: input.native })) return
+  throw new ContentError("MODEL_CONTEXT_TRUNCATED", `模型服务实际只收到约 ${input.actual} token（本次发送约 ${estimateTokens(input.prompt)}），提示被服务端静默截断；请提高本地服务窗口（如 ollama 的 OLLAMA_CONTEXT_LENGTH 或 Modelfile num_ctx），或在模型「高级配置」调低上下文上限后重试`, 413)
+}
 
 interface GenerateBaseOptions {
   userId: string
@@ -96,8 +117,10 @@ async function generateTextInSlot(opts: GenerateOptions): Promise<GenerateResult
   const abortSignal = AbortSignal.any(signals)
   if (opts.maxNetworkRetries !== undefined && (!Number.isSafeInteger(opts.maxNetworkRetries) || opts.maxNetworkRetries < 0 || opts.maxNetworkRetries > 5)) throw new Error("模型网络重试预算无效")
   await (opts.usage?.checkQuota ?? checkQuota)(opts.userId)
-  const { model, modelRecord, providerOptions } = opts.resolvedModel ?? await getModelForUser(opts.userId, { tier: opts.tier, role: opts.role, fetch: currentChatExecution()?.networkRetry?.fetch })
+  const resolved = opts.resolvedModel ?? await getModelForUser(opts.userId, { tier: opts.tier, role: opts.role, fetch: currentChatExecution()?.networkRetry?.fetch })
+  const { model, modelRecord, providerOptions } = resolved
   const prompt = await resolvePrompt(opts)
+  assertOneShotPromptFits(prompt, modelRecord.contextWindow, !!resolved.runtime)
 
   // 网络断连透明重试（见 lib/ai/network-retry.ts；次数后台可配，缺省 5）：
   // 关闭 SDK 内建重试，计数统一由外层包装承担
@@ -134,6 +157,7 @@ async function generateTextInSlot(opts: GenerateOptions): Promise<GenerateResult
       )),
   })
   const promptTokens = result.usage.inputTokens ?? 0
+  assertNotTruncated({ prompt, actual: promptTokens, contextWindow: modelRecord.contextWindow, local: !!resolved.runtime, native: !!resolved.runtime?.native })
   const completionTokens = result.usage.outputTokens ?? 0
   const cost = result.usage.inputTokens === undefined && result.usage.outputTokens === undefined ? 0 : await (opts.usage?.recordUsage ?? recordUsage)({
     userId: opts.userId,
@@ -155,8 +179,10 @@ async function generateTextInSlot(opts: GenerateOptions): Promise<GenerateResult
  */
 export async function streamGeneration(opts: GenerateOptions) {
   await checkQuota(opts.userId)
-  const { model, modelRecord, providerOptions } = opts.resolvedModel ?? await getModelForUser(opts.userId, { tier: opts.tier, role: opts.role, fetch: currentChatExecution()?.networkRetry?.fetch })
+  const resolved = opts.resolvedModel ?? await getModelForUser(opts.userId, { tier: opts.tier, role: opts.role, fetch: currentChatExecution()?.networkRetry?.fetch })
+  const { model, modelRecord, providerOptions } = resolved
   const prompt = await resolvePrompt(opts)
+  assertOneShotPromptFits(prompt, modelRecord.contextWindow, !!resolved.runtime)
 
   const executionSignal = currentChatExecution()?.signal
   const signal = opts.abortSignal && executionSignal ? AbortSignal.any([opts.abortSignal, executionSignal]) : opts.abortSignal ?? executionSignal
@@ -189,7 +215,19 @@ export async function streamGeneration(opts: GenerateOptions) {
   // database lease until stream flush and its final usage transaction settle.
   void Promise.resolve(result.consumeStream()).then(release, release)
 
-  return result
+  if (!resolved.runtime) return result
+  // 本地模型：在 fullStream 上加截断守卫；命中即让整条流报错，消费方（章节/改进/框选）按既有失败分支处理。
+  const guarded = result.fullStream.pipeThrough(new TransformStream({
+    transform(part, controller) { controller.enqueue(part) },
+    async flush(controller) {
+      // 用量在流结束后才可读；命中静默截断即让整条流报错，消费方按既有失败分支处理。
+      const usage = await Promise.resolve(result.usage).catch(() => null)
+      const actual = typeof usage?.inputTokens === "number" ? usage.inputTokens : 0
+      try { assertNotTruncated({ prompt, actual, contextWindow: resolved.modelRecord.contextWindow, local: true, native: !!resolved.runtime?.native }) }
+      catch (error) { controller.error(error) }
+    },
+  }))
+  return new Proxy(result, { get(target, property, receiver) { return property === "fullStream" ? guarded : Reflect.get(target, property, receiver) } })
   } catch (error) { release(); throw error }
 }
 

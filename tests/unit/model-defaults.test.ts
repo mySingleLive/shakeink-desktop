@@ -52,8 +52,11 @@ test("DEFAULT-04: absent and disabled explicit records are accurately blocked wh
   await assert.rejects(f.service.resolve({ role: "text", id: f.text }), /MODEL_DISABLED/)
   assert.equal(f.requests(), 0)
 })
-test("DEFAULT-05: a missing main-only credential fails before any model request", async () => {
+test("DEFAULT-05: a missing main-only credential fails before any model request, except for a keyless custom text model", async () => {
   const f = fixture(); f.setKey("")
+  assert.equal((await f.service.resolve({ role: "text", id: f.text })).id, f.text, "a keyless custom text model needs no credential")
+  await assert.rejects(f.service.resolve({ role: "image", id: f.image }), /MODEL_KEY_MISSING/)
+  f.state.models[0].provider = "openai"
   await assert.rejects(f.service.resolve({ role: "text", id: f.text }), /MODEL_KEY_MISSING/)
   assert.equal(f.requests(), 0)
 })

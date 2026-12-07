@@ -1,0 +1,10 @@
+{
+  "doneBeforeClose": 20,
+  "taskPrompt": false,
+  "exit": {
+    "code": 0,
+    "signal": null
+  },
+  "closeMs": 265,
+  "maxConcurrent": 1
+}

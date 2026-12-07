@@ -4165,6 +4165,22 @@
         "NI-U07"
       ],
       "status": "implemented-targeted-verified"
+    },
+    {
+      "path": "src/app/api/novels/[id]/import-images/route.ts",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "disposition": "migrate-handler",
+      "origin": "desktop-only",
+      "reason": "桌面新增：导入作品保存后在后台空闲时逐张生成所选图片；本地命令，复用已登记作品作用域，不提供HTTP监听服务",
+      "local": "desktop/handlers/novels/[id]/import-images/route.ts",
+      "testIds": [
+        "IIQ-I10",
+        "IIQ-I25"
+      ],
+      "status": "implemented-targeted-verified"
     }
   ],
   "services": [

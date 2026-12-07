@@ -7,6 +7,8 @@ import { getDatabaseContext, LOCAL_AUTHOR_ID } from "./context"
 import { restoreTaskDefaults, type TaskDefaults } from "../shared/task-defaults"
 import { currentChatExecution } from '../../src/lib/chat-execution'
 import { officialHostedContextWindow } from '../shared/provider-capabilities'
+import { isCustomTextModel } from '../core/model-authorization'
+import { probeLocalRuntime, isOriginRootEndpoint } from '../../src/lib/ai/local-runtime'
 
 type Call = <T>(method: string, value?: unknown) => Promise<T>
 let callMain: Call | undefined
@@ -45,11 +47,31 @@ export async function resolveLocalModel(userId: string, role: "text" | "review" 
     throw error
   }
 }
-export function localModelRecord(model: PublicModel): AIModel {
+/** 本地（自定义文本）模型的运行时事实（docs/621 C3）。非本地模型为 undefined。 */
+export interface LocalRuntime { kind: "ollama" | "unknown"; native: boolean; contextWindow: number; modelContextLength?: number }
+
+/**
+ * 探测本地端点并解析**真实可用窗口**。
+ * - 只对自定义文本模型发起；预设供应商与文生图永不探测。
+ * - 探测请求走已授权出口（bindModelFetch → localModelFetch → 主进程网关）。
+ * - ollama：W = 声明值与模型上限取小；未声明时取 min(模型上限, 32768)；下限 2048。
+ * - 探测失败或非 ollama：W = 声明值 || 16000（与今天一致）。
+ * - native 仅在「探测为 ollama 且端点位于 origin 根」时为 true（与网关白名单一致）。
+ */
+export async function resolveLocalRuntime(model: PublicModel): Promise<LocalRuntime | undefined> {
+  if (!isCustomTextModel(model)) return undefined
+  const probe = await probeLocalRuntime({ endpoint: model.endpoint, modelId: model.modelId, fetch: bindModelFetch(model, localModelFetch) })
+  const declared = model.contextWindow || 0
+  const max = probe.modelContextLength || 32768
+  const contextWindow = probe.kind === "ollama" ? Math.max(2048, declared > 0 ? Math.min(declared, max) : Math.min(max, 32768)) : (declared || 16_000)
+  return { kind: probe.kind, native: probe.kind === "ollama" && isOriginRootEndpoint(model.endpoint), contextWindow, ...(probe.modelContextLength ? { modelContextLength: probe.modelContextLength } : {}) }
+}
+
+export function localModelRecord(model: PublicModel, runtime?: { contextWindow: number }): AIModel {
   // Explicit configuration wins; missing first-party capacity can use exact
   // published metadata. Unknown models retain the conservative guard budget.
   // The immutable public snapshot always preserves the saved configuration.
-  const contextWindow = model.contextWindow || officialHostedContextWindow(model) || 16_000
+  const contextWindow = runtime?.contextWindow ?? (model.contextWindow || officialHostedContextWindow(model) || 16_000)
   const record: AIModel = { id: model.id, name: model.name, provider: model.provider, modelId: model.modelId, apiKeyEncrypted: "", baseUrl: model.endpoint, tier: "NORMAL", kind: model.kind, inputCostPer1k: model.inputCostPer1k ?? 0, outputCostPer1k: model.outputCostPer1k ?? 0, contextWindow, free: false, enabled: false, createdAt: new Date(0), updatedAt: new Date(0) }
   snapshots.set(record, structuredClone(model))
   return record
@@ -100,7 +122,7 @@ export const localModelFetch: typeof fetch = async (input, init) => {
 }
 
 /** Semantic IMAGE transport: the worker receives verified bytes, never a provider URL. */
-export async function generateLocalImage(model: PublicModel, prompt: string, options: { sizes?: readonly string[]; watermark?: boolean; signal?: AbortSignal } = {}): Promise<Buffer> {
+export async function generateLocalImage(model: PublicModel, prompt: string, options: { sizes?: readonly string[]; watermark?: boolean; signal?: AbortSignal; background?: true } = {}): Promise<Buffer> {
   if (model.kind !== 'IMAGE') throw new Error('MODEL_KIND_MISMATCH')
   const signal = options.signal ?? AbortSignal.timeout(180_000)
   signal.throwIfAborted()
@@ -114,7 +136,7 @@ export async function generateLocalImage(model: PublicModel, prompt: string, opt
   const wait = <T,>(promise: Promise<T>) => Promise.race([promise, failed.promise])
   try {
     const header = await wait(call<{ id: string; status: number; headers: Record<string, string> }>('model.image.start', {
-      id, modelId: model.id, authRevision: model.authRevision, prompt, ...(options.sizes ? { sizes: [...options.sizes] } : {}), ...(options.watermark !== undefined ? { watermark: options.watermark } : {})
+      id, modelId: model.id, authRevision: model.authRevision, prompt, ...(options.sizes ? { sizes: [...options.sizes] } : {}), ...(options.watermark !== undefined ? { watermark: options.watermark } : {}), ...(options.background ? { background: true } : {})
     }))
     signal.throwIfAborted()
     if (header.id !== id || header.status !== 200 || !['image/png', 'image/jpeg', 'image/webp'].includes(header.headers['content-type'])) throw new Error('IMAGE_RESPONSE_INVALID')

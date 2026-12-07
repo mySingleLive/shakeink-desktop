@@ -6,6 +6,11 @@ import { prisma } from "@/lib/db"
 import { renderPrompt } from "@/lib/prompts/render"
 import { compactCompletedCall, isReplayableWriteCall } from "./context-protection"
 import { STORY_WORKFLOW_PROMPT } from "@/lib/prompts/story-workflow"
+import { STORY_WORKFLOW_COMPACT_PROMPT } from "@/lib/prompts/story-workflow-compact"
+import { CHAT_SYSTEM_COMPACT_CURRENT } from "@/lib/prompts/chat-system-compact"
+import { fitChatNovelContext } from "./context-fit"
+import { estimateTokens } from "./context-budget"
+import { ContentError } from "@/lib/content-errors"
 
 /**
  * 未关联小说时注入系统提示的占位上下文。
@@ -58,19 +63,41 @@ async function positionPendingNotice(novelId: string): Promise<string> {
  * 计划模式在末尾追加只读与计划流程指令。
  * summary 非空时注入对话前情摘要段（上下文压缩产物，见 context-compression.ts）。
  */
+export interface ChatSystemOptions {
+  /** 小窗口精简档（docs/621 C6.1）：换用 chat.system.compact 与精简剧情流程提示。 */
+  profile?: "full" | "compact"
+  /** 作者显式任务时仍注入完整剧情流程提示。 */
+  taskMode?: boolean
+  /** 小说上下文预算（估算 token）；超出时按 fitChatNovelContext 确定性收缩。 */
+  novelContextBudget?: number
+  /** 降级档允许丢弃名称清单。 */
+  allowDropNames?: boolean
+}
+
 export async function buildChatSystemPrompt(
   novelId: string | null,
   mode: "standard" | "plan" = "standard",
   summary: string = "",
   contextOverride?: string,
-  task = ""
+  task = "",
+  options: ChatSystemOptions = {}
 ): Promise<string> {
-  const novelContext = contextOverride ?? (novelId ? await buildNovelContext(novelId, task) : NO_NOVEL_CONTEXT)
+  const raw = contextOverride ?? (novelId ? await buildNovelContext(novelId, task) : NO_NOVEL_CONTEXT)
+  const fitted = options.novelContextBudget && options.novelContextBudget > 0
+    ? fitChatNovelContext(raw, options.novelContextBudget, { allowDropNames: options.allowDropNames })
+    : null
+  if (fitted && !fitted.fits) throw new ContentError("MODEL_CONTEXT_OVERFLOW", `小说上下文约 ${estimateTokens(raw)} token，收缩后仍超过本轮可用预算 ${options.novelContextBudget}；请缩小本轮任务，或在模型「高级配置」提高上下文上限`, 413)
+  const novelContext = fitted ? fitted.value : raw
+  const compact = options.profile === "compact"
+  // 模板缺失时回落到同名内置常量（内容与种子一致），避免精简档因模板未落库而整轮失败。
+  const template = compact
+    ? await renderPrompt("chat.system.compact", { novelContext }).catch(() => CHAT_SYSTEM_COMPACT_CURRENT.replace("{{novelContext}}", () => novelContext))
+    : await renderPrompt("chat.system", { novelContext })
   const base =
-    (await renderPrompt("chat.system", { novelContext })) +
+    template +
     (summary.trim() ? summarySection(summary) : "") +
     (novelId ? await positionPendingNotice(novelId) : "") +
-    MENTION_SYNTAX_NOTE + STORY_WORKFLOW_PROMPT
+    (compact ? (options.taskMode ? STORY_WORKFLOW_PROMPT : STORY_WORKFLOW_COMPACT_PROMPT) : MENTION_SYNTAX_NOTE + STORY_WORKFLOW_PROMPT)
   return mode === "plan" ? base + PLAN_MODE_SUFFIX : base
 }
 

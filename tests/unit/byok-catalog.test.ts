@@ -161,6 +161,18 @@ test("B07: Ark real metadata excludes historic IDs and image-edit-only", async (
     assert.equal(result.models.find(m => m.id === "doubao-seed-2-1-pro-260915")?.contextWindow, 1048576)
   })
 })
+test("B07: Ark IMAGE catalog accepts the real snake_case text_to_image task type", async () => {
+  // Shape copied from a live GET /api/v3/models response (2026-12-04).
+  await run(async () => json({ data: [
+    { id: "doubao-seedream-5-0-pro-260628", domain: "ImageGeneration", modalities: { input_modalities: ["image", "text"], output_modalities: ["image"] }, task_type: ["text_to_image", "image_to_image"] },
+    { id: "doubao-seedream-5-0-flash-260915", domain: "ImageGeneration", modalities: { input_modalities: ["text", "image"], output_modalities: ["image"] }, task_type: ["text_to_image", "image_to_image"] },
+    { id: "doubao-seedream-5-0-260128", domain: "ImageGeneration", modalities: { input_modalities: ["text", "image"], output_modalities: ["image"] }, task_type: ["image_to_image"] },
+    { id: "doubao-seed-2-1-pro-260915", domain: "VLM", modalities: { output_modalities: ["text"] }, task_type: ["text_generation"] },
+  ] }), async s => {
+    const result = await discover(s, draft("bytedance", "IMAGE")); assert.equal(result.ok, true); if (!result.ok) return
+    assert.deepEqual(result.models.map(m => m.id).sort(), ["doubao-seedream-5-0-flash-260915", "doubao-seedream-5-0-pro-260628"])
+  })
+})
 test("B07/B11: Ark duplicate capabilities conflict before filtering; identical rows deduplicate", async () => {
   const row = { id: "doubao-seed-2-1-pro-260915", modalities: { output_modalities: ["text"] }, task_type: ["TextGeneration"], token_limits: { context_window: 1048576, max_output_token_length: 262144 } }
   for (const other of [{ ...row, modalities: { output_modalities: ["image"] } }, { ...row, task_type: ["ImageToImage"] }, { ...row, token_limits: { ...row.token_limits, context_window: 1000 } }]) await run(async () => json({ data: [row, other] }), async s => {
@@ -189,7 +201,10 @@ test("B10: safe HTTP and business failures never echo provider credentials", asy
 test("B13/B14: automatic wire API and fixed total budget, no paid retries", async () => {
   const requests: { path: string; body: any }[] = []
   await run(async (url, init) => {
-    const path = new URL(String(url)).pathname, body = JSON.parse(String(init?.body)); requests.push({ path, body })
+    const path = new URL(String(url)).pathname, body = JSON.parse(String(init?.body))
+    // 本地端点能力探测（/api/show）不属于模型调用，按非 ollama 回应且不计入 wire 路径断言（docs/621 C1）。
+    if (path === "/api/show") return json({ error: "not found" }, 404)
+    requests.push({ path, body })
     return path.endsWith("/responses") ? json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: "OK" }] }], usage: { input_tokens: 3, output_tokens: 1, total_tokens: 4 } }) : json({ choices: [{ message: { content: "OK" }, finish_reason: "stop" }] })
   }, async s => {
     for (const [provider, id] of [["openai", "gpt-5.5-pro"], ["openai", "gpt-6.1-sol"], ["openai", "gpt-4.1-mini"], ["zai", "glm-4v-flash"], ["custom", "unknown"]] as const) assert.equal((await invoke(s, draft(provider, "TEXT", id))).ok, true)

@@ -1,14 +1,24 @@
 import { randomUUID } from "node:crypto"
 import { wrapLanguageModel, type LanguageModel } from "ai"
 import type { LanguageModelV4CallOptions, LanguageModelV4Prompt, LanguageModelV4StreamPart } from "@ai-sdk/provider"
+import { matchesUnsupportedTools, TOOLS_UNSUPPORTED_CODE } from "./tools-unsupported"
 
 // 仅记已被供应商明确拒绝的原生工具能力；不维护会过期的型号白名单。
 const textOnly = new Set<string>()
+/** AI SDK 的 APICallError 没有顶层 code；主进程脱敏后的特征码在 data.error.code。 */
+function errorCodeOf(data: unknown): string | undefined {
+  if (!data || typeof data !== "object") return undefined
+  const row = data as { error?: unknown; code?: unknown }
+  const nested = row.error && typeof row.error === "object" ? (row.error as { code?: unknown }).code : undefined
+  const code = nested ?? row.code
+  return typeof code === "string" ? code : undefined
+}
 export function isUnsupportedTools(error: unknown): boolean {
   if (!error || typeof error !== "object") return false
-  const row = error as { message?: unknown; responseBody?: unknown; statusCode?: number }
-  const message = `${String(row.message ?? "")} ${String(row.responseBody ?? "")}`
-  return (row.statusCode === undefined || [400, 404, 422].includes(row.statusCode)) && /tool|function[_ -]?call/i.test(message) && /not support|unsupported|not available|not allowed|invalid parameter|不支持/i.test(message)
+  const row = error as { message?: unknown; responseBody?: unknown; statusCode?: number; data?: unknown }
+  if (row.statusCode !== undefined && ![400, 404, 422].includes(row.statusCode)) return false
+  if (errorCodeOf(row.data) === TOOLS_UNSUPPORTED_CODE) return true
+  return matchesUnsupportedTools(`${String(row.message ?? "")} ${String(row.responseBody ?? "")}`)
 }
 
 export function textToolPrompt(params: LanguageModelV4CallOptions): LanguageModelV4CallOptions {

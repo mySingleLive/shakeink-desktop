@@ -26,17 +26,17 @@ function deferred<T>(){let resolve!:(value:T)=>void;const promise=new Promise<T>
 async function fixture(options:{read?:(state:StateSnapshot)=>Promise<StateSnapshot>;pick?:()=>Promise<{canceled:boolean;filePaths:string[]}>;failSave?:()=>boolean;assets?:Partial<AvatarAssetOptions>}={}){
   const root=await mkdtemp(join(tmpdir(),"xuanxiang-profile-ipc-")),assets=new AvatarAssetService({root,...options.assets}),handlers=new Map<string,(event:unknown,...args:unknown[])=>Promise<unknown>>()
   const frame={url:"shakeink://app/"},contents={id:37,mainFrame:frame,setZoomFactor(){}}
-  const event={sender:contents,senderFrame:frame},published:unknown[]=[],updates:Settings[]=[],pickerCalls:unknown[]=[],state:StateSnapshot={revision:3,settings:structuredClone(defaultState.settings),models:[]}
+  const event={sender:contents,senderFrame:frame},published:unknown[]=[],modelChanges:number[]=[],updates:Settings[]=[],pickerCalls:unknown[]=[],state:StateSnapshot={revision:3,settings:structuredClone(defaultState.settings),models:[]}
   const repository={
     async read(){return options.read?await options.read(structuredClone(state)):structuredClone(state)},
     async updateSettings(revision:number,settings:Settings){updates.push(structuredClone(settings));if(revision!==state.revision||options.failSave?.())throw new RevisionConflict();state.revision++;state.settings=structuredClone(settings);return structuredClone(state)},
   }
   const nativeDialog={async showOpenDialog(...args:unknown[]){pickerCalls.push(args);return await options.pick?.()??{canceled:true,filePaths:[]}}}
-  mainFunction("ipcMain","avatarAssets","repository","dialog","window","send","z","settingsSchema","RevisionConflict",`${handlersSource};registerIpc();`)(
-    {handle:(name:string,handler:(event:unknown,...args:unknown[])=>Promise<unknown>)=>handlers.set(name,handler),on(){}},assets,repository,nativeDialog,{webContents:contents},(value:unknown)=>published.push(value),z,settingsSchema,RevisionConflict,
+  mainFunction("ipcMain","avatarAssets","repository","dialog","window","send","importModelsChanged","z","settingsSchema","RevisionConflict",`${handlersSource};registerIpc();`)(
+    {handle:(name:string,handler:(event:unknown,...args:unknown[])=>Promise<unknown>)=>handlers.set(name,handler),on(){}},assets,repository,nativeDialog,{webContents:contents},(value:unknown)=>published.push(value),()=>modelChanges.push(published.length),z,settingsSchema,RevisionConflict,
   )
   const invoke=(name:string,...args:unknown[])=>{const handler=handlers.get(name);assert.ok(handler,`Registered IPC ${name}`);return handler(event,...args)}
-  return {root,assets,handlers,event,state,published,updates,pickerCalls,invoke,profile:(sessionId:string,avatarDraftId?:string)=>({type:"save-profile",revision:state.revision,sessionId,user:{...state.settings.user,penName:"新笔名",email:"author@example.test"},...(avatarDraftId?{avatarDraftId}:{})}),async close(){assets.close();await rm(root,{recursive:true,force:true})}}
+  return {root,assets,handlers,event,state,published,modelChanges,updates,pickerCalls,invoke,profile:(sessionId:string,avatarDraftId?:string)=>({type:"save-profile",revision:state.revision,sessionId,user:{...state.settings.user,penName:"新笔名",email:"author@example.test"},...(avatarDraftId?{avatarDraftId}:{})}),async close(){assets.close();await rm(root,{recursive:true,force:true})}}
 }
 const cancelled=(error:unknown)=>error instanceof AvatarAssetError&&error.code==="CANCELLED"
 
@@ -81,7 +81,7 @@ test("profile IPC: profile CAS failure keeps the normalized avatar draft retryab
     const files=await readdir(join(f.root,"assets","global"));assert.equal(files.length,1)
     fail=false;await f.invoke("desktop:settings",request)
     assert.equal(f.state.settings.user.penName,"新笔名");assert.equal(f.state.settings.user.email,"author@example.test");assert.equal(`${f.state.settings.user.avatarAssetId}.png`,files[0])
-    assert.equal(f.updates.length,2);assert.equal(f.published.length,1);assert.throws(()=>f.assets.assertActive(String(f.event.sender.id),id),cancelled)
+    assert.equal(f.updates.length,2);assert.equal(f.published.length,1);assert.deepEqual(f.modelChanges,[1],"the import wizard refreshes its models right after the state broadcast");assert.throws(()=>f.assets.assertActive(String(f.event.sender.id),id),cancelled)
     assert.deepEqual(await readdir(join(f.root,"assets","global")),files)
   }finally{await f.close()}
 })

@@ -173,16 +173,19 @@ test("errors never echo vendor body, status text, thrown error or credential", a
 test("invalid draft/protocol/preset endpoint and cross-origin redirects never forward credentials", async () => {
   let calls = 0; const f = await fixture(async () => { calls++; return new Response(null, { status: 307, headers: { location: "https://evil.invalid/models" } }) })
   try {
-    for (const input of [{ ...draft(), endpoint: "https://evil.invalid/v1" }, { ...draft(), protocol: "anthropic" as const }, { ...draft("custom"), endpoint: "http://evil.invalid" }, { ...draft(), apiKey: "key\nheader" }]) failure(await f.service.discover("a", randomUUID(), input), "INVALID_DRAFT")
+    for (const input of [{ ...draft(), endpoint: "https://evil.invalid/v1" }, { ...draft(), protocol: "anthropic" as const }, { ...draft("custom", "IMAGE"), endpoint: "http://evil.invalid" }, { ...draft(), apiKey: "key\nheader" }]) failure(await f.service.discover("a", randomUUID(), input), "INVALID_DRAFT")
     assert.equal(calls, 0)
-    failure(await f.service.discover("a", randomUUID(), draft()), "NETWORK_ERROR"); assert.equal(calls, 1)
+    // CLM-U51: a custom text draft may use a non-loopback http endpoint; the cross-origin redirect is still refused.
+    failure(await f.service.discover("a", randomUUID(), { ...draft("custom"), endpoint: "http://evil.invalid" }), "NETWORK_ERROR"); assert.equal(calls, 1)
+    failure(await f.service.discover("a", randomUUID(), draft()), "NETWORK_ERROR"); assert.equal(calls, 2)
   } finally { await f.close() }
 })
 test("saved blank Key reuses only exact saved scope and rejects unavailable/deleted authorization", async () => {
   let calls = 0; const f = await fixture(async (_url, init) => { calls++; assert.equal(new Headers(init?.headers).get("authorization"), `Bearer ${secret}`); return json({ data: [{ id: "one", output_modalities: ["text"] }] }) })
   try {
     const state = await save(f, draft()); const id = state.models[0].id; const input = { ...draft(), id, apiKey: "" }
-    for (const changed of [{ ...input, provider: "custom" as const }, { ...input, endpoint: input.endpoint + "/" }, { ...input, kind: "IMAGE" as const }]) failure(await f.service.discover("a", randomUUID(), changed), "SAVED_SCOPE_MISMATCH")
+    // A changed scope that is itself a keyless custom text model needs no Key to re-enter; CLM-U54/U55 covers it.
+    for (const changed of [{ ...input, endpoint: input.endpoint + "/" }, { ...input, kind: "IMAGE" as const }]) failure(await f.service.discover("a", randomUUID(), changed), "SAVED_SCOPE_MISMATCH")
     assert.equal(calls, 0); assert.equal((await f.service.discover("a", randomUUID(), input)).ok, true)
     await f.repository.removeModel(state.revision, id)
     failure(await f.service.discover("a", randomUUID(), input), "AUTHORIZATION_REVOKED"); assert.equal(calls, 1)
@@ -286,7 +289,8 @@ test("xAI catalog includes declared aliases as usable IDs and applies total entr
 test("Anthropic/custom /v1 and Google compatibility text tests use correct protocol paths and sparse bodies", async () => {
   for (const input of [draft("anthropic"), { ...draft("custom"), protocol: "anthropic" as const }, { ...draft("custom"), protocol: "anthropic" as const, endpoint: "http://127.0.0.1:4321" }, draft("google")]) {
     let url = ""; let headers = new Headers(); let body: Record<string, unknown> = {}
-    const f = await fixture(async (u, init) => { url = String(u); headers = new Headers(init?.headers); body = JSON.parse(String(init?.body)); return input.protocol === "anthropic" ? json({ content: [{ type: "text", text: "OK" }] }) : json({ choices: [{ message: { content: "OK" } }] }) })
+    // 本地端点能力探测（/api/show）不属于连接测试请求：直接按非 ollama 回应，不覆盖被断言的请求记录（docs/621 C8）。
+    const f = await fixture(async (u, init) => { if (new URL(String(u)).pathname === "/api/show") return json({ error: "not found" }, 404); url = String(u); headers = new Headers(init?.headers); body = JSON.parse(String(init?.body)); return input.protocol === "anthropic" ? json({ content: [{ type: "text", text: "OK" }] }) : json({ choices: [{ message: { content: "OK" } }] }) })
     try {
       assert.equal((await f.service.test("a", randomUUID(), input, { authorizeCharge: true })).ok, true)
       assert.equal(new URL(url).pathname, input.protocol === "anthropic" ? "/v1/messages" : "/v1beta/openai/chat/completions")
@@ -354,4 +358,74 @@ test("Moonshot/Xiaomi short text probes use their current documented completion 
       assert.equal(body.max_completion_tokens, 2048); assert.equal(body.max_tokens, undefined)
     } finally { await f.close() }
   }
+})
+
+const keylessDraft = (endpoint = "http://127.0.0.1:4321/v1") => ({ ...draft("custom"), endpoint, apiKey: "", modelId: "local-text" })
+test("CLM-U50/U56/U57: a keyless custom text model passes the connection test without any credential header", async () => {
+  let headers = new Headers(); let body: Record<string, unknown> = {}; let url = ""
+  // 本地端点能力探测（/api/show）不属于连接测试请求（docs/621 C8）。
+  const f = await fixture(async (u, init) => { if (new URL(String(u)).pathname === "/api/show") return json({ error: "not found" }, 404); url = String(u); headers = new Headers(init?.headers); body = JSON.parse(String(init?.body)); return json({ choices: [{ message: { content: "OK" }, finish_reason: "stop" }], usage: { prompt_tokens: 3, completion_tokens: 1, total_tokens: 4 } }) })
+  try {
+    const result = await f.service.test("a", randomUUID(), keylessDraft(), { authorizeCharge: true })
+    assert.equal(result.ok, true)
+    assert.equal(new URL(url).pathname, "/v1/chat/completions")
+    assert.equal(headers.get("authorization"), null); assert.equal(headers.get("x-api-key"), null)
+    assert.equal(body.model, "local-text"); assert.equal(body.max_tokens, 1024); assert.equal(body.stream, false)
+    assert.equal((await f.repository.read()).revision, 0)
+  } finally { await f.close() }
+  const failing = await fixture(async () => json({ error: { message: "model not found" } }, 404))
+  try { const result = await failing.service.test("a", randomUUID(), keylessDraft(), { authorizeCharge: true }); failure(result, "MODEL_UNAVAILABLE"); assert.equal(JSON.stringify(result).includes(secret), false) } finally { await failing.close() }
+})
+
+test("CLM-U51/U52/U53: only a custom text draft may use a non-loopback http endpoint or omit the Key", async () => {
+  let calls = 0
+  const f = await fixture(async () => { calls++; return new Response(null, { status: 307, headers: { location: "https://elsewhere.invalid/models" } }) })
+  try {
+    failure(await f.service.discover("a", randomUUID(), { ...draft("custom", "IMAGE"), endpoint: "http://192.0.2.10:8080/v1" }), "INVALID_DRAFT")
+    failure(await f.service.discover("a", randomUUID(), { ...draft(), apiKey: "" }), "KEY_REQUIRED")
+    assert.equal(calls, 0)
+    failure(await f.service.discover("a", randomUUID(), keylessDraft("http://192.0.2.10:8080/v1")), "NETWORK_ERROR")
+    assert.equal(calls, 1)
+  } finally { await f.close() }
+})
+
+test("CLM-U54/U55: a saved custom text model is tested with its stored credential in its own scope and keyless on a changed scope", async () => {
+  let calls = 0; let headers = new Headers()
+  // 本地端点能力探测（/api/show）不计入连接测试调用次数（docs/621 C8）。
+  const f = await fixture(async (u, init) => { if (new URL(String(u)).pathname === "/api/show") return json({ error: "not found" }, 404); calls++; headers = new Headers(init?.headers); return json({ choices: [{ message: { content: "OK" } }] }) })
+  try {
+    const keyed = await save(f, { ...keylessDraft(), apiKey: secret, modelId: "local-keyed" })
+    assert.equal((await f.service.test("a", randomUUID(), { ...keylessDraft(), modelId: "local-keyed", id: keyed.models[0].id }, { authorizeCharge: true })).ok, true)
+    assert.equal(headers.get("authorization"), `Bearer ${secret}`, "an unchanged scope still tests with the stored Key"); assert.equal(calls, 1)
+    const state = await save(f, keylessDraft()); const input = { ...keylessDraft(), id: state.models.at(-1)!.id }
+    assert.equal((await f.service.test("a", randomUUID(), input, { authorizeCharge: true })).ok, true)
+    assert.equal(headers.get("authorization"), null); assert.equal(calls, 2)
+    const moved = await f.service.test("a", randomUUID(), { ...input, endpoint: "http://127.0.0.1:4322/v1" }, { authorizeCharge: true })
+    assert.equal(moved.ok, true, "a keyless model has no Key to re-enter on a changed scope")
+    assert.equal(headers.get("authorization"), null); assert.equal(calls, 3)
+    failure(await f.service.test("a", randomUUID(), { ...input, id: "00000000-0000-4000-8000-000000000099" }, { authorizeCharge: true }), "AUTHORIZATION_REVOKED")
+  } finally { await f.close() }
+})
+
+test("CLM-U58: a keyless custom text model on the Anthropic protocol sends no x-api-key", async () => {
+  let url = ""; let headers = new Headers(); let body: Record<string, unknown> = {}
+  // 本地端点能力探测（/api/show）不属于连接测试请求（docs/621 C8）。
+  const f = await fixture(async (u, init) => { if (new URL(String(u)).pathname === "/api/show") return json({ error: "not found" }, 404); url = String(u); headers = new Headers(init?.headers); body = JSON.parse(String(init?.body)); return json({ content: [{ type: "text", text: "OK" }] }) })
+  try {
+    assert.equal((await f.service.test("a", randomUUID(), { ...keylessDraft("http://127.0.0.1:4321"), protocol: "anthropic" }, { authorizeCharge: true })).ok, true)
+    assert.equal(new URL(url).pathname, "/v1/messages")
+    assert.equal(headers.get("x-api-key"), null); assert.equal(headers.get("authorization"), null); assert.equal(headers.get("anthropic-version"), "2023-06-01")
+    assert.equal(body.max_tokens, 1024)
+  } finally { await f.close() }
+})
+
+test("CLM-U59: discovery still works for a keyless custom text model", async () => {
+  let headers = new Headers()
+  const f = await fixture(async (_u, init) => { headers = new Headers(init?.headers); return json({ data: [{ id: "local-text", output_modalities: ["text"] }] }) })
+  try {
+    const result = await f.service.discover("a", randomUUID(), keylessDraft())
+    assert.equal(result.ok, true); if (!result.ok) return
+    assert.deepEqual(result.models.map(m => m.id), ["local-text"])
+    assert.equal(headers.get("authorization"), null)
+  } finally { await f.close() }
 })

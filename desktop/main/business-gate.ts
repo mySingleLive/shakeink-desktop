@@ -4,6 +4,8 @@ export class BusinessGate {
  private pending=new Set<Promise<unknown>>()
  private drain:Promise<void>|null=null
  private draining=false
+ /** docs/617: `beforeDrain` stops work that must not hold a close (background images) before waiting for the rest. */
+ constructor(private readonly hooks:{beforeDrain?:()=>Promise<void>}={}){}
  get closed(){return !this.accepting}
  run<T>(operation:()=>Promise<T>):Promise<T>{
   if(!this.accepting)return Promise.reject(Error('BUSINESS_CLOSED'))
@@ -15,7 +17,8 @@ export class BusinessGate {
  close():Promise<void>{
   if(this.drain)return this.drain
   this.accepting=false;this.draining=true
-  this.drain=Promise.allSettled([...this.pending]).then(()=>{this.draining=false})
+  const pending=[...this.pending]
+  this.drain=Promise.resolve().then(()=>this.hooks.beforeDrain?.()).catch(()=>undefined).then(()=>Promise.allSettled(pending)).then(()=>{this.draining=false})
   return this.drain
  }
  reopen(){

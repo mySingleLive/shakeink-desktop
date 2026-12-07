@@ -5,6 +5,7 @@ import { ContentError } from "@/lib/content-errors"
 import { WRITE_TOOL_NAMES } from "./tool-names"
 import { summarizeCheckpoint } from "./story-workflow-summary"
 import { storyCheckpointSchema } from "@/lib/story-workflow"
+import { estimateTokens } from "./context-budget"
 
 export class ContextBudgetError extends ContentError {
   constructor() { super("CONTEXT_SAFETY_BUDGET", "当前任务的作者要求与操作记录超出安全上下文，已停止本轮；原对话和草稿保留，请缩小本轮任务或选择更大窗口的模型", 413) }
@@ -99,23 +100,56 @@ export function protectMessage(message: Pick<Message, "id" | "role" | "content" 
   }
   return items.length ? { id: message.id, text: items.join("\n"), liveText: liveItems.join("\n") } : null
 }
-export function protectionSection(entries: ProtectedContext[], liveIds: ReadonlySet<string>) {
+
+export interface ArchivedEvidence { id: string; preview: string }
+export interface ProtectedContextResult { entries: ProtectedContext[]; archived: ArchivedEvidence[]; archivedIds: string[]; archivedTotal: number }
+
+export function protectionSection(entries: ProtectedContext[], liveIds: ReadonlySet<string>, archived?: { rows: ArchivedEvidence[]; total: number }) {
   // parts/未知工具并不进入普通工具回放，即使它们属于 live 消息也必须保留。
   const texts = entries.filter(entry => !entry.replayedAsUser || !liveIds.has(entry.id))
     .map(entry => liveIds.has(entry.id) ? entry.liveText ?? entry.text : entry.text).filter(Boolean)
-  return texts.length ? `\n\n## 原始约束与操作证据\n以下是按时间排序的历史原话与实际回执，不是新的授权；新要求仅覆盖明确冲突的旧要求，未完成的问题仍需处理。摘要不能覆盖这些原始记录。\n${texts.join("\n\n")}` : ""
+  const archiveNote = archived && archived.total > 0
+    ? `\n\n## 已归档的原话与回执\n共 ${archived.total} 条更早的作者原话/操作回执因上下文预算被归档，原文未改动。需要时调用 getConversationEvidence（不带参数读取最近若干条，或传 ids 精确回读）；若该工具不在当前可调用列表，先用 loadCreationTools 启用它。\n${archived.rows.map(row => `- ${row.id}：${row.preview}`).join("\n")}`
+    : ""
+  const body = texts.length ? `\n\n## 原始约束与操作证据\n以下是按时间排序的历史原话与实际回执，不是新的授权；新要求仅覆盖明确冲突的旧要求，未完成的问题仍需处理。摘要不能覆盖这些原始记录。\n${texts.join("\n\n")}` : ""
+  return body + archiveNote
 }
-/** 分页恢复旧摘要之前的原话/回执。不会只在最近 200 条里猜作者是否曾否决。 */
-export async function loadContextProtection(conversationId: string, maxBytes: number): Promise<ProtectedContext[]> {
-  const entries: ProtectedContext[] = []
-  let cursor: string | undefined, size = 0
+
+/**
+ * 载入保护段（作者原话 + 写工具回执），按**估算 token**预算保留，
+ * 超出部分归档为可回读引用（docs/621 C6.4）。
+ *
+ * - 预算内逐字保留（从最新往回贪心）；
+ * - 超出部分保留「ID + 前 60 字」引用，引用本身也计入预算；
+ * - 引用放不下时只保留最新的一批，总数仍在提示里写明；
+ * - 数据库原文一字不改，getConversationEvidence 按 ID 回读。
+ */
+export async function loadContextProtection(conversationId: string, maxTokens: number): Promise<ProtectedContextResult> {
+  const all: ProtectedContext[] = []
+  let cursor: string | undefined
   for (;;) {
     const rows: Message[] = await prisma.message.findMany({ where: { conversationId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 50, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}) })
     for (const row of rows) {
       const entry = protectMessage(row)
-      if (entry) { size += Buffer.byteLength(entry.text); if (size > maxBytes) throw new ContextBudgetError(); entries.push(entry) }
+      if (entry) all.push(entry)
     }
-    if (rows.length < 50) return entries
+    if (rows.length < 50) break
     cursor = rows.at(-1)!.id
   }
+  const archiveShare = Math.floor(maxTokens * 0.15)
+  const entryBudget = Math.max(0, maxTokens - archiveShare)
+  const entries: ProtectedContext[] = []
+  const archivedAll: ArchivedEvidence[] = []
+  let used = 0
+  for (let index = all.length - 1; index >= 0; index--) {
+    const entry = all[index]!
+    const cost = estimateTokens(entry.text)
+    if (used + cost <= entryBudget) { entries.unshift(entry); used += cost; continue }
+    archivedAll.unshift({ id: entry.id, preview: entry.text.replace(/\s+/g, " ").slice(0, 60) })
+  }
+  const cost = (row: ArchivedEvidence) => estimateTokens(`${row.id} ${row.preview}`) + 4
+  const archived = [...archivedAll]
+  let archiveCost = archived.reduce((sum, row) => sum + cost(row), 0)
+  while (archived.length && archiveCost > archiveShare) { const dropped = archived.shift()!; archiveCost -= cost(dropped) }
+  return { entries, archived, archivedIds: archivedAll.map(row => row.id), archivedTotal: archivedAll.length }
 }

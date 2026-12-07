@@ -6,8 +6,15 @@ import { taskDefaults } from "@desktop/service/task-defaults"
 import { modelIdForRole } from "@desktop/shared/task-defaults"
 import { LOCAL_AUTHOR_ID } from "@desktop/service/context"
 
+import { AsyncLocalStorage } from "node:async_hooks"
 import { withLongTask } from "@/lib/long-task"
 import { currentChatExecution } from "@/lib/chat-execution"
+
+/** docs/617: queued import images run in this scope; their model calls are marked background and use its signal. */
+const backgroundImage = new AsyncLocalStorage<{ signal: AbortSignal; yieldSlot: () => void }>()
+/** `yieldSlot` stops the work when a foreground task waits for its long-task slot. */
+export const runBackgroundImage = <T>(control: { signal: AbortSignal; yieldSlot: () => void }, work: () => Promise<T>) => backgroundImage.run(control, work)
+const imageSignal = () => backgroundImage.getStore()?.signal ?? currentChatExecution()?.signal
 
 export interface ResolvedImageModel {
   modelRecord: AIModel
@@ -36,10 +43,10 @@ export async function generateImageBuffer(
   prompt: string,
   options: GenerateImageOptions = {}
 ): Promise<Buffer> {
-  return withLongTask(() => generateImageBufferInSlot(model, prompt, options), currentChatExecution()?.signal)
+  return withLongTask(() => generateImageBufferInSlot(model, prompt, options), imageSignal(), backgroundImage.getStore()?.yieldSlot)
 }
 async function generateImageBufferInSlot(model: ResolvedImageModel, prompt: string, options: GenerateImageOptions): Promise<Buffer> {
-  return generateLocalImage(snapshotForRecord(model.modelRecord), prompt, { ...options, signal: currentChatExecution()?.signal })
+  return generateLocalImage(snapshotForRecord(model.modelRecord), prompt, { ...options, signal: imageSignal(), ...(backgroundImage.getStore() ? { background: true as const } : {}) })
 }
 
 /**

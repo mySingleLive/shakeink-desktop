@@ -68,6 +68,8 @@ export interface ConnectionTestResult {
   scope: "single-model"
   /** Only numeric counters actually returned by the provider; never raw output. */
   usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number; imagesGenerated?: number }
+  /** 自定义文本模型的本地端点能力（docs/621 C8）；非本地端点缺省。 */
+  runtime?: { kind: "ollama" | "unknown"; modelContextLength?: number }
 }
 export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
   { id: "deepseek", name: "深度求索", protocol: "openai", textEndpoint: "https://api.deepseek.com", sources: ["https://api-docs.deepseek.com/api/list-models/"] },

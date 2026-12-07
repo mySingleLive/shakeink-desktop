@@ -23,7 +23,9 @@ test("DEFAULT-14: real SDK generation selects frozen review defaults, saves revi
   let repo!: ModelRepository; const sent: string[] = []
   const gateway = new ModelGateway({ keyFor: (id, rev) => repo.keyFor(id, rev), fetch: async (_url, init) => {
     assert.equal(new Headers(init?.headers).get("authorization"), "Bearer " + draft.apiKey)
-    const model = JSON.parse(String(init?.body)).model; sent.push(model)
+    const body = JSON.parse(String(init?.body)); const model = body.model
+    // 只统计对话请求：本地端点能力探测（/api/show）不带 messages（docs/621 C1）。
+    if (Array.isArray(body.messages)) sent.push(model)
     return new Response(`data: ${JSON.stringify({ id: "fixture", created: 1, model, choices: [{ index: 0, delta: { role: "assistant", content: model }, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ id: "fixture", created: 1, model, choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 } })}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } })
   } })
   repo = new ModelRepository(join(root, "state.json"), protection, gateway); const service = new ModelService(repo, gateway)
@@ -62,7 +64,9 @@ test("DEFAULT-27: removed-then-readded model heals frozen review snapshots to th
   const protection = { isEncryptionAvailable: () => true, encryptString: (value: string) => Buffer.from(value), decryptString: (value: Buffer) => value.toString() }
   let repo!: ModelRepository; const sent: { model: string; key: string | null }[] = []
   const gateway = new ModelGateway({ keyFor: (id, rev) => repo.keyFor(id, rev), fetch: async (_url, init) => {
-    const model = JSON.parse(String(init?.body)).model; sent.push({ model, key: new Headers(init?.headers).get("authorization") })
+    const body = JSON.parse(String(init?.body)); const model = body.model
+    // 只统计对话请求：本地端点能力探测（/api/show）不带 messages（docs/621 C1）。
+    if (Array.isArray(body.messages)) sent.push({ model, key: new Headers(init?.headers).get("authorization") })
     return new Response(`data: ${JSON.stringify({ id: "fixture", created: 1, model, choices: [{ index: 0, delta: { role: "assistant", content: model }, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ id: "fixture", created: 1, model, choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 } })}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } })
   } })
   repo = new ModelRepository(join(root, "state.json"), protection, gateway); const service = new ModelService(repo, gateway)

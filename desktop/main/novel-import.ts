@@ -11,7 +11,7 @@ import {constants} from 'node:fs'
 import {lstat,mkdir,open,readFile,readdir,realpath,rename,rmdir,unlink} from 'node:fs/promises'
 import {isAbsolute,join,relative,resolve,sep,dirname} from 'node:path'
 import {randomUUID,createHash} from 'node:crypto'
-import {importActionSchema,IMPORT_KINDS,IMPORT_LABELS,IMPORT_TARGETS,type ImportSettingsRepairs,type ImportAction,type ImportAiRequest,type ImportAiResult,type ImportArtifact,type ImportFile,type ImportKind,type ImportModel,type ImportPublishInput,type ImportReceipt,type ImportResponse,type ImportSession,type ImportTarget,type ImportUnit,type ImportView} from '../shared/novel-import'
+import {importActionSchema,IMPORT_KINDS,IMPORT_LABELS,IMPORT_TARGETS,type ImportSettingsRepairs,type ImportAction,type ImportImageModelIssue,type ImportAiRequest,type ImportAiResult,type ImportArtifact,type ImportFile,type ImportKind,type ImportModel,type ImportPublishInput,type ImportReceipt,type ImportResponse,type ImportSession,type ImportTarget,type ImportUnit,type ImportView} from '../shared/novel-import'
 import {wizardSelectionHash,applyImportPatches,classifyLocalUnits,importSourceUnits,importStructureAvailable,conflictChoices,importChapters,importSessionChapters,importHash,importPlanHash,importScopeHash,importSourceReady,importSteps,mergeImportArtifacts,safeImportBoundary,selectedImportUnits,sourceBody,sourceImportArtifacts,splitImportBatches,splitImportUnits,toImportView,validateImportCoverage,validateImportEvidence,validateImportReferences,validateImportArtifactCapacity,workingImportUnits,pendingWizardRosterUnits} from '../core/novel-import'
 import {captureNovelSourceGrant,type ImportSourceGrant} from './novel-import-files'
 import {NovelImportPdfClient,PDF_LIMITS,PdfJobError,type PdfBitmap} from './novel-import-pdf-client'
@@ -344,6 +344,8 @@ interface Options {
  sceneFragmentLayout?:'compact-v1'
  /** Image generation for wizard rosters; absent means no image model is available. */
  imageModel?():Promise<ImportModel|undefined>
+ /** Why no default image model is usable while image models exist; undefined when none were added. */
+ imageModelIssue?():Promise<ImportImageModelIssue|undefined>
  generateImage?(model:ImportModel,prompt:string,sizes:readonly string[]|undefined,signal:AbortSignal):Promise<{bytes:Uint8Array;mime:string}>
 }
 const marker='shakeink-novel-import-v1\n'
@@ -450,6 +452,7 @@ export class NovelImportController {
  }
  private async rollback(s:ImportSession){try{const path=join(this.directory(s.id),'session.json');await this.owner(s.id);const info=await this.regular(path);if(info.size>IMPORT_JOURNAL_MAX_BYTES)return;const previous=JSON.parse(await readFile(path,'utf8'));if(!this.validJournal(previous,s.id))return;for(const key of Object.keys(s))delete (s as unknown as Record<string,unknown>)[key];Object.assign(s,previous)}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT'){this.session=null;this.options.changed?.(null)}}}
  private imageModelView?:{id:string;name:string}
+ private imageModelIssue?:ImportImageModelIssue
  private sceneSourceMemo=new WeakMap<ImportSession,{stamp:string;units:ImportUnit[];working:ImportUnit[];sources:SceneIdentitySources;initial:SceneIdentityLedger}>()
  private sceneValidated=new WeakMap<SceneIdentityLedger,SceneIdentitySources>()
  private sceneRegistries=new WeakMap<SceneIdentityLedger,ReadonlyMap<string,string>>()
@@ -560,8 +563,12 @@ export class NovelImportController {
   let detail:ImportView['conflictDetail'];try{detail=conflictDetail(s)}catch{detail=undefined}
   this.detailCache={session:s,revision:s.revision,detail};return detail
  }
- private publicView(s:ImportSession):ImportView{const view=toImportView(s);const detail=this.conflictDetailView(s);if(detail)view.conflictDetail=detail;if(view.wizard&&this.imageModelView)view.models={...view.models,image:this.imageModelView};return view}
- private async refreshImageModel(){const image=await this.options.imageModel?.();this.imageModelView=image?{id:image.id,name:image.name}:undefined}
+ private publicView(s:ImportSession):ImportView{const view=toImportView(s);const detail=this.conflictDetailView(s);if(detail)view.conflictDetail=detail;if(view.wizard&&this.imageModelView)view.models={...view.models,image:this.imageModelView};else if(view.wizard&&this.imageModelIssue)view.models={...view.models,imageIssue:this.imageModelIssue};return view}
+ private async refreshImageModel(){const image=await this.options.imageModel?.();this.imageModelView=image?{id:image.id,name:image.name}:undefined;this.imageModelIssue=image?undefined:await this.options.imageModelIssue?.()}
+ /** Model settings changed outside the wizard (added, selected, disabled): push the open wizard a fresh view, so its image options follow without any wizard action. Always pushed: a read action may already have refreshed the cache and had its view dropped. */
+ async imageModelChanged(){await this.serial(async()=>{try{this.assert()}catch{return}await this.refreshImageModel();const s=this.session;if(s?.wizardVersion===1)this.options.changed?.(this.publicView(s))})}
+ /** The precise reason no image model is usable: an added model is never reported as missing (docs/02 model gate). */
+ private imageModelMissing(issue=this.imageModelIssue){return Error(issue==='unselected'?'尚未选择默认文生图模型':issue==='disabled'?'默认文生图模型已停用':'尚未配置图像模型')}
  private response():ImportResponse{return {view:this.session?this.publicView(this.session):null}}
  async initialize(){await this.serial(async()=>{
   if(this.initialized)return;this.assert()
@@ -635,7 +642,7 @@ export class NovelImportController {
     case 'wizard-retry-kind':this.retryKind(s,action.kind);break
     case 'wizard-verify-repair':{const w=this.wizard(s);if(w.step!=='verify'||!this.wizardChapterReview(s)||!['waiting','failed'].includes(w.stepState.verify??''))throw Error('当前没有可修复的校验项');w.stepState.verify='running';delete w.stepError;s.phase='running';s.resumePhase='running';this.launch(s,epoch=>this.runWizardVerify(s,epoch,true));break}
     case 'wizard-revise':await this.revise(s,action.to);break
-    case 'wizard-set-images':if(WIZARD_IMAGE_KINDS.some(k=>action[k])&&!await this.options.imageModel?.())throw Error('尚未配置图像模型');this.setImages(s,action);break
+    case 'wizard-set-images':if(WIZARD_IMAGE_KINDS.some(k=>action[k])&&!await this.options.imageModel?.())throw this.imageModelMissing();this.setImages(s,action);break
     case 'wizard-redetect':{const w=this.wizard(s);if(!LINE_STEPS[w.step as keyof typeof LINE_STEPS]&&w.step!=='foreshadow'&&w.step!=='verify')this.rosterKind(s);if(w.stepState[w.step]!=='failed'&&!ROSTER_STEPS[w.step as keyof typeof ROSTER_STEPS])throw Error('当前步骤没有失败，无需重试');w.stepState[w.step]='running';delete w.stepError;s.phase='running';this.launch(s,epoch=>this.wizardRun(s,epoch));break}
     case 'set-chapters':if(s.wizardVersion===1){this.wizardSetChapters(s,action.cuts);break}{const text=s.workingRevision?s.workingProse:sourceBody(s),candidate=structuredClone(s);candidate.chapterDetection={mode:'manual'};const chapters=importSessionChapters(candidate,text,action.cuts);this.invalidate(candidate,false);candidate.chapters=chapters;candidate.chapterDetection={...candidate.chapterDetection!,mode:'manual'};candidate.phase='confirm';for(const key of Object.keys(s))delete (s as unknown as Record<string,unknown>)[key];Object.assign(s,candidate);break}
     case 'select':{const found=available(s);if(action.selected.some(k=>!found.includes(k)))throw Error('不能选择未识别出的来源内容');const selected=withBodyOutline(s,action.selected);if(s.selected.includes('body')!==action.selected.includes('body')){s.originalProse='';s.workingProse='';s.workingRevision=0;s.workingUnits=undefined;s.chapters=[]}s.selected=selected;s.targets=action.targets;s.infer=action.infer;this.invalidate(s,false);s.phase='select';break}
@@ -1782,7 +1789,7 @@ export class NovelImportController {
    const ledger=this.sceneLedger(s,true)!,built=buildSceneWizardCandidates(ledger,w.candidates.scene,w.sceneCleanup)
    await this.checkpoint(s,epoch,()=>{w.candidates.scene=built;this.deferUnresolvedScenes(s,true)})
    const candidates=w.candidates.scene!
-   if(previous.some(old=>!candidates.some(c=>c.id===old.id&&c.name===old.name&&c.parentId===old.parentId))||candidates.some(c=>c.selected&&c.sceneIdentityState==='unresolved')||WIZARD_IMAGE_KINDS.some(k=>WIZARD_IMAGE_OWNER[k]==='scene'&&w.images[k]))throw Error('请返回识别场景，确认新增地点及归属后继续导入')
+   if(previous.some(old=>!candidates.some(c=>c.id===old.id&&c.name===old.name&&c.parentId===old.parentId))||candidates.some(c=>c.selected&&c.sceneIdentityState==='unresolved')||w.imageQueueVersion!==1&&WIZARD_IMAGE_KINDS.some(k=>WIZARD_IMAGE_OWNER[k]==='scene'&&w.images[k]))throw Error('请返回识别场景，确认新增地点及归属后继续导入')
    const additions=candidates.filter(c=>c.selected&&!s.artifacts.some(a=>a.id===c.id))
    if(!additions.length){const ids=new Set(sceneIdentityMemberships(ledger,units,sources).map(m=>m.identityId)),targets=s.artifacts.filter(a=>ids.has(a.id)&&a.kind==='scene'&&a.origin!=='source').map(a=>a.id);if(!targets.length)throw Error('遗漏场景没有可核对的有据身份，请人工核对');await this.planSemanticOmissions(s,epoch,[{keys:[omission.key],targetIds:targets,unitIds:omission.unitIds}]);continue}
    await this.checkpoint(s,epoch,()=>{this.planEntityTasks(s,'scene')})
@@ -1829,7 +1836,8 @@ export class NovelImportController {
    const id='e-'+c.id.slice(c.id.indexOf('-')+1);if(!w.tasks.some(t=>t.id===id))w.tasks.push({id,kind:'entity',candidateId:c.id,state:'waiting',attempts:0})
   }
   if(kind==='world')for(const settingsKind of WIZARD_SETTINGS_KINDS)if((s.selected.includes(settingsKind)||this.wizardInfers(s,settingsKind))&&!w.tasks.some(t=>t.settingsKind===settingsKind))w.tasks.push({id:'g-'+settingsKind.toLowerCase(),kind:'settings',settingsKind,state:'waiting',attempts:0})
-  for(const imageKind of WIZARD_IMAGE_KINDS.filter(k=>WIZARD_IMAGE_OWNER[k]===kind&&w.images[k]))for(const t of w.tasks.filter(t=>t.kind==='entity'&&(w.candidates[kind]??[]).some(c=>c.id===t.candidateId))){const id=t.id.replace(/^e-/u,'i-')+'-'+imageKind;if(!w.tasks.some(x=>x.id===id))w.tasks.push({id,kind:'image',candidateId:t.candidateId,imageKind,dependsOn:t.id,state:'waiting',attempts:0})}
+  // docs/617: new sessions make no image while importing; the saved work queues them for the background.
+  if(w.imageQueueVersion!==1)for(const imageKind of WIZARD_IMAGE_KINDS.filter(k=>WIZARD_IMAGE_OWNER[k]===kind&&w.images[k]))for(const t of w.tasks.filter(t=>t.kind==='entity'&&(w.candidates[kind]??[]).some(c=>c.id===t.candidateId))){const id=t.id.replace(/^e-/u,'i-')+'-'+imageKind;if(!w.tasks.some(x=>x.id===id))w.tasks.push({id,kind:'image',candidateId:t.candidateId,imageKind,dependsOn:t.id,state:'waiting',attempts:0})}
   // A child world waits for a selected parent world. A setting only needs its world's id, fixed by the
   // list, so it runs at once (docs/506 3R4, user choice). A failed world keeps the step waiting; skipping
   // it also skips its settings and removes those already imported (wizardTask).
@@ -1979,7 +1987,7 @@ export class NovelImportController {
   const step=IMPORT_STEPS[w.step as keyof typeof IMPORT_STEPS],kind=step&&step!=='world'?step:undefined,wanted=kind?WIZARD_IMAGE_KINDS.filter(k=>WIZARD_IMAGE_OWNER[k]===kind&&w.images[k]):[]
   if(kind&&wanted.length&&!w.imageGrants[kind]&&w.tasks.some(t=>t.kind==='image'&&WIZARD_IMAGE_OWNER[t.imageKind!]===kind&&!['done','skipped'].includes(t.state))){
    if(!imageConsent)return wait('请重新允许生成图片')
-   const model=await this.options.imageModel?.();if(!model)throw Error('尚未配置图像模型')
+   const model=await this.options.imageModel?.();if(!model)throw this.imageModelMissing(await this.options.imageModelIssue?.())
    w.imageGrants[kind]={hash:importHash({kind,images:wanted,ids:(w.candidates[kind]??[]).filter(c=>c.selected).map(c=>c.id)}),model:{id:model.id,name:model.name,authRevision:model.authRevision}}
   }
   for(const t of w.tasks)if(t.state==='paused'||t.state==='running')t.state='waiting'
@@ -2031,6 +2039,8 @@ export class NovelImportController {
   s.artifacts=s.artifacts.filter(a=>!dropped.has(a.id));s.conflicts=s.conflicts.filter(c=>!c.source.artifactId||!dropped.has(c.source.artifactId));s.decisions=s.decisions.filter(d=>s.conflicts.some(c=>c.hash===d.hash))
   for(const key of Object.keys(s.coverage))if(key.startsWith('roster:')?!keepKinds.has(key.slice(7) as ImportTarget):!keepKinds.has(key as ImportTarget))delete s.coverage[key]
   for(const kind of ['character','scene','item','world'] as const)if(!keepKinds.has(kind))delete w.rosterStash?.[kind]
+  // docs/617: a list confirmed again records its queued images again.
+  if(w.deferredImages)for(const kind of ['character','scene','item'] as const)if(!keepKinds.has(kind))delete w.deferredImages[kind]
   delete s.semanticState;delete s.detailedOutlineIds;s.notFound=s.notFound.filter(k=>keepKinds.has(k))
   if(!keepLists)for(const kind of ['character','scene','item','world'] as const)if(!keepKinds.has(kind)&&WIZARD_STEPS.indexOf(({character:'detect-char',scene:'detect-scene',item:'detect-item',world:'detect-world'} as const)[kind])>=from&&to.startsWith('detect'))delete w.candidates[kind]
   this.resetLaterSteps(s,to)
@@ -2047,6 +2057,8 @@ export class NovelImportController {
  private setImages(s:ImportSession,action:Extract<ImportAction,{type:'wizard-set-images'}>){
   const w=this.wizard(s),kind=this.rosterKind(s);if(kind==='world')throw Error('世界观没有图片选项')
   for(const k of WIZARD_IMAGE_KINDS)if(action[k]!==undefined){if(WIZARD_IMAGE_OWNER[k]!==kind)throw Error('图片选项与当前清单不一致');w.images[k]=action[k]!}
+  // docs/617: queued images are made one by one after saving, so any number of entries can have them.
+  if(w.imageQueueVersion===1)return
   const selected=(w.candidates[kind]??[]).filter(c=>c.selected).length,count=WIZARD_IMAGE_KINDS.filter(k=>w.images[k]&&WIZARD_IMAGE_OWNER[k]===kind).length
   const existing=w.tasks.filter(t=>t.kind==='image'&&t.image).reduce((n,t)=>n+t.image!.bytes,0)
   if(existing+selected*count*WIZARD_LIMITS.estimatedImageBytes>WIZARD_LIMITS.sessionImageBytes)throw Error('图片预计超过 200 MiB 上限，请减少勾选')
@@ -2063,7 +2075,7 @@ export class NovelImportController {
  /** Generate one image, stage it on disk, then let the caller register it in the journal. */
  private async generateWizardImage(s:ImportSession,epoch:number,task:WizardTask){
   const w=this.wizard(s),kind=WIZARD_IMAGE_OWNER[task.imageKind!],grant=w.imageGrants[kind],model=await this.options.imageModel?.()
-  if(!this.options.generateImage||!model)throw Error('尚未配置图像模型')
+  if(!this.options.generateImage)throw Error('尚未配置图像模型');if(!model)throw this.imageModelMissing(await this.options.imageModelIssue?.())
   if(!grant||grant.model.id!==model.id||grant.model.authRevision!==model.authRevision)throw Error(grant?'图像模型配置已变化':'请重新允许生成图片')
   const {prompt,sizes}=this.imagePrompt(s,task),controller=new AbortController();this.imageOperations.add(controller)
   try{const result=await this.options.generateImage(model,prompt,sizes,controller.signal);this.current(s,epoch);const mime=sniffImage(result.bytes,result.mime),sha=await stageImage(this.directory(s.id),task.id,result.bytes,mime);return {sha,mime,bytes:result.bytes.length,prompt}}
@@ -2097,7 +2109,9 @@ export class NovelImportController {
   // Unresolved scenes are deferred first; images are checked only for what will really be imported (3R3-3, 3R4-3).
   if(kind==='scene')this.deferUnresolvedScenes(s)
   const selected=action.skip?0:(w.candidates[kind]??[]).filter(c=>c.selected).length
-  if(wanted.length&&kind!=='world'&&selected){if(!imageModel)throw Error('尚未配置图像模型');if(!action.imageConsent)throw Error('请允许把外观描述发送给图像模型');w.imageGrants[kind]={hash:importHash({kind,images:wanted,ids:(w.candidates[kind]??[]).filter(c=>c.selected).map(c=>c.id)}),model:{id:imageModel.id,name:imageModel.name,authRevision:imageModel.authRevision}}}
+  if(wanted.length&&kind!=='world'&&selected&&w.imageQueueVersion===1){if(!imageModel)throw this.imageModelMissing();if(!action.imageConsent)throw Error('请允许把外观描述发送给图像模型');(w.deferredImages??={})[kind]={images:wanted,model:{id:imageModel.id,name:imageModel.name,authRevision:imageModel.authRevision}}}
+  else if(kind!=='world'&&w.deferredImages)delete w.deferredImages[kind]
+  if(wanted.length&&kind!=='world'&&selected&&w.imageQueueVersion!==1){if(!imageModel)throw this.imageModelMissing();if(!action.imageConsent)throw Error('请允许把外观描述发送给图像模型');w.imageGrants[kind]={hash:importHash({kind,images:wanted,ids:(w.candidates[kind]??[]).filter(c=>c.selected).map(c=>c.id)}),model:{id:imageModel.id,name:imageModel.name,authRevision:imageModel.authRevision}}}
   const importStep=WIZARD_STEPS[WIZARD_STEPS.indexOf(w.step)+1]
   // Step 16 also carries the other setting kinds, so it runs without any world selected.
   const settings=kind==='world'&&WIZARD_SETTINGS_KINDS.some(k=>s.selected.includes(k)||this.wizardInfers(s,k))

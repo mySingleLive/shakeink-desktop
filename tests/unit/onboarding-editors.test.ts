@@ -17,12 +17,12 @@ const imageModel: PublicModel = { ...textModel, id: "00000000-0000-4000-8000-000
 function deferred<T>() { let resolve!: (value: T) => void; let reject!: (error: Error) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no }); return { promise, resolve, reject } }
 function text(value: unknown): string { if (Array.isArray(value)) return value.map(text).join(""); if (value && typeof value === "object" && "props" in value) return text((value as Element).props.children); return typeof value === "string" || typeof value === "number" ? String(value) : "" }
 function editor(file: "ProfileSettings" | "ModelConfigurationDialog", exportName: string, props: Props, options: { models?: PublicModel[]; choose?: (id: string, acceptedDraftId?: string | null) => Promise<any>; cancelSelection?: (input: { sessionId: string; draftId?: string | null }) => void; discover?: (id: string) => Promise<any>; test?: (id: string) => Promise<any>; read?: (scope: CatalogScope) => Promise<CatalogResult | null> } = {}) {
-  const state = { ...structuredClone(defaultState), models: options.models ?? [] }, canceled: string[] = [], selectionCanceled: string[] = [], selectionRestores: Array<{ sessionId: string; draftId?: string | null }> = [], acceptedSelections: Array<{ sessionId: string; draftId?: string | null }> = [], saves: any[] = [], choices: string[] = [], tests: string[] = [], discoveries: string[] = []
+  const state = { ...structuredClone(defaultState), models: options.models ?? [] }, canceled: string[] = [], selectionCanceled: string[] = [], selectionRestores: Array<{ sessionId: string; draftId?: string | null }> = [], acceptedSelections: Array<{ sessionId: string; draftId?: string | null }> = [], saves: any[] = [], choices: string[] = [], tests: string[] = [], testDrafts: any[] = [], discoveries: string[] = []
   const oldWindow = Object.getOwnPropertyDescriptor(globalThis, "window")
   Object.defineProperty(globalThis, "window", { configurable: true, writable: true, value: { desktop: {
     chooseAvatar: async (id: string, acceptedDraftId?: string | null) => { choices.push(id); acceptedSelections.push({ sessionId: id, draftId: acceptedDraftId }); return options.choose?.(id, acceptedDraftId) ?? null }, cancelAvatar: async (id: string) => { canceled.push(id) },
     cancelAvatarSelection: async (input: { sessionId: string; draftId?: string | null }) => { selectionCanceled.push(input.sessionId); selectionRestores.push(input); options.cancelSelection?.(input) },
-    discoverModels: async (id: string) => { discoveries.push(id); return options.discover?.(id) }, testModel: async (id: string) => { tests.push(id); return options.test?.(id) }, cancelModelConfiguration: async (id: string) => { canceled.push(id) },
+    discoverModels: async (id: string) => { discoveries.push(id); return options.discover?.(id) }, testModel: async (id: string, draft: any) => { tests.push(id); testDrafts.push(draft); return options.test?.(id) }, cancelModelConfiguration: async (id: string) => { canceled.push(id) },
     ...(options.read ? { readModelCatalog: options.read } : {}),
   } } })
   const contexts = new Map<string, { hooks: Hook[]; cursor: number }>(); let current!: { hooks: Hook[]; cursor: number }; let changed = false, mounted = true; let surfaces: Array<{ element: Element; name: string; disabled: boolean }> = []
@@ -75,7 +75,7 @@ function editor(file: "ProfileSettings" | "ModelConfigurationDialog", exportName
   function find(name: string) { render(); const control = surfaces.find(surface => ["Button", "button", "Input", "select", "ModelChoiceSelect"].includes(String(surface.element.type)) && surface.name === name); assert.ok(control, `Visible editor control: ${name}`); return control }
   function call(name: string, handler: string, value?: unknown) { const control = find(name); if (!control.disabled) { assert.equal(typeof control.element.props[handler], "function"); void control.element.props[handler](value) }; render() }
   render()
-  return { state, canceled, selectionCanceled, selectionRestores, acceptedSelections, saves, choices, tests, discoveries, find, all: () => { render(); return surfaces }, click: (name: string) => call(name, "onClick"), fill: (name: string, value: string) => call(name, "onChange", { target: { value } }), select: (name: string, value: string) => call(name, "onChange", find(name).element.type === "select" ? { target: { value } } : value), openChoice: (name: string) => call(name, "onOpen"), setProps(next: Props) { Object.assign(props, next); render() }, dismiss() { render(); const dialog = surfaces.find(surface => surface.element.type === "Dialog"); assert.ok(dialog); dialog.element.props.onOpenChange(false); render() }, async settle() { for (let n = 0; n < 12; n++) await Promise.resolve(); render() }, finish() { mounted = false; for (const context of contexts.values()) context.hooks.forEach(hook => hook.cleanup?.()); if (oldWindow) Object.defineProperty(globalThis, "window", oldWindow); else Reflect.deleteProperty(globalThis, "window") } }
+  return { state, canceled, selectionCanceled, selectionRestores, acceptedSelections, saves, choices, tests, testDrafts, discoveries, find, all: () => { render(); return surfaces }, click: (name: string) => call(name, "onClick"), fill: (name: string, value: string) => call(name, "onChange", { target: { value } }), select: (name: string, value: string) => call(name, "onChange", find(name).element.type === "select" ? { target: { value } } : value), openChoice: (name: string) => call(name, "onOpen"), setProps(next: Props) { Object.assign(props, next); render() }, dismiss() { render(); const dialog = surfaces.find(surface => surface.element.type === "Dialog"); assert.ok(dialog); dialog.element.props.onOpenChange(false); render() }, async settle() { for (let n = 0; n < 12; n++) await Promise.resolve(); render() }, finish() { mounted = false; for (const context of contexts.values()) context.hooks.forEach(hook => hook.cleanup?.()); if (oldWindow) Object.defineProperty(globalThis, "window", oldWindow); else Reflect.deleteProperty(globalThis, "window") } }
 }
 
 test("ONB editor: profile Continue uses one supplied atomic transaction and successful save is not exit", async () => {
@@ -311,5 +311,56 @@ test("ONB editor: accepted avatar A survives staged but unaccepted B when suspen
     ui.setProps({ open: false }); assert.equal(ui.selectionRestores[0].draftId, accepted.draftId); assert.equal(staged, accepted.draftId)
     pending.resolve(candidate); await ui.settle(); ui.setProps({ open: true }); assert.ok(ui.all().some(surface => surface.element.type === "img" && surface.element.props.src === accepted.previewDataUrl)); assert.equal(ui.all().some(surface => surface.element.type === "img" && surface.element.props.src === candidate.previewDataUrl), false)
     ui.click("继续"); await ui.settle(); assert.equal(submissions.length, 1); assert.equal(submissions[0][2], accepted.draftId)
+  } finally { ui.finish() }
+})
+
+function customKeyless(ui: ReturnType<typeof editor>, endpoint: string) { ui.select("供应商", "custom"); ui.fill("供应商名称", "本地供应商"); ui.select("协议", "openai"); ui.fill("展示名称", "本地模型"); ui.fill("Base URL", endpoint); ui.fill("模型 ID", "local-text") }
+test("CLM-B01–B03/B06/B07/B09: a custom text model saves without a Key while presets and image entries still require one", async () => {
+  const ui = editor("ModelConfigurationDialog", "ModelConfigurationDialog", { kind: "TEXT", onClose() {} })
+  try {
+    assert.equal(ui.find("API Key").element.props.placeholder, "请输入 API Key")
+    customKeyless(ui, "http://192.0.2.10:11434/v1")
+    assert.equal(ui.find("API Key").element.props.placeholder, "可留空，本地部署的模型通常无需密钥")
+    assert.equal(ui.find("Base URL").element.props.placeholder, "https://… 或 http://…")
+    ui.click("保存模型"); await ui.settle()
+    assert.equal(ui.saves.length, 1); assert.equal(ui.saves[0].apiKey, ""); assert.equal(ui.saves[0].endpoint, "http://192.0.2.10:11434/v1")
+    assert.equal(ui.all().some(surface => surface.element.props.role === "alert"), false)
+  } finally { ui.finish() }
+  const preset = editor("ModelConfigurationDialog", "ModelConfigurationDialog", { kind: "TEXT", onClose() {} })
+  try { preset.click("保存模型"); await preset.settle(); assert.equal(preset.saves.length, 0); assert.ok(preset.all().some(surface => surface.element.props.role === "alert" && surface.name.includes("请输入 API Key"))) } finally { preset.finish() }
+  const image = editor("ModelConfigurationDialog", "ModelConfigurationDialog", { kind: "IMAGE", onClose() {} })
+  try { assert.deepEqual(image.find("供应商").element.props.options.map((item: any) => item.id), ["bytedance", "openai"]); image.click("保存模型"); await image.settle(); assert.equal(image.saves.length, 0); assert.ok(image.all().some(surface => surface.element.props.role === "alert")) } finally { image.finish() }
+})
+test("CLM-B04/B05: an http Base URL shows the plaintext transport notice and https does not", () => {
+  const ui = editor("ModelConfigurationDialog", "ModelConfigurationDialog", { kind: "TEXT", onClose() {} })
+  try {
+    customKeyless(ui, "https://llm.test/v1")
+    assert.equal(ui.all().some(surface => surface.name.includes("明文传输")), false)
+    ui.fill("Base URL", "http://192.0.2.10:11434/v1")
+    assert.ok(ui.all().some(surface => surface.name.includes("明文传输")))
+    ui.fill("Base URL", "HTTPS://llm.test/v1")
+    assert.equal(ui.all().some(surface => surface.name.includes("明文传输")), false)
+  } finally { ui.finish() }
+})
+test("CLM-B08: a saved keyless custom text model shows the configured placeholder and saves an empty Key", async () => {
+  const saved: PublicModel = { ...textModel, id: "00000000-0000-4000-8000-000000000104", provider: "custom", providerName: "本地供应商", name: "本地模型", endpoint: "http://192.0.2.10:11434/v1", modelId: "local-text", contextWindow: 0 }
+  const ui = editor("ModelConfigurationDialog", "ModelConfigurationDialog", { kind: "TEXT", model: saved, onClose() {} }, { models: [saved] })
+  try {
+    assert.equal(ui.find("API Key").element.props.value, "")
+    assert.equal(ui.find("API Key").element.props.placeholder, "已配置，留空保留原密钥")
+    assert.ok(ui.all().some(surface => surface.name.includes("明文传输")))
+    ui.click("保存模型"); await ui.settle()
+    assert.equal(ui.saves.length, 1); assert.equal(ui.saves[0].apiKey, ""); assert.equal(ui.saves[0].id, saved.id)
+  } finally { ui.finish() }
+})
+test("CLM-B10/B11: the connection test and a cleared Key both submit an empty Key for a custom text model", async () => {
+  const ui = editor("ModelConfigurationDialog", "ModelConfigurationDialog", { kind: "TEXT", onClose() {} }, { test: async () => ({ ok: true, modelId: "local-text", kind: "TEXT", verifiedAt: new Date().toISOString(), durationMs: 12, scope: "single-model" }) })
+  try {
+    customKeyless(ui, "http://127.0.0.1:11434/v1")
+    ui.click("测试连接"); await ui.settle()
+    assert.equal(ui.tests.length, 1); assert.equal(ui.testDrafts[0].apiKey, ""); assert.equal(ui.testDrafts[0].endpoint, "http://127.0.0.1:11434/v1")
+    ui.fill("API Key", "temporary-fixture"); assert.equal(ui.find("API Key").element.props.value, "temporary-fixture")
+    ui.fill("API Key", ""); ui.click("保存模型"); await ui.settle()
+    assert.equal(ui.saves.length, 1); assert.equal(ui.saves[0].apiKey, "")
   } finally { ui.finish() }
 })

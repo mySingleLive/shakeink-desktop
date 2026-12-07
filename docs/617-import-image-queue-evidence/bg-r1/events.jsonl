@@ -1,0 +1,8 @@
+{"at":"2026-12-04T09:11:13.954Z","event":"start-status","state":"active","total":278,"done":12,"skipped":0,"failed":0,"pending":266,"modelName":"受控图像端点（本机）","failures":[]}
+{"at":"2026-12-04T09:11:26.152Z","event":"progress-toast","texts":["正在后台生成《诡秘之主-原始文本》的导入图片 13 / 278\n空闲时逐张生成，生成的图片显示在对应面板。\n隐藏\n暂停"]}
+{"at":"2026-12-04T09:11:44.451Z","event":"probe-paused","lagP95":2,"lagMax":3,"tripP50":44,"tripP95":54,"samples":249,"trips":49}
+{"at":"2026-12-04T09:11:44.498Z","event":"resumed"}
+{"at":"2026-12-04T09:12:03.567Z","event":"probe-generating","lagP95":3,"lagMax":7,"tripP50":40,"tripP95":55,"samples":252,"trips":50,"requestsDuring":7}
+{"at":"2026-12-04T09:12:05.902Z","event":"closed","prompt":false,"exit":{"code":0,"signal":null},"closeMs":266}
+{"at":"2026-12-04T09:12:07.969Z","event":"restart-status","state":"active","total":278,"done":20,"skipped":0,"failed":0,"pending":258,"modelName":"受控图像端点（本机）","failures":[]}
+{"at":"2026-12-04T09:24:17.847Z","event":"readback","novelId":"cmx8r3zcv00709k6v82irwkbc","characters":139,"expected":278,"withAvatar":114,"withPortrait":114,"final":{"state":"none","total":0,"done":0,"skipped":0,"failed":0,"pending":0,"failures":[]},"finishToasts":["《诡秘之主-原始文本》导入图片已生成 228 张\n50 张因缺少外观描述或已有图片而跳过。\n隐藏\n暂停"],"secondRunMs":729878,"maxConcurrent":1,"requests":216,"root":"/Users/dt_flys/shakeink-test-roots/iiq-617"}

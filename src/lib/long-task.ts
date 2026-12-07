@@ -22,9 +22,12 @@ export class LongTaskQueue {
       else entry.resolve(this.grant())
     }
   }
-  acquire(signal?: AbortSignal): Promise<() => void> {
+  /** docs/617: background holders give their slot up when a foreground task has to wait. */
+  readonly background = new Set<() => void>()
+  acquire(signal?: AbortSignal, options: { background?: boolean } = {}): Promise<() => void> {
     if (signal?.aborted) return Promise.reject(signal.reason)
     if (this.active < this.limit) return Promise.resolve(this.grant())
+    if (!options.background) for (const stop of [...this.background]) stop()
     return new Promise((resolve, reject) => {
       const entry = { resolve, reject, signal, abort: () => { this.queue = this.queue.filter(item => item !== entry); reject(signal?.reason) } }
       this.queue.push(entry); signal?.addEventListener("abort", entry.abort, { once: true })
@@ -35,16 +38,18 @@ const shared = globalThis as typeof globalThis & { novelLongTasks?: { queue: Lon
 const runtime = shared.novelLongTasks ??= { queue: new LongTaskQueue(), context: new AsyncLocalStorage<boolean>() }
 export const longTaskQueue = runtime.queue
 export const runInsideLongTask = <T>(work: () => T) => runtime.context.run(true, work)
-export async function acquireLongTask(signal?: AbortSignal, limit?: number) {
+export async function acquireLongTask(signal?: AbortSignal, limit?: number, background?: () => void) {
   if (runtime.context.getStore()) return () => {}
   const releaseDatabase = retainDatabaseTask()
   try {
     longTaskQueue.setLimit(limit ?? (await getCostConfig()).maxConcurrentTasks)
-    const release = await longTaskQueue.acquire(signal)
-    return () => { release(); releaseDatabase() }
+    const release = await longTaskQueue.acquire(signal, { background: !!background })
+    if (background) longTaskQueue.background.add(background)
+    return () => { if (background) longTaskQueue.background.delete(background); release(); releaseDatabase() }
   } catch (error) { releaseDatabase(); throw error }
 }
-export async function withLongTask<T>(work: () => Promise<T>, signal?: AbortSignal) {
-  const release = await acquireLongTask(signal)
+/** `background` is called (once is enough) when a foreground task needs the slot; the work should then stop. */
+export async function withLongTask<T>(work: () => Promise<T>, signal?: AbortSignal, background?: () => void) {
+  const release = await acquireLongTask(signal, undefined, background)
   try { return await runInsideLongTask(work) } finally { release() }
 }

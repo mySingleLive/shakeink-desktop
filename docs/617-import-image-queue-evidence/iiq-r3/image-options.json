@@ -1,0 +1,10 @@
+{
+  "candidates": 131,
+  "selected": 131,
+  "avatar": true,
+  "portrait": true,
+  "note": "作品保存后，在后台空闲时为每个导入成功的角色各生成一张，不占用导入时间。勾选并开始导入即允许把外观描述发送给图像模型 受控图像端点（本机）；之后可在面板重新生成。",
+  "errorToasts": [],
+  "requestsBefore": 0,
+  "requestsAfter": 0
+}

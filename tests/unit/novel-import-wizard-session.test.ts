@@ -365,12 +365,14 @@ test('NIW-C60/C63: a review conflict opens the decision flow without rerunning t
 import {imageFake,imageModel,PNG,type Ai} from '../helpers/novel-import-wizard-fixture'
 import {buildCharacterImagePrompt} from '../../src/lib/character-image-prompt'
 import {readdir} from 'node:fs/promises'
+/** docs/617: sessions started before the background queue generate images while importing; these tests keep that path. */
+function legacy(f:Awaited<ReturnType<typeof fixture>>){const w=(f.controller as unknown as {session:ImportSession}).session.wizard!;delete w.imageQueueVersion}
 function withImages(f:Awaited<ReturnType<typeof fixture>>,fake=imageFake()){(f.options as {imageModel?:()=>Promise<typeof imageModel>}).imageModel=async()=>imageModel;(f.options as {generateImage?:unknown}).generateImage=fake.generate;return fake}
 const lookAi=(base:Ai):Ai=>async r=>r.intent==='entity'&&r.kind==='character'?entityResult(r,()=>({appearance:'清瘦',clothing:'青布长衫'})):base(r)
 test('NIW-C69/C70: images follow successful entities, at most two at once; none when unchecked',async()=>{
  const f=await fixture(filesF(),rosterAi());f.setAi(lookAi(f.handler()));const fake=withImages(f,imageFake({delay:30}))
  try{
-  await toRoster(f);await f.act('wizard-set-images',{avatar:true,portrait:true});await assert.rejects(f.act('wizard-next'),/允许/)
+  await toRoster(f);legacy(f);await f.act('wizard-set-images',{avatar:true,portrait:true});await assert.rejects(f.act('wizard-next'),/允许/)
   await f.act('wizard-next',{imageConsent:true});const v=await f.settle()
   const images=v.wizard!.tasks.filter(t=>t.kind==='image');assert.equal(images.length,6);assert.ok(images.every(t=>t.state==='done'&&t.dependsOn))
   assert.equal(fake.calls.length,6);assert.ok(fake.max<=2)
@@ -385,7 +387,7 @@ test('NIW-C73/C75/C76: image failures retry or skip without touching the entity;
  const base=f.handler();f.setAi(async r=>r.intent==='entity'&&r.kind==='character'?entityResult(r,():Record<string,string>=>entityName(r)==='顾三'?{}:{appearance:'清瘦',clothing:'青布长衫'}):base(r))
  const fake=withImages(f,imageFake({fail:p=>p.includes('林舟')&&once?(once=false,Error('IMAGE_TIMEOUT')):undefined}))
  try{
-  await toRoster(f);await f.act('wizard-set-images',{avatar:true});await f.act('wizard-next',{imageConsent:true});let v=await f.settle()
+  await toRoster(f);legacy(f);await f.act('wizard-set-images',{avatar:true});await f.act('wizard-next',{imageConsent:true});let v=await f.settle()
   const name=(t:{candidateId?:string})=>v.wizard!.candidates.character!.find(c=>c.id===t.candidateId)?.name
   const gu=v.wizard!.tasks.find(t=>t.kind==='image'&&name(t)==='顾三')!;assert.equal(gu.state,'failed');assert.equal(gu.error,'缺少外观描述')
   const lin=v.wizard!.tasks.find(t=>t.kind==='image'&&name(t)==='林舟')!;assert.equal(lin.state,'failed')
@@ -400,7 +402,7 @@ test('NIW-C73/C75/C76: image failures retry or skip without touching the entity;
 test('NIW-C77: oversized or malformed images fail and are not staged',async()=>{
  const f=await fixture(filesF(),rosterAi());f.setAi(lookAi(f.handler()));withImages(f,imageFake({bytes:Buffer.from('<html>'),mime:'image/png'}))
  try{
-  await toRoster(f);await f.act('wizard-set-images',{avatar:true});await f.act('wizard-next',{imageConsent:true});const v=await f.settle()
+  await toRoster(f);legacy(f);await f.act('wizard-set-images',{avatar:true});await f.act('wizard-next',{imageConsent:true});const v=await f.settle()
   assert.ok(v.wizard!.tasks.filter(t=>t.kind==='image').every(t=>t.state==='failed'))
   assert.deepEqual((await readdir(join(f.root,'novel-imports',v.id,'images')).catch(()=>[])).filter(n=>!n.startsWith('.')),[])
  }finally{await f.dispose()}
@@ -408,7 +410,7 @@ test('NIW-C77: oversized or malformed images fail and are not staged',async()=>{
 test('NIW-C80/C81: thumbnails read back the staged bytes; discard removes the image directory',async()=>{
  const f=await fixture(filesF(),rosterAi());f.setAi(lookAi(f.handler()));withImages(f)
  try{
-  await toRoster(f);await f.act('wizard-set-images',{avatar:true});await f.act('wizard-next',{imageConsent:true});const v=await f.settle()
+  await toRoster(f);legacy(f);await f.act('wizard-set-images',{avatar:true});await f.act('wizard-next',{imageConsent:true});const v=await f.settle()
   const t=v.wizard!.tasks.find(t=>t.kind==='image'&&t.state==='done')!
   const read=await f.controller.act({type:'wizard-read-image',id:v.id,taskId:t.id});assert.equal(read.image?.mime,'image/png');assert.deepEqual(Buffer.from(read.image!.bytes),PNG)
   await assert.rejects(f.controller.act({type:'wizard-read-image',id:v.id,taskId:'i-0000000000000000-avatar'}))
@@ -454,7 +456,7 @@ test('NIW-C72/F14: a rejected wizard action leaves no in-memory change behind',a
   await toRoster(f)
   const first=(await f.journal()).wizard!.candidates.character![0]
   const many=Array.from({length:60},(_,i)=>({...first,id:'c-'+(0x1000+i).toString(16).padStart(16,'0'),name:'人'+i}))
-  const c=await injectJournalEdit(f,j=>{j.wizard!.candidates.character=many})
+  const c=await injectJournalEdit(f,j=>{j.wizard!.candidates.character=many;delete j.wizard!.imageQueueVersion})
   try{
    let v=(await c.act({type:'current'})).view!
    await assert.rejects(c.act({type:'wizard-set-images',id:v.id,revision:v.revision,avatar:true,portrait:true}),/200 MiB/)
@@ -608,7 +610,7 @@ test('NIW-C47/F4: a changed source during import stops all requests and fails th
 test('NIW-C16b/F16: closing the app aborts image generation instead of waiting for it',async()=>{
  const f=await fixture(filesF(),rosterAi());f.setAi(lookAi(f.handler()));const fake=withImages(f,imageFake({delay:5000}))
  try{
-  await toRoster(f);await f.act('wizard-set-images',{avatar:true});await f.act('wizard-next',{imageConsent:true})
+  await toRoster(f);legacy(f);await f.act('wizard-set-images',{avatar:true});await f.act('wizard-next',{imageConsent:true})
   for(let i=0;i<400&&!fake.calls.length;i++)await sleep(5);assert.ok(fake.calls.length>0)
   const t0=Date.now();await f.controller.close();assert.ok(Date.now()-t0<2000,`close took ${Date.now()-t0} ms`)
  }finally{await rm(f.root,{recursive:true,force:true});await rm(f.target,{recursive:true,force:true})}
@@ -660,7 +662,7 @@ test('NIW-C36/F13: after a restart at step 10 resume without consent waits and n
 test('NIW-C82/F13: image permission is revoked on restart and can be given again on resume',async()=>{
  const f=await fixture(filesF(),rosterAi());f.setAi(lookAi(f.handler()));withImages(f,imageFake({delay:3000}))
  try{
-  await toRoster(f);await f.act('wizard-set-images',{avatar:true});await f.act('wizard-next',{imageConsent:true})
+  await toRoster(f);legacy(f);await f.act('wizard-set-images',{avatar:true});await f.act('wizard-next',{imageConsent:true})
   for(let i=0;i<400;i++){if((await f.view()).wizard!.tasks.some(t=>t.kind==='image'&&t.state==='running'))break;await sleep(5)}
   const v=await f.view();assert.ok(v.wizard!.imageGrants.character,'image permission given before restart');assert.ok(v.wizard!.tasks.some(t=>t.kind==='image'&&t.state==='running'))
   // Restarting deletes the unsaved draft, so its image permission and staged images go with it.
@@ -938,5 +940,26 @@ test('NIW-C69b: background roster broadcasts keep the default image model, so im
   const roster=pushed.filter((v):v is ImportView=>!!v?.wizard&&v.wizard.step==='detect-char');assert.ok(roster.length>0,'roster step was broadcast')
   assert.ok(roster.every(v=>v.models.image?.id===imageModel.id),'every broadcast view names the image model')
   f.setImageModel(undefined);assert.equal((await f.view()).models.image,undefined,'a removed image model disappears on the next request')
+ }finally{await f.dispose()}
+})
+test('NIW-C69c: an image model configured while the wizard is open is pushed without any wizard action',async()=>{
+ const f=await fixture(filesF(),rosterAi());const pushed:(ImportView|null)[]=[];(f.options as {changed?:(v:ImportView|null)=>void}).changed=v=>pushed.push(v)
+ let issue:'unselected'|'disabled'|undefined='unselected';(f.options as {imageModelIssue?:()=>Promise<typeof issue>}).imageModelIssue=async()=>issue
+ try{
+  await toTree(f);await f.act('wizard-next',{consent:true});const before=await f.settle()
+  assert.equal(before.models.image,undefined);assert.equal(before.models.imageIssue,'unselected','an added but unselected model is named as such')
+  const revision=before.revision,count=pushed.length
+  f.setImageModel(imageModel);issue=undefined;await f.controller.imageModelChanged()
+  const next=pushed.slice(count).at(-1);assert.ok(next?.wizard,'the change is pushed to the open wizard')
+  assert.equal(next.models.image?.id,imageModel.id);assert.equal(next.models.imageIssue,undefined);assert.equal(next.revision,revision,'no session write')
+  await f.act('wizard-set-images',{avatar:true,portrait:true});assert.ok((await f.view()).wizard!.images.portrait,'the options can be ticked')
+  // A read action refreshes the cache and its view is dropped by the renderer; the settings push is still delivered.
+  f.setImageModel(undefined);issue='disabled';const v0=await f.view();await f.controller.act({type:'read-source',id:v0.id,fileId:v0.files[0].id})
+  const n=pushed.length;await f.controller.imageModelChanged();const off=pushed.slice(n).at(-1)
+  assert.ok(off?.wizard,'pushed even when a read already refreshed the cache');assert.equal(off.models.image,undefined);assert.equal(off.models.imageIssue,'disabled')
+  // The author is told the precise reason, and can still untick an option chosen before the model went away.
+  await assert.rejects(f.act('wizard-next',{imageConsent:true}),/默认文生图模型已停用/);issue='unselected'
+  await assert.rejects(f.act('wizard-set-images',{avatar:true}),/尚未选择默认文生图模型/)
+  await f.act('wizard-set-images',{avatar:false,portrait:false});const unticked=await f.view();assert.equal(unticked.wizard!.images.avatar,false);assert.equal(unticked.wizard!.images.portrait,false)
  }finally{await f.dispose()}
 })

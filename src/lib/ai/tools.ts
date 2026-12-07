@@ -48,6 +48,7 @@ import { mapPlaceholderSaveOptions } from "@/lib/services/map-placeholder"
 import * as subAgentRunService from "@/lib/services/subagent-run"
 import * as stageService from "@/lib/services/stage"
 import { createStoryWorkflowTools } from "./story-workflow-tools"
+import { protectMessage } from "./context-protection"
 import { getStoryWorkflow, reviewStoryCheckpoint, recordInstanceLoopEvidence } from "@/lib/services/story-workflow"
 import * as textCommentService from "@/lib/services/text-comment"
 import * as themeService from "@/lib/services/theme"
@@ -2571,6 +2572,24 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
         } catch (err) {
           return fail(err)
         }
+      },
+    }),
+
+    getConversationEvidence: tool({
+      description:
+        "回读本会话因上下文预算被归档的作者原话与操作回执原文。不带参数时返回最近若干条；传 ids 时精确回读（只允许本轮已归档的 ID，跨会话一律拒绝）。",
+      inputSchema: z.object({ ids: z.array(z.string().min(1)).max(20).optional(), limit: z.number().int().min(1).max(20).optional() }),
+      execute: async ({ ids, limit }) => {
+        try {
+          const scope = currentChatExecution()
+          const allowed = scope?.archivedEvidenceIds ?? []
+          if (!scope || !allowed.length) return fail("本轮没有可回读的归档记录")
+          const wanted = (ids?.length ? ids : allowed.slice(-(limit ?? 5))).filter(id => allowed.includes(id))
+          if (!wanted.length) return fail("只能回读本会话本轮已归档的记录")
+          const rows = await prisma.message.findMany({ where: { id: { in: wanted }, conversationId: scope.conversationId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] })
+          const evidence = rows.flatMap(row => { const entry = protectMessage(row); return entry ? [{ id: entry.id, text: entry.text.slice(0, 4000) }] : [] })
+          return { ok: true, evidence, missing: wanted.filter(id => !rows.some(row => row.id === id)) }
+        } catch (err) { return fail(err) }
       },
     }),
   }

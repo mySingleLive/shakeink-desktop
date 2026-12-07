@@ -101,14 +101,14 @@ export function estimateStoredMessage(
  * @returns splitIndex — [0, splitIndex) 待收编进摘要，[splitIndex, end) 原文保留；
  *          保底 MIN_RECENT_MESSAGES 条原文（当前用户消息必须逐字在场）。
  */
-export function planSplit(messageTokens: number[], recentBudget: number): number {
+export function planSplit(messageTokens: number[], recentBudget: number, minRecent = MIN_RECENT_MESSAGES): number {
   const n = messageTokens.length
   let sum = 0
   let split = n
   for (let i = n - 1; i >= 0; i--) {
     const kept = n - split
-    // 已保够 MIN_RECENT_MESSAGES 条原文后，再加一条会超预算即停（保底条数优先于预算）
-    if (kept >= MIN_RECENT_MESSAGES && sum + messageTokens[i] > recentBudget) break
+    // 已保够 minRecent 条原文后，再加一条会超预算即停（保底条数优先于预算）
+    if (kept >= minRecent && sum + messageTokens[i] > recentBudget) break
     sum += messageTokens[i]
     split = i
   }

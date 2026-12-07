@@ -112,8 +112,13 @@ test("DESK-M13: persist before publishing authorization; rejected/failed drafts 
   saved = await repo.saveModel(1, { ...draft, id, apiKey: "replacement-fixture" })
   assert.equal(saved.models[0].authRevision, 2); assert.equal(events.length, 2)
   assert.deepEqual(events, [{ revision: 1, diskRevision: 1 }, { revision: 2, diskRevision: 2 }])
-  await assert.rejects(repo.saveModel(saved.revision, { ...draft, id, endpoint: "https://other.test/v1", apiKey: "" }), /Key/)
-  assert.equal((await repo.read()).revision, saved.revision)
+  // CLM-U25: a changed endpoint never inherits the prior Key; the new authorization is keyless.
+  const moved = await repo.saveModel(saved.revision, { ...draft, id, endpoint: "https://other.test/v1", apiKey: "" })
+  assert.equal(moved.models[0].authRevision, 3)
+  assert.equal(JSON.parse(await readFile(path, "utf8")).value.models[0].encryptedKey, "")
+  assert.equal(await repo.keyFor(id, 3), "")
+  await assert.rejects(repo.saveModel(moved.revision, { ...draft, id, provider: "deepseek", endpoint: "https://api.deepseek.com", apiKey: "" }), /Key/)
+  assert.equal((await repo.read()).revision, moved.revision)
 }))
 
 test("DESK-M12: even short local endpoint keys never appear in a public mask", () => fixture(async path => {
@@ -171,9 +176,15 @@ test("DESK-A02/M13: compatible model switches and empty-key edits preserve crede
   assert.equal(await reopened.keyFor(c, original.authRevision), draft.apiKey)
   assert.equal(JSON.parse(await readFile(path, "utf8")).value.models[1].encryptedKey, original.encryptedKey)
   const before = await readFile(path, "utf8"); const eventCount = published.length
-  for (const change of [{ provider: "other" }, { protocol: "anthropic" as const }, { endpoint: "https://other.test/v1" }, { kind: "IMAGE" as const }]) {
+  for (const change of [{ provider: "other" }, { kind: "IMAGE" as const }]) {
     await assert.rejects(reopened.saveModel(saved.revision, { ...draft, id: c, modelId: "C", apiKey: "", ...change }), /Key/)
     assert.equal(await readFile(path, "utf8"), before); assert.equal(published.length, eventCount)
+  }
+  // CLM-U27: a custom text model may change protocol or endpoint into a new keyless authorization.
+  for (const change of [{ protocol: "anthropic" as const }, { endpoint: "https://other.test/v1" }]) {
+    saved = await reopened.saveModel(saved.revision, { ...draft, id: c, modelId: "C", apiKey: "", ...change })
+    assert.equal(JSON.parse(await readFile(path, "utf8")).value.models.find((model: { id: string }) => model.id === c).encryptedKey, "")
+    assert.equal(await reopened.keyFor(c, saved.models.find(model => model.id === c)!.authRevision), "")
   }
 }))
 
@@ -208,4 +219,78 @@ test("DESK-A03: disabling preserves default reference; deleting atomically clear
   assert.equal(saved.settings.agent.textModelId, null); assert.equal(saved.settings.agent.reviewModelId, null)
   assert.deepEqual(removed, [id]); assert.equal(saved.models.length, 0)
   assert.deepEqual((await new ModelRepository(path, protection, { replace() {}, remove() {} }).read()).settings.agent, saved.settings.agent)
+}))
+
+const keyless = { ...draft, apiKey: "" }
+test("CLM-U20/U21: a custom text model saves without a Key on http or https and never exposes a secret field", () => fixture(async path => {
+  const repo = new ModelRepository(path, protection, { replace() {}, remove() {} })
+  for (const [index, endpoint] of ["http://192.0.2.10:11434/v1", "https://llm.test/v1"].entries()) {
+    const saved = await repo.saveModel(index, { ...keyless, endpoint, modelId: `local-${index}` })
+    assert.equal(JSON.parse(await readFile(path, "utf8")).value.models[index].encryptedKey, "")
+    assert.equal(saved.models[index].keyMask, "••••••••")
+    assert.equal("encryptedKey" in saved.models[index], false)
+    assert.equal(await repo.keyFor(saved.models[index].id, saved.models[index].authRevision), "")
+  }
+}))
+
+test("CLM-U22/U23/U32/U33/U35: image models, presets, unreadable endpoints and missing OS protection keep their rules", () => fixture(async path => {
+  const repo = new ModelRepository(path, protection, { replace() {}, remove() {} })
+  await assert.rejects(repo.saveModel(0, { ...keyless, kind: "IMAGE", endpoint: "https://image.test/v1" }), /Key/)
+  await assert.rejects(repo.saveModel(0, { ...keyless, provider: "deepseek", endpoint: "https://api.deepseek.com" }), /Key/)
+  await assert.rejects(repo.saveModel(0, { ...keyless, kind: "IMAGE", endpoint: "http://192.0.2.10/v1" }), /HTTPS.*本机回环/)
+  await assert.rejects(repo.saveModel(0, { ...keyless, endpoint: "ftp://x/v1" }), /http\(s\):\/\/.*账号密码/)
+  await assert.rejects(readFile(path), { code: "ENOENT" })
+  const unavailable = new ModelRepository(path, { ...protection, isEncryptionAvailable: () => false }, { replace() {}, remove() {} })
+  await assert.rejects(unavailable.saveModel(0, keyless), /保护|加密/)
+}))
+
+test("CLM-U24–U27: a changed scope never inherits the prior Key; an unchanged scope keeps it", () => fixture(async path => {
+  const repo = new ModelRepository(path, protection, { replace() {}, remove() {} })
+  const first = await repo.saveModel(0, { ...draft, modelId: "A" }); const id = first.models[0].id
+  const moved = await repo.saveModel(first.revision, { ...draft, id, endpoint: "http://192.0.2.10:8080/v1", apiKey: "" })
+  assert.equal(moved.models[0].authRevision, 2)
+  assert.equal(JSON.parse(await readFile(path, "utf8")).value.models[0].encryptedKey, "")
+  assert.equal(await repo.keyFor(id, 2), "")
+  await assert.rejects(repo.keyFor(id, 1), /授权/)
+  const protocol = await repo.saveModel(moved.revision, { ...draft, id, protocol: "anthropic", apiKey: "" })
+  assert.equal(protocol.models[0].authRevision, 3); assert.equal(await repo.keyFor(id, 3), "")
+  const keyed = await repo.saveModel(protocol.revision, { ...draft, id, apiKey: "second-fixture-key" })
+  assert.equal(await repo.keyFor(id, keyed.models[0].authRevision), "second-fixture-key")
+  const renamed = await repo.saveModel(keyed.revision, { ...draft, id, name: "改名", apiKey: "" })
+  assert.equal(renamed.models[0].authRevision, keyed.models[0].authRevision)
+  assert.equal(await repo.keyFor(id, renamed.models[0].authRevision), "second-fixture-key")
+}))
+
+test("CLM-U28–U30: a keyless model reads without OS protection, survives reopen and keeps authorization boundaries", () => fixture(async path => {
+  const repo = new ModelRepository(path, protection, { replace() {}, remove() {} })
+  const saved = await repo.saveModel(0, keyless); const id = saved.models[0].id
+  const unavailable = new ModelRepository(path, { ...protection, isEncryptionAvailable: () => false }, { replace() {}, remove() {} })
+  assert.equal(await unavailable.keyFor(id, 1), ""); assert.equal(await unavailable.revealKey(id), "")
+  await assert.rejects(unavailable.keyFor(id, 2), /授权/)
+  await assert.rejects(unavailable.revealKey("00000000-0000-4000-8000-000000000099"), /不存在/)
+  await assert.rejects(unavailable.saveModel(saved.revision, { ...keyless, id, name: "改名" }), /保护|加密/)
+  const reopened = new ModelRepository(path, protection, { replace() {}, remove() {} })
+  const opened = await reopened.initialize()
+  assert.equal(opened.models.length, 1); assert.equal(opened.models[0].id, id)
+  assert.deepEqual((await readdir(join(path, ".."))).filter(name => name.includes("corrupt")), [])
+  const disabled = await reopened.saveModel(opened.revision, { ...keyless, id, enabled: false })
+  await assert.rejects(reopened.keyFor(id, disabled.models[0].authRevision), /授权/)
+  assert.equal(await reopened.revealKey(id), "")
+  const restored = await reopened.saveModel(disabled.revision, { ...draft, id, enabled: true })
+  assert.equal(await reopened.keyFor(id, restored.models[0].authRevision), draft.apiKey)
+}))
+
+test("CLM-U31: an existing keyed state file still opens unchanged after the schema relaxation", () => fixture(async path => {
+  const repo = new ModelRepository(path, protection, { replace() {}, remove() {} })
+  const saved = await repo.saveModel(0, draft); const before = await readFile(path, "utf8")
+  const reopened = await new ModelRepository(path, protection, { replace() {}, remove() {} }).initialize()
+  assert.equal(reopened.revision, saved.revision); assert.equal(await readFile(path, "utf8"), before)
+  assert.equal(await new ModelRepository(path, protection, { replace() {}, remove() {} }).keyFor(saved.models[0].id, 1), draft.apiKey)
+}))
+
+test("CLM-U34: published authorization records carry the provider", () => fixture(async path => {
+  const published: { id: string; provider: string }[] = []
+  const repo = new ModelRepository(path, protection, { replace(model) { published.push({ id: model.id, provider: model.provider }) }, remove() {} })
+  const saved = await repo.saveModel(0, keyless)
+  assert.deepEqual(published, [{ id: saved.models[0].id, provider: "custom" }])
 }))

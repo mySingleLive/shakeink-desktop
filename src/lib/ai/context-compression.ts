@@ -14,6 +14,7 @@ import { streamText, type LanguageModel } from "ai"
 import type { AIModel, Conversation, Message } from "@/generated/prisma/client"
 import {
   DIGEST_CHUNK_TOKENS,
+  MIN_RECENT_MESSAGES,
   TARGET_RATIO,
   TRIGGER_RATIO,
   effectiveBudget,
@@ -25,7 +26,8 @@ import {
 } from "@/lib/ai/context-budget"
 import { compactInput, storedWriteCalls, type StoredToolCall } from "@/lib/ai/chat"
 import { prisma } from "@/lib/db"
-import { ContextBudgetError, compactCompletedCall, protectMessage, protectionSection, type ProtectedContext } from "./context-protection"
+import { ContextBudgetError, compactCompletedCall, protectMessage, protectionSection, type ArchivedEvidence, type ProtectedContext } from "./context-protection"
+import { detectPromptTruncation, safeInputBudget } from "./local-budget"
 import { currentChatExecution } from "@/lib/chat-execution"
 import { waitWithAbort } from "@/lib/abortable-stream"
 import { getMaxNetworkRetries, runWithNetworkRetry } from "./network-retry"
@@ -53,6 +55,14 @@ export interface ManageContextInput {
   costBudgetTokens?: number
   extraTokens?: number
   protectedContext?: ProtectedContext[]
+  /** 本轮被归档的原话/回执引用与总数（docs/621 C6.4）。 */
+  archived?: { rows: ArchivedEvidence[]; total: number }
+  /** 本地（自定义文本）模型：预算改用 safeInputBudget，并允许更激进的保底条数。 */
+  local?: boolean
+  /** 是否走 ollama 原生路径（半窗悬崖判据可用）。 */
+  native?: boolean
+  /** 小窗口下把「至少保留最近原文条数」从 4 放宽到 2（当前用户消息永远逐字保留）。 */
+  minRecent?: number
   /** 每次摘要调用一报告用量就记账，后续安全校验/持久化失败也不会漏记。 */
   onCompactUsage?: (usage: CompactUsage) => Promise<void>
   validateFinal?: (system: string, messages: Message[]) => number
@@ -165,12 +175,12 @@ export async function manageConversationContext(
   const contextWindow = modelRecord.contextWindow
   const k = calibrationFactor(conversation)
   const extra = input.extraTokens ?? 0
-  const safetyBudget = effectiveBudget(contextWindow) - Math.ceil(k * extra)
+  const safetyBudget = (input.local ? safeInputBudget(contextWindow, k) : effectiveBudget(contextWindow)) - Math.ceil(k * extra)
   const budget = Math.min(safetyBudget, (input.costBudgetTokens ?? Infinity) - Math.ceil(k * extra))
   if (safetyBudget <= 0) throw new ContextBudgetError()
   const oldSummary = conversation.summary ?? ""
   const protectedEntries = input.protectedContext ?? history.flatMap(message => { const entry = protectMessage(message); return entry ? [entry] : [] })
-  const protect = (value: string, messages: Message[]) => value + protectionSection(protectedEntries, new Set(messages.map(message => message.id)))
+  const protect = (value: string, messages: Message[]) => value + protectionSection(protectedEntries, new Set(messages.map(message => message.id)), input.archived)
   /**
    * 校准系数（context-budget.ts）：估算器是纯启发式，实测各模型对中文的真实计量可达
    * 估算的 0.7~2 倍——用上一轮「首步实际输入 ÷ 发送前估算」校准本轮，全部预算比较
@@ -209,7 +219,7 @@ export async function manageConversationContext(
     budget * TARGET_RATIO - (systemTokens - Math.ceil(k * estimateTokens(oldSummary))) -
       maxSummaryTokens(contextWindow)
   )
-  let split = planSplit(liveTokens, recentBudget)
+  let split = planSplit(liveTokens, recentBudget, input.minRecent ?? MIN_RECENT_MESSAGES)
   // 保留段从作者消息开始；防止供应商适配丢弃开头的助手工具/答复。
   while (split > 0 && live[split]?.role !== "USER") split--
   const toCompress = live.slice(0, split)
@@ -250,14 +260,23 @@ export async function manageConversationContext(
       usage.input += result.usage.inputTokens ?? 0
       usage.output += result.usage.outputTokens ?? 0
       if (result.usage.inputTokens !== undefined || result.usage.outputTokens !== undefined) await input.onCompactUsage?.({ input: result.usage.inputTokens ?? 0, output: result.usage.outputTokens ?? 0 })
+      // 摘要同样受窗口保护：超预算或被服务端静默截断都不得落库（docs/621 C6.5 / C4）。
+      if (input.local) {
+        const digestPrompt = buildSummarizePrompt(prevSummary, digest, maxChars)
+        if (estimateTokens(digestPrompt) > safeInputBudget(contextWindow, k)) throw new Error("摘要输入超出本地模型安全预算")
+        const actual = result.usage.inputTokens ?? 0
+        if (detectPromptTruncation({ estimate: estimateTokens(digestPrompt), calibration: k, actual, window: contextWindow, local: true, native: input.native === true })) throw new Error("摘要提示被服务端静默截断")
+      }
       if (result.finishReason === "length" || result.finishReason === "error") throw new Error("摘要未完整生成")
       return result.text
     })
 
   try {
     // 摘要字数与分块上限按校准换算回估算/字符尺度（摘要器与对话同模型，真实口径一致）
-    const maxChars = Math.max(300, Math.floor(maxSummaryTokens(contextWindow) / k))
-    const chunkCap = Math.max(2000, Math.floor(DIGEST_CHUNK_TOKENS / k))
+    const summaryTokens = input.local ? Math.min(maxSummaryTokens(contextWindow), Math.floor(safetyBudget * 0.25)) : maxSummaryTokens(contextWindow)
+    const maxChars = Math.max(300, Math.floor(summaryTokens / k))
+    // 摘要分块上限按窗口缩放：固定 20000 在小窗口下必然超出 safetyBudget，压缩路径会直接抛错（docs/621 C6.5）。
+    const chunkCap = Math.max(2000, Math.min(DIGEST_CHUNK_TOKENS, Math.floor(safetyBudget * 0.5 / k)))
     let newSummary = oldSummary
     const chunks = chunkDigest(renderDigest(toCompress), chunkCap)
     // 一轮最多三次摘要，避免长历史无限精炼。原记录继续受硬预算保护。

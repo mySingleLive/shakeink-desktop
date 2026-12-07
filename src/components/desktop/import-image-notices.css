@@ -1,0 +1,30 @@
+/* docs/619: bottom-right import-image notices. Colours are the shared --desktop-toast-* tokens (desktop.css). */
+.iin-dock{position:fixed;right:16px;z-index:40;display:flex;flex-direction:column-reverse;align-items:flex-end;gap:8px;pointer-events:none;transition:bottom .2s ease}
+.iin-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.iin-card{position:relative;overflow:hidden;pointer-events:auto;box-sizing:border-box;background:var(--desktop-toast-surface);color:var(--desktop-toast-text);border:1px solid var(--desktop-toast-border);border-radius:12px;box-shadow:var(--desktop-toast-shadow);transition:width .24s cubic-bezier(.3,.7,.2,1),height .24s cubic-bezier(.3,.7,.2,1),border-radius .24s ease}
+.iin-card[data-collapsed]{border-radius:14px}
+/* Title on its own line; description and buttons side by side below it (user 2026-12-07). */
+.iin-full{position:relative;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:14px 16px;transition:opacity .14s ease}
+.iin-card[data-collapsed] .iin-full{opacity:0}
+.iin-title{padding-right:28px;font-size:14px;font-weight:500;line-height:22px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.iin-collapse{position:absolute;top:10px;right:10px;display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:7px;background:none;color:var(--desktop-toast-description);cursor:pointer}
+.iin-collapse:hover{background:var(--desktop-toast-button);color:var(--desktop-toast-text)}
+.iin-collapse svg{width:18px;height:18px}
+.iin-row{display:flex;align-items:center;gap:12px;min-width:0}
+.iin-description{flex:1 1 0;min-width:0;font-size:13px;line-height:20px;color:var(--desktop-toast-description);overflow-wrap:anywhere}
+.iin-actions{display:flex;gap:8px;margin-left:auto;flex-shrink:0}
+.iin-button{min-height:32px;padding:5px 11px;border:1px solid var(--desktop-toast-button-border);border-radius:7px;background:var(--desktop-toast-button);color:var(--desktop-toast-text);font:inherit;font-size:13px;font-weight:500;line-height:20px;cursor:pointer}
+.iin-button:hover{background:var(--desktop-toast-button-hover)}
+.iin-button:focus-visible,.iin-collapse:focus-visible{outline:2px solid var(--desktop-toast-info);outline-offset:2px}
+/* The card clips its content (overflow:hidden), so the pill's ring is drawn inside it. */
+.iin-pill:focus-visible{outline:2px solid var(--desktop-toast-info);outline-offset:-3px;border-radius:13px}
+.iin-pill{position:absolute;inset:0;display:flex;align-items:center;gap:6px;padding:0 10px 0 4px;border:0;background:none;color:var(--desktop-toast-text);font:inherit;font-size:12px;line-height:1;white-space:nowrap;cursor:pointer;opacity:0;transition:opacity .14s ease}
+.iin-card[data-collapsed] .iin-pill{opacity:1;transition-delay:.1s}
+.iin-card[data-collapsed]:hover{border-color:color-mix(in srgb,var(--primary) 45%,var(--desktop-toast-border))}
+.iin-pill-text{font-weight:500;font-variant-numeric:tabular-nums}
+.iin-ring{position:relative;width:20px;height:20px;flex:none;color:var(--primary)}
+.iin-ring svg{position:absolute;inset:0;width:20px;height:20px;transform:rotate(-90deg);fill:none;stroke-width:2}
+.iin-ring .iin-ring-track{stroke:color-mix(in srgb,var(--primary) 20%,transparent)}
+.iin-ring .iin-ring-value{stroke:currentColor;stroke-linecap:round}
+.iin-ring>svg:last-child{inset:5px;width:10px;height:10px;transform:none;stroke-width:2.4}
+@media (prefers-reduced-motion:reduce){.iin-dock,.iin-card,.iin-full,.iin-pill{transition:none!important}}

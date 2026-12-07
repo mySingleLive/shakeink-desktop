@@ -23,7 +23,8 @@
 
 /* Approved notification surfaces are local to the final Sonner theme, including
    an explicit caller theme. Keep global theme and other overlay tokens intact. */
-.desktop-toaster[data-sonner-toaster][data-sonner-theme="light"] {
+.desktop-toaster[data-sonner-toaster][data-sonner-theme="light"],
+:root:not(.ink) .iin-dock {
   --desktop-toast-surface:#fcf8ee; --desktop-toast-text:#2b251b; --desktop-toast-description:#74664f;
   --desktop-toast-border:#d8cba6; --desktop-toast-shadow:0 8px 24px -8px rgba(96,74,38,.18);
   --desktop-toast-button:#f2ecdd; --desktop-toast-button-hover:#e9dfc8; --desktop-toast-button-border:#d8cba6;
@@ -33,7 +34,8 @@
   --desktop-toast-error:#b84b42; --desktop-toast-error-surface:#f7e4df;
   --desktop-toast-loading:#68778a; --desktop-toast-loading-surface:#eceef1;
 }
-.desktop-toaster[data-sonner-toaster][data-sonner-theme="dark"] {
+.desktop-toaster[data-sonner-toaster][data-sonner-theme="dark"],
+.ink .iin-dock {
   --desktop-toast-surface:#211c19; --desktop-toast-text:#ece7e1; --desktop-toast-description:#b5a99f;
   --desktop-toast-border:#4b4039; --desktop-toast-shadow:0 8px 24px -8px rgba(0,0,0,.6);
   --desktop-toast-button:#322b25; --desktop-toast-button-hover:#42382f; --desktop-toast-button-border:#55483f;

@@ -1,5 +1,9 @@
 # UI 批准与实施边界
 
+<!-- USER-2026-12-07-CUSTOM-LOCAL-LLM BEGIN -->
+> **2026-12-07 用户指令：自定义文本模型接入本地部署 LLM。** 目标：自定义 LLM 模型支持本地部署的模型接口；支持 HTTP（非 HTTPS）协议的 baseURL；可在本地电脑安装 ollama + 小参数开源 LLM 做 E2E。已确认决策：① 任意 http 主机放行，对话框在 http 时提示明文传输；② 自定义文本模型 API Key 可留空，保存后仍以占位符形式展示（实际为空）。范围仅「自定义供应商 + TEXT」，预设供应商与文生图不变；更换供应商/协议/端点/类别且未输入新 Key 时新授权一律无 Key，不沿用旧 Key。此指令覆盖本文与 `docs/02-product-design.md` 中「HTTP 仅本机回环」「Key 必填」的旧约束（同一要求以后者为准）。调研与方案 `docs/620-custom-local-llm-research.md`（独立审核 `docs/620-custom-local-llm-research-review.md`），用例 `docs/620-custom-local-llm-test-cases.md`（独立审核 `docs/620-custom-local-llm-test-cases-review.md`），验证 `docs/620-custom-local-llm-verification.md`。本条不代表实现或验收已完成。
+<!-- USER-2026-12-07-CUSTOM-LOCAL-LLM END -->
+
 <!-- USER-2026-11-29-WORLDLINE-CANVAS-POLISH BEGIN -->
 > **2026-11-29 用户「UI 设计通过，可以按图中的配置进行代码实现」，批准世界线时间线画布美化（docs/614）。** 来源为 `docs/614-worldline-canvas-polish-research.md` 与 `design/worldline-canvas-polish/index.html`（第 5 轮）。批准配置：① 背景标点开，**圆点**，家族框**不**遮住标点；② 事件刻度开，**仅关键**（重要程度 3）；③ 卡片阴影开，**标准档**（不用「更强」）；④ 刻度延伸线开。附加约束（审核各轮）：阴影只用中性投影，不得有彩色外发光、内发光或亮边；阴影作用于时间线卡片（含悬停加深、选中/悬停外圈叠加、层叠父事件下层纸片）及子事件已展开的家族框外沿，事件表格与时间点不变；玄墨「禁投影」约定对时间线卡片与家族框开例外，其他界面不变；刻度延伸线为 1px 背景虚线，从标尺下沿纵向贯穿画布，位于时期条与时间轴之下（时期条改为不透明同色）；悬停标尺刻度日期时，该日期与其延伸线同时高亮（中性前景色，区别于事件色的悬停胶囊）；背景标点格距为相邻刻度像素间距的整数等分（约 40px），每条刻度线上都有一列标点，平移、缩放后保持对齐。审核开关栏与示例数据不进入产品。按技术方案及独立审核 → 用例及独立审核 → TDD/code review → 真实 Electron 验证继续；批准不代表实现或测试通过。
 <!-- USER-2026-11-29-WORLDLINE-CANVAS-POLISH END -->

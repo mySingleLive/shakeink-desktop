@@ -9,7 +9,12 @@ import { AUTO_CONTINUATION_MESSAGE, hasUnexecutedDeclaration, MAX_AUTO_CONTINUAT
 import { NextResponse } from "next/server"
 import type { Prisma } from "@/generated/prisma/client"
 import { buildChatSystemPrompt, sanitizeModelMessages, toModelMessages, turnFormatReminder, withTurnReminder } from "@/lib/ai/chat"
-import { HISTORY_LOAD_LIMIT, calibrationFactor, estimateTokens } from "@/lib/ai/context-budget"
+import { HISTORY_LOAD_LIMIT, calibrationFactor, effectiveBudget, estimateTokens } from "@/lib/ai/context-budget"
+import { detectPromptTruncation, safeInputBudget } from "@/lib/ai/local-budget"
+import { CHAT_SYSTEM_CURRENT } from "@/lib/prompts/chat-system"
+import { CHAT_SYSTEM_COMPACT_CURRENT } from "@/lib/prompts/chat-system-compact"
+import { STORY_WORKFLOW_COMPACT_PROMPT } from "@/lib/prompts/story-workflow-compact"
+import { STORY_WORKFLOW_PROMPT } from "@/lib/prompts/story-workflow"
 import { loadContextProtection } from "@/lib/ai/context-protection"
 import { buildTaskNovelContext } from "@/lib/ai/task-context"
 import { assertPromptFits, compactCompletedMessages, estimateToolTokens } from "@/lib/ai/prompt-budget"
@@ -38,6 +43,7 @@ import { nextPlanningProposalApproval } from "@/lib/services/planning"
 import { drawResultOf } from "@/lib/draw-redraw"
 import { STORY_APPROVAL_OPTIONS } from "@/lib/story-workflow"
 import { compactCreationTools } from "@/lib/ai/compact-tools"
+import { nextStepDirective } from "@/lib/ai/next-step-directive"
 import { planningAdjustmentOf, planningAdjustmentQuestion, planningAdjustmentToolAllowed } from "@/lib/planning-adjustment"
 import {runConversationTask,refreshConversationTask,finishConversationTask} from "@desktop/service/conversation-runtime"
 
@@ -184,6 +190,8 @@ export async function POST(request: Request) {
           })
         }, 1000)
         const run = async () => {
+          /** 首步命中静默截断时记录，供外层 catch 输出可执行文案。 */
+          let truncation: { actual: number; expected: number } | undefined
           // W4 进度卡估时：回合起步即带同作品近期时长均值（无数据缺省；历史轮询由 getChatTurn 同口径补充）
           const estimateMs = current.conversation.novelId ? await estimateRecentTurnMs(prisma, { novelId: current.conversation.novelId, userId }).catch(() => null) : null
           status({ stage: "queued", status: "queued", assistantMessageId: current.attempt.assistantMessageId, userMessageId: current.turn.userMessageId, ...(estimateMs != null ? { estimateMs } : {}) })
@@ -228,6 +236,14 @@ export async function POST(request: Request) {
             const resolved = await getModelByIdForUser(userId, scope.taskDefaults ? scope.taskDefaults.textModelId : conversation.modelId, modelOptions)
             const { model, modelRecord } = resolved
             observedModel = modelRecord
+            /** 本地（自定义文本）模型运行时事实；非本地模型为 undefined（docs/621 C3）。 */
+            const runtime = resolved.runtime
+            const localModel = !!runtime
+            const nativeModel = !!runtime?.native
+            const contextWindow = modelRecord.contextWindow
+            const compactProfile = localModel && contextWindow < 49152
+            // 最小窗口只在确认是 ollama 原生端点时强制；非 ollama 的 OpenAI 兼容本地端点沿用既有默认（16000）。
+            if (nativeModel && contextWindow < 16384) throw new ContentError("MODEL_CONTEXT_TOO_SMALL", `本地模型窗口过小（当前 ${contextWindow}），整书创作至少需要 16384；请在模型「高级配置」提高上下文上限，或提高本地服务窗口（如 ollama 的 OLLAMA_CONTEXT_LENGTH 或 Modelfile num_ctx）`, 413)
             const effort = configuredThinking !== "default" && snapshotForRecord(modelRecord).thinkingLevels.includes(configuredThinking) ? configuredThinking : null
             Object.assign(meter.data, { modelName: modelRecord.modelId, effort, costStrategy: costConfig.enabled,
               configHash: requestHash({ modelId: modelRecord.id, provider: modelRecord.provider, model: modelRecord.modelId, effort, costConfig }) })
@@ -249,31 +265,51 @@ export async function POST(request: Request) {
             const taskMode = action?.kind === "storyTask" || !!adjustment || Boolean(answeredQuestion?.success && answeredQuestion.data.storyNavigation)
             const taskContext = (costConfig.enabled || taskMode) && conversation.novelId ? await buildTaskNovelContext(conversation.novelId, input.message ?? history.findLast(message => message.role === "USER")?.content ?? "", action?.kind === "storyTask" ? action.targetKey?.split(":").slice(1).join(":") : adjustment?.focusKeys[0]?.split(":").slice(1).join(":") ?? (action && "targetId" in action ? action.targetId : undefined)) : undefined
             const extraNote = chatActionNote(action) + (input.retryOfTurnId ? await chatContinuationContext(userId, current.turn.id) : "")
-            const renderSystem = async (summary: string) => await buildChatSystemPrompt(conversation.novelId, input.mode, summary, taskContext, input.message ?? history.findLast(message => message.role === "USER")?.content ?? "") + extraNote
+            const calibrationForBudget = calibrationFactor(conversation)
+            const safeInput = localModel ? safeInputBudget(contextWindow, calibrationForBudget) : effectiveBudget(contextWindow)
+            /** 固定预算分配顺序（docs/621 C6.3）：系统提示 → 消息与工具结果预留 → 工具 → 小说上下文。 */
+            /** 保护段（作者原话/回执）占 safeInput 的比例；归档引用与回读同样计入。 */
+            const PROTECTION_SHARE = 0.15
+            const MESSAGES_RESERVE = 2000
+            const TOOL_LOAD_RESERVE = 2400
+            const protectionBudget = localModel ? Math.floor(safeInput * PROTECTION_SHARE) : Number.MAX_SAFE_INTEGER
+            const systemBaseTokens = estimateTokens(compactProfile ? CHAT_SYSTEM_COMPACT_CURRENT : CHAT_SYSTEM_CURRENT) + estimateTokens(compactProfile ? (taskMode ? STORY_WORKFLOW_PROMPT : STORY_WORKFLOW_COMPACT_PROMPT) : STORY_WORKFLOW_PROMPT)
+            // 预算必须是一次**真实划分**：assertPromptFits 会把 system（含保护段与小说上下文）+ messages + toolTokens 一起与 safeInput 比较。
+            const toolPool = localModel ? Math.max(0, safeInput - systemBaseTokens - protectionBudget - MESSAGES_RESERVE) : 0
+            const toolMinTokens = 1600
+            const toolBudget = localModel ? Math.max(Math.min(toolMinTokens, toolPool), Math.min(16000, Math.floor(toolPool * 0.45))) : Math.max(3000, Math.min(16000, Math.floor(contextWindow * 0.4)))
+            const toolReserve = toolBudget + TOOL_LOAD_RESERVE
+            const novelBudget = localModel ? Math.max(0, toolPool - toolReserve) : 0
+            const renderSystem = async (summary: string) => await buildChatSystemPrompt(conversation.novelId, input.mode, summary, taskContext, input.message ?? history.findLast(message => message.role === "USER")?.content ?? "", { profile: compactProfile ? "compact" : "full", taskMode, ...(localModel ? { novelContextBudget: novelBudget, allowDropNames: contextWindow < 32768 } : {}) }) + extraNote
             const all = createAgentTools({ userId, novelId: conversation.novelId, conversationId: conversation.id })
             const allowedTools = adjustment ? Object.fromEntries(Object.entries(all).filter(([name]) => planningAdjustmentToolAllowed(adjustment, name, WRITE_TOOL_NAMES.has(name)))) : all
             const boundTools = bindChatTools(input.mode === "plan" ? Object.fromEntries(Object.entries(allowedTools).filter(([name]) => !WRITE_TOOL_NAMES.has(name) && !["requestStoryApproval", "requestContentApproval", "requestStoryRemoval", "completeStoryTask"].includes(name))) : Object.fromEntries(Object.entries(allowedTools).filter(([name]) => name !== "proposePlan")), () => scope)
             const fullToolTokens = await estimateToolTokens(boundTools)
-            const toolBudget = Math.max(3000, Math.min(16000, Math.floor(modelRecord.contextWindow * .4)))
-            const compact = fullToolTokens > Math.min(16000, modelRecord.contextWindow * .3) ? compactCreationTools(boundTools, toolBudget, taskMode ? 16 : 48) : null
+            const includeTool = (name: string) => conversation.novelId ? name !== "startNovelFromChat" : ["startNovelFromChat", "askUserQuestion", "proposePlan"].includes(name)
+            const compact = fullToolTokens > Math.min(16000, contextWindow * .3) ? compactCreationTools(boundTools, toolBudget, taskMode ? 16 : 48, { lazyCatalog: compactProfile, include: includeTool }) : null
+            if (compact) await compact.prepare()
             if (compact && conversation.novelId) await compact.prime(action?.kind === "storyTask" ? actionToolHints(action) : [...actionToolHints(action), ...await storyToolHints({ userId, novelId: conversation.novelId })])
             const tools = compact?.tools ?? boundTools
             // 为每一步服务器状态及后续启用的工具预留空间。
-            const toolTokens = (compact ? toolBudget : fullToolTokens) + 2400
-            const protectedContext = await loadContextProtection(conversation.id, modelRecord.contextWindow * 4)
+            const toolTokens = (compact ? toolReserve : fullToolTokens + TOOL_LOAD_RESERVE)
+            // 保护段预算化只对本地模型生效；非本地模型保持既有行为（不归档，超限由 assertPromptFits 兜底）。
+            const protection = await loadContextProtection(conversation.id, protectionBudget)
+            scope.archivedEvidenceIds = protection.archivedIds
             const managed = await runInChatExecution(scope, async () => {
               return manageConversationContext({ conversation, history, system: await renderSystem(conversation.summary ?? ""), renderSystem, model, modelRecord,
-                protectedContext, providerOptions, compactCompleted: costConfig.enabled || !!compact,
+                protectedContext: protection.entries, archived: { rows: protection.archived, total: protection.archivedTotal },
+                local: localModel, native: nativeModel, ...(compactProfile ? { minRecent: 2 } : {}),
+                providerOptions, compactCompleted: costConfig.enabled || !!compact,
                 costBudgetTokens: costConfig.enabled || taskMode ? costConfig.inputBudgetTokens : undefined,
                 extraTokens: toolTokens + estimateTokens(turnFormatReminder(input.mode)),
-                validateFinal: (system, messages) => assertPromptFits(system, withTurnReminder(toModelMessages(messages, costConfig.enabled || !!compact), input.mode), toolTokens, modelRecord.contextWindow, calibrationFactor(conversation)),
+                validateFinal: (system, messages) => assertPromptFits(system, withTurnReminder(toModelMessages(messages, costConfig.enabled || !!compact), input.mode), toolTokens, contextWindow, calibrationForBudget, localModel),
                 onCompactUsage: async usage => { await recordUsage({ turnId: scope.turnId, attemptId: scope.attemptId, userId, novelId: conversation.novelId ?? undefined, modelId: modelRecord.id, modelSnapshot: snapshotForRecord(modelRecord), action: "chat.compact", promptTokens: usage.input, completionTokens: usage.output }) },
               })
             })
             const system = managed.system
             const messages = withTurnReminder(toModelMessages(managed.messages, costConfig.enabled || !!compact), input.mode)
             const calibration = calibrationFactor(conversation)
-            const promptEstimate = assertPromptFits(system, messages, toolTokens, modelRecord.contextWindow, calibration)
+            const promptEstimate = assertPromptFits(system, messages, toolTokens, contextWindow, calibration, localModel)
             meter.data.prepareMs = performance.now() - prepareStart
             meter.data.inputEstimate = promptEstimate
             const attempt = async () => {
@@ -295,6 +331,8 @@ export async function POST(request: Request) {
                 const sanitized = sanitizeModelMessages(streamMessages)
                 if (sanitized.dropped) { console.warn("[chat] 消息消毒丢弃非法零件", JSON.stringify({ attemptId: scope.attemptId, dropped: sanitized.dropped })); meter.data.errorDetail = `sanitizeModelMessages dropped ${sanitized.dropped} invalid part(s)` }
                 streamMessages = sanitized.messages as typeof streamMessages
+                /** 本步实际发送内容的估算（由 prepareStep 更新）。 */
+                let stepEstimate = promptEstimate
                 const result = streamText({ model, system, messages: streamMessages, tools,
                   repairToolCall: repairToolInput,
                   ...(providerOptions ? { providerOptions } : {}), stopWhen: [isStepCount(32), ({ steps }) => stopForInteraction(steps) || hasModelResponseTimeout(steps.flatMap(step => step.toolResults)) || hasRepeatedToolFailure([...calls.values()])], maxRetries: 0, abortSignal: signal,
@@ -302,16 +340,30 @@ export async function POST(request: Request) {
                     const next = costConfig.enabled || taskMode || !!compact ? compactCompletedMessages(stepMessages) : stepMessages
                     const bound = conversation.novelId ? conversation : await prisma.conversation.findFirst({ where: { id: conversation.id, userId }, select: { novelId: true } })
                     const currentContext = bound?.novelId ? await storyStepContext({ userId, novelId: bound.novelId }, action) : ""
-                    const currentSystem = system + currentContext + (compact?.instruction() ?? "")
-                    const activeTools = (compact?.activeTools() ?? Object.keys(tools)).filter(n => bound?.novelId ? n !== "startNovelFromChat" : ["startNovelFromChat", "askUserQuestion", "proposePlan"].includes(n))
+                    // 小窗口弱模型：按流程状态给出「下一步必须执行」的工具指令（实测 0.5b 只有被点名时才会调工具）。
+                    const directive = compactProfile ? await nextStepDirective({ userId, novelId: bound?.novelId ?? null, calledTools: [...calls.values()].map(call => call.toolName) }) : null
+                    const currentSystem = system + currentContext + (compact?.instruction() ?? "") + (directive?.text ?? "")
+                    const baseActive = (compact?.activeTools() ?? Object.keys(tools)).filter(n => bound?.novelId ? n !== "startNovelFromChat" : ["startNovelFromChat", "askUserQuestion", "proposePlan"].includes(n))
+                    // 实测：0.5b 在 13 个工具并存时完全不调用工具，2 个工具约一半概率，只给下一步那一个工具最可靠。
+                    const activeTools = directive && tools[directive.tool] ? [directive.tool] : baseActive
                     const activeTokenCount = await estimateToolTokens(Object.fromEntries(activeTools.map(name => [name, tools[name]])))
-                    assertPromptFits(currentSystem, next, activeTokenCount, modelRecord.contextWindow, calibration)
+                    // 本步真实发送口径的估算（含本步实际启用的工具），截断判定与校准都用它；
+                    // 用回合级 toolReserve 会把「本步只发一个工具」误判成被服务端截断。
+                    stepEstimate = assertPromptFits(currentSystem, next, activeTokenCount, contextWindow, calibration, localModel)
                     return { system: currentSystem, messages: next, activeTools }
                   },
                   onStepEnd: async event => {
                     if (!firstStep) return
                     firstStep = false
-                    if (event.usage.inputTokens !== undefined) await prisma.conversation.updateMany({ where: { id: conversation.id, activeAttemptId: scope.attemptId }, data: { lastFirstStepInputTokens: event.usage.inputTokens, lastPromptEstimate: promptEstimate } })
+                    const actual = event.usage.inputTokens
+                    // 本地模型静默截断保护：命中即中止本轮、绝不写校准字段（docs/621 C4）。
+                    // 注意：本步已产生的工具调用可能已经执行，中止只阻止后续步骤；已提交改动由 writeStarted 如实标注。
+                    if (actual !== undefined && detectPromptTruncation({ estimate: stepEstimate, calibration, actual, window: contextWindow, local: localModel, native: nativeModel })) {
+                      truncation = { actual, expected: Math.round(stepEstimate * calibration) }
+                      abort.abort(new ContentError("MODEL_CONTEXT_TRUNCATED", `模型服务实际只收到约 ${actual} token（本次发送约 ${Math.round(promptEstimate * calibration)}），提示被服务端静默截断；请提高本地服务窗口（如 ollama 的 OLLAMA_CONTEXT_LENGTH 或 Modelfile num_ctx），或在模型「高级配置」调低上下文上限后重试`, 413))
+                      return
+                    }
+                    if (actual !== undefined) await prisma.conversation.updateMany({ where: { id: conversation.id, activeAttemptId: scope.attemptId }, data: { lastFirstStepInputTokens: actual, lastPromptEstimate: stepEstimate } })
                   },
                   onToolExecutionStart: ({ toolCall }) => { if (WRITE_TOOL_NAMES.has(toolCall.toolName)) { writeStarted = true; emit({ type: "data-write-started", data: { toolCallId: toolCall.toolCallId } }) } },
                   onError: event => { error = event.error },
@@ -385,7 +437,9 @@ export async function POST(request: Request) {
                 const unresolvedTask = action?.kind === "storyTask" && !hasActionReceipt(action, [...priorReceipts, ...calls.values()], false)
                 const steps = await result.steps
                 const stepLimited = steps.length >= 32
-                const declared = hasUnexecutedDeclaration(steps)
+                // 弱模型常见失败：整轮只复述需求、没有任何创作动作就收尾。此时按「宣布未执行」处理并续跑（上限不变）。
+                const weakIdle = compactProfile && !!steps.at(-1) && steps.at(-1)!.toolCalls.length === 0 && !interaction && completedStoryKeys(calls.values()).length === 0
+                const declared = hasUnexecutedDeclaration(steps) || weakIdle
                 if (!unresolvedTask && !stepLimited && !declared) break
                 if (continuations >= MAX_AUTO_CONTINUATIONS) { unexecutedDeclaration = true; break }
                 const responseMessages = (await Promise.resolve(result.response).catch(() => null))?.messages
@@ -477,7 +531,7 @@ export async function POST(request: Request) {
                 meter = new AttemptMeter(); Object.assign(meter.data, { modelName: previous.modelName, effort: previous.effort, configHash: previous.configHash, costStrategy: previous.costStrategy })
                 const next = await serial(() => nextChatAttempt(scope, retryUsed, savedSnapshot()))
                 current = { ...next, replay: false }
-                scope = { ...scopeFor(next.conversation, next.turn, next.attempt), signal, progress: status, onToolError: scope.onToolError, networkRetry: scope.networkRetry, resolvedModel: scope.resolvedModel }
+                scope = { ...scopeFor(next.conversation, next.turn, next.attempt), signal, progress: status, onToolError: scope.onToolError, networkRetry: scope.networkRetry, resolvedModel: scope.resolvedModel, archivedEvidenceIds: scope.archivedEvidenceIds }
                 unregisterAbort(); unregisterAbort = registerAttemptAbort(scope.attemptId, abort)
                 await refreshConversationTask(scope)
                 seq = 0; snapshot = { content: "", toolCalls: [], parts: [], seq: 0 }; calls.clear(); interaction = undefined; checkpointSeq = 0
@@ -487,9 +541,12 @@ export async function POST(request: Request) {
             })
           } catch (error) {
             // 终态分类由统一错误分类层驱动（保留 checkpointFailure/作者中断前置分支与 ContentError 业务透传）。
-            const { code, message } = chatTerminalError({ error, checkpointFailure: !!checkpointFailure, aborted: signal.aborted, writeStarted, retryUsed, providerCodes: meter.data.providerErrorCodes, statuses: meter.data.httpStatuses })
+            const failure = truncation ? new ContentError("MODEL_CONTEXT_TRUNCATED", `模型服务实际只收到约 ${truncation.actual} token（本次发送约 ${truncation.expected}），提示被服务端静默截断；请提高本地服务窗口（如 ollama 的 OLLAMA_CONTEXT_LENGTH 或 Modelfile num_ctx），或在模型「高级配置」调低上下文上限后重试`, 413) : error
+            // 截断是**失败**而不是作者中断：不能落进 aborted 分支，否则作者只看到「执行已停止」。
+            const truncated = !!truncation
+            const { code, message } = chatTerminalError({ error: failure, checkpointFailure: !!checkpointFailure, aborted: signal.aborted && !truncated, writeStarted, retryUsed, providerCodes: meter.data.providerErrorCodes, statuses: meter.data.httpStatuses })
             meter.modelEnd()
-            meter.data.status = signal.aborted ? "interrupted" : "failed"
+            meter.data.status = signal.aborted && !truncated ? "interrupted" : "failed"
             meter.data.errorCode = code
             const diagnosticId = crypto.randomUUID()
             // 原始错误必须留证：分类文案面向作者，技术细节（错误名/Prisma 码/消息尾部）只进日志与观测，diagnosticId 串联两侧。
@@ -499,7 +556,7 @@ export async function POST(request: Request) {
             const causeTail = error instanceof Error && error.cause instanceof Error ? `｜cause:${error.cause.message.split("\n").slice(-2).join(" ").slice(0, 300)}` : ""
             meter.data.errorDetail = (error instanceof Error ? error.message.split("\n").slice(-3).join("\n").slice(0, 500) : "未知错误") + causeTail
             console.error("[chat] 回合失败", JSON.stringify({ attemptId: scope.attemptId, diagnosticId, errorCode: code, name: rawName, code: rawCode, detail: meter.data.errorDetail }))
-            const terminal = { status: signal.aborted ? "interrupted" as const : "failed" as const, errorCode: code, errorMessage: message, diagnosticId, retryUsed }
+            const terminal = { status: signal.aborted && !truncated ? "interrupted" as const : "failed" as const, errorCode: code, errorMessage: message, diagnosticId, retryUsed }
             try { await serial(() => finishChatAttempt(scope, { ...terminal, snapshot: savedSnapshot() })) }
             catch { await serial(() => finishChatAttempt(scope, { ...terminal, errorCode: "PERSISTENCE_FAILED" })).catch(console.error) }
             emit({ type: "data-chat-error", data: { code, retryUsed, hasWriteEffects: writeStarted, diagnosticId } })

@@ -69,7 +69,7 @@ import { ModelCatalogRepository } from './model-catalog-repository'
 import {projectAboutHtml,installProjectAboutLinks,PROJECT_ABOUT_LINK_ERROR_SCRIPT} from './project-about'
 import {NovelImportController} from './novel-import'
 import {NovelImportPdfClient} from './novel-import-pdf-client'
-import {importActionSchema,type ImportModel,type ImportSession} from '../shared/novel-import'
+import {importActionSchema,type ImportImageModelIssue,type ImportModel,type ImportSession} from '../shared/novel-import'
 import {importPlanHash} from '../core/novel-import'
 import {WorkLeaseRecovery,type WorkLeaseRecoveryPreview} from '../core/work-lease-recovery'
 import {RendererPrompts} from './renderer-prompts'
@@ -115,7 +115,8 @@ let recoveryExports:FileExports
 let service: RpcPeer
 let worker: Worker
 let dataRoot = ""
-const businessGate=new BusinessGate()
+// docs/617: a queued import image is not a task the author started; closing stops it and the next start resumes it.
+const businessGate=new BusinessGate({beforeDrain:async()=>{await modelService?.cancelBackground()}})
 const inputContextMenus=new InputContextMenus(template=>Menu.buildFromTemplate(template))
 const textContextMenus=new TextContextMenus(template=>Menu.buildFromTemplate(template))
 const applicationMetadata=new ApplicationMetadataGate()
@@ -204,6 +205,13 @@ async function novelImportModels():Promise<{text?:ImportModel;review?:ImportMode
 async function novelImportImageModel():Promise<ImportModel|undefined>{
   const state=await repository.read(),model=state.models.find(m=>m.id===state.settings.agent.imageModelId&&m.enabled&&m.kind==='IMAGE')
   return model?{id:model.id,name:model.name,modelId:model.modelId,endpoint:model.endpoint,authRevision:model.authRevision,contextWindow:0}:undefined
+}
+/** Model settings changed (settings, model editor, onboarding, configuration import): the open import wizard's image options follow without a wizard action. */
+function importModelsChanged(){void novelImport?.imageModelChanged().catch(()=>undefined)}
+/** Why image models exist but none is usable: an added model is named accurately, never reported as missing. */
+async function novelImportImageModelIssue():Promise<ImportImageModelIssue|undefined>{
+  const state=await repository.read(),images=state.models.filter(m=>m.kind==='IMAGE');if(!images.length)return undefined
+  const chosen=images.find(m=>m.id===state.settings.agent.imageModelId);return !chosen?'unselected':chosen.enabled?undefined:'disabled'
 }
 /** Same transfer protocol and limits as the service-side generateLocalImage, called directly in main. */
 async function generateNovelImportImage(model:ImportModel,prompt:string,sizes:readonly string[]|undefined,signal:AbortSignal){
@@ -398,7 +406,7 @@ async function launch() {
   },guardTarget:async target=>guardFileExportTarget(target,{dataRoots:[dataRoot,bootstrapPath],workRoots:await service.call<string[]>("protected-directories")})})
   recoveryExports=makeRecoveryExports()
   const importRoot=dataRoot,pdfClient=new NovelImportPdfClient({appRoot:app.getAppPath()})
-  novelImport=new NovelImportController({wizard:true,imageModel:novelImportImageModel,generateImage:generateNovelImportImage,root:importRoot,pdfClient,assertPdfOwner:assertNovelImportOwner,choose:chooseNovelSources,chooseTarget:chooseNovelTarget,
+  novelImport=new NovelImportController({wizard:true,imageModel:novelImportImageModel,imageModelIssue:novelImportImageModelIssue,generateImage:generateNovelImportImage,root:importRoot,pdfClient,assertPdfOwner:assertNovelImportOwner,choose:chooseNovelSources,chooseTarget:chooseNovelTarget,
     protectedDirectories:async()=>[bootstrapPath,...await service.call<string[]>('protected-directories')],models:novelImportModels,
     ai:request=>businessGate.run(()=>service.call('novel-import-ai',request)),cancelAi:async operationId=>{await service.call('novel-import-cancel',operationId)},
     publish:input=>businessGate.run(()=>service.call('novel-import-publish',input)),repairTarget:repairNovelImportTarget,
@@ -593,7 +601,7 @@ function registerIpc() {
     if(action.type==="export"){const result=await configurationFiles.export(owner);active();return result}
     const state=await configurationFiles.apply(owner,action.token,action.choices as import("../core/configuration-transfer").ConfigurationImportChoices)
     active()
-    window?.webContents.setZoomFactor(state.settings.appearance.zoom);send({type:"state",state});return state
+    window?.webContents.setZoomFactor(state.settings.appearance.zoom);send({type:"state",state});importModelsChanged();return state
   })
   businessHandle("desktop:file-export",async(event,input)=>{
     trusted(event)
@@ -749,7 +757,7 @@ function registerIpc() {
     } else if (envelope.type === "save-model") state = await repository.saveModel(envelope.revision,(input as Extract<SettingsAction,{type:"save-model"}>).model)
     else state = await repository.removeModel(envelope.revision,z.uuid().parse((input as Extract<SettingsAction,{type:"remove-model"}>).id))
     window?.webContents.setZoomFactor(state.settings.appearance.zoom)
-    send({ type: "state", state }); return state
+    send({ type: "state", state }); importModelsChanged(); return state
   })
   businessHandle("desktop:onboarding", async (event, input: unknown) => {
     const parsed=onboardingActionSchema.safeParse(input)
@@ -764,7 +772,7 @@ function registerIpc() {
     active()
     const state=await onboardingService.commit(String(event.sender.id),action,active)
     active();currentWindow!.webContents.setZoomFactor(state.settings.appearance.zoom)
-    send({type:"state",state});return state
+    send({type:"state",state});importModelsChanged();return state
   })
   // docs/613: reader font downloads. Progress is pushed to the requesting window only.
   ipcMain.handle("desktop:reader-font-list", async event => { trusted(event); return businessGate.run(() => readerFonts.list()) })
