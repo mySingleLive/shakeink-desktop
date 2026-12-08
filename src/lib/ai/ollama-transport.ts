@@ -60,6 +60,8 @@ function toOllamaBody(body: Json, contextWindow: number): Json {
   const options: Json = { num_ctx: contextWindow }
   const maxTokens = body.max_tokens ?? body.max_completion_tokens
   if (typeof maxTokens === "number" && Number.isFinite(maxTokens)) options.num_predict = maxTokens
+  // 不设输出上限时 ollama 会按默认上限截断（实测工具参数 JSON 被截成半截）：给一个与窗口相称的兜底上限。
+  else options.num_predict = Math.max(1024, Math.min(8192, Math.floor(contextWindow * 0.25)))
   for (const key of ["temperature", "top_p"] as const) {
     const value = body[key]
     if (typeof value === "number" && Number.isFinite(value)) options[key] = value

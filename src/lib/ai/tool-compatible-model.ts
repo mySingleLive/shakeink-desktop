@@ -40,6 +40,42 @@ export function textToolPrompt(params: LanguageModelV4CallOptions): LanguageMode
 }
 
 /** 文本协议只转为标准 SDK tool-call，权限、Schema、幂等和执行仍共用原入口。 */
+/**
+ * 弱模型常把工具调用当普通文本吐成 JSON（实测 0.5b：{"name":"startNovelFromChat","arguments":{...}}），
+ * 既没有 <novel_tool> 标签也不是原生 tool-call。这里做宽松解析：只接受「对象 + name + arguments/input」，
+ * 且工具名必须在本次可用集合内；解析不出就当普通文本，不猜。
+ */
+export function decodeLooseTool(text: string, allowedNames: Set<string>) {
+  const start = text.indexOf("{")
+  if (start < 0) return null
+  for (let index = start; index < text.length; index++) {
+    if (text[index] !== "{") continue
+    let depth = 0, quoted = false, escaped = false, end = -1
+    for (let cursor = index; cursor < text.length; cursor++) {
+      const char = text[cursor]
+      if (quoted) { if (escaped) escaped = false; else if (char === "\\\\") escaped = true; else if (char === '"') quoted = false; continue }
+      if (char === '"') { quoted = true; continue }
+      if (char === "{" || char === "[") depth++
+      else if (char === "}" || char === "]") { depth--; if (depth === 0) { end = cursor; break } }
+    }
+    if (end < 0) break
+    try {
+      const parsed = JSON.parse(text.slice(index, end + 1)) as { name?: unknown; arguments?: unknown; input?: unknown }
+      if (parsed && typeof parsed === "object" && typeof parsed.name === "string" && allowedNames.has(parsed.name)) {
+        // 参数必须是非空对象（字符串则必须能解析成非空对象）：模型只写了 name 或 JSON 被截断时一律不认，
+        // 否则会造出空/残缺参数的调用，比不解析更糟（实测会让同一工具反复失败）。
+        const raw = parsed.arguments ?? parsed.input
+        let value: unknown = raw
+        if (typeof raw === "string") { try { value = JSON.parse(raw) } catch { continue } }
+        if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length === 0) continue
+        return { text: text.slice(0, index).trim(), call: { type: "tool-call" as const, toolCallId: randomUUID(), toolName: parsed.name, input: JSON.stringify(value) } }
+      }
+    } catch { /* 不是完整 JSON，继续找下一个候选 */ }
+    index = end
+  }
+  return null
+}
+
 export function decodeTextTool(text: string, allowedNames: Set<string>) {
   const match = text.match(/<novel_tool>([\s\S]*?)<\/novel_tool>/)
   if (!match) {
@@ -84,10 +120,25 @@ export function toolCompatibleModel(model: Exclude<LanguageModel, string>, ident
     let native
     try { native = await doStream() }
     catch (error) { if (!isUnsupportedTools(error)) throw error; remember(); return fallback() }
-    let visible = false, switched = false
+    let visible = false, switched = false, sawToolCall = false, text = ""
+    const allowedNames = new Set(params.tools?.filter(t => t.type === "function").map(t => t.name))
     return { ...native, stream: native.stream.pipeThrough(new TransformStream<LanguageModelV4StreamPart, LanguageModelV4StreamPart>({
       async transform(part, controller) {
         if (switched) return
+        if (part.type === "text-delta") text += part.delta
+        if (part.type === "tool-call" || part.type === "tool-input-start") sawToolCall = true
+        // 原生通道没有任何工具调用时，尝试从文本里宽松解析（弱模型把调用写成 JSON 文本）。
+        if (part.type === "finish" && !sawToolCall) {
+          const loose = decodeLooseTool(text, allowedNames)
+          if (loose?.call) {
+            controller.enqueue({ type: "tool-input-start", id: loose.call.toolCallId, toolName: loose.call.toolName })
+            controller.enqueue({ type: "tool-input-delta", id: loose.call.toolCallId, delta: loose.call.input })
+            controller.enqueue({ type: "tool-input-end", id: loose.call.toolCallId })
+            controller.enqueue(loose.call)
+            controller.enqueue({ ...part, finishReason: { unified: "tool-calls", raw: "loose-text-tool" } })
+            return
+          }
+        }
         // 只在尚未输出内容/工具时降级，同一模型步骤不重复执行任何写入。
         if (part.type === "error" && !visible && isUnsupportedTools(part.error)) {
           switched = true; remember(); const translated = await fallback()

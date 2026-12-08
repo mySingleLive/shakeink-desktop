@@ -170,9 +170,22 @@ export function normalizeToolInput(value: unknown, schema: Record<string, unknow
     if (parsed !== undefined) return normalizeToolInput(parsed, matchingContainerSchema(schema, parsed))
   }
   const type = schema.type
+  // 弱模型常把字符串数组填成顿号/逗号分隔的一句：按分隔符还原，内容逐字保留、不猜测。
+  if (type === "array" && typeof value === "string") {
+    const items = schema.items && typeof schema.items === "object" ? schema.items as Record<string, unknown> : undefined
+    if (items && (items.type === "string" || Array.isArray(items.enum))) {
+      const parts = value.split(/[,，、;；\n]/).map(part => part.trim()).filter(Boolean)
+      return parts.map(part => normalizeToolInput(part, items))
+    }
+  }
   if ((type === "number" || type === "integer") && typeof value === "string" && /^-?\d+(?:\.\d+)?$/.test(value.trim())) return Number(value)
   if (type === "boolean" && (value === "true" || value === "false")) return value === "true"
-  if (Array.isArray(value) && schema.items && typeof schema.items === "object") return value.map(item => normalizeToolInput(item, schema.items as Record<string, unknown>))
+  if (Array.isArray(value) && schema.items && typeof schema.items === "object") {
+    const items = schema.items as Record<string, unknown>
+    const normalized = value.map(item => normalizeToolInput(item, items))
+    // 枚举数组里不合法的项直接丢弃，不猜测作者意图。
+    return Array.isArray(items.enum) ? normalized.filter(item => (items.enum as unknown[]).includes(item)) : normalized
+  }
   if (value && typeof value === "object" && !Array.isArray(value) && schema.properties && typeof schema.properties === "object") {
     const properties = schema.properties as Record<string, Record<string, unknown>>, required = new Set(Array.isArray(schema.required) ? schema.required : [])
     return Object.fromEntries(Object.entries(value).flatMap(([key, item]) => {
@@ -180,7 +193,10 @@ export function normalizeToolInput(value: unknown, schema: Record<string, unknow
       if (!property) return [[key, item]]
       const nullable = property.type === "null" || Array.isArray(property.type) && property.type.includes("null") || Array.isArray(property.anyOf) && property.anyOf.some(s => s && typeof s === "object" && "type" in s && s.type === "null")
       if (item === null && !required.has(key) && !nullable) return []
-      return [[key, normalizeToolInput(item, property)]]
+      const normalized = normalizeToolInput(item, property)
+      // 非必填的枚举字段填了不合法值：丢弃该字段，让工具用默认值而不是整轮失败。
+      if (Array.isArray(property.enum) && !required.has(key) && !(property.enum as unknown[]).includes(normalized)) return []
+      return [[key, normalized]]
     }))
   }
   return value

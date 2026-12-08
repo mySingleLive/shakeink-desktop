@@ -6294,6 +6294,11 @@
         "src/lib/ai/local-budget.ts（promptSafetyFactor 恒 ≥1.4、safeInputBudget、detectPromptTruncation）、src/lib/ai/prompt-budget.ts（本地双条件）",
         "src/lib/ai/tools-unsupported.ts（主/worker 共享匹配）、desktop/main/model-service.ts（先读 4KB 再取消 + TOOLS_UNSUPPORTED）、src/lib/ai/tool-compatible-model.ts（读 data.error.code）",
         "src/lib/prompts/chat-system-compact.ts、src/lib/prompts/story-workflow-compact.ts、prisma/seed-templates.ts（chat.system.compact）、src/lib/ai/chat.ts（精简档 + 小说上下文预算）",
+        "src/lib/ai/next-step-directive.ts（弱模型下一步指令：按真实产物推进、失败重试与原因回喂、示例值覆盖）",
+        "src/lib/ai/tool-argument-example.ts（必填字段 + 类型/枚举提示）",
+        "src/lib/ai/tool-compatible-model.ts（文本形式工具调用的宽松解析）",
+        "src/lib/ai/tools.ts（upsertTheme 书名中性占位、频道规整与题材两级回退）",
+        "scripts/verify-novel-flow-e2e.ts（创作流程自动化 E2E）",
         "src/lib/ai/compact-tools.ts（core 优先级裁剪、懒加载名称目录 listCreationTools/describeCreationTools）、src/lib/ai/context-fit.ts（fitChatNovelContext / fitNovelSections）",
         "src/lib/ai/context-protection.ts（token 预算 + 归档 + 回读）、src/lib/ai/tools.ts（getConversationEvidence）、src/lib/chat-execution.ts（archivedEvidenceIds）",
         "desktop/handlers/chat/route.ts（真实预算划分、最小窗口、截断中止与文案）、src/lib/ai/context-compression.ts（chunkCap 缩放、摘要窗口与截断保护）",
@@ -6306,13 +6311,14 @@
         "LSM-B01–B06",
         "LSM-E01–E14"
       ],
-      "verificationKind": "unit+integration+full-suite-baseline-diff+real-ollama-service",
-      "status": "implemented-real-service-verified-pending-full-suite-and-electron",
+      "verificationKind": "unit+integration+full-suite-baseline-diff+real-ollama-service+novel-flow-e2e",
+      "status": "implemented-real-service-and-flow-e2e-verified-partial-flow",
       "requirementEvidence": "docs/621-local-small-model-flow-verification.md",
       "evidence": [
         "改动前基线：docs/evidence/621-local-small-model-evidence/baseline-core.tap + baseline-core-summary.json（4333 通过行 / 25 失败行，含 CLM-I08 红）",
         "服务层真实 ollama（qwen2.5:0.5b）：LSM-E01/E02/E03 通过，观测代理记录 num_ctx=32768 / 8192 如实下发、0 凭据头",
         "CLM-I08 由红转绿（tools 文本协议降级）",
+        "创作流程自动化 E2E（docs/evidence/621-local-small-model-evidence/novel-flow-e2e.json）：qwen2.5:0.5b 自动走通 简报→主题→角色→世界→读取规划，前五步零工具失败；proposeNovelPlanning 的嵌套批处理结构超出 0.5b 能力，剧情/大纲/正文环节未走通",
         "真实 Electron 端到端与面板章节生成/评审的真实 E2E 未执行；导入作品链路按范围未改未验"
       ]
     }

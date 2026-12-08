@@ -8,6 +8,7 @@
 - **ollama 的真实窗口被获知并按请求强制执行**：探测识别为 ollama 后走原生 `/api/chat` 并下发 `options.num_ctx`（实测 32768 / 8192），不再出现「应用放行但模型只看到最后 2050 token」。
 - **工具协议降级修复**：既有红灯 `CLM-I08` 转绿。
 - 小窗口精简档、面板生成与摘要链路的窗口保护、对话框文案与连接测试探测均已实现。
+- **弱模型驱动能力（E2E 迭代新增，见 §8）**：新增自动化 E2E（真实数据库 + 真实 ollama + 真实对话路由），`qwen2.5:0.5b` 已能自动走通 **创作简报 → 主题 → 核心角色 → 世界观 → 读取世界线/叙事线**，全程零工具失败；卡在 `proposeNovelPlanning` 的嵌套批处理结构（模型能力边界）。
 - 未验证项见 §6（真实 Electron 端到端、面板章节生成/评审真实 E2E、导入作品链路）。
 
 ## 1. 环境
@@ -119,3 +120,44 @@ code review 阻断项处置：
 - `docs/evidence/621-local-small-model-evidence/after-core.tap`、`after-core-summary.json`
 - `docs/evidence/621-local-small-model-evidence/service-ollama.json`（真实 ollama 服务层）
 - `scripts/verify-local-small-model-service.ts`
+
+## 8. 弱模型驱动能力：E2E 自动迭代（2026-12-08）
+
+用户要求「通过 E2E 自动测试和查验，直到把作品创作流程走通」。新增 `scripts/verify-novel-flow-e2e.ts`：
+隔离数据根 + 真实 Workspaces/Prisma + 真实 `ModelRepository`/`ModelGateway`/`ModelService` + 真实 ollama + 真实 `desktop/handlers/chat/route.ts`，
+自动发消息、解析 SSE 的工具调用与失败、自动应答问答面板，逐轮记录里程碑与失败点。
+
+### 8.1 迭代中定位并修复的问题
+
+| # | 现象 | 根因 | 处置 |
+| --- | --- | --- | --- |
+| 1 | 首轮仍只写文字 | 精简档绑在「窗口 <49152」，且完整提示近 3K token 淹没指令 | 弱模型步骤改**极简提示 + 单工具** |
+| 2 | 工具一多就不调用 | 实测 13 工具 0 次、2 工具约一半、1 工具稳定 | 每步只发下一步那一个工具 |
+| 3 | JSON 示例反而有害 | 0.5b 照抄示例并自行截断输出 | 改**必填字段名 + 类型/枚举可选值**，去掉示例 |
+| 4 | 同一工具死循环 | 指令每步重复指向必然失败的工具 | 同一回合已调用过不再指令；失败可重试 1 次并回喂原因 |
+| 5 | `expectedVersion` 被填成 1 / 「暂无」 | schema 示例只是类型占位 | 指令可覆盖示例值；文本字段才允许填「暂无」 |
+| 6 | 参数 JSON 被截断 | 未设输出上限 | ollama 传输层补 `num_predict` 兜底 |
+| 7 | 文本形式的工具调用不解析 | 模型把调用写成 JSON 文本 | 宽松解析（必须带非空可解析参数，否则不认） |
+| 8 | 主题反复业务校验失败 | 书名必填但规则禁止模型起名；频道/题材约束不在 schema | 书名用应用中性占位名；频道非法→「不限」；题材不匹配两级回退 |
+| 9 | 流程原地打转 | 指令不随产物推进 | 按真实产物推进：主题→角色→世界→剧情 |
+| 10 | 停在只读步骤 | 读完没有下一步 | 读完 `getNovelPlanning` 即转 `proposeNovelPlanning` |
+
+### 8.2 最终 E2E 结果（`docs/evidence/621-local-small-model-evidence/novel-flow-e2e.json`）
+
+| 步骤 | 工具 | 结果 |
+| --- | --- | --- |
+| 1 | `updateStoryWorkflow` | ✅ |
+| 2 | `upsertTheme` | ✅ |
+| 3 | `createCharacter` | ✅ |
+| 4 | `createWorld` | ✅ |
+| 5 | `getNovelPlanning` | ✅ |
+| 6 | `proposeNovelPlanning` | ❌ 嵌套 `operations` 批处理结构做不出（模型能力边界） |
+
+前五步在 14 轮内**零工具失败**；失败集中在第 6 步：模型给出 `operations: []`、字符串数组或对象而非操作数组。
+已尝试示例、字段清单、类型标注三种方式均无效——0.5b 无法产出该结构。
+
+### 8.3 未走通的部分与可选后续
+
+- **剧情/大纲/正文环节未走通**：`proposeNovelPlanning` 是进入世界线/叙事线的唯一写入口，其嵌套批处理结构超出 0.5b 能力。
+- 可选后续（用户 2026-12-08 选择先收尾）：① 换更大的 qwen 复跑同一套 E2E；② 为弱模型做「简化版规划入口」（应用层把简单输入翻译成 operations，需按流程走方案与独立审核）。
+- E2E 脚本本身可复跑：`E2E_MAX_TURNS=14 node --import tsx scripts/verify-novel-flow-e2e.ts`。

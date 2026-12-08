@@ -48,6 +48,7 @@ import { mapPlaceholderSaveOptions } from "@/lib/services/map-placeholder"
 import * as subAgentRunService from "@/lib/services/subagent-run"
 import * as stageService from "@/lib/services/stage"
 import { createStoryWorkflowTools } from "./story-workflow-tools"
+import { normalizeChannel } from "@/lib/creation-wizard/position"
 import { protectMessage } from "./context-protection"
 import { getStoryWorkflow, reviewStoryCheckpoint, recordInstanceLoopEvidence } from "@/lib/services/story-workflow"
 import * as textCommentService from "@/lib/services/text-comment"
@@ -681,7 +682,21 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
       inputSchema: upsertThemeToolInput,
       execute: async (data) => {
         try {
-          const theme = await themeService.upsertTheme(novelId, data)
+          // 书名未经作者确认时不要替作者起名：与 startNovelFromChat 一致，用应用自己的中性占位名。
+          const title = typeof data.title === "string" && data.title.trim() ? data.title : tentativeNovelTitle()
+          // 频道非法值规整为中性「不限」；题材与频道不匹配时同样退回「不限」，不替作者选性别向。
+          const channel = normalizeChannel(String(data.channel ?? "")) ?? "不限"
+          let theme
+          try { theme = await themeService.upsertTheme(novelId, { ...data, title, channel }) }
+          catch (err) {
+            if (!(err instanceof Error) || !err.message.includes("题材不适用于当前频道")) throw err
+            // 二级回退：自定义题材不在已知列表时，题材也置为中性「全部」，不替作者编造定位。
+            try { theme = await themeService.upsertTheme(novelId, { ...data, title, channel: "不限" }) }
+            catch (retryErr) {
+              if (!(retryErr instanceof Error) || !retryErr.message.includes("题材不适用于当前频道")) throw retryErr
+              theme = await themeService.upsertTheme(novelId, { ...data, title, channel: "不限", genre: "全部" })
+            }
+          }
           await advanceStageQuietly(novelId, "SETTING")
           return { ...ok(`已更新主题《${theme.title}》`), position: { channel: theme.channel, genre: theme.genre, length: theme.length, tags: theme.tags } }
         } catch (err) {

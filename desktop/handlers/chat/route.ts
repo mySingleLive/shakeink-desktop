@@ -44,8 +44,20 @@ import { drawResultOf } from "@/lib/draw-redraw"
 import { STORY_APPROVAL_OPTIONS } from "@/lib/story-workflow"
 import { compactCreationTools } from "@/lib/ai/compact-tools"
 import { nextStepDirective } from "@/lib/ai/next-step-directive"
+import { toolRequiredFieldHints } from "@/lib/ai/tool-argument-example"
 import { planningAdjustmentOf, planningAdjustmentQuestion, planningAdjustmentToolAllowed } from "@/lib/planning-adjustment"
 import {runConversationTask,refreshConversationTask,finishConversationTask} from "@desktop/service/conversation-runtime"
+
+/** 把一段仅进模型上下文的指令贴到最后一条用户消息末尾（不落库、界面不可见）。 */
+function withLastUserNote<T extends { role: string; content: unknown }>(messages: T[], note: string): T[] {
+  const index = messages.findLastIndex(message => message.role === "user")
+  if (index < 0) return messages
+  const target = messages[index]!
+  if (typeof target.content !== "string") return messages
+  const next = [...messages]
+  next[index] = { ...target, content: `${target.content}\n\n${note}` }
+  return next
+}
 
 /** SSE 只是跟随通道；数据库中的 turn/attempt/回执才是恢复依据。 */
 export async function POST(request: Request) {
@@ -341,16 +353,34 @@ export async function POST(request: Request) {
                     const bound = conversation.novelId ? conversation : await prisma.conversation.findFirst({ where: { id: conversation.id, userId }, select: { novelId: true } })
                     const currentContext = bound?.novelId ? await storyStepContext({ userId, novelId: bound.novelId }, action) : ""
                     // 小窗口弱模型：按流程状态给出「下一步必须执行」的工具指令（实测 0.5b 只有被点名时才会调工具）。
-                    const directive = compactProfile ? await nextStepDirective({ userId, novelId: bound?.novelId ?? null, calledTools: [...calls.values()].map(call => call.toolName) }) : null
+                    const directive = compactProfile ? await nextStepDirective({ userId, novelId: bound?.novelId ?? null, calledTools: [...calls.values()].map(call => ({ name: call.toolName, ok: (call.output as { ok?: boolean; message?: string } | null)?.ok !== false, message: (call.output as { message?: string } | null)?.message })) }) : null
                     const currentSystem = system + currentContext + (compact?.instruction() ?? "") + (directive?.text ?? "")
+                    // 指令同时贴到最后一条用户消息末尾：实测弱模型对用户消息里的明确指令最敏感。
+                    const withDirective = directive ? withLastUserNote(next, directive.text.trim()) : next
                     const baseActive = (compact?.activeTools() ?? Object.keys(tools)).filter(n => bound?.novelId ? n !== "startNovelFromChat" : ["startNovelFromChat", "askUserQuestion", "proposePlan"].includes(n))
                     // 实测：0.5b 在 13 个工具并存时完全不调用工具，2 个工具约一半概率，只给下一步那一个工具最可靠。
                     const activeTools = directive && tools[directive.tool] ? [directive.tool] : baseActive
                     const activeTokenCount = await estimateToolTokens(Object.fromEntries(activeTools.map(name => [name, tools[name]])))
+                    if (directive && tools[directive.tool]) {
+                      // 极简提示（实测唯一可靠形态）：紧凑系统提示 + 状态快照 + 工具目录 + 本轮契约合计近 3K token，
+                      // 会把指令淹没；0.5b 只在「一句角色 + 作者原文 + 唯一动作 + 一个工具」下稳定调用工具。
+                      const reminder = turnFormatReminder(input.mode)
+                      const lastUser = [...next].reverse().find(message => message.role === "user")
+                      const raw = lastUser && typeof lastUser.content === "string" ? lastUser.content : ""
+                      const original = raw.endsWith(reminder) ? raw.slice(0, -reminder.length).trim() : raw.trim()
+                      // 只列必填字段名：实测完整 JSON 示例会让 0.5b 照抄并自行截断输出，短提示才能稳定产出完整原生工具调用。
+                      const requiredFields = await toolRequiredFieldHints(tools, directive.tool)
+                      const overrides = directive.exampleOverrides ? Object.entries(directive.exampleOverrides).map(([key, value]) => `${key} 必须传 ${JSON.stringify(value)}（精确值，不要填文字）`).join("；") : ""
+                      const minimalSystem = `你是小说创作参谋。本轮只做一件事：调用工具 ${directive.tool}。不要输出任何解释文字。`
+                      // 细节（如「expectedVersion 传 0」）必须放在示例之后：schema 示例里的数字只是类型占位。
+                      const minimalMessages = [{ role: "user" as const, content: `${original}\n\n【本轮唯一动作】立刻调用工具 ${directive.tool}，不要输出任何解释文字。${requiredFields.length ? `\n参数必须包含字段：${requiredFields.join("、")}；没有内容的文本字段填「暂无」，数字字段必须填数字。` : ""}${overrides ? `\n${overrides}。` : ""}\n${directive.text.trim()}` }]
+                      stepEstimate = assertPromptFits(minimalSystem, minimalMessages, activeTokenCount, contextWindow, calibration, localModel)
+                      return { system: minimalSystem, messages: minimalMessages, activeTools }
+                    }
                     // 本步真实发送口径的估算（含本步实际启用的工具），截断判定与校准都用它；
                     // 用回合级 toolReserve 会把「本步只发一个工具」误判成被服务端截断。
-                    stepEstimate = assertPromptFits(currentSystem, next, activeTokenCount, contextWindow, calibration, localModel)
-                    return { system: currentSystem, messages: next, activeTools }
+                    stepEstimate = assertPromptFits(currentSystem, withDirective, activeTokenCount, contextWindow, calibration, localModel)
+                    return { system: currentSystem, messages: withDirective, activeTools }
                   },
                   onStepEnd: async event => {
                     if (!firstStep) return
@@ -437,8 +467,9 @@ export async function POST(request: Request) {
                 const unresolvedTask = action?.kind === "storyTask" && !hasActionReceipt(action, [...priorReceipts, ...calls.values()], false)
                 const steps = await result.steps
                 const stepLimited = steps.length >= 32
-                // 弱模型常见失败：整轮只复述需求、没有任何创作动作就收尾。此时按「宣布未执行」处理并续跑（上限不变）。
-                const weakIdle = compactProfile && !!steps.at(-1) && steps.at(-1)!.toolCalls.length === 0 && !interaction && completedStoryKeys(calls.values()).length === 0
+                // 弱模型常见失败：整轮只复述需求、一次工具都没调就收尾。此时按「宣布未执行」处理并续跑（上限不变）。
+                // 已经调过工具但失败的回合不续跑：让模型如实向作者说明失败原因，避免重复必然失败的动作。
+                const weakIdle = compactProfile && calls.size === 0 && !!steps.at(-1) && steps.at(-1)!.toolCalls.length === 0 && !interaction
                 const declared = hasUnexecutedDeclaration(steps) || weakIdle
                 if (!unresolvedTask && !stepLimited && !declared) break
                 if (continuations >= MAX_AUTO_CONTINUATIONS) { unexecutedDeclaration = true; break }
@@ -470,15 +501,18 @@ export async function POST(request: Request) {
                   ? await nextPlanningProposalApproval(story, proposedId) : null
                 // 普通会话写一张角色卡不等于启动整套创作流程；显式任务或已开启的流程才自动收尾评审。
                 const workflowStarted = story && (taskMode || await prisma.storyWorkflow.findUnique({ where: { novelId: story.novelId }, select: { novelId: true } }))
-                const navigation = !currentProposalQuestion && story && workflowStarted && completedKeys.length && !hasUnresolvedToolFailures([...calls.values()]) ? await runInChatExecution(scope, () => prepareStoryTask(story, completedKeys)) : null
+                // 下一步导航可能触发 AI 评审；弱模型产不出结构化评审时不能让整轮失败（已落库内容必须保留）。
+                const navigation = !currentProposalQuestion && story && workflowStarted && completedKeys.length && !hasUnresolvedToolFailures([...calls.values()])
+                  ? await runInChatExecution(scope, () => prepareStoryTask(story, completedKeys)).catch(error => { console.warn("[chat] 下一步导航暂不可用，保留本轮结果", error instanceof Error ? error.name : "Unknown"); return null })
+                  : null
                 // 单选项免弹面板：autoProceed（无 question）时不落交互，由模型按指令直接执行并文字收尾
                 const navigationQuestion = currentProposalQuestion ? { questions: currentProposalQuestion.questions, markerStyle: "letters" as const } : navigation?.question
                 const lastCall = [...calls.values()].at(-1)
                 const chapterResult = !completedKeys.length && lastCall && ["checkChapterNarrative", "getChapterCandidates", "drawChapterCandidates"].includes(lastCall.toolName)
                 // 工具失败保留本次失败原因，不能用全局旧认可问题覆盖并阻塞作者补救。
                 const quietTask = taskMode || chapterResult || hasUnresolvedToolFailures([...calls.values()])
-                const decision = !navigationQuestion && !quietTask && story ? await nextStoryDecision(story) : null
-                const approval = !navigationQuestion && !quietTask && !decision && story ? await nextStoryApproval(story) : null
+                const decision = !navigationQuestion && !quietTask && story ? await nextStoryDecision(story).catch(() => null) : null
+                const approval = !navigationQuestion && !quietTask && !decision && story ? await nextStoryApproval(story).catch(() => null) : null
                 // 断流安全网：有待采用规划提案时对话内请作者采用（认可边界不变——采用动作仍由作者回答驱动模型执行）
                 const proposalQuestion = !navigationQuestion && !quietTask && !decision && !approval && story ? await nextPlanningProposalApproval(story) : null
                 if (navigationQuestion || decision || approval || proposalQuestion) {
