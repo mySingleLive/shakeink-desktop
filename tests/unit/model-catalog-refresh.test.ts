@@ -118,3 +118,66 @@ test('MC-07: subscription existence never transfers an account grant to a restar
     },f.repo)
   }finally{await f.close()}
 })
+
+const RETIRED: string[] = ['MiniMax-M2.7','MiniMax-M2.7-highspeed','MiniMax-M2.5','MiniMax-M2.5-highspeed','MiniMax-M2.1','MiniMax-M2.1-highspeed','MiniMax-M2']
+const UNKNOWN_WARNING = '目录含尚未确认输出能力的型号，未按名称猜测分类；当前分类目录不完整'
+
+test('MM-02: a live catalog that still returns retired IDs stays complete and lists only online models', async () => {
+  await service(async () => Response.json({ data: [{ id: 'MiniMax-M4' }, { id: 'MiniMax-M3.1-Flash' }, { id: 'MiniMax-M3' }, ...RETIRED.map(id => ({ id }))] }), async s => {
+    const actual = await s.discover('fixture', randomUUID(), draft('minimax'))
+    assert.equal(actual.ok, true); if (!actual.ok) return
+    assert.deepEqual(actual.models.map(model => model.id).sort(), ['MiniMax-M3','MiniMax-M3.1-Flash','MiniMax-M4'])
+    assert.equal(actual.complete, true)
+    assert.deepEqual(actual.unknownCapabilityIds, [])
+    assert.equal(actual.warnings.some(warning => warning.includes(UNKNOWN_WARNING)), false)
+    assert.equal((actual as CatalogResult & { authoritative?: boolean }).authoritative, true)
+  })
+})
+
+test('MM-07: IMAGE discovery keeps image-01 and excludes retired IDs before classification', async () => {
+  assert.equal(excludedBuiltinModel('minimax', 'IMAGE', 'image-01'), false)
+  await service(async () => Response.json({ data: [{ id: 'image-01' }, ...RETIRED.map(id => ({ id }))] }), async s => {
+    const actual = await s.discover('fixture', randomUUID(), draft('minimax', 'IMAGE'))
+    assert.equal(actual.ok, true); if (!actual.ok) return
+    assert.deepEqual(actual.models.map(model => model.id), ['image-01'])
+    assert.equal(actual.complete, true)
+    assert.deepEqual(actual.unknownCapabilityIds, [])
+    assert.equal(actual.warnings.length, 0)
+  })
+})
+
+test('MM-09: a live catalog exposes M4 and M3.1-Flash capabilities and M3 without effort levels', async () => {
+  await service(async () => Response.json({ data: [{ id: 'MiniMax-M4' }, { id: 'MiniMax-M3.1-Flash' }, { id: 'MiniMax-M3' }] }), async s => {
+    const actual = await s.discover('fixture', randomUUID(), draft('minimax'))
+    assert.equal(actual.ok, true); if (!actual.ok) return
+    assert.deepEqual(actual.models.map(model => model.id).sort(), ['MiniMax-M3','MiniMax-M3.1-Flash','MiniMax-M4'])
+    for (const id of ['MiniMax-M4', 'MiniMax-M3.1-Flash']) {
+      const row: CatalogEntry = actual.models.find(model => model.id === id)!
+      assert.equal(row.contextWindow, 1_000_000); assert.deepEqual(row.thinkingLevels, ['low','medium','high','xhigh','max'])
+      assert.equal(row.defaultThinking, 'max'); assert.equal(row.permission, 'listed-unverified')
+    }
+    const m3: CatalogEntry = actual.models.find(model => model.id === 'MiniMax-M3')!
+    assert.equal(m3.contextWindow, 1_000_000); assert.equal(m3.thinkingLevels, undefined)
+    assert.equal(actual.complete, true); assert.deepEqual(actual.unknownCapabilityIds, [])
+  })
+})
+
+test('MM-05: persisted and hand-written snapshots never expose or store retired IDs', async () => {
+  const f = await fixture()
+  try {
+    const d = draft('minimax'), liveSnapshot = result('minimax', [entry('MiniMax-M4'), ...RETIRED.map(id => entry(id))], { authoritative: true })
+    await f.repo.replace(d, liveSnapshot, () => {}, f.repo.begin(d))
+    assert.deepEqual((await f.reopen().read(d))?.models.map(model => model.id), ['MiniMax-M4'])
+    const bytes = await readFile(f.path, 'utf8')
+    assert.equal(bytes.includes('MiniMax-M2.7'), false); assert.equal(bytes.includes(d.apiKey), false); assert.equal(bytes.includes('listed-unverified'), false)
+    const scope = { provider: 'minimax', kind: 'TEXT', protocol: 'openai', endpoint: 'https://api.minimax.cn/v1' }
+    const source = 'https://platform.minimax.cn/docs/api-reference/text-openai-api'
+    const rows = [{ id: 'MiniMax-M4', name: 'MiniMax-M4', kind: 'TEXT', permission: 'unknown', source }, ...RETIRED.map(id => ({ id, name: id, kind: 'TEXT', permission: 'unknown', source }))]
+    await writeFile(f.path, JSON.stringify({ schemaVersion: 1, revision: 0, value: [{ scope, checkedAt: '2026-12-08T00:00:00.000Z', models: rows, complete: true, unknownCapabilityIds: [] }] }))
+    assert.deepEqual((await f.reopen().read(d))?.models.map(model => model.id), ['MiniMax-M4'])
+    assert.equal(await f.reopen().read({ ...d, endpoint: 'https://api.minimaxi.com/v1' }), null)
+    await writeFile(f.path, JSON.stringify({ schemaVersion: 1, revision: 0, value: [{ scope, models: rows, complete: true, unknownCapabilityIds: [] }] }))
+    await assert.rejects(f.reopen().read(d), (error: unknown) => error instanceof Error && error.message.includes('CATALOG_READ_FAILED'))
+  } finally { await f.close() }
+})
+

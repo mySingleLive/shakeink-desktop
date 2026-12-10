@@ -7,6 +7,9 @@ import {RootMigrationRequests} from './root-migration-request'
 import {RootMaintenanceRunner} from './root-maintenance-runner'
 import {prepareSessionDirectory} from './session-directory'
 import {staticUiResponse} from './static-ui'
+import {guardProtocolHandler} from './protocol-guard'
+import {createLoadRecovery} from './window-load-recovery'
+import {attachWindowLoadRecovery,askLoadFailure,createWindowDiagnosticsFor,createTestFailureHooks,testLoadFailureChoice} from './window-load-wiring'
 import {nativeWindowAppearance,syncNativeThemeSource} from './window-appearance'
 import {installWindowsCloseAccent} from './native-close-accent'
 /** Separate process entry. Never constructs the workspaces worker or model vault. */
@@ -29,7 +32,12 @@ export async function launchRootMaintenance(bootstrap:string,defaultRoot:string)
  isolated.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false))
  isolated.setPermissionCheckHandler(()=>false)
  isolated.webRequest.onBeforeRequest((details,callback)=>callback({cancel:!['shakeink:','data:','blob:','devtools:'].includes(new URL(details.url).protocol)}))
- isolated.protocol.handle('shakeink',request=>staticUiResponse(request,join(app.getAppPath(),'out')))
+ const diagnostics=createWindowDiagnosticsFor(process.env.SHAKEINK_TEST_ROOT??null)
+ const recordDiagnostic=(event:string,failure?:{role?:string;kind?:string;code?:number;description?:string;pathShape?:string;reason?:string;exitCode?:number})=>{try{void diagnostics.record({event,...(failure??{})})}catch{}}
+ const testFailureHooks=createTestFailureHooks()
+ const guardedMaintenance=guardProtocolHandler(request=>staticUiResponse(request,join(app.getAppPath(),'out')),(error,shape)=>recordDiagnostic('handler-error',{role:'maintenance',kind:'handler-error',description:'PROTOCOL_HANDLER_ERROR',pathShape:shape}))
+ const guardedFailureMaintenance=guardProtocolHandler(()=>{throw new Error('SHAKEINK_TEST_WINDOW_LOAD_FAILURE')},(error,shape)=>recordDiagnostic('handler-error',{role:'maintenance',kind:'handler-error',description:'PROTOCOL_HANDLER_ERROR',pathShape:shape}))
+ isolated.protocol.handle('shakeink',request=>{if(testFailureHooks.outer(request.url))throw new Error('SHAKEINK_TEST_WINDOW_LOAD_FAILURE');if(testFailureHooks.inner(request.url))return guardedFailureMaintenance(request);return guardedMaintenance(request)})
  let theme:'paper'|'ink'=nativeTheme.shouldUseDarkColors?'ink':'paper'
  try{const root=await manager.resolve();if(root.state==='existing'){const state=await readMetadata(join(root.pointer.root.path,'state.json')) as {value?:{settings?:{appearance?:{theme?:string}}}};const choice=state.value?.settings?.appearance?.theme;if(choice==='paper'||choice==='ink')theme=choice}}catch{ /* The runner presents the authoritative failure without opening a fallback. */ }
  const runner=new RootMaintenanceRunner({requests,bootstrap,defaultRoot,theme,host:{assertMaintenanceClosed:assertClosed},onContinue:async()=>{assertLock();app.relaunch();exiting=true;app.quit()},onQuit:async()=>{exiting=true;app.quit()}})
@@ -49,6 +57,9 @@ export async function launchRootMaintenance(bootstrap:string,defaultRoot:string)
  owned.webContents.on('will-navigate',event=>event.preventDefault())
  owned.webContents.on('will-attach-webview',event=>event.preventDefault())
  owned.on('close',event=>{if(!exiting){event.preventDefault();close()}})
+ // docs/623：辅助窗口不自动重载；只记录 + 原生对话框
+ const recovery=createLoadRecovery({role:'maintenance',ask:()=>askLoadFailure('maintenance',owned,testLoadFailureChoice()),reopen:()=>{},quit:()=>{close()},record:recordDiagnostic,shouldSkip:()=>exiting})
+ attachWindowLoadRecovery(owned,recovery)
  const unsubscribe=runner.subscribe(state=>{if(!owned.isDestroyed())owned.webContents.send('desktop:maintenance-event',state)})
  owned.on('closed',()=>{unsubscribe();current=null})
  app.on('before-quit',event=>{if(!exiting){event.preventDefault();close()}})
@@ -57,6 +68,6 @@ export async function launchRootMaintenance(bootstrap:string,defaultRoot:string)
  if(process.platform==='darwin')Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'玄印',submenu:[{label:'关于玄印写作',click:()=>{app.setAboutPanelOptions({applicationName:'玄印写作',applicationVersion:app.getVersion()});app.showAboutPanel()}},{type:'separator'},{label:'退出玄印',click:close}]},...['文件','编辑','视图','窗口','帮助'].map(label=>({label,submenu:[]}))]))
  else owned.setMenu(null)
  owned.once('ready-to-show',()=>owned.show())
- await owned.loadURL('shakeink://app/')
+ try{await owned.loadURL('shakeink://app/')}catch(error){await recovery.fail({role:'maintenance',kind:'load-url-rejected',code:(error as {code?:number}).code,description:'LOAD_URL_REJECTED',pathShape:'doc'})}
  void runner.start()
 }

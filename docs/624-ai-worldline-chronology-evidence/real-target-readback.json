@@ -1,0 +1,416 @@
+{
+ "r3": {
+  "planningVersion": 5,
+  "calendar": "fixed",
+  "events": 28,
+  "unpositioned": 0,
+  "distinctStarts": 28,
+  "collisions": 0,
+  "chronologyRejections": 0,
+  "timeline": [
+   {
+    "hours": -6912000,
+    "time": "-799年1月1日 00:00",
+    "title": "寒渊宗一夜覆灭",
+    "parent": null,
+    "label": "八百年前 · 子时（当夜起点）"
+   },
+   {
+    "hours": -6911994,
+    "time": "-799年1月1日 06:00",
+    "title": "守阁人携玉玦逃出",
+    "parent": null,
+    "label": "覆灭当夜 · 卯时（覆灭后六个时辰）"
+   },
+   {
+    "hours": -6911990,
+    "time": "-799年1月1日 10:00",
+    "title": "沉渊阵封死山腹",
+    "parent": null,
+    "label": "覆灭当夜 · 巳时（逃出后四个时辰）"
+   },
+   {
+    "hours": -6825594,
+    "time": "约-789年1月1日",
+    "title": "肉身朽尽，元婴困守古冢",
+    "parent": null,
+    "label": "覆灭十年后"
+   },
+   {
+    "hours": -172800,
+    "time": "约-19年1月1日",
+    "title": "“拾遗者”开始搜罗寒渊旧物",
+    "parent": null,
+    "label": "二十年前"
+   },
+   {
+    "hours": -43200,
+    "time": "-4年1月1日",
+    "title": "沈屠猎得半块残玉",
+    "parent": null,
+    "label": "五年前冬日"
+   },
+   {
+    "hours": -43190,
+    "time": "-4年1月1日 10:00",
+    "title": "沈屠当夜被灭口",
+    "parent": null,
+    "label": "五年前冬夜三更"
+   },
+   {
+    "hours": -43152,
+    "time": "-4年1月3日",
+    "title": "沈砚把玉缝进皮袄，对外只说山匪",
+    "parent": null,
+    "label": "父死后第二日"
+   },
+   {
+    "hours": -43104,
+    "time": "-4年1月5日",
+    "title": "沈砚在药铺跑腿的五年",
+    "parent": null,
+    "label": "五年前至故事开始"
+   },
+   {
+    "hours": 0,
+    "time": "1年1月1日 00:00",
+    "title": "雷雨夜山体开裂",
+    "parent": null,
+    "label": "故事开始 · 雷雨夜"
+   },
+   {
+    "hours": 6,
+    "time": "1年1月1日 06:00",
+    "title": "沈砚跌入山腹古冢",
+    "parent": null,
+    "label": "雷雨夜 · 后半夜"
+   },
+   {
+    "hours": 10,
+    "time": "1年1月1日 10:00",
+    "title": "元婴入丹田，夺舍开始",
+    "parent": null,
+    "label": "雷雨夜 · 寅时"
+   },
+   {
+    "hours": 36,
+    "time": "1年1月2日 12:00",
+    "title": "第一笔交易：你活着，我才活着",
+    "parent": null,
+    "label": "雷雨夜后第二日"
+   },
+   {
+    "hours": 120,
+    "time": "1年1月6日 00:00",
+    "title": "古冢里引气入体",
+    "parent": null,
+    "label": "古冢中第三日"
+   },
+   {
+    "hours": 132,
+    "time": "1年1月6日 12:00",
+    "title": "元婴“顺手”教了一门锁魂口诀",
+    "parent": null,
+    "label": "古冢中第四日"
+   },
+   {
+    "hours": 480,
+    "time": "1年1月21日 00:00",
+    "title": "外乡人夜围猎户村",
+    "parent": null,
+    "label": "二十日后"
+   },
+   {
+    "hours": 720,
+    "time": "1年2月1日 00:00",
+    "title": "药铺东家给了路引",
+    "parent": null,
+    "label": "三十日后"
+   },
+   {
+    "hours": 1440,
+    "time": "1年3月1日",
+    "title": "入落霞宗外门做杂役",
+    "parent": null,
+    "label": "两月后"
+   },
+   {
+    "hours": 1800,
+    "time": "1年3月16日",
+    "title": "外门采药试炼",
+    "parent": null,
+    "label": "试炼期"
+   },
+   {
+    "hours": 2700,
+    "time": "1年4月23日",
+    "title": "残玉在药库被人认出",
+    "parent": null,
+    "label": "入宗三月后"
+   },
+   {
+    "hours": 4320,
+    "time": "1年7月1日",
+    "title": "宗门旧档里翻出第一条反证",
+    "parent": null,
+    "label": "半年后"
+   },
+   {
+    "hours": 5760,
+    "time": "1年9月1日",
+    "title": "瞎眼老妇认出了玉的来历",
+    "parent": null,
+    "label": "八月后"
+   },
+   {
+    "hours": 5764,
+    "time": "1年9月1日 04:00",
+    "title": "老妇交出另半块玉玦",
+    "parent": null,
+    "label": "散市散后的同一个夜"
+   },
+   {
+    "hours": 7000,
+    "time": "1年10月22日",
+    "title": "元婴承认自己是守阁人",
+    "parent": null,
+    "label": "十月后"
+   },
+   {
+    "hours": 8000,
+    "time": "1年12月4日",
+    "title": "元婴趁重伤强行夺舍",
+    "parent": null,
+    "label": "十一月后"
+   },
+   {
+    "hours": 9500,
+    "time": "2年2月6日",
+    "title": "搜罗遗物的人露出真身",
+    "parent": null,
+    "label": "次年春"
+   },
+   {
+    "hours": 11000,
+    "time": "2年4月9日",
+    "title": "寒渊谷山门八百年后再开",
+    "parent": null,
+    "label": "次年夏"
+   },
+   {
+    "hours": 12000,
+    "time": "2年5月21日",
+    "title": "真相公开，元婴了断",
+    "parent": null,
+    "label": "次年秋 · 终局"
+   }
+  ]
+ },
+ "r4": {
+  "planningVersion": 4,
+  "calendar": "fixed",
+  "events": 28,
+  "unpositioned": 0,
+  "distinctStarts": 28,
+  "collisions": 0,
+  "chronologyRejections": 0,
+  "timeline": [
+   {
+    "hours": -6912000,
+    "time": "约-799年1月1日",
+    "title": "寒渊宗一夜覆灭",
+    "parent": null,
+    "label": "八百年前"
+   },
+   {
+    "hours": -6911952,
+    "time": "约-799年1月3日",
+    "title": "寒渊残修遁入古冢，枯坐而死",
+    "parent": null,
+    "label": "覆灭当夜之后"
+   },
+   {
+    "hours": -43200,
+    "time": "-4年1月1日",
+    "title": "陈九川寒山猎得半块残玉",
+    "parent": null,
+    "label": "五年前冬"
+   },
+   {
+    "hours": -43128,
+    "time": "-4年1月4日",
+    "title": "陈九川被杀于自家门槛",
+    "parent": null,
+    "label": "捡玉后第三日夜"
+   },
+   {
+    "hours": -43124,
+    "time": "-4年1月4日 04:00",
+    "title": "凶手翻检陈家，寻玉未获",
+    "parent": null,
+    "label": "当夜稍后"
+   },
+   {
+    "hours": -43080,
+    "time": "-4年1月6日",
+    "title": "草草下葬，村人讳言",
+    "parent": null,
+    "label": "下葬那日"
+   },
+   {
+    "hours": 0,
+    "time": "1年1月1日 00:00",
+    "title": "陈砚瞒着母亲重返寒山旧猎道",
+    "parent": null,
+    "label": "故事开始当日清晨"
+   },
+   {
+    "hours": 8,
+    "time": "1年1月1日 08:00",
+    "title": "陈砚坠入山腹古冢",
+    "parent": null,
+    "label": "当日上午"
+   },
+   {
+    "hours": 12,
+    "time": "1年1月1日 12:00",
+    "title": "元婴夺舍，被残玉压回",
+    "parent": null,
+    "label": "坠冢约四小时后"
+   },
+   {
+    "hours": 36,
+    "time": "1年1月2日 12:00",
+    "title": "一人一婴立下第一笔账",
+    "parent": null,
+    "label": "坠冢次日"
+   },
+   {
+    "hours": 60,
+    "time": "1年1月3日 12:00",
+    "title": "陈砚拖着断肋跌出古冢",
+    "parent": null,
+    "label": "坠冢第三日"
+   },
+   {
+    "hours": 72,
+    "time": "1年1月4日 00:00",
+    "title": "元婴认出玉上剑纹来历",
+    "parent": null,
+    "label": "出冢之后"
+   },
+   {
+    "hours": 168,
+    "time": "1年1月8日",
+    "title": "青岩镇药铺卖出冢中残药",
+    "parent": null,
+    "label": "坠冢第七日"
+   },
+   {
+    "hours": 200,
+    "time": "1年1月9日",
+    "title": "黑衣人循药迹追到青岩镇",
+    "parent": null,
+    "label": "坠冢第九日前后"
+   },
+   {
+    "hours": 240,
+    "time": "1年1月11日 00:00",
+    "title": "有人撬开陈家檐下第三块砖",
+    "parent": null,
+    "label": "那夜"
+   },
+   {
+    "hours": 480,
+    "time": "1年1月21日",
+    "title": "被元婴逼出第一缕灵气",
+    "parent": null,
+    "label": "坠冢第二十日前后"
+   },
+   {
+    "hours": 600,
+    "time": "1年1月26日",
+    "title": "柳氏被送去投亲，母子分离",
+    "parent": null,
+    "label": "坠冢第二十六日前后"
+   },
+   {
+    "hours": 720,
+    "time": "约1年2月1日",
+    "title": "巡检司悬赏通缉“盗冢人”",
+    "parent": null,
+    "label": "坠冢约一月后"
+   },
+   {
+    "hours": 900,
+    "time": "约1年2月8日",
+    "title": "陈砚下山，往寒渊宗旧地",
+    "parent": null,
+    "label": "坠冢第三十余日"
+   },
+   {
+    "hours": 1440,
+    "time": "约1年3月1日",
+    "title": "寒渊城黑市，玉上剑纹被认出",
+    "parent": null,
+    "label": "坠冢两个月后"
+   },
+   {
+    "hours": 2160,
+    "time": "约1年4月1日",
+    "title": "遇上自称守墓人后代的散修",
+    "parent": null,
+    "label": "坠冢三个月后"
+   },
+   {
+    "hours": 3000,
+    "time": "约1年5月6日",
+    "title": "元婴催逼陈砚回寒山取骸骨",
+    "parent": null,
+    "label": "坠冢四个月后"
+   },
+   {
+    "hours": 4320,
+    "time": "约1年7月1日",
+    "title": "陈砚以记忆为筹码反压元婴",
+    "parent": null,
+    "label": "坠冢半年后"
+   },
+   {
+    "hours": 5760,
+    "time": "约1年9月1日",
+    "title": "陈砚筑基",
+    "parent": null,
+    "label": "坠冢八个月后"
+   },
+   {
+    "hours": 7200,
+    "time": "约1年11月1日",
+    "title": "重回古冢，取回骸骨与另半块玉",
+    "parent": null,
+    "label": "坠冢十个月后"
+   },
+   {
+    "hours": 7920,
+    "time": "约1年12月1日",
+    "title": "完整玉纹里的八百年前影像",
+    "parent": null,
+    "label": "坠冢十一个月后"
+   },
+   {
+    "hours": 8280,
+    "time": "约1年12月16日",
+    "title": "当年杀父之人现身",
+    "parent": null,
+    "label": "坠冢近一年"
+   },
+   {
+    "hours": 8640,
+    "time": "约2年1月1日",
+    "title": "寒渊旧址一战，旧案了结",
+    "parent": null,
+    "label": "一年之后"
+   }
+  ]
+ }
+}

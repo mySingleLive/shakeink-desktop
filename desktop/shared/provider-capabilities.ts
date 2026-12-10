@@ -60,7 +60,10 @@ add("zai", { ...officialModel("zai", "glm-4v-flash")!, maxOutputTokens: 1024, co
 ids("zai", ["glm-image", "cogview-4-250304", "cogview-3-flash"], "IMAGE", zai)
 const mini = "https://platform.minimax.cn/docs/api-reference/text-openai-api"
 ids("minimax", ["MiniMax-M3"], "TEXT", mini, { contextWindow: 1000000 })
-ids("minimax", ["MiniMax-M2.7", "MiniMax-M2.7-highspeed", "MiniMax-M2.5", "MiniMax-M2.5-highspeed", "MiniMax-M2.1", "MiniMax-M2.1-highspeed", "MiniMax-M2"], "TEXT", mini, { contextWindow: 204800 })
+// 官方支持模型表与思考深度说明（2026-12-08 核对）：M4 与 M3.1-Flash 上下文 1,000,000，effort 可取
+// low/medium/high/xhigh/max 且省略时默认 max，思考不可关闭。M2.5/M2.7/M2.1/M2 系列已于 2026-11-18
+// 正式下线，不再作为能力表条目，由 builtin-model-catalog 的 minimaxRetired 精确 ID 集合过滤。
+ids("minimax", ["MiniMax-M4", "MiniMax-M3.1-Flash"], "TEXT", mini, { contextWindow: 1_000_000, thinkingLevels: ["low", "medium", "high", "xhigh", "max"], defaultThinking: "max", testEffort: "low" })
 add("minimax", { id: "MiniMax-M3.1-Flash-Preview", kind: "TEXT", source: mini, contextWindow: 1000000, thinkingLevels: ["low", "medium", "high", "xhigh", "max"], defaultThinking: "max", subscriptionOnly: true, notes: ["仅通过 M Plan 订阅或官方 Code 提供，普通 API Key 不支持"], testEffort: "low" })
 ids("minimax", ["image-01"], "IMAGE", "https://platform.minimax.cn/docs/api-reference/image-generation-t2i")
 ids("xiaomi", ["mimo-v2.6-flash", "mimo-v2.6-pro", "mimo-v2.6-pro-ultraspeed", "mimo-v2.5-pro", "mimo-v2.5"], "TEXT", "https://mimo.mi.com/docs/en-US/api/model/list-models")

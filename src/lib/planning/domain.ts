@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { erasOrdered } from "./era-calendar";
+import { OffsetError, offsetHours, timeOffsetSchema, type TimeOffset } from "./time-offset";
 import { materialRefSchema, MATERIAL_LABELS, MATERIAL_ROLE_LABELS } from "../material-reference";
 
 const id = z.string().min(1).max(160);
@@ -8,12 +9,12 @@ const name = z.string().trim().min(1).max(300);
 const budget = z.number().int().min(1).max(200000);
 const timeSchema = z.object({
   kind: z.enum(["exact", "window", "unknown"]).default("unknown").describe("exact=确定起点（可用duration表示持续事件）；window=起点不确定的候选区间，不是持续事件的起止区间；unknown=未知"),
-  value: z.number().finite().default(0).describe("相对零点或anchor的小时数；第30天=720。precision只影响显示精度，不改变单位"),
+  value: z.number().finite().default(0).describe("相对零点或anchor的小时数；第30天=720。precision只影响显示精度，不改变单位。AI写入时可改用time.offset:{years,months,days,hours}（相对anchor端点或零点，可负），由应用按日历换算，不能与value同时给"),
   end: z.number().finite().nullable().default(null).describe("仅window使用：不确定起点的最晚小时数。持续事件请用exact+duration"),
   anchor: id.nullable().default(null),
   boundary: z.enum(["start", "end"]).default("start"),
   precision: z.enum(["hour", "day", "month", "year", "era"]).default("hour").describe("显示精度；era=只知道所在纪元"),
-  label: z.string().max(500).default(""),
+  label: z.string().max(500).default("").describe("仅用于显示的原文时间说明，不参与定位与排序"),
 });
 const calendarSchema = z.object({
   kind: z.enum(["fixed", "gregorian", "years"]).default("fixed"),
@@ -550,11 +551,13 @@ export function validatePlanning(input: unknown): PlanningData {
         check(
           bound.start !== null && end !== null,
           "父事件范围尚未明确，请先保留为待定位事件",
+          "PLANNING_PARENT_RANGE",
         );
         check(
           resolved.start >= bound.start &&
             (resolved.end ?? resolved.windowEnd ?? resolved.start) <= end,
           `“${e.title}”超出祖先“${parent.title}”允许范围`,
+          "PLANNING_OUTSIDE_PARENT",
         );
       }
       parentId = parent.parent;
@@ -710,7 +713,13 @@ export function applyPlanningOperations(
 ): PlanningData {
   const ops = z.array(operationSchema).min(1).max(200).parse(raw),
     data = structuredClone(input);
+  // docs/624 §1: event puts may carry time.offset; it is converted to time.value before a fork and at the end.
+  const pending = new Map<string, TimeOffset>();
+  const convert = () => convertOffsets(data, pending);
   for (const op of ops) {
+    if (op.kind === "put" && op.collection === "events") takeOffset(op.value, pending);
+    if (op.kind === "delete" && op.collection === "events") pending.delete(op.id);
+    if (op.kind === "fork") convert();
     if (op.kind === "put") {
       const list = data[op.collection] as { id: string }[],
         entity = op.value;
@@ -891,7 +900,61 @@ export function applyPlanningOperations(
       );
     }
   }
+  convert();
   return validatePlanning(data);
+}
+
+/** Moves time.offset out of an event put (in place) into `pending`; a put with a time but no offset clears it. */
+function takeOffset(value: Record<string, unknown>, pending: Map<string, TimeOffset>) {
+  const id = value.id,
+    time = value.time;
+  if (typeof id !== "string" || !time || typeof time !== "object") return;
+  const t = { ...(time as Record<string, unknown>) };
+  if (!("offset" in t)) return void pending.delete(id);
+  check(!("value" in t), "time.value 与 time.offset 只能给一个");
+  const parsed = timeOffsetSchema.safeParse(t.offset);
+  check(parsed.success, "time.offset 只能包含有限数字的 years/months/days/hours");
+  if (t.kind === undefined) t.kind = "exact";
+  check(t.kind === "exact", "time.offset 只用于 exact 事件；window 请用小时数 value/end");
+  delete t.offset;
+  t.value = 0;
+  value.time = t;
+  pending.set(id, parsed.data);
+}
+
+/** Converts pending offsets in anchor-dependency order, so an anchor written by offset is placed first. */
+function convertOffsets(data: PlanningData, pending: Map<string, TimeOffset>) {
+  const visit = (id: string, seen: Set<string>) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const event = data.events.find((e) => e.id === id);
+    if (!event) return void pending.delete(id);
+    if (event.time.anchor) visit(event.time.anchor, seen);
+    const offset = pending.get(id);
+    if (!offset) return;
+    // docs/624 Q6: the anchor may be created later in the batch (after a fork); convert on the next pass.
+    if (event.time.anchor && !findEvent(data, event.line, event.time.anchor)) return;
+    pending.delete(id);
+    const world = data.worlds.find((w) => w.id === event.line);
+    if (!world) return;
+    let base: number | null = 0;
+    if (event.time.anchor) {
+      const anchor = findEvent(data, event.line, event.time.anchor);
+      try {
+        const r = anchor ? resolveTime(data, anchor) : null;
+        base = !r || r.windowEnd !== null ? null : event.time.boundary === "start" ? r.start : r.end;
+      } catch {
+        base = null;
+      }
+    }
+    try {
+      event.time.value = offsetHours(world.calendar, base, offset);
+    } catch (error) {
+      if (error instanceof OffsetError) throw new PlanningError("PLANNING_INVALID", `“${event.title}”：${error.message}`);
+      throw error;
+    }
+  };
+  for (const id of [...pending.keys()]) visit(id, new Set());
 }
 
 /** A restore creates a revision, but undo continues from the restored state instead of undoing the undo. */
@@ -909,3 +972,5 @@ export function planningUndoTarget<
   }
   return undefined;
 }
+
+export { assertChronology, chronologyGap, chronologyIssues, timeCollisions } from "./chronology";

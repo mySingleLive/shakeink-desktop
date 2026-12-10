@@ -37,7 +37,7 @@ export function createPlanningTools(scope: StoryScope): ToolSet {
             execution: "采用提案、读取新状态、提出下一份建议是有先后依赖的真实工具调用。先等待applyNovelPlanningProposal成功回执，再单独调用getNovelPlanning读取已保存版本，最后才调用proposeNovelPlanning；不得并行、预估版本加一，或仅在文字中声称已调用/已落库。",
             worlds: "世界线。worldId可关联getWorlds返回的已建世界实体ID；不是另建世界观实体。",
             lines: "叙事线；只在铺陈讲述顺序时创建。事件line引用worlds.id，卡片line引用lines.id，tellings.refs.line也引用worlds.id。",
-            time: "统一为小时：第30天value=720，持续90天duration=2160。precision=day/month/year/era只是显示精度（era=只知道所在纪元）。gregorian世界线的calendar.eras是小说纪年（按起点排列，start为该纪元第1年1月1日的小时值），显示为“纪元+年月日”；修改世界线时须原样带上eras。父事件用exact+duration包含子事件；window是发生时刻不确定范围，不是持续区间。",
+            time: "统一为小时：第30天value=720，持续90天duration=2160。precision=day/month/year/era只是显示精度（era=只知道所在纪元）。gregorian世界线的calendar.eras是小说纪年（按起点排列，start为该纪元第1年1月1日的小时值），显示为“纪元+年月日”；修改世界线时须原样带上eras。父事件用exact+duration包含子事件；window是发生时刻不确定范围，不是持续区间。每个世界事件必须有明确且互不相同的时间（相差至少1小时，years日历至少1天；子事件可与父事件同起点），label只用于显示、不参与定位与排序。相对时间用time.anchor指向参考事件、time.offset写日历单位的相对量，由应用按本世界线日历换算，不要自己换算小时、不要同时写value：例 {\"kind\":\"exact\",\"anchor\":\"ev-start\",\"offset\":{\"years\":-5},\"precision\":\"year\",\"label\":\"五年前冬\"}；两个时辰后 offset {\"hours\":4}；第二天 {\"days\":1}；boundary=end 表示从参考事件结束算起。没有时间、时间相同或label写了时差而时间与参考事件相同的提案会被拒绝并列出原因，按原因修订后重提。",
             materials: "事件和telling的materialRefs引用本书已有setting/item/scene/foreshadow档案：kind、id、role、note；普通资料role=use，伏笔role=plant/mention/payoff。先建伏笔再规划；首次埋入须同一telling.refs引用的世界事件也有同一伏笔plant，事件note记客观安排、telling.note仅写本次可见线索。未来提及/回收可按需补，不能把规划引用登记成正文触点。",
             narrative: "卡片树按读者讲述顺序展开，不照搬世界事件发生顺序；回忆/预叙须明确标记并有回到当前场景的衔接。refs.reveal只写本次视角确实获知、允许读者知道的内容，不能复制含凶手身份的客观事实后又在withheld声称隐藏身份。narrateSummary=false的父卡只组织层级，其事实不会自动成为正文；必要情节须进入实际讲述的叶卡。分章前按目标章数细化行动卡，不能把少量摘要硬拆成无内容章节。进入正文的章（卷章大纲已分章）每张实际讲述卡的每个视角必须带 beats 段落节拍：按段落顺序逐拍给出 type（事件/人物/环境/回忆/心理/分析/对话/动作/感受/过渡）与 summary（这一段写什么，具体到人、事、信息点），粒度约每300-400字一拍；章节拍总数应覆盖该章字数范围，生成正文前 checkChapterNarrative 会检查节拍是否足够。",
           },
@@ -59,7 +59,7 @@ export function createPlanningTools(scope: StoryScope): ToolSet {
     }),
     proposeNovelPlanning: tool({
       description:
-        "提出世界线/叙事线的创建、修改、删除、归组、移动、复制、分叉建议。put按ID创建或合并指定字段，delete受引用保护；line是所属线ID，parent是同线父卡/事件ID。先getNovelPlanning(includeSchema=true)。新对象指定稳定唯一ID。一次批次可同时建立线、事件、引用卡与卷章；有依赖关系的对象（如世界线与挂载其上的事件）必须放同一批次，不得拆成前后两个提案。tellings是独立角色视角，每个含intent/reliability/refs的reveal和withheld。事实尚未确定时写建议，不能伪造既定事实。expectedVersion须来自查询。建议通过与UI相同的树/时间/预算校验并保存候选，随后必须同轮用 askUserQuestion 请作者确认，作者明确同意后调用 applyNovelPlanningProposal 落入作品。不能宣称建议已成为正式内容，也不能让作者去面板操作。",
+        "提出世界线/叙事线的创建、修改、删除、归组、移动、复制、分叉建议。put按ID创建或合并指定字段，delete受引用保护；line是所属线ID，parent是同线父卡/事件ID。先getNovelPlanning(includeSchema=true)。新对象指定稳定唯一ID。一次批次可同时建立线、事件、引用卡与卷章；有依赖关系的对象（如世界线与挂载其上的事件）必须放同一批次，不得拆成前后两个提案。tellings是独立角色视角，每个含intent/reliability/refs的reveal和withheld。事实尚未确定时写建议，不能伪造既定事实。expectedVersion须来自查询。世界事件须有明确且互不相同的时间（time.anchor+time.offset，见getNovelPlanning的conventions.time），否则建议被拒绝并逐条说明；回执的timeline是换算后的时间与同线名次。建议通过与UI相同的树/时间/预算校验并保存候选，随后必须同轮用 askUserQuestion 请作者确认，作者明确同意后调用 applyNovelPlanningProposal 落入作品。不能宣称建议已成为正式内容，也不能让作者去面板操作。",
       inputSchema: z.object({
         expectedVersion: z.number().int().nonnegative().describe("来自最近一次真实getNovelPlanning回执。若本轮还要采用上一提案，先实际调用并等待apply成功，再重新读取；不能预估旧版本+1。"),
         operations: z.array(operationSchema).min(1).max(200),

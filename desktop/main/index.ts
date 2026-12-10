@@ -10,7 +10,7 @@ import {CloseCoordinator,type CloseIntent,type CloseOwner} from "./close-coordin
 import {RendererCloseChannel} from "./renderer-close-channel"
 import { homedir,tmpdir } from "node:os"
 import { join, resolve, parse } from "node:path"
-import { lstat,mkdtemp,readdir } from "node:fs/promises"
+import { lstat,mkdtemp,readdir,readFile } from "node:fs/promises"
 import { mkdirSync,realpathSync } from "node:fs"
 import { z } from "zod"
 import { ModelService } from "./model-service"
@@ -23,12 +23,16 @@ import { installWindowsCloseAccent } from "./native-close-accent"
 import { RevisionConflict,atomicWrite } from "../core/versioned-store"
 import { ModelRepository } from "./model-repository"
 import { ModelGateway } from "../core/model-authorization"
-import { DirectoryAuthority, type DirectoryPurpose } from "./directory-authority"
+import { DirectoryAuthority, type DirectoryProof, type DirectoryPurpose } from "./directory-authority"
 import { RpcPeer } from "../service/rpc"
 import { requestSchema, type LocalResponse, type DesktopEvent, type SettingsAction } from "../shared/ipc"
 import commands from "../shared/commands.json"
 import { desktopMenu, electronAccelerator } from "../shared/command-registry"
 import {localImageRequest} from "../shared/local-images"
+import {guardProtocolHandler} from "./protocol-guard"
+import {createWindowDiagnostics} from "./window-diagnostics"
+import {createLoadRecovery} from "./window-load-recovery"
+import {attachWindowLoadRecovery,askLoadFailure,createTestFailureHooks} from "./window-load-wiring"
 import {ConfigurationFiles} from "./configuration-files"
 import {FileExports} from "./file-export"
 import {fileExportFailureMessages} from "../shared/file-export"
@@ -57,7 +61,7 @@ import {ConversationDirectoryAuthorizations} from "./conversation-directory-auth
 import type {ConversationRequestOrigin} from "../shared/conversation-task"
 import {workNames} from "../core/brand-names"
 import {selectBrandStartupPaths,BrandStartupPathError,legacyEncryptionName,type BrandStartupPaths} from "./brand-startup-paths"
-import {CURRENT_NAMES} from "../shared/brand-names"
+import {BRAND_NAMES,CURRENT_NAMES} from "../shared/brand-names"
 import { InputContextMenus } from "./input-context-menu"
 import { inputContextStateSchema } from "../shared/input-context-menu"
 import {TextContextMenus} from './text-context-menu'
@@ -73,12 +77,37 @@ import {importActionSchema,type ImportImageModelIssue,type ImportModel,type Impo
 import {importPlanHash} from '../core/novel-import'
 import {WorkLeaseRecovery,type WorkLeaseRecoveryPreview} from '../core/work-lease-recovery'
 import {RendererPrompts} from './renderer-prompts'
+import {WorkEntryController,WorkEntryError,type FolderIdentity} from './work-entry'
+import {probeWorkFolder} from './work-entry-probe'
+import {workEntryActionSchema} from '../shared/work-entry'
+import {workManifestSchema} from '../shared/workspace'
 import {promptReplySchema} from '../shared/prompt'
 
 app.enableSandbox()
 protocol.registerSchemesAsPrivileged([{ scheme: "shakeink", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }])
 // Keep the instance-lock directory stable even when the data root changes.
 const isolatedRoot = process.env.SHAKEINK_TEST_ROOT ? resolve(process.env.SHAKEINK_TEST_ROOT) : null
+// docs/623 测试钩子：仅隔离数据根下生效；生产路径不读取。
+const testFailureHooks = createTestFailureHooks()
+const testLoadFailureChoice = isolatedRoot && (process.env.SHAKEINK_TEST_LOAD_FAILURE_CHOICE === "reopen" || process.env.SHAKEINK_TEST_LOAD_FAILURE_CHOICE === "quit") ? process.env.SHAKEINK_TEST_LOAD_FAILURE_CHOICE : undefined
+let windowDiagnostics: ReturnType<typeof createWindowDiagnostics> | null = null
+function diagnostics() {
+  if (windowDiagnostics === null) {
+    try {
+      // 隔离根下日志随隔离目录，测试不污染真实用户日志（docs/623）
+      if (isolatedRoot) app.setAppLogsPath(join(isolatedRoot, "logs"))
+      windowDiagnostics = createWindowDiagnostics({ directory: app.getPath("logs"), appVersion: app.getVersion() })
+    } catch {
+      // 日志目录不可用：禁用诊断，绝不影响主流程
+      windowDiagnostics = false as unknown as ReturnType<typeof createWindowDiagnostics>
+    }
+  }
+  return windowDiagnostics || null
+}
+/** 诊断只记录事件、错误码/描述与路径形状，不记录原始 URL、用户内容或凭据；失败不抛。 */
+function recordDiagnostic(event: string, failure?: { role?: string; kind?: string; code?: number; description?: string; pathShape?: string; reason?: string; exitCode?: number }) {
+  try { void diagnostics()?.record({ event, ...(failure ?? {}) }) } catch { /* 诊断不可用不阻断主流程 */ }
+}
 let startupPaths:BrandStartupPaths|null=null, startupSelectionError:unknown=null
 try{startupPaths=selectBrandStartupPaths({appData:app.getPath("appData"),home:homedir(),isolatedRoot})}
 catch(error){
@@ -141,6 +170,32 @@ let menuShortcuts: Record<string,string[]> = {}
 const authority = new DirectoryAuthority()
 const conversationDirectories=new ConversationDirectoryAuthorizations({choose:chooseConversationDirectory,revoke:owner=>authority.revokeOwner(owner)})
 const responseOwners = new Map<string, { owner: number; cancel(): Promise<void> }>()
+/** docs/625: folders chosen in the 创建作品 dialog. Only app-owned folders are protected; listed works are classified by manifest. */
+const appOwnedRoots=()=>[dataRoot,bootstrapPath]
+const workEntry=new WorkEntryController({
+  showDialog:async()=>{
+    const current=window;if(!current)throw Error("应用窗口不可用")
+    const settings=await repository.read()
+    const result=await dialog.showOpenDialog(current,{title:"选择作品文件夹",defaultPath:settings.settings.general.defaultParent||homedir(),properties:["openDirectory","createDirectory"]})
+    return result.canceled||!result.filePaths[0]?null:result.filePaths[0]
+  },
+  probe:async path=>probeWorkFolder(path,{protectedRoots:appOwnedRoots(),workRoots:await service.call<string[]>("protected-directories")}),
+  captureGrant:async path=>(await import('./novel-import-files')).captureNovelSourceGrant(path),
+  verifyGrant:async grant=>(await import('./novel-import-files')).verifyNovelSourceGrant(grant),
+  openWork:async folder=>{
+    const owner=String(window?.webContents.id)
+    const grant=await authority.issue(folder.path,"open-work",owner)
+    const proof=await authority.consume(grant.id,"open-work",owner)
+    if(proof.path!==folder.path||proof.device!==folder.device||proof.inode!==folder.inode)throw new WorkEntryError("WORK_ENTRY_CHANGED","所选文件夹的内容已变化，请重新选择。")
+    const record=await service.call<{novelId:string}>("open-work",proof)
+    send({type:"command",id:"works.refresh"})
+    return record.novelId
+  },
+  ownsManifest:async(path,requestId)=>{
+    for(const names of BRAND_NAMES){try{return workManifestSchema.parse(JSON.parse(await readFile(join(path,names.workManifest),"utf8"))).requestId===requestId}catch{}}
+    return false
+  },
+})
 const send = (event: DesktopEvent) => {
   if (event.type === "state"&&event.state.revision>=menuRevision) refreshMenus(event.state)
   if (window && !window.isDestroyed()) window.webContents.send("desktop:event", event)
@@ -309,10 +364,10 @@ async function flushDraftForClose(owner:CloseOwner,retry:boolean){
   if(reply.status!=="saved"||!draftSession.ready)throw new Error("尚未保存")
   await draftJournal.confirm(String(owner.owner),reply.receipt)
 }
-async function chooseDirectory(purpose: DirectoryPurpose, owner: string) {
+async function chooseDirectory(purpose: DirectoryPurpose, owner: string, title?: string) {
   if (!window) throw new Error("应用窗口不可用")
   const settings = await repository.read()
-  const result = await dialog.showOpenDialog(window, { title: purpose === "create-work" ? "为作品选择独立的空目录" : purpose === "open-work" ? "打开作品目录" : purpose === "data-root" ? "迁移应用数据" : "选择默认作品父目录", defaultPath: settings.settings.general.defaultParent || homedir(), properties: ["openDirectory", "createDirectory"] })
+  const result = await dialog.showOpenDialog(window, { title: title ? title : purpose === "create-work" ? "为作品选择独立的空目录" : purpose === "open-work" ? "打开作品目录" : purpose === "data-root" ? "迁移应用数据" : "选择默认作品父目录", defaultPath: settings.settings.general.defaultParent || homedir(), properties: ["openDirectory", "createDirectory"] })
   return result.canceled || !result.filePaths[0] ? null : authority.issue(result.filePaths[0], purpose, owner)
 }
 async function chooseConversationDirectory(input:{title:string;premise?:string;requestId:string},assertCurrent:()=>void,grantOwner:string){
@@ -407,6 +462,7 @@ async function launch() {
   recoveryExports=makeRecoveryExports()
   const importRoot=dataRoot,pdfClient=new NovelImportPdfClient({appRoot:app.getAppPath()})
   novelImport=new NovelImportController({wizard:true,imageModel:novelImportImageModel,imageModelIssue:novelImportImageModelIssue,generateImage:generateNovelImportImage,root:importRoot,pdfClient,assertPdfOwner:assertNovelImportOwner,choose:chooseNovelSources,chooseTarget:chooseNovelTarget,
+    entrySource:async entry=>{assertNovelImportOwner();return workEntry.source(String(novelImportOwner!.window.webContents.id),entry)},entryConsumed:entry=>{if(novelImportOwner)workEntry.consumeSource(String(novelImportOwner.window.webContents.id),entry)},
     protectedDirectories:async()=>[bootstrapPath,...await service.call<string[]>('protected-directories')],models:novelImportModels,
     ai:request=>businessGate.run(()=>service.call('novel-import-ai',request)),cancelAi:async operationId=>{await service.call('novel-import-cancel',operationId)},
     publish:input=>businessGate.run(()=>service.call('novel-import-publish',input)),repairTarget:repairNovelImportTarget,
@@ -417,8 +473,10 @@ async function launch() {
   draftJournal = new DraftJournal(dataRoot,metadataWrites)
   readerFonts = new ReaderFontStore(dataRoot, { request: electronFontRequest() })
   void readerFonts.list().catch(() => undefined)
-  protocol.handle("shakeink", async request => {
+  // 守卫保证处理器永不抛出：主文档异常返回中文说明页，其余请求返回 500（docs/623）
+  const guardedShakeink = guardProtocolHandler(async request => {
     const url = new URL(request.url)
+
     if (!["GET", "HEAD"].includes(request.method)) return new Response(null, { status: 403 })
     if (url.hostname === "asset") {
       const id = /^\/global\/([0-9a-f-]{36})$/.exec(url.pathname)?.[1]
@@ -441,6 +499,14 @@ async function launch() {
     // docs/613: downloaded reader fonts (only catalogue ids that are downloaded; file names come from the catalogue)
     if(url.pathname.startsWith("/reader-fonts/")){try{return await businessGate.run(()=>readerFonts.response(url,request.method))}catch{return new Response(null,{status:404})}}
     return staticUiResponse(request,join(app.getAppPath(),"out"))
+  }, (error, shape) => recordDiagnostic("handler-error", { role: "main", kind: "handler-error", description: "PROTOCOL_HANDLER_ERROR", pathShape: shape }))
+  // 测试钩子：guarded 走「处理器内部抛出」路径（守卫返回中文说明页）
+  const guardedFailure = guardProtocolHandler(() => { throw new Error("SHAKEINK_TEST_WINDOW_LOAD_FAILURE") }, (error, shape) => recordDiagnostic("handler-error", { role: "main", kind: "handler-error", description: "PROTOCOL_HANDLER_ERROR", pathShape: shape }))
+  protocol.handle("shakeink", request => {
+    // 测试钩子：在守卫之外抛出，模拟真实网络级主框架失败（产生 did-fail-load）
+    if (testFailureHooks.outer(request.url)) throw new Error("SHAKEINK_TEST_WINDOW_LOAD_FAILURE")
+    if (testFailureHooks.inner(request.url)) return guardedFailure(request)
+    return guardedShakeink(request)
   })
   const localFontsAllowed = (contents: Electron.WebContents | null, permission: string, details: { isMainFrame: boolean; requestingUrl?: string }) => permission === "local-fonts" && !!window && contents === window.webContents && details.isMainFrame && details.requestingUrl === "shakeink://app/"
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => callback(localFontsAllowed(contents, permission, details)))
@@ -501,7 +567,7 @@ async function launch() {
   })
   await createWindow()
   app.on("second-instance", () => { window?.show(); window?.focus() })
-  app.on("activate", () => { if(closingFlow||migrationHandoff?.pending||workLease?.pending)return;if (!window) void createWindow(); else window.show() })
+  app.on("activate", () => { if(closingFlow||migrationHandoff?.pending||workLease?.pending)return;if (!window) void createWindow().catch(error => { recordDiagnostic("create-window-failed", { role: "main", description: "CREATE_WINDOW_FAILED" }); console.error(error) }); else window.show() })
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit() })
   app.on("before-quit", event => {
     if (quitting) return
@@ -523,6 +589,24 @@ function registerIpc() {
     if(action.type==='current'&&!novelImportOwner)return null
     assertNovelImportOwner()
     return businessGate.run(()=>novelImportSourcePicker.act(action))
+  })
+  // docs/625 R1-6: same window, session and closing guards as desktop:novel-import; every await re-checks them.
+  ipcMain.handle('desktop:work-entry',async(event,input)=>{
+    trusted(event);const action=workEntryActionSchema.parse(input),owner=String(event.sender.id)
+    if(action.type==='release'){workEntry.release(owner,action.id);return null}
+    if(action.type==='drop'){workEntry.drop(owner,action.id);return null}
+    if(action.type==='revoke'){workEntry.revokeTarget(owner,action.target);return null}
+    const ownerWindow=window,ownerSession=draftSession
+    const assertCurrent=()=>{if(!ownerWindow||ownerWindow.isDestroyed()||window!==ownerWindow||!ownerSession?.ready||draftSession!==ownerSession||ownerSession.owner!==event.sender.id||closingFlow||quitting||businessGate.closed||migrationHandoff?.pending||workLease?.pending)throw Error('请等待工作台就绪，或完成当前关闭与维护操作')}
+    assertCurrent()
+    try{
+      if(action.type==='choose')return await businessGate.run(()=>workEntry.choose(owner,assertCurrent))
+      return await businessGate.run(()=>workEntry.confirm(owner,action.id,assertCurrent))
+    }catch(error){
+      // Keep the code for the renderer (WORK_ENTRY_CHANGED drives the 已变化 state); Electron forwards only the message.
+      if(error instanceof WorkEntryError)throw Error(`${error.code}:${error.message}`)
+      throw error
+    }
   })
   ipcMain.handle('desktop:novel-import',async(event,input)=>{
     trusted(event);const action=importActionSchema.parse(input)
@@ -809,14 +893,32 @@ function registerIpc() {
     try {
     const pathname = new URL(input.path,"https://local.invalid").pathname
     if (pathname === "/api/novels" && input.method === "POST") {
-      const grant = await chooseDirectory("create-work", String(event.sender.id))
+      const owner = String(event.sender.id)
+      const body = JSON.parse(new TextDecoder().decode(Uint8Array.from(input.body ?? []))) as Record<string, unknown> | null
+      // docs/625: a folder already chosen in the 创建作品 dialog. The token never reaches the service.
+      const token = body && typeof body === "object" && typeof body.workEntryTarget === "string" && z.uuid().safeParse(body.workEntryTarget).success ? body.workEntryTarget : null
+      if (body && typeof body === "object") delete body.workEntryTarget
+      const requestId = body && typeof body.requestId === "string" ? body.requestId : ""
+      const preset: FolderIdentity | null = token && requestId ? await workEntry.useTarget(owner, token, requestId) : null
       check()
-      if (!grant) { response = { id: input.id, status: 409, headers: { "content-type": "application/json" } }; local = new TextEncoder().encode(JSON.stringify({ error: "已取消目录选择，创作草稿已保留", code: "DIRECTORY_SELECTION_CANCELLED" })) }
+      let selection: DirectoryProof | null = null
+      if (preset) {
+        const issued = await authority.issue(preset.path, "create-work", owner)
+        selection = await authority.consume(issued.id, "create-work", owner)
+        if (selection.path !== preset.path || selection.device !== preset.device || selection.inode !== preset.inode) { workEntry.revokeTarget(owner, token!); throw new Error("所选文件夹已变化，请重新选择") }
+      } else {
+        const title = typeof body?.title === "string" ? body.title.slice(0, 100) : ""
+        const grant = await chooseDirectory("create-work", owner, token ? `原来选择的文件夹已失效，请为《${title}》重新选择独立的空目录` : undefined)
+        check()
+        if (grant) selection = await authority.consume(grant.id, "create-work", owner)
+      }
+      check()
+      if (!selection) { response = { id: input.id, status: 409, headers: { "content-type": "application/json" } }; local = new TextEncoder().encode(JSON.stringify({ error: "已取消目录选择，创作草稿已保留", code: "DIRECTORY_SELECTION_CANCELLED" })) }
       else {
-        const selection = await authority.consume(grant.id, "create-work", String(event.sender.id))
-        check()
-        check()
-        const created = await service.call("create-work", { selection, input: JSON.parse(new TextDecoder().decode(Uint8Array.from(input.body ?? []))) })
+        let created: unknown
+        try { created = await service.call("create-work", { selection, input: body }) }
+        catch (error) { if (preset) await workEntry.failedTarget(owner, token!, requestId); throw error }
+        if (preset) workEntry.completeTarget(owner, token!)
         response = { id: input.id, status: 201, headers: { "content-type": "application/json" } }; local = new TextEncoder().encode(JSON.stringify(created))
       }
     } else if (["/api/models", "/api/image-models"].includes(pathname) && input.method === "GET") {
@@ -958,6 +1060,7 @@ async function createWindow() {
   const releaseOwner = () => {
     if(novelImportOwner?.window===current){novelImport?.cancelPdfWork?.();novelImportSourcePicker.cancel();novelImportOwner=null;void novelImport?.close().catch(()=>undefined)}
     conversationDirectories.revokeOwner(String(ownerId))
+    workEntry.revokeOwner(String(ownerId))
     closeChannel.cancel()
     appPrompts.cancelAll()
     recoveryExports.cancelWindow(`${ownerId}:`)
@@ -979,11 +1082,26 @@ async function createWindow() {
     if(mainFrame!==false&&sameDocument!==true){releaseOwner();if((details.url??legacyUrl)==="shakeink://app/")draftSession={owner:ownerId,id:randomUUID(),ready:false,release:draftJournal.activate(String(ownerId))}}
   })
   current.on("closed", () => { releaseOwner(); if (window === current) window = null; appPrompts.cancelAll({force:true}) })
+  // docs/623：主框架加载失败不自动重载（会取消作品锁交接、重建草稿会话、中断 AI 响应）；记录 + 原生对话框由用户决定
+  const recovery = createLoadRecovery({
+    role: "main",
+    ask: () => askLoadFailure("main", current, testLoadFailureChoice),
+    reopen: () => { if (!current.isDestroyed()) current.webContents.reload() },
+    quit: () => { beginClose("quit") },
+    record: recordDiagnostic,
+    shouldSkip: () => !!(closingFlow || quitting || migrationHandoff?.pending || workLease?.pending),
+  })
+  attachWindowLoadRecovery(current, recovery)
   current.on("close",event=>{if(quitting||closePermits.delete(current))return;event.preventDefault();beginClose(process.platform==="darwin"?"window":"quit")})
   refreshMenus(state)
   if (process.platform === "win32") current.setMenu(null)
   current.once("ready-to-show", () => current.show())
-  await current.loadURL("shakeink://app/")
+  try { await current.loadURL("shakeink://app/") }
+  catch (error) {
+    // 加载被拒绝（例如协议未注册时没有 did-fail-load）：走同一恢复入口，应用保持存活
+    const failure = { role: "main" as const, kind: "load-url-rejected" as const, code: (error as { code?: number }).code, description: "LOAD_URL_REJECTED", pathShape: "doc" }
+    await recovery.fail(failure)
+  }
 }
 
 if(!startupPaths){

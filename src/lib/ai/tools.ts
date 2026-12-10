@@ -22,7 +22,7 @@ import { normalizeBigFive } from "@/lib/big-five"
 import { planProposalSchema } from "@/lib/chat-parts"
 import { currentChatExecution } from "@/lib/chat-execution"
 import { prisma } from "@/lib/db"
-import { tentativeNovelTitle } from "@/lib/novel-title"
+import { isDeferredNovelTitle, tentativeNovelTitle } from "@/lib/novel-title"
 import { contentHash, requestHash } from "@/lib/services/content-commit"
 import { chapterImprovementIntent, improveChapterContent } from "@/lib/services/content-improvement"
 import { getChapterFinalizationChecklist } from "@/lib/services/chapter-finalization"
@@ -73,6 +73,8 @@ export const upsertThemeToolInput = z.object({
   tags: z.array(z.string()).describe("标签数组"),
   sellingPoints: z.string().describe("核心卖点"),
   targetAudience: z.string().describe("目标受众"),
+  titleConfirmed: z.boolean().optional()
+    .describe("作品书名待定（系统提示有「书名待定」）时：作者已在问答中选定这个书名才传 true；不传则保留当前占位名"),
   confirmPending: z.array(z.enum(["channel", "length", "genre", "tags"])).optional()
     .describe("确认作者定位中的待确认字段（仅系统提示列出待确认时使用）：列出的字段按本次提交值写入并锁定，含「不限」"),
 })
@@ -683,22 +685,28 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
       execute: async (data) => {
         try {
           // 书名未经作者确认时不要替作者起名：与 startNovelFromChat 一致，用应用自己的中性占位名。
-          const title = typeof data.title === "string" && data.title.trim() ? data.title : tentativeNovelTitle()
+          // docs/627：作品还是「未命名作品」时，只有作者选定（titleConfirmed）才改名，否则保留当前占位名。
+          const { titleConfirmed, ...input } = data
+          const current = (await prisma.novel.findUnique({ where: { id: novelId }, select: { title: true } }))?.title
+          const proposed = typeof data.title === "string" && data.title.trim() ? data.title : null
+          const held = isDeferredNovelTitle(current) && !(titleConfirmed === true && proposed) ? current!.trim() : null
+          const title = held ?? proposed ?? tentativeNovelTitle()
+          const titleNote = held && proposed && proposed.trim() !== held ? `书名待作者选定，已保留「${held}」；要改名，先用 askUserQuestion 请作者在候选中选定。` : ""
           // 频道非法值规整为中性「不限」；题材与频道不匹配时同样退回「不限」，不替作者选性别向。
-          const channel = normalizeChannel(String(data.channel ?? "")) ?? "不限"
+          const channel = normalizeChannel(String(input.channel ?? "")) ?? "不限"
           let theme
-          try { theme = await themeService.upsertTheme(novelId, { ...data, title, channel }) }
+          try { theme = await themeService.upsertTheme(novelId, { ...input, title, channel }) }
           catch (err) {
             if (!(err instanceof Error) || !err.message.includes("题材不适用于当前频道")) throw err
             // 二级回退：自定义题材不在已知列表时，题材也置为中性「全部」，不替作者编造定位。
-            try { theme = await themeService.upsertTheme(novelId, { ...data, title, channel: "不限" }) }
+            try { theme = await themeService.upsertTheme(novelId, { ...input, title, channel: "不限" }) }
             catch (retryErr) {
               if (!(retryErr instanceof Error) || !retryErr.message.includes("题材不适用于当前频道")) throw retryErr
-              theme = await themeService.upsertTheme(novelId, { ...data, title, channel: "不限", genre: "全部" })
+              theme = await themeService.upsertTheme(novelId, { ...input, title, channel: "不限", genre: "全部" })
             }
           }
           await advanceStageQuietly(novelId, "SETTING")
-          return { ...ok(`已更新主题《${theme.title}》`), position: { channel: theme.channel, genre: theme.genre, length: theme.length, tags: theme.tags } }
+          return { ...ok(`${titleNote}已更新主题《${theme.title}》`), position: { channel: theme.channel, genre: theme.genre, length: theme.length, tags: theme.tags } }
         } catch (err) {
           return fail(err)
         }

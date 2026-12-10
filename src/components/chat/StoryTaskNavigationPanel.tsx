@@ -119,7 +119,7 @@ export function StoryTaskNavigationPanel({ pending, onSubmit, onCancel }: { pend
       <div onKeyDownCapture={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !(event.target as Element).closest('[role="combobox"]')) { event.preventDefault(); event.stopPropagation(); startTask() } }}><div className="mb-2 text-xs">{task === "character" ? "角色创建提示词" : "创作要求"} <span className="text-muted-foreground">{["custom", "revise"].includes(task) ? "请填写具体要求" : "选填 · 留空由 AI 补全"}</span></div><MarkdownEditor value={draft.text} onChange={text => update({ text })} readOnly={busy} className="h-[210px]" /><p className="mt-1 text-[11px] text-muted-foreground">Enter 开始任务 · Shift+Enter 换行</p></div>
       <div className="flex items-center justify-between gap-3 border-t border-border pt-3"><span className="text-[11px] text-muted-foreground">不自动认可当前版。</span><Button size="sm" disabled={busy} onClick={startTask}>{task === "character" ? "开始创建角色" : task === "outline" ? "开始整理大纲" : task === "arc" ? "开始设计弧线" : "开始任务"}<ArrowRight className="size-3" /></Button></div>
     </div>}
-    {error && <p role="alert" className="px-3.5 py-2 text-xs text-destructive">{error}</p>}
+    {error && <p role="alert" className="px-3.5 py-2 text-xs text-muted-foreground">{error}</p>}
     <footer className="flex flex-wrap items-center gap-4 border-t border-border px-3.5 py-3 text-xs">{navigation.shortcuts.filter(c => c.task !== "choose").map(c => <button disabled={busy} key={c.id} className="text-primary" onClick={() => void send(c.label, { kind: "choice", choiceId: c.id! })}>{c.label}</button>)}<button disabled={busy} onClick={() => setPath(["catalog"])}>暂存并换任务</button><button disabled={busy} onClick={onCancel}>暂停</button></footer>
   </section>
 }

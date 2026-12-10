@@ -5,7 +5,7 @@ let output = '// Generated from the reviewed migration map; never from the paren
 output += 'export type WorkspaceScope = "global" | "novel" | "chat" | "conversation" | "conversations" | "turn" | "subagent";\nexport interface Route { scope: WorkspaceScope; path: string; methods: string[]; load: () => Promise<unknown> }\nexport const routes: Route[] = [\n'
 for (const row of rows) {
   const path = row.path.replace('src/app', '').replace('/route.ts','')
-  const scope = path.startsWith('/api/admin/') || ['/api/novels', '/api/models', '/api/image-models', '/api/generate/test'].includes(path) ? 'global'
+  const scope = path.startsWith('/api/admin/') || ['/api/novels', '/api/models', '/api/image-models', '/api/generate/test', '/api/generate/title'].includes(path) ? 'global'
     : path.startsWith('/api/novels/[id]') ? 'novel'
     : path === '/api/chat' ? 'chat'
     : path === '/api/chat/conversations' ? 'conversations'

@@ -324,7 +324,7 @@ export function useAgentChat(userId: string) {
       const data = await navigationRead(res.json(), token.controller.signal) as ConversationDetail
       if (!owns()) return false
       missingConversations.current.delete(conversationIdentity(id))
-      useChatStore.setState({ conversationId: id, draftAction: savedDraft?.action ?? null, pendingPlan: null, pendingRequest: savedDraft?.pendingRequest ?? null, draftId: savedDraft?.draftId ?? crypto.randomUUID(), draft: savedDraft?.draft ?? "", draftNovelId: data.conversation.novelId, novelCreationRequestId: null, suspendedExecution: !!(savedDraft?.wasRunning || savedDraft?.awaitingQuestion), modelChoice: { modelId: data.conversation.modelId ?? null, effort: data.conversation.thinkingEffort ?? null }, modelChoiceExplicit: true, mode: data.turnState?.turn.defaultsSnapshot?.mode ?? data.conversation.defaultsSnapshot?.mode ?? "standard", modeExplicit: true, pendingQuestion: null, pendingNovelTitle: null, pendingNovelPosition: null, queuedMessages: savedDraft?.queuedMessages ?? [], queuePaused: true, recoveryNotice: savedDraft?.wasRunning || savedDraft?.awaitingQuestion ? "上次对话的执行状态待核对，请先查看已保存的消息和改动。" : savedDraft?.queuedMessages.length ? "已恢复待确认队列，尚未发送。" : null })
+      useChatStore.setState({ conversationId: id, draftAction: savedDraft?.action ?? null, pendingPlan: null, pendingRequest: savedDraft?.pendingRequest ?? null, draftId: savedDraft?.draftId ?? crypto.randomUUID(), draft: savedDraft?.draft ?? "", draftNovelId: data.conversation.novelId, novelCreationRequestId: null, pendingNovelTitleResolved: false, suspendedExecution: !!(savedDraft?.wasRunning || savedDraft?.awaitingQuestion), modelChoice: { modelId: data.conversation.modelId ?? null, effort: data.conversation.thinkingEffort ?? null }, modelChoiceExplicit: true, mode: data.turnState?.turn.defaultsSnapshot?.mode ?? data.conversation.defaultsSnapshot?.mode ?? "standard", modeExplicit: true, pendingQuestion: null, pendingNovelTitle: null, pendingNovelPosition: null, queuedMessages: savedDraft?.queuedMessages ?? [], queuePaused: true, recoveryNotice: savedDraft?.wasRunning || savedDraft?.awaitingQuestion ? "上次对话的执行状态待核对，请先查看已保存的消息和改动。" : savedDraft?.queuedMessages.length ? "已恢复待确认队列，尚未发送。" : null })
       committed = true
       expectedOwner = owner()
       for (const message of data.messages) if (Array.isArray(message.toolCalls)) for (const call of message.toolCalls as {toolName?: string; output?: unknown}[]) if(call.toolName === "commitStagedChanges") applySceneCommitReceipt(call.output)
@@ -349,14 +349,16 @@ export function useAgentChat(userId: string) {
     }
   }, [execution, sessionRepo, applyTurnState])
 
-  const resetConversation = useCallback((novelId: string | null, draft = "", action: ChatAction | null = null, pending?: Pick<NewConversationPayload, "pendingNovelTitle" | "pendingNovelPosition">) => {
+  const resetConversation = useCallback((novelId: string | null, draft = "", action: ChatAction | null = null, pending?: Pick<NewConversationPayload, "pendingNovelTitle" | "pendingNovelPosition" | "pendingNovelTarget">) => {
     stopRef.current?.()
     execution.cancel()
     setFollowing(null)
     setLoadingConversation(false)
     setConversationLoadError(null)
     const choices = newChatChoices(useDesktopStore.getState().bootstrap?.settings.agent ?? defaultState.settings.agent)
-    useChatStore.setState({ conversationId: null, pendingNovelTitle: pending?.pendingNovelTitle ?? null, pendingNovelPosition: pending?.pendingNovelPosition ?? null, novelCreationRequestId: pending?.pendingNovelTitle ? crypto.randomUUID() : null, pendingRequest: null, pendingPlan: null, draftAction: action, draftId: crypto.randomUUID(), draftNovelId: novelId, draft, recoveryNotice: null, recoveryStatus: "ready", suspendedExecution: false, ...choices, pendingQuestion: null, queuedMessages: [], queuePaused: false, isGenerating: false })
+    // docs/625 R1-2: the folder token is bound to the request id created right here, the one sendText will send.
+    const requestId = pending?.pendingNovelTitle ? crypto.randomUUID() : null
+    useChatStore.setState({ conversationId: null, pendingNovelTitle: pending?.pendingNovelTitle ?? null, pendingNovelPosition: pending?.pendingNovelPosition ?? null, novelCreationRequestId: requestId, pendingNovelTitleResolved: false, pendingNovelTarget: requestId && pending?.pendingNovelTarget ? { token: pending.pendingNovelTarget, requestId } : null, pendingRequest: null, pendingPlan: null, draftAction: action, draftId: crypto.randomUUID(), draftNovelId: novelId, draft, recoveryNotice: null, recoveryStatus: "ready", suspendedExecution: false, ...choices, pendingQuestion: null, queuedMessages: [], queuePaused: false, isGenerating: false })
     setActiveNovelId(novelId)
     setMessages([])
   }, [execution])
@@ -384,7 +386,7 @@ export function useAgentChat(userId: string) {
         if (signal.aborted || useChatStore.getState().accountId !== userId) return false
         const choices = restoreChatChoices(saved, useDesktopStore.getState().bootstrap?.settings.agent ?? defaultState.settings.agent)
         useChatStore.setState({ conversationId: null, draftId: saved.draftId, draftNovelId: saved.novelId, draft: saved.draft,
-          pendingNovelTitle: saved.pendingNovelTitle, pendingNovelPosition: saved.pendingNovelPosition ?? null, novelCreationRequestId: saved.novelCreationRequestId,
+          pendingNovelTitle: saved.pendingNovelTitle, pendingNovelPosition: saved.pendingNovelPosition ?? null, novelCreationRequestId: saved.novelCreationRequestId, pendingNovelTitleResolved: saved.pendingNovelTitleResolved ?? false,
           pendingRequest: saved.pendingRequest ?? null, draftAction: saved.action ?? null, pendingPlan: null, pendingQuestion: null,
           queuedMessages: structuredClone(saved.queuedMessages), queuePaused: true, suspendedExecution: saved.wasRunning || saved.awaitingQuestion,
           ...choices, recoveryStatus: "ready", isGenerating: false, creatingNovel: false,
@@ -407,7 +409,7 @@ export function useAgentChat(userId: string) {
     const initialChoices = restoreChatChoices(initial, useDesktopStore.getState().bootstrap?.settings.agent ?? defaultState.settings.agent)
     useChatStore.setState({ accountId: userId, requestedConversationId: null, newConversationRequested: false, newConversationPayload: null, recoveryStatus: "restoring", storageNotice: error ?? null, isGenerating: false, creatingNovel: false,
       conversationId: initial.conversationId, draftAction: initial.action ?? null, pendingPlan: null, pendingRequest: initial.pendingRequest ?? null, draftId: initial.draftId, draft: initial.draft, draftNovelId: initial.novelId,
-      pendingNovelTitle: initial.pendingNovelTitle, pendingNovelPosition: initial.pendingNovelPosition ?? null, novelCreationRequestId: initial.novelCreationRequestId,
+      pendingNovelTitle: initial.pendingNovelTitle, pendingNovelPosition: initial.pendingNovelPosition ?? null, novelCreationRequestId: initial.novelCreationRequestId, pendingNovelTitleResolved: initial.pendingNovelTitleResolved ?? false,
       queuedMessages: initial.queuedMessages, queuePaused: true, pendingQuestion: null, suspendedExecution: initial.wasRunning || initial.awaitingQuestion,
       ...initialChoices, recoveryNotice: initial.wasRunning || initial.awaitingQuestion ? "上次对话的执行状态待核对，请先查看已保存的消息和改动。" : initial.queuedMessages.length ? "已恢复待确认队列，尚未发送。" : null })
     const unsubscribe = useChatStore.subscribe(state => {
@@ -415,7 +417,7 @@ export function useAgentChat(userId: string) {
       writing = true
       try {
         const warning = sessionRepo.save({ draftId: state.draftId, conversationId: state.conversationId, novelId: state.draftNovelId, draft: state.draft,
-          pendingNovelTitle: state.pendingNovelTitle, pendingNovelPosition: state.pendingNovelPosition, novelCreationRequestId: state.novelCreationRequestId, modelChoice: state.modelChoice, modelChoiceExplicit: state.modelChoiceExplicit, mode: state.mode, modeExplicit: state.modeExplicit,
+          pendingNovelTitle: state.pendingNovelTitle, pendingNovelPosition: state.pendingNovelPosition, novelCreationRequestId: state.novelCreationRequestId, pendingNovelTitleResolved: state.pendingNovelTitleResolved, modelChoice: state.modelChoice, modelChoiceExplicit: state.modelChoiceExplicit, mode: state.mode, modeExplicit: state.modeExplicit,
           queuedMessages: state.queuedMessages, wasRunning: state.isGenerating || state.creatingNovel || state.suspendedExecution, awaitingQuestion: !!state.pendingQuestion, pendingRequest: state.pendingRequest, action: state.draftAction })
         if (warning !== state.storageNotice) useChatStore.setState({ storageNotice: warning })
       } finally { writing = false }
@@ -435,7 +437,7 @@ export function useAgentChat(userId: string) {
     channel.onmessage = event => {
       if (event.data?.type !== "logout" || event.data.userId !== userId || useChatStore.getState().accountId !== userId) return
       execution.cancel()
-      useChatStore.setState({ accountId: null, draft: "", conversationId: null, novelCreationRequestId: null, pendingNovelTitle: null, pendingNovelPosition: null, pendingQuestion: null, queuedMessages: [], isGenerating: false, recoveryStatus: "restoring" })
+      useChatStore.setState({ accountId: null, draft: "", conversationId: null, novelCreationRequestId: null, pendingNovelTitle: null, pendingNovelTitleResolved: false, pendingNovelPosition: null, pendingQuestion: null, queuedMessages: [], isGenerating: false, recoveryStatus: "restoring" })
       try { sessionRepo.clear() } catch {}
       setMessages([]); setActiveNovelId(null)
       queryClient.clear()

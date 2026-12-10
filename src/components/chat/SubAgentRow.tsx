@@ -191,7 +191,7 @@ export function SubAgentRow({
             {summary && ` · ${summary}`}
           </span>
         ) : (
-          <span className="min-w-0 truncate text-destructive">
+          <span className="min-w-0 truncate text-muted-foreground">
             {meta.label} · {call.status === "unknown" ? "结果待确认" : meta.interruptText}
           </span>
         )}

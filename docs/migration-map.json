@@ -1,5 +1,78 @@
 {
   "sourceRepository": "mySingleLive/xuanxiang.ink",
+  "windowLoadFailureRevision": {
+    "date": "2026-12-09",
+    "scope": "窗口主框架加载失败防护：协议处理器永不抛出（主文档失败返回中文说明页）、主文档静态兜底、失败可诊断（脱敏日志）、失败可由用户决策恢复（不自动重载，每窗口最多提示一次）",
+    "status": "展示层与主进程防护已实现；单元通过；Electron E2E 部分通过（E-01/E-02 通过，E-03/E-04 未稳定通过，不计为通过）；用户会话中的真实触发点未确证",
+    "research": "docs/623-window-load-failure-research.md",
+    "plan": "docs/623-window-load-failure-plan.md",
+    "planReview": "docs/623-window-load-failure-plan-review.md",
+    "testCases": "docs/623-window-load-failure-test-cases.md",
+    "verification": "docs/623-window-load-failure-verification.md",
+    "implementation": [
+      "desktop/main/protocol-guard.ts",
+      "desktop/main/window-load-recovery.ts",
+      "desktop/main/window-load-wiring.ts",
+      "desktop/main/window-diagnostics.ts",
+      "desktop/main/static-ui.ts",
+      "desktop/main/index.ts",
+      "desktop/main/root-relocation-window.ts",
+      "desktop/main/root-maintenance-window.ts"
+    ],
+    "testIds": [
+      "G-01..G-09",
+      "R-01..R-11",
+      "S-01..S-06",
+      "E-01..E-05"
+    ],
+    "evidence": [
+      "docs/evidence/623-electron-e2e.log"
+    ],
+    "pendingAcceptance": [
+      "用户会话中的真实触发点（辅助窗口 / 窗口重建 / 处理器抛出 / 协议未注册 / 请求被取消）待诊断日志确证",
+      "E-03 / E-04 Electron E2E 未稳定通过",
+      "全量 npm test 本轮未重跑"
+    ]
+  },
+  "chatMessageToneRevision": {
+    "date": "2026-12-09",
+    "scope": "AI 对话展示层：技术原文（JSON / 调用栈 / 无中文报错）不再渲染、消息类红字改淡灰 muted-foreground、带 ⚠ 的提示改警告黄 text-warning；不改模型侧工具结果、回合终态判定与服务层返回",
+    "status": "展示层已实现并通过组件级验证；真实 Electron + 真实模型回合的原生复现待验收",
+    "research": "docs/622-chat-message-tone-research.md",
+    "plan": "docs/622-chat-message-tone-plan.md",
+    "planReview": "docs/622-chat-message-tone-plan-review.md",
+    "testCases": "docs/622-chat-message-tone-test-cases.md",
+    "testCasesReview": "docs/622-chat-message-tone-test-cases-review.md",
+    "codeReview": "docs/622-chat-message-tone-code-review.md",
+    "verification": "docs/622-chat-message-tone-verification.md",
+    "approvedUi": "design/chat-message-tone/index.html",
+    "implementation": [
+      "src/lib/chat-message-text.ts",
+      "src/components/chat/types.ts",
+      "src/components/chat/ToolCallCard.tsx",
+      "src/components/layout/ChatPanel.tsx",
+      "src/components/chat/SubAgentRow.tsx",
+      "src/components/chat/CandidateActionPanel.tsx",
+      "src/components/chat/CandidateDrawCard.tsx",
+      "src/components/chat/StoryTaskNavigationPanel.tsx",
+      "src/components/content/CandidatePanel.tsx"
+    ],
+    "testIds": [
+      "U-01..U-32",
+      "B-01..B-14",
+      "R-01..R-07"
+    ],
+    "evidence": [
+      "docs/evidence/chat-message-tone/unit-node24.log",
+      "docs/evidence/chat-message-tone/browser-node24.log",
+      "docs/evidence/chat-message-tone/targeted-regression-node24.log",
+      "docs/evidence/chat-message-tone/npm-test-node24.log"
+    ],
+    "pendingAcceptance": [
+      "真实 Electron + 真实模型回合复现工具入参校验失败",
+      "失败卡「查看已保存改动」详情区仍渲染回执 JSON（边界项，待用户决定）"
+    ]
+  },
   "version01Revision": {
     "date": "2026-10-19",
     "displayVersion": "0.1",
@@ -8,6 +81,58 @@
     "verification": "docs/reviews/2026-10-19-version-0.1.md",
     "independentReview": "docs/reviews/2026-10-19-version-0.1-review.md",
     "newReleaseArtifactBuilt": false,
+    "allRepositoryAcceptancePassed": false
+  },
+  "minimaxM4CatalogRevision": {
+    "date": "2026-12-08",
+    "status": "implemented-and-scoped-verified; real-target catalog report and user acceptance pending",
+    "desktopModules": [
+      "desktop/shared/provider-capabilities.ts",
+      "desktop/shared/builtin-model-catalog.ts",
+      "desktop/shared/verified-model-seeds.json"
+    ],
+    "researchRecords": [
+      "docs/minimax-m4-catalog/official-seeds-research.json"
+    ],
+    "verification": "docs/minimax-m4-catalog/07-verification.md",
+    "independentReviews": [
+      "docs/reviews/2026-12-08-minimax-m4-catalog-plan-review.md",
+      "docs/reviews/2026-12-08-minimax-m4-catalog-plan-review-2.md",
+      "docs/minimax-m4-catalog/05-test-review.md",
+      "docs/minimax-m4-catalog/06-code-review.md"
+    ],
+    "scope": "MiniMax 目录元数据：静态能力表新增 MiniMax-M4 与 MiniMax-M3.1-Flash 并移除七个已下线精确 ID；builtin-model-catalog 增加与 kind 无关的 minimaxRetired 精确 ID 集合；无 Key 种子换成当前在售型号。未改 classify、modelChoices、对话框、刷新与持久化。",
+    "testIds": [
+      "MM-01",
+      "MM-02",
+      "MM-03",
+      "MM-04",
+      "MM-05",
+      "MM-06",
+      "MM-07",
+      "MM-08",
+      "MM-09",
+      "MM-10",
+      "MM-11",
+      "MM-12",
+      "MM-13",
+      "MM-14",
+      "MM-15",
+      "MM-16",
+      "MM-17",
+      "MM-18"
+    ],
+    "results": {
+      "scopedTests": "45/45",
+      "redLightBeforeImplementation": "31/45 通过、14 失败（MM-01/02/03/04/05/06/08/09/10/11/12/13/14/15）",
+      "typecheck": "npm run typecheck 退出 0",
+      "typecheckFoundation": "既有失败：word-extractor 类型声明未被 tsconfig.foundation.json 收录",
+      "fullSuite": "等价 npm test：5519 项，5490 通过、29 失败；失败文件均未导入本轮改动模块",
+      "build": "npm run build 退出 0",
+      "inAppEvidence": "应用运行日志出现 openai.chat / MiniMax-M4 的真实调用，无目录错误",
+      "realTargetCatalogReport": "未执行（修复前基线 docs/evidence/byok/real-20261208090238039.json 不作为修复后证据）",
+      "userAcceptance": "待用户确认"
+    },
     "allRepositoryAcceptancePassed": false
   },
   "modelCatalogFixRevision": {
@@ -2743,6 +2868,28 @@
       "local": "desktop/handlers/generate/test/route.ts",
       "testIds": [
         "API-generate_test-POST"
+      ],
+      "status": "planned"
+    },
+    {
+      "path": "src/app/api/generate/title/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "disposition": "migrate-handler",
+      "reason": "桌面新增：创建作品对话框 AI 起名（无上游 Web 对应，docs/625）",
+      "local": "desktop/handlers/generate/title/route.ts",
+      "testIds": [
+        "WE-46",
+        "WE-47",
+        "WE-48",
+        "WE-49",
+        "WE-50",
+        "WE-51",
+        "WE-52",
+        "WE-53",
+        "WE-54",
+        "WE-55"
       ],
       "status": "planned"
     },

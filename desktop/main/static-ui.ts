@@ -1,5 +1,6 @@
 import {readFile,realpath} from 'node:fs/promises'
 import {join,sep} from 'node:path'
+import {documentFailurePage} from './protocol-guard'
 /** Static exported Web UI only; has no database, filesystem-path or API bridge. */
 export async function staticUiResponse(request:Request,exportDirectory:string):Promise<Response>{
  const url=new URL(request.url)
@@ -13,5 +14,8 @@ export async function staticUiResponse(request:Request,exportDirectory:string):P
   const types:Record<string,string>={html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',json:'application/json',svg:'image/svg+xml',png:'image/png',webp:'image/webp',woff2:'font/woff2',ttf:'font/ttf',wasm:'application/wasm',txt:'text/plain'}
   const headers={'Content-Type':types[extension]??'application/octet-stream','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: shakeink:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-src 'none'",'X-Content-Type-Options':'nosniff'}
   return new Response(request.method==='HEAD'?null:await readFile(path),{headers})
- }catch{return new Response(null,{status:404})}
+ }catch{
+  // 主文档读取失败：返回中文说明页（状态码保持失败语义）；其余请求仍为空 404（docs/623）
+  return url.pathname==='/'?documentFailurePage(404):new Response(null,{status:404})
+ }
 }

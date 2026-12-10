@@ -11,6 +11,7 @@
  */
 import { getStoryWorkflow } from "@/lib/services/story-workflow"
 import { prisma } from "@/lib/db"
+import { isDeferredNovelTitle } from "@/lib/novel-title"
 
 export interface NextStepDirective { tool: string; text: string; /** 覆盖 schema 示例里的类型占位值（如 expectedVersion 必须是 0 而不是示例的 1）。 */ exampleOverrides?: Record<string, unknown> }
 export interface ToolAttempt { name: string; ok: boolean; message?: string }
@@ -68,7 +69,10 @@ export async function nextStepDirective(scope: { userId: string; novelId: string
   ])
   if (!theme) {
     // 主题的业务约束不在 schema 里（频道三选一、书名非空、题材需与频道匹配），必须直接告诉弱模型。
-    return once(called, "upsertTheme", "当前处于主题环节：先把作者需求落成主题。硬性约束：title 必须非空；channel 只能填「男频」「女频」或「不限」；genre 填具体题材（如「玄幻」）；length 只能填「微型」「短篇」「中篇」「长篇」之一；tags 是字符串数组；sellingPoints 与 targetAudience 不能为空。")
+    // docs/627：书名待定时不能让弱模型自己编书名，title 原样填占位名。
+    const title = (await prisma.novel.findUnique({ where: { id: scope.novelId }, select: { title: true } }).catch(() => null))?.title
+    const titleRule = isDeferredNovelTitle(title) ? `title 原样填当前书名「${title!.trim()}」，作者选定书名前不要改` : "title 必须非空"
+    return once(called, "upsertTheme", `当前处于主题环节：先把作者需求落成主题。硬性约束：${titleRule}；channel 只能填「男频」「女频」或「不限」；genre 填具体题材（如「玄幻」）；length 只能填「微型」「短篇」「中篇」「长篇」之一；tags 是字符串数组；sellingPoints 与 targetAudience 不能为空。`)
   }
   if (!characters) return once(called, "createCharacter", "主题已建好：现在创建核心角色（主角优先）。name 必填；roleType 填 PROTAGONIST / SUPPORTING / ANTAGONIST 之一；其余字段按作者需求填写，没有内容的文本字段填「暂无」。")
   if (!worlds) return once(called, "createWorld", "角色已建好：现在创建世界观。name 必填；description 写世界介绍。")

@@ -1,0 +1,17 @@
+{
+  "checkedAt": "2026-12-08",
+  "timezone": "Asia/Shanghai",
+  "purpose": "MiniMax 目录修复的保守预设候选研究证据，不代表账户授权或实际付费调用成功",
+  "providers": [
+    {"provider": "minimax", "kind": "TEXT", "ids": ["MiniMax-M4", "MiniMax-M3.1-Flash", "MiniMax-M3"], "sources": ["https://platform.minimax.cn/docs/api-reference/text-openai-api"], "evidence": "OpenAI SDK 支持模型表（上下文窗口均为 1,000,000）与思考深度说明：MiniMax-M4 与 MiniMax-M3.1-Flash 的 effort 可取 low/medium/high/xhigh/max，省略时默认 max，思考不可关闭；MiniMax-M3 不支持调节思考深度"}
+  ],
+  "retirements": [
+    {"provider": "minimax", "id": "MiniMax-M2.7", "shutdownDate": "2026-11-18", "source": "https://platform.minimaxi.com/docs/faq/models", "note": "2026-10-19 起停止向新用户开放"},
+    {"provider": "minimax", "id": "MiniMax-M2.7-highspeed", "shutdownDate": "2026-11-18", "source": "https://platform.minimaxi.com/docs/faq/models", "note": "2026-10-19 起停止向新用户开放"},
+    {"provider": "minimax", "id": "MiniMax-M2.5", "shutdownDate": "2026-11-18", "source": "https://platform.minimaxi.com/docs/faq/models", "note": "2026-10-19 起停止向新用户开放"},
+    {"provider": "minimax", "id": "MiniMax-M2.5-highspeed", "shutdownDate": "2026-11-18", "source": "https://platform.minimaxi.com/docs/faq/models", "note": "2026-10-19 起停止向新用户开放"},
+    {"provider": "minimax", "id": "MiniMax-M2.1", "shutdownDate": "2026-11-18", "source": "https://platform.minimaxi.com/docs/faq/models", "note": "2026-10-19 起停止向新用户开放"},
+    {"provider": "minimax", "id": "MiniMax-M2.1-highspeed", "shutdownDate": "2026-11-18", "source": "https://platform.minimaxi.com/docs/faq/models", "note": "2026-10-19 起停止向新用户开放"},
+    {"provider": "minimax", "id": "MiniMax-M2", "shutdownDate": "2026-11-18", "source": "https://platform.minimaxi.com/docs/faq/models", "note": "2026-10-19 起停止向新用户开放"}
+  ]
+}

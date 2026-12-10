@@ -1,0 +1,161 @@
+{
+  "label": "r4",
+  "startedAt": "2026-12-09T14:39:30.027Z",
+  "checks": [
+    {
+      "id": "WE-99a",
+      "name": "menu 文件→创建作品 opens the dialog, not the wizard",
+      "pass": true
+    },
+    {
+      "id": "WE-99a",
+      "name": "Cmd+N opens the dialog",
+      "pass": true
+    },
+    {
+      "id": "WE-71",
+      "name": "empty folder: no tag/explanation, title 创建作品",
+      "pass": true
+    },
+    {
+      "id": "WE-93",
+      "name": "one native dialog for the whole flow",
+      "pass": true,
+      "calls93": [
+        {
+          "title": "选择作品文件夹",
+          "properties": [
+            "openDirectory",
+            "createDirectory"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "WE-93",
+      "name": "work created in the chosen folder with the typed title",
+      "pass": true,
+      "title": "雾港来信·验证",
+      "phase": "ready"
+    },
+    {
+      "id": "WE-93",
+      "name": "sidebar shows the new title",
+      "pass": true
+    },
+    {
+      "id": "WE-73/95",
+      "name": "listed work: title 打开作品, name filled, AI hidden, listed text",
+      "pass": true
+    },
+    {
+      "id": "WE-95/122",
+      "name": "no duplicate, row focused, no extra tab",
+      "pass": true,
+      "focusedRow": "雾港来信·验证设定主题文风世界观还没有世界，点上方 + 创建金手指伏笔爽点/泪点角色暂无角色物品情景试验场场景世界线叙事"
+    },
+    {
+      "id": "WE-94",
+      "name": "unlisted work folder: 这是玄印写作的作品",
+      "pass": false
+    },
+    {
+      "id": "WE-94",
+      "name": "work is back in the list",
+      "pass": true
+    },
+    {
+      "id": "WE-76",
+      "name": "novel folder: 导入作品, suggested title, counts and EPUB note",
+      "pass": true
+    },
+    {
+      "id": "WE-96",
+      "name": "import wizard opened without a source picker, at its first source step (确认文件), titled from the dialog",
+      "pass": true,
+      "dialogCalls": [],
+      "importTitle": "青崖剑录·导入验证"
+    },
+    {
+      "id": "WE-97",
+      "name": "image folder: disabled, 不能使用",
+      "pass": true
+    },
+    {
+      "id": "WE-97",
+      "name": "epub-only folder: disabled, 暂不支持",
+      "pass": true
+    },
+    {
+      "id": "WE-98",
+      "name": "AI names non-empty, 2–20 chars, quick ones distinct (model: DeepSeek-V4.1-Flash)",
+      "pass": true,
+      "given": [
+        {
+          "title": "长夜寄灯",
+          "ms": 2658,
+          "error": null
+        },
+        {
+          "title": "所有河流都记得",
+          "ms": 3243,
+          "error": null
+        },
+        {
+          "title": "把黄昏留在门后",
+          "ms": 5506,
+          "error": null
+        },
+        {
+          "title": "孤锋出云",
+          "brief": true
+        }
+      ]
+    }
+  ],
+  "notExecuted": [],
+  "dialogCalls": [
+    {
+      "case": "WE-93",
+      "calls": [
+        {
+          "title": "选择作品文件夹",
+          "properties": [
+            "openDirectory",
+            "createDirectory"
+          ]
+        }
+      ]
+    }
+  ],
+  "removeResponse": {
+    "status": 400,
+    "body": "{\"error\":\"作品编号无效\",\"code\":\"INVALID_WORK_ID\"}"
+  },
+  "importTitle": "青崖剑录·导入验证",
+  "aiNames": [
+    {
+      "title": "长夜寄灯",
+      "ms": 2658,
+      "error": null
+    },
+    {
+      "title": "所有河流都记得",
+      "ms": 3243,
+      "error": null
+    },
+    {
+      "title": "把黄昏留在门后",
+      "ms": 5506,
+      "error": null
+    },
+    {
+      "title": "孤锋出云",
+      "brief": true
+    }
+  ],
+  "error": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('composer-editor')\u001b[22m\n\u001b[2m    - locator resolved to <div role=\"textbox\" aria-label=\"消息输入框\" aria-readonly=\"false\" aria-multiline=\"true\" contenteditable=\"true\" data-text-input=\"true\" data-desktop-empty=\"false\" data-testid=\"composer-editor\" data-placeholder=\"吩咐你的创作参谋…（@ 提及章节 / 角色，/ 命令；Enter 发送，Shift+Enter 换行）\" class=\"chat-composer-editable max-h-[420px] w-full overflow-y-auto bg-transparent px-3.5 pt-3 pb-1 text-[13.5px] leading-[1.6] wrap-break-word whitespace-pre-wrap text-foreground outline-none min-h-[52px]\">…</div>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <div class=\"flex shrink-0 items-center gap-3.5 border-t border-border px-[22px] py-3\">…</div> from <div id=\"_r_32_\" data-base-ui-portal=\"\" data-slot=\"dialog-portal\">…</div> subtree intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <div class=\"flex shrink-0 items-center gap-3.5 border-t border-border px-[22px] py-3\">…</div> from <div id=\"_r_32_\" data-base-ui-portal=\"\" data-slot=\"dialog-portal\">…</div> subtree intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    56 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is visible, enabled and stable\u001b[22m\n\u001b[2m       - scrolling into view if needed\u001b[22m\n\u001b[2m       - done scrolling\u001b[22m\n\u001b[2m       - <div class=\"flex shrink-0 items-center gap-3.5 border-t border-border px-[22px] py-3\">…</div> from <div id=\"_r_32_\" data-base-ui-portal=\"\" data-slot=\"dialog-portal\">…</div> subtree intercepts pointer events\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n\n    at /Users/dt_flys/Projects/shakeink-desktop/scripts/verify-work-entry-625.mjs:181:45",
+  "finishedAt": "2026-12-09T14:42:26.150Z",
+  "passed": 14,
+  "failed": 1
+}

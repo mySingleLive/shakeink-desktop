@@ -28,6 +28,7 @@ import {
 } from "lucide-react"
 
 import { WRITE_TOOL_NAMES } from "@/lib/ai/tool-names"
+import { INTERNAL_FAILURE_SUMMARY, isTechnicalMessage } from "@/lib/chat-message-text"
 import { isInternalToolErrorCode } from "@/lib/ai/error-classification"
 import { SETTING_TYPE_LABELS } from "@/lib/setting-types"
 
@@ -170,8 +171,9 @@ export function isInternalToolCall(toolName: string, output: unknown): boolean {
   return outcome.internal ?? isInternalToolErrorCode(outcome.code)
 }
 
-/** internal 失败的中性摘要（默认行；技术原文保留在展开区） */
-export const INTERNAL_FAILURE_SUMMARY = "内部步骤未完成"
+/** internal 失败的中性摘要（默认行；技术原文保留在展开区）。
+    实现见 lib/chat-message-text（docs/622），此处再导出以兼容既有导入方。 */
+export { INTERNAL_FAILURE_SUMMARY } from "@/lib/chat-message-text"
 
 /** 工具行类型图标（§3.5）：与 TOOL_LABELS 并列，按工具类别取 lucide 图标 */
 export const TOOL_ICONS: Record<string, LucideIcon> = {
@@ -568,6 +570,9 @@ export function foldInternalFailureRuns(
   return { runs, covered }
 }
 
+/** 未登记读工具与成功技术原文共用的既有默认摘要 */
+const DONE_SUMMARY = "执行完成"
+
 /**
  * 工具行摘要（§2.1「动作 + 对象 + 量化」）：写工具返回 ToolOutcome（message 已是人话）直接采用；
  * 读工具按类别从返回数据拼摘要，不再统一显示「执行完成」。
@@ -580,6 +585,10 @@ export function summarizeOutput(
   if (output && typeof output === "object" && "ok" in output) {
     const outcome = output as ToolOutcome
     if (!outcome.ok && isInternalToolCall(toolName, output)) return { ok: false, summary: INTERNAL_FAILURE_SUMMARY }
+    // 技术原文不进入对话界面（docs/622）：失败用中性文案，成功回退既有默认文案
+    if (typeof outcome.message === "string" && isTechnicalMessage(outcome.message)) {
+      return outcome.ok ? { ok: true, summary: DONE_SUMMARY } : { ok: false, summary: INTERNAL_FAILURE_SUMMARY }
+    }
     return { ok: outcome.ok, summary: outcome.message }
   }
   // 读工具的空态/未命中返回纯字符串提示（如「（暂无角色…）」）
@@ -665,6 +674,6 @@ export function summarizeOutput(
       }
     }
     default:
-      return { ok: true, summary: "执行完成" }
+      return { ok: true, summary: DONE_SUMMARY }
   }
 }

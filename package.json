@@ -22,6 +22,7 @@
     "test:package:adhoc": "node --import tsx --test tests/unit/macos-adhoc.test.ts",
     "test:package": "node --import tsx --test --test-concurrency=1 --test-timeout=100000 tests/unit/packaging-config.test.ts tests/unit/macos-release.test.ts tests/unit/macos-adhoc.test.ts tests/packaging/*.test.ts",
     "test:core:evidence": "node scripts/test-core.mjs",
+    "test:electron": "node --import tsx --test --test-force-exit --test-concurrency=1 tests/electron/*.test.ts",
     "typecheck:foundation": "tsc --project tsconfig.foundation.json --noEmit"
   },
   "dependencies": {

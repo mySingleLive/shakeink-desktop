@@ -1,0 +1,104 @@
+/* docs/625 创建作品对话框（design/unified-work-entry/index.html）。Colors come only from theme tokens. */
+[data-slot="dialog-content"].we-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(520px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  padding: 20px 22px 18px;
+  border-radius: 14px;
+  background: var(--popover);
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.we-dialog *, .we-dialog *::before, .we-dialog *::after { box-sizing: border-box; }
+.we-dialog p { margin: 0; }
+.we-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.we-header [data-slot="dialog-title"] { margin: 0; font-size: 17px; font-weight: 600; }
+.we-header > button { margin: -6px -8px 0 0; color: var(--muted-foreground); }
+
+.we-name-wrap { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.we-name { display: flex; align-items: stretch; border: 1px solid var(--input); border-radius: 10px; }
+.we-name:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary), transparent 82%); }
+.we-name-icon { display: grid; place-items: center; width: 42px; flex-shrink: 0; border-right: 1px solid var(--chat-line-strong); color: var(--muted-foreground); }
+.we-name-icon svg { width: 18px; height: 18px; stroke-width: 1.6; }
+.we-name input { flex: 1; min-width: 0; padding: 9px 12px; border: 0; outline: none; background: transparent; color: var(--foreground); font: inherit; }
+.we-name input::placeholder { color: var(--muted-foreground); }
+/* docs/627 暂不起名: the empty read-only input sits under a two-line label; clicks pass through to the input. */
+.we-name-field { position: relative; display: flex; flex: 1; min-width: 0; }
+.we-name[data-deferred] { background: color-mix(in oklch, var(--foreground), transparent 95%); }
+.we-name[data-deferred] input { cursor: default; }
+.we-deferred { position: absolute; inset: 0; display: flex; align-items: center; gap: 10px; padding: 0 12px; overflow: hidden; pointer-events: none; white-space: nowrap; }
+.we-deferred b { font-weight: 500; color: var(--foreground); }
+.we-deferred span { overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--muted-foreground); }
+.we-undefer { align-self: center; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--muted-foreground); cursor: pointer; }
+.we-undefer:hover:not(:disabled) { background: color-mix(in oklch, var(--foreground), transparent 92%); color: var(--foreground); }
+.we-undefer:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.we-undefer svg { width: 15px; height: 15px; }
+.we-help { margin: 0 2px; font-size: 12px; color: var(--muted-foreground); }
+.we-help-muted { color: var(--muted-foreground); }
+
+.we-ai { position: relative; display: flex; align-items: center; padding-right: 6px; }
+.we-ai-button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--muted-foreground); cursor: pointer; }
+.we-ai-button:hover:not(:disabled), .we-ai-button[aria-expanded="true"] { background: var(--muted); color: var(--primary); }
+.we-ai-button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.we-ai-button:disabled { opacity: .4; cursor: default; }
+.we-ai-button svg { width: 17px; height: 17px; stroke-width: 1.6; }
+.we-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; display: flex; flex-direction: column; min-width: 196px; padding: 4px; border-radius: 10px; background: var(--popover); box-shadow: 0 0 0 1px var(--chat-line-strong); }
+/* Bridges the 4px gap so moving from the icon to the menu does not close it. */
+.we-menu::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }
+.we-menu button { display: flex; flex-direction: column; align-items: flex-start; padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
+/* docs/627: --muted is almost the popover colour in 玄墨; a light foreground wash shows in both themes. */
+.we-menu button:hover, .we-menu button:focus-visible { background: color-mix(in oklch, var(--foreground), transparent 92%); outline: none; }
+/* The wash alone is about 1.2:1; a keyboard focus also gets the primary ring. */
+.we-menu button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.we-menu b { font-size: 13px; font-weight: 500; }
+.we-menu span { font-size: 11.5px; color: var(--muted-foreground); }
+.we-pop { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 6; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--popover); box-shadow: 0 0 0 1px var(--chat-line-strong); }
+.we-pop strong { font-size: 13.5px; font-weight: 600; }
+.we-pop textarea { width: 100%; min-height: 88px; max-height: 200px; resize: vertical; padding: 8px 10px; border: 1px solid var(--input); border-radius: 8px; outline: none; background: transparent; color: var(--foreground); font: inherit; font-size: 13px; line-height: 1.6; }
+.we-pop textarea:focus { border-color: var(--primary); }
+.we-pop textarea::placeholder { color: var(--muted-foreground); }
+.we-pop-foot { display: flex; align-items: center; gap: 8px; }
+.we-pop-foot > span { flex: 1; font-size: 11.5px; color: var(--muted-foreground); }
+
+.we-folder { display: flex; flex-direction: column; gap: 10px; padding: 18px 16px; border: 1px solid var(--chat-line-strong); border-radius: 10px; }
+.we-folder-empty { align-items: center; padding: 22px 16px; text-align: center; }
+.we-folder-empty strong { font-size: 14px; font-weight: 500; }
+.we-picked { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.we-picked-icon { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 8px; background: var(--muted); color: var(--muted-foreground); }
+.we-picked-icon svg { width: 18px; height: 18px; stroke-width: 1.6; }
+.we-picked-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.we-picked-text b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.we-picked-text code { overflow: hidden; color: var(--muted-foreground); font-family: var(--font-mono, "SF Mono", Menlo, monospace); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.we-detect { display: flex; align-items: flex-start; gap: 8px; padding-top: 10px; border-top: 1px solid var(--chat-line); color: var(--muted-foreground); font-size: 12.5px; }
+.we-detect-text { min-width: 0; }
+.we-tag { flex-shrink: 0; padding: 0 8px; border: 1px solid var(--chat-line-strong); border-radius: 999px; font-size: 11.5px; line-height: 20px; }
+.we-tag-ok { border-color: color-mix(in oklch, var(--success), transparent 50%); color: var(--success); }
+.we-tag-warn { border-color: color-mix(in oklch, var(--warning), transparent 50%); color: var(--warning); }
+.we-files { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; font-family: var(--font-mono, "SF Mono", Menlo, monospace); font-size: 11.5px; overflow-wrap: anywhere; }
+.we-extra { margin-top: 4px; color: var(--warning); }
+.we-error { color: var(--muted-foreground); font-size: 12.5px; }
+.we-footer { display: flex; justify-content: flex-end; gap: 10px; padding-top: 4px; }
+.we-footer [data-slot="button"] { min-width: 88px; }
+.we-spin { width: 14px; height: 14px; animation: we-spin .8s linear infinite; }
+@keyframes we-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .we-spin { animation: none; } }
+
+/* docs/626 创作向导 / 对话创建 menu on the 创建作品 button (design/create-mode-menu/index.html). */
+.we-go-host, .we-go { position: relative; display: inline-flex; }
+.we-chev { width: 14px; height: 14px; margin: 0 -4px 0 2px; opacity: .85; transition: transform .15s; }
+.we-go [aria-expanded="true"] .we-chev { transform: rotate(180deg); }
+/* 2026-12-10: no outer glow on any list in this dialog; the 1px ring comes from .we-menu. */
+.we-menu.we-menu-up { top: auto; bottom: calc(100% + 4px); right: 0; min-width: 232px; }
+.we-menu.we-menu-up::before { top: auto; bottom: -8px; }
+.we-menu-row { display: flex; align-items: flex-start; gap: 10px; }
+.we-menu-row > svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 3px; stroke-width: 1.6; color: var(--muted-foreground); }
+.we-menu-row > span { display: flex; flex-direction: column; align-items: flex-start; }
+/* .we-menu span is the grey hint line; the row wrappers keep the item colour so only the second line is grey. */
+.we-menu .we-menu-row, .we-menu .we-menu-row > span { color: inherit; font-size: inherit; }
+.we-menu .we-menu-row > span > span { color: var(--muted-foreground); font-size: 11.5px; }
+.we-footer.we-confirm { align-items: center; flex-wrap: wrap; }
+.we-confirm > span { font-size: 12.5px; color: var(--muted-foreground); }
+@media (prefers-reduced-motion: reduce) { .we-chev { transition: none; } }

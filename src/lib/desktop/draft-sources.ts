@@ -23,7 +23,7 @@ export function installDesktopDraftSources(coordinator: DesktopSaveCoordinator =
           const raw = storage.getItem(chatSessionKey(accountId))
           const saved = raw === null ? null : chatSessionSnapshotSchema.parse(JSON.parse(raw))
           const active = chatSessionEntrySchema.parse({ draftId: state.draftId, conversationId: state.conversationId, novelId: state.draftNovelId, draft: state.draft,
-            pendingNovelTitle: state.pendingNovelTitle, pendingNovelPosition: state.pendingNovelPosition, novelCreationRequestId: state.novelCreationRequestId,
+            pendingNovelTitle: state.pendingNovelTitle, pendingNovelPosition: state.pendingNovelPosition, novelCreationRequestId: state.novelCreationRequestId, pendingNovelTitleResolved: state.pendingNovelTitleResolved,
             modelChoice: state.modelChoice, modelChoiceExplicit: state.modelChoiceExplicit, mode: state.mode, modeExplicit: state.modeExplicit,
             queuedMessages: state.queuedMessages, wasRunning: state.isGenerating || state.creatingNovel || state.suspendedExecution, awaitingQuestion: !!state.pendingQuestion,
             pendingRequest: state.pendingRequest, action: state.draftAction })

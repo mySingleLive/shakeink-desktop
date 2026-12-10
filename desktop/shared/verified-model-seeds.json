@@ -58,16 +58,23 @@
   {
     "provider": "minimax",
     "kind": "TEXT",
-    "id": "MiniMax-M3",
+    "id": "MiniMax-M4",
     "source": "https://platform.minimax.cn/docs/api-reference/text-openai-api",
-    "checkedAt": "2026-10-15"
+    "checkedAt": "2026-12-08"
   },
   {
     "provider": "minimax",
     "kind": "TEXT",
-    "id": "MiniMax-M2.7",
+    "id": "MiniMax-M3.1-Flash",
     "source": "https://platform.minimax.cn/docs/api-reference/text-openai-api",
-    "checkedAt": "2026-10-15"
+    "checkedAt": "2026-12-08"
+  },
+  {
+    "provider": "minimax",
+    "kind": "TEXT",
+    "id": "MiniMax-M3",
+    "source": "https://platform.minimax.cn/docs/api-reference/text-openai-api",
+    "checkedAt": "2026-12-08"
   },
   {
     "provider": "xiaomi",

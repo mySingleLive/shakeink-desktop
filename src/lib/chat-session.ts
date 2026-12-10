@@ -7,6 +7,8 @@ const entrySchema = z.object({
   action: chatActionSchema.nullable().optional(),
   draftId: z.string(), conversationId: z.string().nullable(), novelId: z.string().nullable(),
   draft: z.string(), pendingNovelTitle: z.string().nullable(), novelCreationRequestId: z.string().nullable(),
+  /** docs/627: the placeholder title was numbered at the first send of this request; retries must reuse it. */
+  pendingNovelTitleResolved: z.boolean().optional(),
   modelChoice: z.object({ modelId: z.string().nullable(), effort: z.string().nullable() }),
   modelChoiceExplicit: z.boolean().optional(),
   mode: z.enum(["standard", "plan"]).optional(), modeExplicit: z.boolean().optional(),

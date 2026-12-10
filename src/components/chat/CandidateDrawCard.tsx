@@ -248,7 +248,7 @@ function DrawRedrawControl({ draw, novelId }: { draw: DrawChapterResult; novelId
             />
             <span className="shrink-0 text-muted-foreground">字</span>
           </div>
-          {wordError && <p className="text-[11px] text-destructive">{wordError}</p>}
+          {wordError && <p className="text-[11px] text-muted-foreground">{wordError}</p>}
           <p className="text-[10.5px] text-muted-foreground">仅作用本批候选，不改卷章大纲；默认取本章当前规划档</p>
           <div className="mt-0.5 flex items-center justify-between">
             <button

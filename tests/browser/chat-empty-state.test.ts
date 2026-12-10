@@ -24,6 +24,7 @@ import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {ThemeProvider} from 'next-themes';import {Toaster} from 'sonner';
 import {ChatPanel} from './src/components/layout/ChatPanel';
 import {CreateNovelDialog} from './src/components/layout/CreateNovelDialog';
+import {WorkEntryDialog} from './src/components/desktop/WorkEntryDialog';import {observeWorkEntryTargets,openWorkEntry} from './src/lib/desktop/work-entry';
 import {useChatStore} from './src/stores/chat';import {useDesktopStore} from './src/stores/desktop';import {useTabsStore} from './src/stores/tabs';
 import {useCardSelection} from './src/components/chat/use-card-selection';
 import {editorToText} from './src/components/chat/composer-editor';
@@ -42,13 +43,15 @@ globalThis.mountChatEmpty=(options={})=>{
   writeClipboardText:async text=>{bridgeCalls.push(['writeClipboardText',text])},
   command:async id=>{bridgeCalls.push(['command',id])},
   novelImport:async action=>{bridgeCalls.push(['novelImport',action.type]);return {view:null}},
+  // docs/625: the 创建作品 dialog's main-process side, controlled: every folder is an empty one.
+  workEntry:async action=>{bridgeCalls.push(action.type==='revoke'?['workEntry','revoke',action.target]:['workEntry',action.type]);if(action.type==='choose')return {id:'5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d',probe:{kind:'empty',folderName:'合成空文件夹',displayPath:'~/合成空文件夹'}};if(action.type==='confirm')return {kind:'empty',target:'6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e'};return null},
  });
  useDesktopStore.setState({bootstrap,saving:0,error:null});useTabsStore.setState({tabs:[],activeTabId:null});useCardSelection.setState({selection:null});
  useChatStore.setState({accountId:null,recoveryStatus:'restoring',recoveryNotice:null,storageNotice:null,conversationId:null,requestedConversationId:null,
   newConversationRequested:false,newConversationPayload:null,draft:'',draftNovelId:null,pendingNovelTitle:null,pendingNovelPosition:null,novelCreationRequestId:null,
   creatingNovel:false,isGenerating:false,suspendedExecution:false,pendingQuestion:null,pendingPlan:null,pendingRequest:null,queuedMessages:[],queuePaused:false,
   modelChoice:{modelId:null,effort:null},modelChoiceExplicit:false,mode:'standard',modeExplicit:false});
- const calls=[],loads=new Map(),gates=new Map();let models=options.models===false?[]:[model],defaultModelId=options.responseDefault?model.id:null,wizardError=false,storageWriteFails=false,lastLoaded=null,chatReject=null;
+ const calls=[],loads=new Map(),gates=new Map();let novelList=options.novels||[],novelPostFailures=0;let models=options.models===false?[]:[model],defaultModelId=options.responseDefault?model.id:null,wizardError=false,storageWriteFails=false,lastLoaded=null,chatReject=null;
  const nativeStorageSet=Storage.prototype.setItem;
  Storage.prototype.setItem=function(key,value){if(storageWriteFails&&key===chatSessionKey('fixture-author'))throw Error('controlled fixture storage failure');return nativeStorageSet.call(this,key,value)};
  const client=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:0},mutations:{retry:false}}});
@@ -57,8 +60,8 @@ globalThis.mountChatEmpty=(options={})=>{
  window.fetch=async(input,init={})=>{
   const path=String(input),method=init.method||'GET',body=init.body?JSON.parse(init.body):null;calls.push({path,method,body});
   if(path==='/api/models'&&method==='GET')return json({models,defaultModelId});
-  if(path==='/api/novels'&&method==='GET')return json({novels:options.novels||[],unavailableWorks:[]});
-  if(path==='/api/novels'&&method==='POST')return json({novel:{id:'fixture-created-work',title:body.title}},201);
+  if(path==='/api/novels'&&method==='GET')return json({novels:novelList,unavailableWorks:[]});
+  if(path==='/api/novels'&&method==='POST'){if(novelPostFailures>0){novelPostFailures--;return json({error:'合成建书失败'},500)}return json({novel:{id:'fixture-created-work',title:body.title}},201)}
   if(path==='/api/chat/conversations'&&method==='GET')return json({conversations:[]});
   if(path.startsWith('/api/templates/wizard')&&method==='GET')return wizardError?json({error:'合成本地模板读取失败'},500):json({templates:[],revision:1});
   if(path==='/api/chat'&&method==='POST'){
@@ -93,12 +96,13 @@ globalThis.mountChatEmpty=(options={})=>{
  };
  const root=createRoot(document.getElementById('app'));let setWidth,setHeight,setSideWizard;
  function App(){const [width,widthSet]=useState(options.width??1000),[height,heightSet]=useState(options.height??900),[sideWizard,sideSet]=useState(false);setWidth=widthSet;setHeight=heightSet;setSideWizard=sideSet;
-  return <ThemeProvider attribute='class' themes={['paper','ink']} enableSystem={false} forcedTheme={options.theme||'paper'}><QueryClientProvider client={client}><div id='fixture-panel' style={{width,height,position:'relative'}}><ChatPanel userId='fixture-author'/></div><CreateNovelDialog open={sideWizard} onOpenChange={sideSet} novels={[]}/><Toaster/></QueryClientProvider></ThemeProvider>;
+  return <ThemeProvider attribute='class' themes={['paper','ink']} enableSystem={false} forcedTheme={options.theme||'paper'}><QueryClientProvider client={client}><div id='fixture-panel' style={{width,height,position:'relative'}}><ChatPanel userId='fixture-author'/></div><CreateNovelDialog open={sideWizard} onOpenChange={sideSet} novels={[]}/><WorkEntryDialog/><Toaster/></QueryClientProvider></ThemeProvider>;
  }
  document.documentElement.classList.toggle('ink',options.theme==='ink');document.documentElement.classList.toggle('paper',options.theme!=='ink');
+ const stopTargets=observeWorkEntryTargets();
  flushSync(()=>root.render(<App/>));let pinnedEditor,pinnedChip;
  return {model,calls,bridgeCalls,unexpected,client,
-  patch:value=>flushSync(()=>useChatStore.setState(value)),state:()=>{const s=useChatStore.getState();return {accountId:s.accountId,draftId:s.draftId,conversationId:s.conversationId,draft:s.draft,draftNovelId:s.draftNovelId,pendingNovelTitle:s.pendingNovelTitle,pendingNovelPosition:s.pendingNovelPosition,novelCreationRequestId:s.novelCreationRequestId,queuedMessages:s.queuedMessages,queuePaused:s.queuePaused,recoveryStatus:s.recoveryStatus,recoveryNotice:s.recoveryNotice,modelChoice:s.modelChoice,modelChoiceExplicit:s.modelChoiceExplicit,isGenerating:s.isGenerating,pendingQuestion:s.pendingQuestion,draftAction:s.draftAction,selection:useCardSelection.getState().selection}},
+  patch:value=>flushSync(()=>useChatStore.setState(value)),state:()=>{const s=useChatStore.getState();return {accountId:s.accountId,draftId:s.draftId,conversationId:s.conversationId,draft:s.draft,draftNovelId:s.draftNovelId,pendingNovelTitle:s.pendingNovelTitle,pendingNovelPosition:s.pendingNovelPosition,novelCreationRequestId:s.novelCreationRequestId,pendingNovelTarget:s.pendingNovelTarget,queuedMessages:s.queuedMessages,queuePaused:s.queuePaused,recoveryStatus:s.recoveryStatus,recoveryNotice:s.recoveryNotice,modelChoice:s.modelChoice,modelChoiceExplicit:s.modelChoiceExplicit,isGenerating:s.isGenerating,pendingQuestion:s.pendingQuestion,draftAction:s.draftAction,selection:useCardSelection.getState().selection}},
   editor:()=>document.querySelector('[data-testid="composer-editor"]'),source:()=>editorToText(document.querySelector('[data-testid="composer-editor"]')),
   pin:()=>{pinnedEditor=document.querySelector('[data-testid="composer-editor"]');pinnedChip=pinnedEditor?.querySelector('.composer-chip')},sameEditor:()=>pinnedEditor===document.querySelector('[data-testid="composer-editor"]'),sameChip:()=>pinnedChip===document.querySelector('[data-testid="composer-editor"]')?.querySelector('.composer-chip'),
   choose:()=>flushSync(()=>useChatStore.getState().setModelChoice({modelId:model.id,effort:null})),
@@ -110,10 +114,12 @@ globalThis.mountChatEmpty=(options={})=>{
   chatReject:(code,message)=>{chatReject={code,message}},
   defer:id=>{let release;const promise=new Promise(yes=>release=yes);gates.set(id,{promise,release})},release:id=>{const gate=gates.get(id);gate.release();gates.delete(id)},
   select:value=>flushSync(()=>useCardSelection.setState({selection:value})),
+  // docs/627: the works list changes mid-test; the next creation POSTs can fail.
+  setNovels:list=>{novelList=list;return client.invalidateQueries({queryKey:['novels']})},failNovelPosts:n=>{novelPostFailures=n},
   wizardFailure:value=>{wizardError=value;return client.invalidateQueries({queryKey:['desktop','wizard-templates']})},
   failStorage:value=>storageWriteFails=value,
-  sideWizard:()=>flushSync(()=>setSideWizard(true)),resize:(width,height)=>flushSync(()=>{setWidth(width);setHeight(height)}),
-  unmount:()=>{root.unmount();client.clear()},
+  sideWizard:()=>flushSync(()=>setSideWizard(true)),openEntry:(origin,preset)=>openWorkEntry(origin,preset),focusNonce:()=>useChatStore.getState().chatFocusNonce,isGenerating:()=>useChatStore.getState().isGenerating,resize:(width,height)=>flushSync(()=>{setWidth(width);setHeight(height)}),
+  unmount:()=>{stopTargets();root.unmount();client.clear()},
  };
 };` }, bundle: true, platform: "browser", format: "esm", outfile: "chat-empty-state-fixture.js", external: ["/brand/*"], loader: { ".ttf": "dataurl" }, define: { "process.env.NODE_ENV": '"development"', "process.env": "{}" }, minify: true, write: false, tsconfig: "tsconfig.json" }).then(result => ({ script: result.outputFiles!.find(file => file.path.endsWith(".js"))!.text, css: result.outputFiles!.find(file => file.path.endsWith(".css"))?.text ?? "" }))
 
@@ -124,6 +130,16 @@ async function frames(page: Page) { await page.evaluate(() => new Promise<void>(
 const welcome = (page: Page) => page.getByTestId("chat-empty-state")
 const editor = (page: Page) => page.getByTestId("composer-editor")
 const action = (page: Page, name: string) => welcome(page).getByRole("button", { name: new RegExp("^" + name) })
+/** docs/625: creation entries open the 创建作品 dialog first; an empty folder and a name lead to the original wizard. */
+async function throughWorkEntry(page: Page, title = "合成作品名") {
+  const entry = page.locator(".we-dialog"); await entry.waitFor()
+  await entry.getByRole("button", { name: "打开", exact: true }).click()
+  await entry.getByText("~/合成空文件夹").waitFor()
+  await entry.getByLabel("作品名称").fill(title)
+  await entry.locator(".we-footer").getByRole("button", { name: "创建作品", exact: true }).click()
+  await entry.waitFor({ state: "hidden" })
+  await page.getByRole("dialog", { name: "创作向导" }).waitFor()
+}
 async function scenario(options: Record<string, unknown>, run: (page: Page) => Promise<void>) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 } }), errors: string[] = []
   const diagnostic = (step: string) => { if (process.env.SHAKEINK_CES_DIAGNOSTIC) process.stdout.write("CES fixture: " + step + "\n") }
@@ -249,14 +265,14 @@ for (const [genre, tags] of [
   ["历史", ["架空历史", "古代", "正剧", "权谋"]],
   ["科幻", ["星际文明", "星际", "烧脑", "经营"]],
 ] as const) test(`CES-02 ${genre} opens original wizard preset, remains editable and never contaminates normal/sidebar entry`, () => scenario({}, async page => {
-  await welcome(page).waitFor(); await action(page, genre).click(); await page.getByRole("dialog").waitFor()
+  await welcome(page).waitFor(); await action(page, genre).click(); await throughWorkEntry(page)
   await selected(page, ["男频", "长篇", genre, ...tags])
   await page.getByRole("dialog").getByRole("button", { name: "不限", exact: true }).first().click()
   await page.evaluate(() => (window as any).f.patch({ draft: "父状态重渲染" })); await frames(page)
   assert.equal(await page.getByRole("dialog").getByRole("button", { name: "不限", exact: true }).first().getAttribute("aria-pressed"), "true")
   await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).click(); await page.getByRole("dialog").waitFor({ state: "hidden" })
   assert.equal(await page.evaluate(() => (window as any).f.state().draft), "父状态重渲染")
-  await action(page, "创建作品").click(); await page.getByRole("dialog").waitFor()
+  await action(page, "创建作品").click(); await throughWorkEntry(page)
   assert.equal(await page.getByRole("dialog").getByRole("button", { name: "全部", exact: true }).getAttribute("aria-pressed"), "true")
   assert.equal(await page.getByRole("dialog").getByRole("button", { name: "男频", exact: true }).getAttribute("aria-pressed"), "false")
   await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).click(); await page.getByRole("dialog").waitFor({ state: "hidden" })
@@ -269,7 +285,7 @@ for (const [genre, tags] of [
 test("CES-03 original wizard replacement requires confirmation and prepares a new unassociated unsent work", () => scenario({}, async page => {
   await welcome(page).waitFor(); await page.evaluate(() => (window as any).f.patch({ draft: "必须保留的原稿", draftNovelId: "fixture-old-work" }))
   const originalDraftId = await page.evaluate(() => (window as any).f.state().draftId)
-  await action(page, "仙侠").click(); const dialog = page.getByRole("dialog"); await dialog.waitFor()
+  await action(page, "仙侠").click(); await throughWorkEntry(page, "合成仙侠作品"); const dialog = page.getByRole("dialog"); await dialog.waitFor()
   await dialog.getByRole("button", { name: "确定", exact: true }).click()
   assert.equal(await page.evaluate(() => (window as any).f.state().draft), "必须保留的原稿")
   await dialog.getByRole("button", { name: "热血", exact: true }).click()
@@ -281,7 +297,10 @@ test("CES-03 original wizard replacement requires confirmation and prepares a ne
   assert.notEqual(state.draftId, originalDraftId); assert.equal(state.conversationId, null); assert.equal(state.draftNovelId, null)
   assert.match(state.draft, /我的作品定位：/); assert.match(state.draft, /・题材：仙侠/)
   assert.deepEqual(state.pendingNovelPosition, { channel: "男频", length: "长篇", genre: "仙侠", tags: ["古典仙侠", "修仙界", "热血", "升级流"] })
-  assert.ok(state.pendingNovelTitle); assert.ok(state.novelCreationRequestId); assert.deepEqual(await posts(page), [])
+  // docs/625: the dialog's name and folder token travel with the creation request (bound in resetConversation).
+  assert.equal(state.pendingNovelTitle, "合成仙侠作品"); assert.ok(state.novelCreationRequestId)
+  assert.deepEqual(state.pendingNovelTarget, { token: "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e", requestId: state.novelCreationRequestId })
+  assert.deepEqual(await posts(page), [])
   assert.equal(await editor(page).evaluate(element => document.activeElement === element), true, "confirmed wizard must focus the prepared original composer")
   assert.equal(await page.getByRole("button", { name: "发送", exact: true }).isDisabled(), true)
 }))
@@ -338,7 +357,7 @@ test("CES-05e clicking original candidate improve without a model preserves sele
 }))
 
 test("CES-05c inherited default stays implicit until original send; first message preserves composer node and valid creation linkage", () => scenario({ defaultModel: true }, async page => {
-  await welcome(page).waitFor(); await action(page, "科幻").click(); const dialog = page.getByRole("dialog"); await dialog.waitFor()
+  await welcome(page).waitFor(); await action(page, "科幻").click(); await throughWorkEntry(page); const dialog = page.getByRole("dialog"); await dialog.waitFor()
   await dialog.getByRole("button", { name: "确定", exact: true }).click(); await dialog.waitFor({ state: "hidden" })
   assert.equal(await editor(page).evaluate(element => document.activeElement === element), true)
   assert.equal(await page.evaluate(() => (window as any).f.state().modelChoiceExplicit), false)
@@ -348,6 +367,9 @@ test("CES-05c inherited default stays implicit until original send; first messag
   const sent = await posts(page)
   assert.deepEqual(sent.map((call: any) => call.path), ["/api/novels", "/api/chat", "/api/chat/conversations/fixture-sent-conversation/title"]);assert.equal(sent[2].body,null)
   assert.equal(sent[0].body.position.genre, "科幻"); assert.equal(sent[1].body.novelId, "fixture-created-work")
+  // WE-104: the real chain (wizard → ChatPanel subscription → resetConversation → send) carries the dialog folder.
+  assert.equal(sent[0].body.title, "合成作品名"); assert.equal(sent[0].body.workEntryTarget, "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e")
+  assert.equal(await page.evaluate(() => (window as any).f.state().pendingNovelTarget), null, "cleared after creation")
   assert.equal(Object.hasOwn(sent[1].body, "modelId"), false, "inherited model must still be captured atomically by the original backend boundary")
   assert.equal(await page.evaluate(() => (window as any).f.sameEditor()), true); assert.equal(await editor(page).count(), 1); assert.equal(await welcome(page).count(), 0)
   await page.evaluate(() => (window as any).f.newDraft()); await welcome(page).waitFor()
@@ -355,7 +377,7 @@ test("CES-05c inherited default stays implicit until original send; first messag
 }))
 
 test("CES-05p freely edited wizard position still creates the work and sends; unrecognized length is recorded as pending", () => scenario({ defaultModel: true }, async page => {
-  await welcome(page).waitFor(); await action(page, "科幻").click(); const dialog = page.getByRole("dialog"); await dialog.waitFor()
+  await welcome(page).waitFor(); await action(page, "科幻").click(); await throughWorkEntry(page); const dialog = page.getByRole("dialog"); await dialog.waitFor()
   await dialog.getByRole("button", { name: "确定", exact: true }).click(); await dialog.waitFor({ state: "hidden" })
   const draft = "我想写一部新小说。\n\n我的作品定位：\n・频道：全频\n・篇幅：随便写\n・题材：赛博修仙\n・情节：我自己写的情节\n\n模板正文里的一行\n・篇幅：短篇"
   await page.evaluate(draft => (window as any).f.patch({ draft }), draft); await frames(page)
@@ -369,7 +391,7 @@ test("CES-05p freely edited wizard position still creates the work and sends; un
 }))
 
 test("CES-05q an over-long wizard draft is refused before the work is created and the draft is kept", () => scenario({ defaultModel: true }, async page => {
-  await welcome(page).waitFor(); await action(page, "科幻").click(); const dialog = page.getByRole("dialog"); await dialog.waitFor()
+  await welcome(page).waitFor(); await action(page, "科幻").click(); await throughWorkEntry(page); const dialog = page.getByRole("dialog"); await dialog.waitFor()
   await dialog.getByRole("button", { name: "确定", exact: true }).click(); await dialog.waitFor({ state: "hidden" })
   const draft = `${await page.evaluate(() => (window as any).f.state().draft)}\n\n${"长".repeat(4001)}`
   await page.evaluate(draft => (window as any).f.patch({ draft }), draft); await frames(page)
@@ -793,7 +815,7 @@ test("CES-12 stale answer closes the panel, keeps the filled answer and labels t
   assert.equal(await page.getByRole("button", { name: "作为新消息重发" }).count(), 0)
 }))
 
-test("CES-13b novel picker 创建作品 opens the creation wizard and a separator splits actions from real works", () => scenario({ novels: [{ id: "ces13b-a", title: "合成作品甲" }, { id: "ces13b-b", title: "合成作品乙" }] }, async page => {
+test("CES-13b novel picker 创建作品 opens the 创建作品 dialog then the creation wizard, and a separator splits actions from real works", () => scenario({ novels: [{ id: "ces13b-a", title: "合成作品甲" }, { id: "ces13b-b", title: "合成作品乙" }] }, async page => {
   const picker = page.getByRole("button", { name: "选择要创作的小说" })
   await picker.click()
   await page.getByRole("menuitem", { name: "《合成作品甲》" }).waitFor()
@@ -802,10 +824,13 @@ test("CES-13b novel picker 创建作品 opens the creation wizard and a separato
   const order = await page.getByRole("menu").evaluate(menu => [...menu.querySelectorAll('[role="menuitem"],[role="separator"]')].map(el => el.getAttribute("role") === "separator" ? "|" : el.textContent!.trim()))
   assert.deepEqual(order, ["创建作品", "打开作品", "导入作品", "|", "《合成作品甲》", "《合成作品乙》", "|", "不关联小说（仅闲聊）", "待创建作品"])
   await page.getByRole("menuitem", { name: "创建作品", exact: true }).click()
-  await page.getByRole("dialog").waitFor()
+  // docs/625 WE-68: the menu item opens the 创建作品 dialog first.
+  await throughWorkEntry(page)
   const state = await page.evaluate(() => (window as any).f.state())
   assert.equal(state.pendingNovelTitle, null, "opening the wizard must not stage a pending work")
   await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).click(); await page.getByRole("dialog").waitFor({ state: "hidden" })
+  // WE-109: a wizard cancelled before 确定 revokes the dialog's folder.
+  await page.waitForFunction(() => (window as any).f.bridgeCalls.some((call: any) => call[0] === "workEntry" && call[1] === "revoke"))
   assert.deepEqual(await posts(page), [])
 }))
 
@@ -826,4 +851,251 @@ test("CES-13 novel picker exposes 打开作品 / 导入作品 that reuse the nat
   assert.equal(after.draftNovelId, state.draftNovelId, "opening/importing must not change the conversation association")
   assert.equal(after.pendingNovelTitle, state.pendingNovelTitle)
   assert.deepEqual(await posts(page), [])
+}))
+
+// ── docs/626 对话创建: the real ChatPanel takes the dialog's request ──
+const TOKEN = "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e"
+const CHAT_LINE = (title: string) => `我想创作一部新小说，书名是《${title}》，请带我一步步完成它。`
+/** Opens nothing itself: the dialog must already be open. Picks the empty folder, names it and chooses 对话创建. */
+async function chatCreate(page: Page, title = "合成作品名") {
+  const entry = page.locator(".we-dialog"); await entry.waitFor()
+  await entry.getByRole("button", { name: "打开", exact: true }).click()
+  await entry.getByText("~/合成空文件夹").waitFor()
+  await entry.getByLabel("作品名称").fill(title)
+  await entry.locator("[data-create-button]").hover()
+  await entry.getByRole("menuitem", { name: /对话创建/ }).click()
+  await entry.waitFor({ state: "hidden" })
+}
+const caret = (page: Page) => page.evaluate(() => {
+  const ed = document.querySelector('[data-testid="composer-editor"]')!, sel = window.getSelection()!
+  if (!sel.rangeCount || !ed.contains(sel.focusNode)) return { focused: document.activeElement === ed, inside: false, collapsed: false, before: "", all: ed.textContent }
+  const r = document.createRange(); r.selectNodeContents(ed); r.setEnd(sel.focusNode!, sel.focusOffset)
+  return { focused: document.activeElement === ed, inside: true, collapsed: sel.isCollapsed, before: r.toString(), all: ed.textContent }
+})
+async function atEnd(page: Page) {
+  await page.waitForFunction(() => document.activeElement === document.querySelector('[data-testid="composer-editor"]'))
+  const c = await caret(page)
+  assert.equal(c.focused, true); assert.equal(c.inside, true); assert.equal(c.collapsed, true); assert.equal(c.before, c.all, "caret at the end")
+}
+const revokes = (page: Page) => page.evaluate(() => (window as any).f.bridgeCalls.filter((c: any) => c[0] === "workEntry" && c[1] === "revoke"))
+
+test("CM-30/31/32 对话创建 from the chat card: new conversation, filled prompt, title and folder pending, focused at the end, nothing sent", () => scenario({ defaultModel: true }, async page => {
+  await welcome(page).waitFor()
+  const nonce = await page.evaluate(() => (window as any).f.focusNonce())
+  await action(page, "创建作品").click(); await chatCreate(page)
+  await page.waitForFunction(t => (window as any).f.source() === t, CHAT_LINE("合成作品名"))
+  const s = await page.evaluate(() => (window as any).f.state())
+  assert.equal(s.draft, CHAT_LINE("合成作品名")); assert.equal(s.pendingNovelTitle, "合成作品名")
+  assert.deepEqual(s.pendingNovelTarget, { token: TOKEN, requestId: s.novelCreationRequestId }); assert.ok(s.novelCreationRequestId)
+  assert.equal(s.pendingNovelPosition, null); assert.equal(s.draftNovelId, null); assert.equal(s.conversationId, null)
+  assert.ok(await page.evaluate(() => (window as any).f.focusNonce()) > nonce, "the chat pane is asked to show")
+  await atEnd(page)
+  await frames(page)
+  assert.equal(await page.getByRole("dialog", { name: "创作向导" }).count(), 0, "no wizard")
+  assert.deepEqual(await posts(page), [], "nothing sent, no work created")
+  assert.deepEqual(await revokes(page), [])
+  await page.getByText("《合成作品名》（待创建）").first().waitFor()
+}))
+
+test("CM-36/37 genre card adds the genre line; sending creates the work in the dialog folder without a position", () => scenario({ defaultModel: true }, async page => {
+  await welcome(page).waitFor(); await action(page, "仙侠").click(); await chatCreate(page, "雾港来信")
+  const draft = CHAT_LINE("雾港来信") + "\n题材：仙侠"
+  await page.waitForFunction(t => (window as any).f.source() === t, draft)
+  await atEnd(page)
+  assert.equal(await page.evaluate(() => (window as any).f.command("ai.send")), true)
+  await page.waitForFunction(() => (window as any).f.calls.some((c: any) => c.path === "/api/chat" && c.method === "POST"))
+  const sent = await posts(page)
+  assert.equal(sent[0].path, "/api/novels"); assert.equal(sent[0].body.title, "雾港来信"); assert.equal(sent[0].body.workEntryTarget, TOKEN)
+  assert.equal(Object.hasOwn(sent[0].body, "position"), false, "the genre line is text only")
+  assert.equal(sent[1].body.message, draft)
+}))
+
+test("CM-34 对话创建 started from the sidebar entry is handled by the chat panel", () => scenario({ defaultModel: true }, async page => {
+  await welcome(page).waitFor()
+  await page.evaluate(() => (window as any).f.openEntry("sidebar")); await chatCreate(page)
+  await page.waitForFunction(t => (window as any).f.source() === t, CHAT_LINE("合成作品名"))
+  assert.equal((await page.evaluate(() => (window as any).f.state())).pendingNovelTarget.token, TOKEN)
+  await atEnd(page)
+  assert.equal(await page.getByRole("dialog", { name: "创作向导" }).count(), 0)
+}))
+
+for (const blocked of ["creatingNovel", "recovery"] as const) test(`CM-33 the composer cannot take the prompt (${blocked}): folder revoked, notice shown, draft kept`, () => scenario({ defaultModel: true }, async page => {
+  await welcome(page).waitFor()
+  await page.evaluate(() => (window as any).f.patch({ draft: "原有草稿" }))
+  await page.evaluate(() => (window as any).f.openEntry("sidebar"))
+  const entry = page.locator(".we-dialog"); await entry.waitFor()
+  await entry.getByRole("button", { name: "打开", exact: true }).click(); await entry.getByText("~/合成空文件夹").waitFor()
+  await entry.getByLabel("作品名称").fill("合成作品名")
+  const before = await page.evaluate(() => (window as any).f.state())
+  await page.evaluate(b => (window as any).f.patch(b === "creatingNovel" ? { creatingNovel: true } : { recoveryStatus: "restoring" }), blocked)
+  await entry.locator("[data-create-button]").hover(); await entry.getByRole("menuitem", { name: /对话创建/ }).click()
+  await entry.getByRole("button", { name: "仍要替换" }).click()
+  await page.waitForFunction(() => (window as any).f.bridgeCalls.some((c: any) => c[1] === "revoke"))
+  assert.deepEqual(await revokes(page), [["workEntry", "revoke", TOKEN]])
+  await page.getByText("暂时无法填入对话，请稍后重试").waitFor()
+  const after = await page.evaluate(() => (window as any).f.state())
+  assert.equal(after.draft, "原有草稿"); assert.equal(after.draft, before.draft); assert.equal(after.pendingNovelTitle, null); assert.equal(after.draftId, before.draftId)
+}))
+
+test("CM-33a 对话创建 while generating stops the generation and fills the new conversation", () => scenario({ defaultModel: true }, async page => {
+  await welcome(page).waitFor()
+  await page.evaluate(() => (window as any).f.patch({ isGenerating: true }))
+  await page.evaluate(() => (window as any).f.openEntry("chat")); await chatCreate(page)
+  await page.waitForFunction(t => (window as any).f.source() === t, CHAT_LINE("合成作品名"))
+  assert.equal(await page.evaluate(() => (window as any).f.isGenerating()), false)
+}))
+
+test("CM-35 the wizard's prompt now names the book on its first line", () => scenario({ defaultModel: true }, async page => {
+  await welcome(page).waitFor(); await action(page, "创建作品").click(); await throughWorkEntry(page, "雾港来信")
+  const wizard = page.getByRole("dialog", { name: "创作向导" })
+  await wizard.getByRole("button", { name: "确定", exact: true }).click(); await wizard.waitFor({ state: "hidden" })
+  await page.waitForFunction(() => (window as any).f.state().draft.length > 0)
+  const s = await page.evaluate(() => (window as any).f.state())
+  assert.equal(s.draft.split("\n")[0], "我想创作一部新小说《雾港来信》，请带我一步步完成它。")
+  assert.equal(s.pendingNovelTarget.token, TOKEN)
+}))
+
+test("CM-38 leaving the filled conversation unsent releases the folder", () => scenario({ defaultModel: true }, async page => {
+  await welcome(page).waitFor(); await action(page, "创建作品").click(); await chatCreate(page)
+  await page.waitForFunction(t => (window as any).f.source() === t, CHAT_LINE("合成作品名"))
+  await page.evaluate(() => (window as any).f.newDraft())
+  await page.waitForFunction(() => (window as any).f.bridgeCalls.some((c: any) => c[1] === "revoke"))
+  assert.deepEqual(await revokes(page), [["workEntry", "revoke", TOKEN]])
+}))
+
+test("CM-39/39c a zero-width pane: no caret move until it has width; a long wait ends quietly", () => scenario({ defaultModel: true }, async page => {
+  await welcome(page).waitFor(); await action(page, "创建作品").click()
+  await page.evaluate(() => (document.getElementById("fixture-panel")!.style.display = "none"))
+  await chatCreate(page)
+  await page.waitForFunction(t => (window as any).f.source() === t, CHAT_LINE("合成作品名"))
+  assert.equal(await page.evaluate(() => document.querySelector('[data-testid="composer-editor"]')!.getBoundingClientRect().width), 0, "the hidden pane has zero width")
+  for (let i = 0; i < 5; i++) await frames(page)
+  const c = await caret(page); assert.equal(c.before === c.all && c.collapsed && c.inside && c.focused, false, "caret not placed while zero width")
+  await page.evaluate(() => (document.getElementById("fixture-panel")!.style.display = ""))
+  await atEnd(page)
+}))
+
+test("CM-39c the wait gives up after 45 frames without an error", () => scenario({ defaultModel: true }, async page => {
+  await welcome(page).waitFor(); await action(page, "创建作品").click()
+  await page.evaluate(() => (document.getElementById("fixture-panel")!.style.display = "none"))
+  await chatCreate(page)
+  for (let i = 0; i < 40; i++) await frames(page)
+  assert.equal(await page.evaluate(() => (window as any).f.source()), CHAT_LINE("合成作品名"))
+  assert.equal(await page.locator("[data-sonner-toast]").count(), 0)
+  await page.evaluate(() => (document.getElementById("fixture-panel")!.style.display = "")); for (let i = 0; i < 3; i++) await frames(page)
+  assert.notEqual(await page.evaluate(() => document.activeElement === document.querySelector('[data-testid="composer-editor"]') && window.getSelection()!.isCollapsed && window.getSelection()!.focusOffset > 0), true, "no late caret move after giving up")
+}))
+
+test("CM-39a/39b the author moved on or the conversation changed: focus is not taken back", () => scenario({ defaultModel: true }, async page => {
+  await page.evaluate(() => { const input = document.createElement("input"); input.id = "other-field"; document.body.append(input) })
+  await welcome(page).waitFor(); await action(page, "创建作品").click()
+  await page.evaluate(() => (document.getElementById("fixture-panel")!.style.display = "none"))
+  await chatCreate(page)
+  await page.focus("#other-field")
+  await page.evaluate(() => (document.getElementById("fixture-panel")!.style.display = "")); for (let i = 0; i < 4; i++) await frames(page)
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "other-field")
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+  await page.evaluate(() => (window as any).f.newDraft()); await welcome(page).waitFor()
+  await action(page, "创建作品").click()
+  await page.evaluate(() => (document.getElementById("fixture-panel")!.style.display = "none"))
+  await chatCreate(page, "第二本")
+  await page.waitForFunction(t => (window as any).f.source() === t, CHAT_LINE("第二本"))
+  await page.evaluate(() => (window as any).f.newDraft())
+  await page.evaluate(() => (document.getElementById("fixture-panel")!.style.display = "")); for (let i = 0; i < 4; i++) await frames(page)
+  assert.equal(await page.evaluate(() => (window as any).f.state().draft), "", "the new conversation is untouched")
+  assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('[data-testid="composer-editor"]')), false, "the stale request does not take focus")
+}))
+
+// ---- docs/627 暂不起名: prompts and the placeholder title chosen at send time ----
+const DEFERRED_LINE = "我想创作一部新小说，书名暂不确定，等主题、设定和剧情成形后请帮我起名。请带我一步步完成它。"
+async function deferredEntry(page: Page, how: "chat" | "wizard") {
+  const entry = page.locator(".we-dialog"); await entry.waitFor()
+  await entry.getByRole("button", { name: "打开", exact: true }).click(); await entry.getByText("~/合成空文件夹").waitFor()
+  await entry.locator(".we-ai-button").hover(); await entry.getByRole("menuitem", { name: /暂不起名/ }).click(); await entry.locator(".we-deferred").waitFor()
+  if (how === "chat") { await entry.locator("[data-create-button]").hover(); await entry.getByRole("menuitem", { name: /对话创建/ }).click() }
+  else await entry.locator("[data-create-button]").click()
+  await entry.waitFor({ state: "hidden" })
+}
+const novelPosts = async (page: Page) => (await posts(page)).filter((c: any) => c.path === "/api/novels")
+async function send(page: Page) {
+  assert.equal(await page.evaluate(() => (window as any).f.command("ai.send")), true)
+  await page.waitForFunction(() => (window as any).f.calls.some((c: any) => c.path === "/api/novels" && c.method === "POST"))
+}
+const unnamed = (n: number) => ({ id: `u-${n}`, title: n === 1 ? "未命名作品" : `未命名作品 ${n}` })
+
+test("DT-50/53 对话创建 with 暂不起名: the prompt asks for help naming; the work is numbered against the list at send time", () => scenario({ defaultModel: true, responseDefault: true }, async page => {
+  await welcome(page).waitFor(); await action(page, "仙侠").click(); await deferredEntry(page, "chat")
+  await page.waitForFunction(t => (window as any).f.source() === t, DEFERRED_LINE + "\n题材：仙侠")
+  const s = await page.evaluate(() => (window as any).f.state())
+  assert.equal(s.pendingNovelTitle, "未命名作品"); assert.equal(s.pendingNovelTarget.token, TOKEN)
+  await page.getByText("《未命名作品》（待创建）").first().waitFor()
+  // The list changes after the prompt was prepared: a 未命名作品 now exists.
+  await page.evaluate(n => (window as any).f.setNovels([n]), unnamed(1))
+  await send(page)
+  const [created] = await novelPosts(page)
+  assert.equal(created.body.title, "未命名作品 2"); assert.equal(created.body.workEntryTarget, TOKEN)
+}))
+
+test("DT-54/55 the placeholder keeps its plain name when free; a real title is sent as is", () => scenario({ defaultModel: true, responseDefault: true }, async page => {
+  await welcome(page).waitFor(); await action(page, "创建作品").click(); await deferredEntry(page, "chat")
+  await page.waitForFunction(t => (window as any).f.source() === t, DEFERRED_LINE)
+  await send(page)
+  assert.equal((await novelPosts(page))[0].body.title, "未命名作品")
+}))
+test("DT-55 a real title is not renumbered", () => scenario({ defaultModel: true, novels: [unnamed(1)] }, async page => {
+  await welcome(page).waitFor(); await action(page, "创建作品").click(); await chatCreate(page, "未命名作品二")
+  await page.waitForFunction(t => (window as any).f.source() === t, CHAT_LINE("未命名作品二"))
+  await send(page)
+  assert.equal((await novelPosts(page))[0].body.title, "未命名作品二")
+}))
+
+test("DT-56 a retry after a failed creation sends the same title and request id", () => scenario({ defaultModel: true, responseDefault: true }, async page => {
+  await welcome(page).waitFor(); await action(page, "创建作品").click(); await deferredEntry(page, "chat")
+  await page.waitForFunction(t => (window as any).f.source() === t, DEFERRED_LINE)
+  await page.evaluate(() => (window as any).f.failNovelPosts(1))
+  await send(page)
+  await page.getByText("合成建书失败").first().waitFor()
+  // The numbered title is stored with the draft, so a restart cannot renumber the same request (code review B2).
+  const stored = await page.evaluate(() => { const raw = sessionStorage.getItem("shakeink-chat-session:v1:fixture-author"); const snap = raw && JSON.parse(raw); return snap ? snap.drafts[snap.activeKey] ?? null : null })
+  assert.deepEqual([stored?.pendingNovelTitle, stored?.pendingNovelTitleResolved], ["未命名作品", true])
+  await page.evaluate(n => (window as any).f.setNovels([n]), unnamed(1))
+  await page.waitForFunction(() => !(window as any).f.state().creatingNovel)
+  assert.equal(await page.evaluate(() => (window as any).f.command("ai.send")), true)
+  await page.waitForFunction(() => (window as any).f.calls.filter((c: any) => c.path === "/api/novels" && c.method === "POST").length === 2)
+  const [first, second] = await novelPosts(page)
+  assert.deepEqual([second.body.title, second.body.requestId], [first.body.title, first.body.requestId])
+  assert.equal(first.body.title, "未命名作品")
+}))
+
+test("DT-51/59 暂不起名 + 创作向导 from the chat: no title on the first line; sending numbers the work and keeps the folder", () => scenario({ defaultModel: true, responseDefault: true, novels: [unnamed(1), unnamed(2)] }, async page => {
+  await welcome(page).waitFor(); await action(page, "创建作品").click(); await deferredEntry(page, "wizard")
+  const wizard = page.getByRole("dialog", { name: "创作向导" }); await wizard.waitFor()
+  await wizard.getByRole("button", { name: "确定", exact: true }).click(); await wizard.waitFor({ state: "hidden" })
+  await page.waitForFunction(() => (window as any).f.state().draft.length > 0)
+  const s = await page.evaluate(() => (window as any).f.state())
+  assert.equal(s.draft.split("\n")[0], "我想创作一部新小说，请带我一步步完成它。")
+  assert.equal(s.draft.includes("《未命名作品》"), false)
+  await send(page)
+  const [created] = await novelPosts(page)
+  assert.deepEqual([created.body.title, created.body.workEntryTarget], ["未命名作品 3", TOKEN])
+}))
+
+test("DT-57 a wizard with a blank title (no dialog entry) is numbered at send time too", () => scenario({ defaultModel: true }, async page => {
+  await welcome(page).waitFor()
+  await page.evaluate(() => (window as any).f.sideWizard())
+  const wizard = page.getByRole("dialog", { name: "创作向导" }); await wizard.waitFor()
+  await wizard.getByRole("button", { name: "确定", exact: true }).click(); await wizard.waitFor({ state: "hidden" })
+  await page.waitForFunction(() => (window as any).f.state().pendingNovelTitle === "未命名作品")
+  await page.evaluate(n => (window as any).f.setNovels([n]), unnamed(1))
+  await send(page)
+  assert.equal((await novelPosts(page))[0].body.title, "未命名作品 2")
+}))
+
+test("DT-58 the welcome screen's 新建作品 placeholder is numbered at send time", () => scenario({ defaultModel: true }, async page => {
+  await welcome(page).waitFor()
+  // handleCreateHeroNovel sets exactly this state (ChatPanel.tsx): the fallback title with a fresh request id.
+  await page.evaluate(() => (window as any).f.patch({ pendingNovelTitle: "未命名作品", pendingNovelPosition: null, novelCreationRequestId: crypto.randomUUID(), draft: "写一个雾港小城的故事" }))
+  await page.evaluate(n => (window as any).f.setNovels([n]), unnamed(1))
+  await send(page)
+  assert.equal((await novelPosts(page))[0].body.title, "未命名作品 2")
 }))

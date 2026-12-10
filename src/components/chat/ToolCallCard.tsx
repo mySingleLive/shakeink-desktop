@@ -5,7 +5,9 @@ import { Check, ChevronDown, ChevronRight, Copy, Loader2, CircleHelp, Wrench, X 
 
 import { cn } from "@/lib/utils"
 
-import { summarizeOutput, TOOL_ICONS, fieldLabel, isInternalToolCall, toolLabel, type ToolCallView } from "./types"
+import { INTERNAL_FAILURE_SUMMARY, TECHNICAL_FIELD_PLACEHOLDER, isTechnicalMessage } from "@/lib/chat-message-text"
+
+import { summarizeOutput, TOOL_ICONS, fieldLabel, toolLabel, type ToolCallView } from "./types"
 
 /** 正文类字段与结果/状态/标识分开；长度本身不能证明字符串属于内容预览。 */
 const CONTENT_FIELDS = new Set([
@@ -63,33 +65,61 @@ function KV({ label, value }: { label: string; value: unknown }) {
   )
 }
 
-/** 把工具返回整理成字段行：ToolOutcome → 结果 + 附加字段；数组 → 条数；对象 → 逐字段 */
-function outputFields(output: unknown): { label: string; value: unknown }[] {
-  if (output && typeof output === "object" && !Array.isArray(output) && "ok" in output) {
+export type ToolField = { label: string; value: unknown }
+
+/** 内部字段行：neutral 标记该行是失败调用的 message 字段（不靠 label 字面量匹配）。 */
+type InternalField = ToolField & { neutral?: boolean }
+
+/** 字符串入参（SDK 解析失败的原始载荷）的说明文案（docs/622） */
+const HIDDEN_INPUT_NOTE = "参数未能解析（技术细节已隐藏）"
+
+/**
+ * 字段值是否属于技术原文：只判字符串本身。
+ * 数组交回 FieldValue 走条数/内联分支（方案 §2.3：数组仍显示条数），不做元素级净化。
+ */
+function isTechnicalFieldValue(value: unknown): boolean {
+  return typeof value === "string" && isTechnicalMessage(value)
+}
+
+/** 字段值命中技术原文判定时替换为中性文案，并标记展开区需要隐藏说明。 */
+function sanitizeFields(fields: InternalField[]): { fields: ToolField[]; hidden: boolean } {
+  let hidden = false
+  const sanitized = fields.map(({ label, value, neutral }) => {
+    if (!isTechnicalFieldValue(value)) return { label, value }
+    hidden = true
+    return { label, value: neutral ? INTERNAL_FAILURE_SUMMARY : TECHNICAL_FIELD_PLACEHOLDER }
+  })
+  return { fields: sanitized, hidden }
+}
+
+/** 把工具返回整理成字段行：ToolOutcome → 结果 + 附加字段；数组 → 条数；对象 → 逐字段；技术原文不渲染（docs/622） */
+export function toolOutputFields(output: unknown, failed = false): { fields: ToolField[]; hidden: boolean } {
+  const isOutcome = !!output && typeof output === "object" && !Array.isArray(output) && "ok" in output
+  let raw: InternalField[]
+  if (isOutcome) {
     const rest = { ...(output as Record<string, unknown>) }
     delete rest.ok
     const message = rest.message
     delete rest.message
-    const fields = [{ label: "结果", value: message }]
-    for (const [k, v] of Object.entries(rest)) fields.push({ label: k, value: v })
-    return fields
+    // 失败调用的 message 字段用既有中性文案；其余字段一律用占位
+    raw = [{ label: "结果", value: message, neutral: failed && (output as { ok?: unknown }).ok === false }]
+    for (const [k, v] of Object.entries(rest)) raw.push({ label: k, value: v })
+  } else if (Array.isArray(output)) {
+    raw = [{ label: "返回", value: `${output.length} 条` }]
+  } else if (output && typeof output === "object") {
+    raw = Object.entries(output as Record<string, unknown>).map(([k, v]) => ({ label: k, value: v }))
+  } else {
+    raw = [{ label: "返回", value: output }]
   }
-  if (Array.isArray(output)) return [{ label: "返回", value: `${output.length} 条` }]
-  if (output && typeof output === "object") {
-    return Object.entries(output as Record<string, unknown>).map(([k, v]) => ({
-      label: k,
-      value: v,
-    }))
-  }
-  return [{ label: "返回", value: output }]
+  return sanitizeFields(raw)
 }
 
-/** SDK 参数解析失败时 input 是原始字符串，不能按字符展开为数万行。 */
-export function toolInputFields(input: unknown): { label: string; value: unknown }[] {
-  if (input == null) return []
-  if (typeof input === "object" && !Array.isArray(input)) return Object.entries(input).map(([label, value]) => ({ label, value }))
-  const value = typeof input === "string" && input.length > 2000 ? `${input.slice(0, 2000)}…（完整内容可复制原始数据查看）` : input
-  return [{ label: "参数", value }]
+/** SDK 参数解析失败时 input 是原始字符串：不渲染原文，只说明未解析（docs/622）；其它非对象入参保持既有呈现。 */
+export function toolInputFields(input: unknown): { fields: ToolField[]; hidden: boolean } {
+  if (input == null) return { fields: [], hidden: false }
+  if (typeof input === "object" && !Array.isArray(input)) return sanitizeFields(Object.entries(input).map(([label, value]) => ({ label, value })))
+  if (typeof input === "string") return { fields: [{ label: "参数", value: HIDDEN_INPUT_NOTE }], hidden: true }
+  return { fields: [{ label: "参数", value: input }], hidden: false }
 }
 
 /** zcode 风工具调用行：类别图标 + 等宽工具名 + 摘要 + 右侧三态；展开为字段化详情（原始 JSON 退为复制出口） */
@@ -101,9 +131,11 @@ export function ToolCallCard({ call, enterDelay }: { call: ToolCallView; enterDe
       ? { ok: true, summary: "执行中" }
       : summarizeOutput(call.toolName, call.input, call.output)
   const failed = call.status === "error" || (call.status === "done" && !ok)
-  // W6 受众分级：内部摩擦失败（参数已自动修正等）用中性呈现，不亮 destructive 信号
-  const internal = failed && isInternalToolCall(call.toolName, call.output)
+  // 失败一律中性呈现（docs/622）：不再用报错红，失败由右侧 ✕ 形状表达
   const Icon = TOOL_ICONS[call.toolName] ?? Wrench
+  const inputFields = toolInputFields(call.input)
+  const outputFields = call.status === "running" ? { fields: [] as ToolField[], hidden: false } : toolOutputFields(call.output, failed)
+  const hiddenTechnical = inputFields.hidden || outputFields.hidden
 
   return (
     <div
@@ -126,9 +158,7 @@ export function ToolCallCard({ call, enterDelay }: { call: ToolCallView; enterDe
             <span
               className={cn(
                 "min-w-0 flex-1",
-                failed && !internal
-                  ? "line-clamp-2 text-destructive"
-                  : "line-clamp-1 text-muted-foreground"
+                failed ? "line-clamp-2 text-muted-foreground" : "line-clamp-1 text-muted-foreground"
               )}
             >
               {summary}
@@ -140,7 +170,7 @@ export function ToolCallCard({ call, enterDelay }: { call: ToolCallView; enterDe
         ) : call.status === "unknown" ? (
           <CircleHelp className="size-3.5 shrink-0 text-muted-foreground" />
         ) : failed ? (
-          <X className={cn("size-3.5 shrink-0", internal ? "text-muted-foreground" : "text-destructive")} />
+          <X className="size-3.5 shrink-0 text-muted-foreground" />
         ) : (
           <Check className="size-3.5 shrink-0 text-success" />
         )}
@@ -173,11 +203,13 @@ export function ToolCallCard({ call, enterDelay }: { call: ToolCallView; enterDe
               <Copy className="size-3" />
             )}
           </button>
-          {toolInputFields(call.input).map(({ label, value }) => (
+          {inputFields.fields.map(({ label, value }) => (
             <KV key={label} label={label} value={value} />
           ))}
-          {call.status !== "running" &&
-            outputFields(call.output).map((f) => <KV key={f.label} label={f.label} value={f.value} />)}
+          {outputFields.fields.map((f) => <KV key={f.label} label={f.label} value={f.value} />)}
+          {hiddenTechnical && (
+            <p className="mt-1 text-[11.5px] text-muted-foreground">技术细节已隐藏，可点右上角复制原始数据查看。</p>
+          )}
         </div>
       )}
     </div>

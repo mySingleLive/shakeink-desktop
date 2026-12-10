@@ -3,6 +3,7 @@ import type { DesktopBridge, DesktopEvent } from "../shared/ipc"
 const bridge: DesktopBridge = {
   novelImport: action=>ipcRenderer.invoke('desktop:novel-import',action),
   novelImportSources: action=>ipcRenderer.invoke('desktop:novel-import-sources',action),
+  workEntry: ((action: unknown)=>ipcRenderer.invoke('desktop:work-entry',action)) as DesktopBridge['workEntry'],
   bootstrap: () => ipcRenderer.invoke("desktop:bootstrap"),
   persistDraft: (sessionId,snapshot) => ipcRenderer.invoke("desktop:draft-persist",sessionId,snapshot),
   readDraft: sessionId => ipcRenderer.invoke("desktop:draft-read",sessionId),

@@ -315,6 +315,10 @@ import {collectImportStructureCandidates,requiresImportStructureModel,importStru
 interface Options {
  root:string
  choose(mode?:'files'|'folder'):Promise<string[]|ImportSourceGrant[]|null>
+ /** docs/625: the verified grant of a folder chosen in the 创建作品 dialog. */
+ entrySource?(entry:string):Promise<ImportSourceGrant>
+ /** The import session now owns the entry's folder. */
+ entryConsumed?(entry:string):void
  chooseTarget(title:string):Promise<{path:string;device:string;inode:string}|null>
  protectedDirectories():Promise<string[]>
  models():Promise<{text?:ImportModel;review?:ImportModel}>
@@ -616,7 +620,7 @@ export class NovelImportController {
   if(action.type==='wizard-read-image')return this.serial(async()=>{const s=this.require({id:action.id}),t=this.wizard(s).tasks.find(t=>t.id===action.taskId);if(!t)throw Error('导入图片不存在');return {...this.response(),image:await readStagedImage(this.directory(s.id),t)}})
   if(action.type==='pause'){const stopGate=this.beginStopCapture();try{this.cancelPdfWork();const generation=this.pdfGeneration;await this.drainPdfWork();try{return await this.stopAction(action,stopGate)}finally{if(this.pdfGeneration===generation&&!this.pdf.active){try{this.options.assertPdfOwner?.();this.pdf.reopen()}catch{/* lifecycle close retains closed admission */}}}}finally{stopGate.finish()}}
   this.actions++
-  try{return await this.serial(async()=>{this.assert();await this.refreshImageModel();if(this.candidateBlocked){if(action.type==='current')return this.response();if(action.type==='read-source')return this.readSource(this.require(action),action.fileId,action.offset??0,action.limit??32768);throw new CandidateCommittedBlocked()}if(action.type==='current'){if(this.session){captureImportLegacyBudget(this.session);this.session.models=await this.options.models();await this.ensurePdfInspections(this.session)}return this.response()};if(action.type==='choose')return this.choose(action.mode,!!action.append);const s=this.require(action);if(action.type==='read-source')return this.readSource(s,action.fileId,action.offset??0,action.limit??32768);if(action.type==='wizard-read-scene-identity'||action.type==='wizard-read-scene-source')return this.sceneIdentityRead(s,action);if(this.jobs.size)throw Error('导入正在处理，请先暂停');if(this.pdfRequests.size)throw Error('PDF预览正在处理，请先完成或取消');if(['completed','discarded','publishing'].includes(s.phase)&&action.type!=='repair-target')throw Error('当前导入已结束或正在保存')
+  try{return await this.serial(async()=>{this.assert();await this.refreshImageModel();if(this.candidateBlocked){if(action.type==='current')return this.response();if(action.type==='read-source')return this.readSource(this.require(action),action.fileId,action.offset??0,action.limit??32768);throw new CandidateCommittedBlocked()}if(action.type==='current'){if(this.session){captureImportLegacyBudget(this.session);this.session.models=await this.options.models();await this.ensurePdfInspections(this.session)}return this.response()};if(action.type==='choose')return action.entry&&action.title?this.chooseEntry(action.entry,action.title):this.choose(action.mode,!!action.append);const s=this.require(action);if(action.type==='read-source')return this.readSource(s,action.fileId,action.offset??0,action.limit??32768);if(action.type==='wizard-read-scene-identity'||action.type==='wizard-read-scene-source')return this.sceneIdentityRead(s,action);if(this.jobs.size)throw Error('导入正在处理，请先暂停');if(this.pdfRequests.size)throw Error('PDF预览正在处理，请先完成或取消');if(['completed','discarded','publishing'].includes(s.phase)&&action.type!=='repair-target')throw Error('当前导入已结束或正在保存')
    if(this.stopping)throw Error('导入正在暂停，请等待在途请求结束')
    if(s.publication&&!['choose-target','start','resume','retry','repair-target','discard'].includes(action.type))throw Error('保存已开始，请保留原导入计划并重试')
    if(['start','resume','retry','resolve','apply-patches','repair-target'].includes(action.type))validatePdfPageReviews(s.files)
@@ -2155,14 +2159,24 @@ export class NovelImportController {
   if(!append)this.options.reading?.(true)
   try{return await this.readChosen(selection,append,generation)}finally{if(!append)this.options.reading?.(false)}
  }
- private async readChosen(selection:string[]|ImportSourceGrant[],append:boolean,generation:number){
+ private async chooseEntry(entry:string,title:string){
+  // Unlike the picker path, a started save is an error here: the chosen folder would silently go unused.
+  if(this.session&&!['completed','discarded'].includes(this.session.phase))throw Error(this.session.publication?'已有导入正在保存，所选文件夹未使用':'已有未完成的导入，请先删除')
+  if(!this.options.entrySource)throw Error('当前不能从创建作品对话框导入')
+  const generation=this.pdfGeneration
+  const grant=await this.options.entrySource(entry);this.assert()
+  this.options.reading?.(true)
+  // Success or failure, the import is done with the handed folder (a retry goes back through the dialog).
+  try{return await this.readChosen([grant],false,generation,title)}finally{this.options.entryConsumed?.(entry);this.options.reading?.(false)}
+ }
+ private async readChosen(selection:string[]|ImportSourceGrant[],append:boolean,generation:number,title?:string){
   const grants=typeof selection[0]==='string'?undefined:selection as ImportSourceGrant[],paths=grants?grants.map(item=>item.path):selection as string[]
   const protectedRoots=[this.options.root,...await this.options.protectedDirectories()]
   const files=await (this.options.scan??(async(p,o)=>(await import('./novel-import-files')).scanNovelSources(p,o)))(paths,{protectedRoots,...(grants?{grants}:{}),pdfClient:this.pdf,operationId:randomUUID(),assertCurrent:()=>this.pdfAssert(generation)});this.assert()
   if(!files.length)throw Error('所选来源中没有可导入的文本文件，请重新选择')
   const {NOVEL_SOURCE_LIMITS:limits}=await import('./novel-import-files'),combined=[...(append?this.session!.files:[]),...files]
   if(combined.length>limits.files+1||combined.filter(f=>!f.error).length>limits.files||combined.reduce((n,f)=>n+(f.text?f.bytes:0),0)>limits.totalBytes||combined.reduce((n,f)=>n+f.text.length,0)>limits.characters)throw Error('来源累计总量超过导入限制，请减少文件后重试')
-  if(!append){const id=randomUUID(),now=new Date().toISOString();await this.checkDirectory(this.rootPath);const dir=this.directory(id);await mkdir(dir,{mode:0o700});this.anchors.set(dir,await this.identity(dir));const handle=await open(join(dir,'.owner'),'wx',0o600);try{await handle.writeFile(marker+id+'\n');await handle.sync()}finally{await handle.close()};this.session={...(this.options.wizard?{wizardVersion:1 as const,wizard:emptyWizardState()}:{}),chapterVersion:2,semanticVersion:1,version:1,id,revision:0,phase:'source',title:files[0].name.replace(/\.[^.]+$/u,''),files:[],units:[],selected:[],targets:[...IMPORT_TARGETS],infer:true,artifacts:[],conflicts:[],patches:[],originalProse:'',workingProse:'',workingRevision:0,chapters:[],steps:[],coverage:{},notFound:[],epoch:0,createdAt:now,updatedAt:now,decisions:[]}}
+  if(!append){const id=randomUUID(),now=new Date().toISOString();await this.checkDirectory(this.rootPath);const dir=this.directory(id);await mkdir(dir,{mode:0o700});this.anchors.set(dir,await this.identity(dir));const handle=await open(join(dir,'.owner'),'wx',0o600);try{await handle.writeFile(marker+id+'\n');await handle.sync()}finally{await handle.close()};this.session={...(this.options.wizard?{wizardVersion:1 as const,wizard:emptyWizardState()}:{}),chapterVersion:2,semanticVersion:1,version:1,id,revision:0,phase:'source',title:title??files[0].name.replace(/\.[^.]+$/u,''),files:[],units:[],selected:[],targets:[...IMPORT_TARGETS],infer:true,artifacts:[],conflicts:[],patches:[],originalProse:'',workingProse:'',workingRevision:0,chapters:[],steps:[],coverage:{},notFound:[],epoch:0,createdAt:now,updatedAt:now,decisions:[]}}
   const s=this.session!,previous=available(s);for(const f of files){if(s.files.some(existing=>existing.id===f.id))throw Error('来源标识重复，请重新选择');if(s.files.some(existing=>existing.hash&&existing.hash===f.hash)){f.included=false;f.error='重复内容，请核对并排除'}s.files.push(f);s.units.push(...importSourceUnits(f))}
   this.invalidate(s,true);s.selected=[...new Set([...s.selected,...available(s).filter(k=>!previous.includes(k))])];s.chapters=importSessionChapters(s,sourceBody(s));this.confirmLocalStructure(s);captureImportLegacyBudget(s);s.models=await this.options.models();if(!append){const policy=createImportBudgetPolicy(s.models);if(policy){s.budgetPolicy=policy;if(s.wizardVersion===1&&this.options.promptLayout!=='legacy'&&sharedSourceLayoutAllowed()){s.promptLayout='shared-source-v1';if(this.options.sceneFragmentLayout==='compact-v1')s.sceneFragmentLayout='compact-v1'
    // docs/528 §7: compact scene refs are not written for new sessions (two real runs missed the cost gate; sc-r2 hit step-level structure failures). Existing compact sessions keep working.

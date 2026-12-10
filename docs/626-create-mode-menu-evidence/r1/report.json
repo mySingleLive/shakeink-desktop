@@ -1,0 +1,138 @@
+{
+  "label": "r1",
+  "startedAt": "2026-12-09T18:12:36.531Z",
+  "checks": [
+    {
+      "id": "CM-11",
+      "name": "empty folder + name: button has the menu",
+      "pass": true
+    },
+    {
+      "id": "CM-40",
+      "name": "hover shows 创作向导 / 对话创建",
+      "pass": true
+    },
+    {
+      "id": "CM-41",
+      "name": "composer holds the prompt",
+      "pass": true,
+      "text": "我想创作一部新小说，书名是《雾港来信·626》，请带我一步步完成它。"
+    },
+    {
+      "id": "CM-41",
+      "name": "composer focused, caret at the end",
+      "pass": true
+    },
+    {
+      "id": "CM-41",
+      "name": "work menu shows the pending title",
+      "pass": true
+    },
+    {
+      "id": "CM-41",
+      "name": "no work created yet",
+      "pass": true
+    },
+    {
+      "id": "CM-41",
+      "name": "no wizard opened",
+      "pass": true
+    },
+    {
+      "id": "CM-42",
+      "name": "one native dialog for the whole flow",
+      "pass": true,
+      "calls": [
+        {
+          "title": "选择作品文件夹",
+          "properties": [
+            "openDirectory",
+            "createDirectory"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CM-48",
+      "name": "manifest in the chosen folder has the title",
+      "pass": true,
+      "manifest": {
+        "title": "雾港来信·626",
+        "phase": "ready"
+      }
+    },
+    {
+      "id": "CM-48",
+      "name": "sidebar shows the new work",
+      "pass": true
+    },
+    {
+      "id": "CM-43",
+      "name": "wizard prompt first line names the book",
+      "pass": true,
+      "first": "我想创作一部新小说《长灯照雪》，请带我一步步完成它。"
+    },
+    {
+      "id": "CM-45",
+      "name": "replace question shown, focus on 仍要替换",
+      "pass": true
+    },
+    {
+      "id": "CM-45",
+      "name": "draft replaced by the chat prompt",
+      "pass": true
+    },
+    {
+      "id": "CM-44",
+      "name": "chat pane shown again with the prompt, caret at the end",
+      "pass": true,
+      "chatHidden": "sidebar",
+      "pane": "chat"
+    },
+    {
+      "id": "CM-44",
+      "name": "sidebar wizard not opened",
+      "pass": true
+    },
+    {
+      "id": "CM-47",
+      "name": "genre card prompt adds 题材：仙侠, caret at the end",
+      "pass": true,
+      "text": "我想创作一部新小说，书名是《青崖问剑》，请带我一步步完成它。\n题材：仙侠"
+    },
+    {
+      "id": "CM-46",
+      "name": "novel folder: 导入作品 without menu",
+      "pass": true
+    },
+    {
+      "id": "CM-46",
+      "name": "work folder: 打开作品 without menu",
+      "pass": true
+    },
+    {
+      "id": "console",
+      "name": "no page errors",
+      "pass": true,
+      "errors": []
+    }
+  ],
+  "notExecuted": [],
+  "dialogCalls": [
+    {
+      "case": "CM-42",
+      "calls": [
+        {
+          "title": "选择作品文件夹",
+          "properties": [
+            "openDirectory",
+            "createDirectory"
+          ]
+        }
+      ]
+    }
+  ],
+  "finishedAt": "2026-12-09T18:13:04.742Z",
+  "passed": 19,
+  "failed": 0
+}

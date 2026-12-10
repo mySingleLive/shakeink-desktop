@@ -72,7 +72,7 @@ import {
 import type { StorySelection } from "@/lib/story-task"
 import type { ChatAction } from "@/lib/chat-parts"
 import { drawResultOf } from "@/lib/draw-redraw"
-import { fallbackTitle } from "@/lib/creation-wizard/fallback-title"
+import { creationTitle, fallbackTitle } from "@/lib/creation-wizard/fallback-title"
 import { useChatStore } from "@/stores/chat"
 import { useTabsStore } from "@/stores/tabs"
 import { NavigationLabel } from "./NavigationLabel"
@@ -123,10 +123,13 @@ import { ModelPicker } from "@/components/chat/ModelPicker"
 import { useChatModels, type ModelsResponse } from "@/components/chat/use-chat-models"
 import { ChatEmptyState } from "@/components/chat/ChatEmptyState"
 import { CreateNovelDialog } from "@/components/layout/CreateNovelDialog"
+import { openWorkEntry, revokeWorkEntryTarget, takeWizardRequest, useWorkEntryStore, wizardRequestConsumer } from "@/lib/desktop/work-entry"
+import { composeChatCreationDraft } from "@/lib/work-entry-rules"
 import { canShowChatWelcome, hasSelectedModel, quickPromptSuffix, type QuickPromptKind } from "@/lib/chat-empty-state"
 import type { WizardPreset } from "@/lib/creation-wizard/presets"
 import "@/components/chat/chat-empty-dock.css"
 import { classifyWireError, type ErrorUserAction } from "@/lib/ai/error-classification"
+import { readableMessage } from "@/lib/chat-message-text"
 import { CHAT_MESSAGE_MAX, STALE_INTERACTION_CODES, type StaleInteractionCode } from "@/lib/chat-protocol"
 import { CHAT_FOCUS_COMPOSER_EVENT, CHAT_OPEN_MODEL_PICKER_EVENT, CHAT_SEND_MESSAGE_EVENT, dispatchChatUiEvent } from "@/components/chat/ui-events"
 import {
@@ -775,7 +778,7 @@ function AssistantMessage({
       {message.error && errorClassified && USER_STOPPED_CODES.has(message.errorCode ?? "") && (
         <div role="status" className="flex w-full flex-col gap-1.5 rounded-card border border-border bg-muted/40 px-3.5 py-2.5">
           <p className="text-[12.5px] leading-[1.6] text-muted-foreground">
-            {message.error}
+            {readableMessage(message.error)}
           </p>
           {message.hasWriteEffects && <p className="text-xs text-muted-foreground">请先在内容面板查看已保存的改动，确认剩余工作后再继续。</p>}
           {message.savedEffects && message.savedEffects.length > 0 && <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">查看已保存改动（{message.savedEffects.length} 条记录）</summary><pre data-text-preview className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap">{JSON.stringify(message.savedEffects, null, 2)}</pre></details>}
@@ -793,13 +796,13 @@ function AssistantMessage({
         </div>
       )}
       {message.error && errorClassified && !USER_STOPPED_CODES.has(message.errorCode ?? "") && (
-        <div role="status" className="flex w-full flex-col gap-1.5 rounded-card border border-destructive/25 bg-destructive/6 px-3.5 py-2.5">
-          <div className="flex items-center gap-1.5 text-[13px] font-semibold text-destructive">
+        <div role="status" className="flex w-full flex-col gap-1.5 rounded-card border border-border bg-muted/40 px-3.5 py-2.5">
+          <div className="flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground">
             <AlertCircle className="size-4 shrink-0" />
-            {staleInteractionTitle ?? errorTitle ?? (message.status === "interrupted" ? (message.errorCode === "USER_STOPPED" ? "已停止" : "生成中断") : "生成失败")}
+            {staleInteractionTitle ?? errorTitle ?? (message.status === "interrupted" ? (message.errorCode === "USER_STOPPED" ? "已停止" : "生成中断") : "生成未完成")}
           </div>
-          <p className="line-clamp-2 text-[12.5px] leading-[1.6] text-foreground/80">
-            {message.error}
+          <p className="line-clamp-2 text-[12.5px] leading-[1.6] text-muted-foreground">
+            {readableMessage(errorClassified?.message ?? message.error)}
           </p>
           {message.hasWriteEffects && <p className="text-xs text-muted-foreground">请先在内容面板查看已保存的改动，确认剩余工作后再继续。</p>}
           {message.savedEffects && message.savedEffects.length > 0 && <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">查看已保存改动（{message.savedEffects.length} 条记录）</summary><pre data-text-preview className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap">{JSON.stringify(message.savedEffects, null, 2)}</pre></details>}
@@ -895,6 +898,8 @@ const PROGRESS_GUTTER_CLASS =
   "@min-[800px]:@max-[1719px]:pr-[calc(clamp(260px,30%,340px)_+_1.75rem)]"
 
 /** 中栏 AI 对话面板：会话管理 + zcode 风消息流 + 创作参谋输入区 */
+
+
 export function ChatPanel({
   userId,
   contentHidden = false,
@@ -1297,8 +1302,9 @@ export function ChatPanel({
         // 发送前解析最终可见草稿，避免编辑或删除定位后使用向导旧快照。
         const position = positionForCreation(text, !!before.pendingNovelPosition)
         const requestId = before.novelCreationRequestId ?? crypto.randomUUID()
-        useChatStore.setState({ creatingNovel: true, pendingNovelPosition: position ?? null, novelCreationRequestId: requestId, draft: text })
-        const res = await fetch("/api/novels", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: before.pendingNovelTitle, requestId, position }) })
+        const title = creationTitle(before.pendingNovelTitle, before.pendingNovelTitleResolved, queryClient.getQueryData<NovelList<NovelSummaryItem>>(["novels"])?.novels ?? novels ?? [])
+        useChatStore.setState({ creatingNovel: true, pendingNovelPosition: position ?? null, novelCreationRequestId: requestId, draft: text, pendingNovelTitle: title, pendingNovelTitleResolved: true })
+        const res = await fetch("/api/novels", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, requestId, position, ...(before.pendingNovelTarget?.requestId === requestId ? { workEntryTarget: before.pendingNovelTarget.token } : {}) }) })
         const data = await res.json().catch(() => null) as { novel?: NovelSummaryItem; error?: string } | null
         if (!res.ok || !data?.novel) throw new Error(data?.error ?? "创建作品失败，请稍后重试")
         queryClient.invalidateQueries({ queryKey: ["novels"] })
@@ -1307,7 +1313,7 @@ export function ChatPanel({
         const created = data.novel
         queryClient.setQueryData<NovelList<NovelSummaryItem>>(["novels"], current => appendCreatedNovel(current, created))
         setConversationNovelId(novelId)
-        useChatStore.setState({ pendingNovelTitle: null, pendingNovelPosition: null, novelCreationRequestId: null, creatingNovel: false })
+        useChatStore.setState({ pendingNovelTitle: null, pendingNovelTitleResolved: false, pendingNovelPosition: null, novelCreationRequestId: null, pendingNovelTarget: null, creatingNovel: false })
       }
       if (!stillCurrent()) return
       useChatStore.setState({ creatingNovel: false, draft: "" })
@@ -1318,7 +1324,9 @@ export function ChatPanel({
       if (!accepted && stillCurrent() && !useChatStore.getState().draft) useChatStore.getState().setDraft(text)
       queryClient.invalidateQueries({ queryKey: ["chat-conversations"] })
     } catch (error) {
-      toast.error(error instanceof Error && /[\u4e00-\u9fff]/.test(error.message) ? error.message : "创建请求结果待确认，书名和草稿已保留；重试会核对同一请求")
+      // docs/625: main-process create errors arrive with Electron's remote-call prefix; show the message only.
+      const message = error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (?:[A-Za-z]*Error: )?/u, "") : ""
+      toast.error(/[\u4e00-\u9fff]/.test(message) ? message : "创建请求结果待确认，书名和草稿已保留；重试会核对同一请求")
     } finally {
       if (sendBusyRef.current === sending) sendBusyRef.current = null
       if (stillCurrent()) useChatStore.setState({ creatingNovel: false })
@@ -1549,7 +1557,7 @@ export function ChatPanel({
     setNovelQuery("")
     // 重置后挂起书名，防止重置清除刚创建的定位。
     if (!conversationId) resetConversation(null, useChatStore.getState().draft)
-    useChatStore.setState({ pendingNovelTitle: fallbackTitle(novels ?? []), pendingNovelPosition: null, novelCreationRequestId: crypto.randomUUID() })
+    useChatStore.setState({ pendingNovelTitle: fallbackTitle(novels ?? []), pendingNovelTitleResolved: false, pendingNovelPosition: null, novelCreationRequestId: crypto.randomUUID() })
   }
 
   /** insertText → 候选数据（全量重建时水合芯片的头像/图标） */
@@ -1732,9 +1740,50 @@ export function ChatPanel({
     queueCount:queuedMessages.length, notice:!!(recoveryNotice || storageNotice), activePlan:planBarActive,
     progress:!!chatProgress || !!storyDraft || (!!conversationId && (planQuery.isLoading || planQuery.isError)),
   })
+  // docs/625: creation entries open the 创建作品 dialog first; the wizard follows once an empty folder is confirmed.
   const openCreation = (preset?: WizardPreset) => {
     if (!canSend || composing) return
-    setWizardPreset(preset); setCreateOpen(true)
+    openWorkEntry("chat", preset)
+  }
+  const [createEntry, setCreateEntry] = useState<{ title: string; target: string; deferredTitle?: boolean } | null>(null)
+  const wizardRequest = useWorkEntryStore(state => state.wizardRequest)
+  const workEntryOpen = useWorkEntryStore(state => state.open)
+  const canOpenWizard = canSend && !composing
+  useEffect(() => {
+    if (!wizardRequest || wizardRequestConsumer(wizardRequest) !== "chat") return
+    const request = takeWizardRequest("chat")
+    if (!request) return
+    // R1-14: the composer can no longer take a wizard draft; the folder is released instead of left pending.
+    if (!canOpenWizard) { revokeWorkEntryTarget(request.target); toast.error(request.route === "chat" ? "暂时无法填入对话，请稍后重试" : "暂时无法打开创作向导，请稍后重试"); return }
+    if (request.route === "chat") { startChatCreation(request.title, request.target, request.preset, request.deferredTitle); return }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- consuming a one-shot store request
+    setWizardPreset(request.preset); setCreateEntry({ title: request.title, target: request.target, deferredTitle: request.deferredTitle }); setCreateOpen(true)
+  }, [wizardRequest, canOpenWizard])
+  /**
+   * docs/626 对话创建: a new conversation holds the dialog's title and folder; the prompt is filled, never sent.
+   * A collapsed chat pane needs layout frames before the editor can take focus (same wait as the quote append).
+   */
+  const startChatCreation = (title: string, target: string, preset?: string, deferredTitle?: boolean) => {
+    const draft = composeChatCreationDraft(title, preset, deferredTitle), store = useChatStore.getState()
+    store.requestChatFocus()
+    store.requestNewConversation({ novelId: null, draft, pendingNovelTitle: title, pendingNovelTarget: target })
+    const draftId = useChatStore.getState().draftId
+    void (async () => {
+      for (let frame = 0; frame < 45; frame++) {
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+        if (useChatStore.getState().draftId !== draftId) return
+        const editor = textareaRef.current, active = document.activeElement as HTMLElement | null
+        // The author already moved on to another field: do not take focus back.
+        if (active && active !== editor && active !== document.body && (active.isContentEditable || active.matches("input,textarea,select"))) return
+        if (!editor?.isConnected || editor.getBoundingClientRect().width === 0 || editorToText(editor).trim() !== draft) continue
+        editor.focus({ preventScroll: true })
+        if (document.activeElement !== editor) continue
+        const range = document.createRange(), selection = window.getSelection()
+        range.selectNodeContents(editor); range.collapse(false)
+        selection?.removeAllRanges(); selection?.addRange(range)
+        return
+      }
+    })()
   }
   const fillQuickPrompt = (kind: QuickPromptKind) => {
     const editor = textareaRef.current
@@ -1837,7 +1886,7 @@ export function ChatPanel({
           消息保持原宽且居中；800~1720px 滚动区右侧预留等宽水槽（消息按比例让宽不被遮挡），
           <800px 直接覆盖消息区右上角。滚动条始终位于面板右侧 */}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        {showWelcome && <ChatEmptyState onCreate={openCreation} onPrompt={fillQuickPrompt} disabled={!canSend || composing} modalOpen={createOpen} />}
+        {showWelcome && <ChatEmptyState onCreate={openCreation} onPrompt={fillQuickPrompt} disabled={!canSend || composing} modalOpen={createOpen || workEntryOpen} />}
         {/* SOP 进行中计划吸顶条（2026-08）：有计划时钉在消息区顶部，点击滚动定位到计划卡 */}
         {conversationId && (
           <ActivePlanBar
@@ -1987,7 +2036,7 @@ export function ChatPanel({
                   </div>
                   <div className="p-1">
                     {/* 创建作品：与侧栏左上角「创建作品」一致，直接弹出创作向导 */}
-                    <DropdownMenuItem onClick={() => { setWizardPreset(undefined); setCreateOpen(true) }}>
+                    <DropdownMenuItem onClick={() => openWorkEntry("chat")}>
                       <NotebookPen className="size-3.5 text-muted-foreground" />
                       <span className="min-w-0 flex-1">创建作品</span>
                     </DropdownMenuItem>
@@ -2380,7 +2429,7 @@ export function ChatPanel({
 
 
       </div>
-      <CreateNovelDialog open={createOpen} onOpenChange={setCreateOpen} initialPreset={wizardPreset} draftFocusRef={textareaRef} novels={novels ?? []} />
+      <CreateNovelDialog open={createOpen} onOpenChange={setCreateOpen} initialPreset={wizardPreset} draftFocusRef={textareaRef} novels={novels ?? []} entry={createEntry} />
     </div>
   )
 }

@@ -5,7 +5,7 @@ import { ModelConfigurationService } from "../../desktop/main/model-configuratio
 import { ModelGateway } from "../../desktop/core/model-authorization"
 import { PROVIDER_PRESETS, type ConfigurationDraft } from "../../desktop/shared/model-catalog"
 import { officialModel } from "../../desktop/shared/provider-capabilities"
-import { isValidThinkingEffort, thinkingEffortOptionsFor } from "../../src/lib/ai/thinking-effort"
+import { buildThinkingProviderOptions, isValidThinkingEffort, thinkingEffortOptionsFor } from "../../src/lib/ai/thinking-effort"
 
 const key = "byok-public-fixture-key"
 const json = (value: unknown, status = 200) => Response.json(value, { status })
@@ -218,3 +218,44 @@ test("B13/B14: automatic wire API and fixed total budget, no paid retries", asyn
     if (!result.ok) assert.equal(result.code, "OUTPUT_TRUNCATED")
   })
 })
+
+test("MM-10: M4 and M3.1-Flash expose five effort levels and send reasoning_effort", () => {
+  for (const id of ["MiniMax-M4", "MiniMax-M3.1-Flash"]) {
+    const options = thinkingEffortOptionsFor("minimax", id)
+    assert.deepEqual(options.map(option => option.value), ["low", "medium", "high", "xhigh", "max"])
+    assert.deepEqual(options.map(option => option.label), ["低", "中", "高", "更高", "最高"])
+  }
+  assert.deepEqual(buildThinkingProviderOptions("minimax", "low", "MiniMax-M4"), { openai: { reasoningEffort: "low" } })
+  assert.equal(buildThinkingProviderOptions("minimax", "none", "MiniMax-M4"), undefined)
+  assert.equal(isValidThinkingEffort("minimax", "MiniMax-M4", "max"), true)
+  assert.equal(isValidThinkingEffort("minimax", "MiniMax-M4", "none"), false)
+  assert.deepEqual(thinkingEffortOptionsFor("minimax", "MiniMax-M3"), [])
+  assert.deepEqual(thinkingEffortOptionsFor("minimax", "MiniMax-M2.7"), [])
+})
+
+test("MM-15: the M4 connection test sends low effort with the default budget and separates truncation from permission", async () => {
+  const requests: { path: string; body: Record<string, unknown> }[] = []
+  await run(async (url, init) => {
+    const path = new URL(String(url)).pathname
+    if (path === "/api/show") return json({ error: "not found" }, 404)
+    requests.push({ path, body: JSON.parse(String(init?.body)) })
+    return json({ choices: [{ message: { content: "OK" }, finish_reason: "stop" }] })
+  }, async s => {
+    const result = await invoke(s, draft("minimax", "TEXT", "MiniMax-M4"))
+    assert.equal(result.ok, true)
+    assert.equal(requests.length, 1); assert.equal(requests[0].path, "/v1/chat/completions")
+    assert.equal(requests[0].body.model, "MiniMax-M4"); assert.equal(requests[0].body.reasoning_effort, "low")
+    assert.equal(requests[0].body.max_completion_tokens, 2048)
+    assert.equal("max_tokens" in requests[0].body, false); assert.equal("max_output_tokens" in requests[0].body, false)
+    assert.equal(officialModel("minimax", "MiniMax-M4")?.maxOutputTokens, undefined)
+  })
+  await run(async () => json({ choices: [{ finish_reason: "length", message: { content: "" } }] }), async s => {
+    const result = await invoke(s, draft("minimax", "TEXT", "MiniMax-M4"))
+    assert.equal(result.ok, false); if (!result.ok) assert.equal(result.code, "OUTPUT_TRUNCATED")
+  })
+  for (const response of [json({}, 403), json({ error: { code: "ModelNotOpen", message: key } })]) await run(async () => response, async s => {
+    const result = await invoke(s, draft("minimax", "TEXT", "MiniMax-M4"))
+    assert.equal(result.ok, false); if (!result.ok) assert.equal(result.code, "PERMISSION_DENIED")
+  })
+})
+

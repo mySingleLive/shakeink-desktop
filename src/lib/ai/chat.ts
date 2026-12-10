@@ -1,7 +1,7 @@
 import type { ModelMessage } from "ai"
 
 import type { Message } from "@/generated/prisma/client"
-import { buildNovelContext, renderPositionPendingNotice } from "@/lib/ai/context"
+import { buildNovelContext, renderPositionPendingNotice, renderTitlePendingNotice } from "@/lib/ai/context"
 import { prisma } from "@/lib/db"
 import { renderPrompt } from "@/lib/prompts/render"
 import { compactCompletedCall, isReplayableWriteCall } from "./context-protection"
@@ -53,8 +53,12 @@ ${summary}`
 
 /** 作者定位待确认段：默认上下文与任务定向上下文都要带上 */
 async function positionPendingNotice(novelId: string): Promise<string> {
-  const theme = await prisma.theme.findUnique({ where: { novelId }, select: { authorPosition: true } })
-  return renderPositionPendingNotice(theme?.authorPosition)
+  const [theme, novel] = await Promise.all([
+    prisma.theme.findUnique({ where: { novelId }, select: { authorPosition: true } }),
+    prisma.novel.findUnique({ where: { id: novelId }, select: { title: true } }),
+  ])
+  // docs/627: the title-pending notice rides with the position notice on both the default and task-context paths.
+  return renderPositionPendingNotice(theme?.authorPosition) + renderTitlePendingNotice(novel?.title)
 }
 
 /**

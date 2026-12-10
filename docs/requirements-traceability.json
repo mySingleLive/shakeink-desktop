@@ -1,5 +1,509 @@
 {
   "version": "1.0",
+  "deferTitleRevision": {
+    "date": "2026-12-10",
+    "scope": "创建作品对话框 AI 起名菜单加「暂不起名」：名称只读并显示说明，作品先叫「未命名作品」（发送时编号），由 AI 在主题、设定、剧情成形后给出书名候选，作者选定后才改名；对话框内展开列表的悬停高亮",
+    "status": "已实现；单元 101/101、集成 35/35、浏览器 105/105（sidebar-surfaces 14/15，SS-03 在 HEAD 同样失败）；真实 Electron r5 18/18（含 AI 给候选、作者选定后改名）；r3 发现大纲阶段选定后未改名，已修复并经 r5 复验；全量 npm test 未重跑；Windows 未执行",
+    "uiApproval": {
+      "date": "2026-12-10",
+      "userStatement": "附截图提出修改；同轮选择 AI 给候选作者选、占位名「未命名作品」、× 取消；悬停色经审核复算后改选前景色 8% 叠加",
+      "boundary": "docs/implementation-boundaries.md USER-2026-12-10-DEFER-TITLE"
+    },
+    "plan": "docs/627-defer-title-plan.md",
+    "planReview": "docs/627-defer-title-plan-review.md",
+    "testCases": "docs/627-defer-title-test-cases.md",
+    "testCasesReview": "docs/627-defer-title-test-cases-review.md",
+    "requirements": [
+      {
+        "id": "DT-R1",
+        "text": "AI 起名菜单第三项「暂不起名」，只在新建作品（未选或空文件夹）时出现",
+        "testIds": [
+          "DT-30",
+          "DT-31",
+          "DT-44",
+          "DT-47",
+          "DT-48"
+        ],
+        "status": "组件通过；真实 Electron 通过（DT-30，两套主题）"
+      },
+      {
+        "id": "DT-R2",
+        "text": "选中后名称框只读，显示「暂不起名」与说明，× 取消，AI 起名也取消；导入/打开文件夹时退出",
+        "testIds": [
+          "DT-20",
+          "DT-21",
+          "DT-22",
+          "DT-23",
+          "DT-24",
+          "DT-25",
+          "DT-26",
+          "DT-32",
+          "DT-33",
+          "DT-34",
+          "DT-35",
+          "DT-36",
+          "DT-37",
+          "DT-41",
+          "DT-42",
+          "DT-43"
+        ],
+        "status": "单元、组件通过；真实 Electron 通过（DT-60，两套主题）"
+      },
+      {
+        "id": "DT-R3",
+        "text": "暂不起名可确认，创作向导与对话创建都带 deferredTitle；向导首行不写占位名，对话模板请 AI 帮忙起名",
+        "testIds": [
+          "DT-02",
+          "DT-03",
+          "DT-04",
+          "DT-05",
+          "DT-06",
+          "DT-27",
+          "DT-28",
+          "DT-38",
+          "DT-39",
+          "DT-40",
+          "DT-50",
+          "DT-51",
+          "DT-52",
+          "DT-63"
+        ],
+        "status": "单元、组件通过；真实 Electron 通过（DT-50、DT-63）"
+      },
+      {
+        "id": "DT-R4",
+        "text": "作品先叫「未命名作品」，发送时按最新列表编号，同一请求（含重启后）重试书名不变",
+        "testIds": [
+          "DT-01",
+          "DT-53",
+          "DT-54",
+          "DT-55",
+          "DT-56",
+          "DT-56b",
+          "DT-56c",
+          "DT-57",
+          "DT-58",
+          "DT-59",
+          "DT-61"
+        ],
+        "status": "单元、组件通过；真实 Electron 通过（DT-61）"
+      },
+      {
+        "id": "DT-R5",
+        "text": "书名待定段落、主题环节指令、upsertTheme 兜底（titleConfirmed）、任何阶段预装 upsertTheme；作者选定前不改名",
+        "testIds": [
+          "DT-07",
+          "DT-08",
+          "DT-09",
+          "DT-10",
+          "DT-11",
+          "DT-12",
+          "DT-13",
+          "DT-14",
+          "DT-15",
+          "DT-16",
+          "DT-17",
+          "DT-18",
+          "DT-19",
+          "DT-62"
+        ],
+        "status": "集成通过（真实 PGlite）；真实 Electron DT-62 四轮通过"
+      },
+      {
+        "id": "DT-R6",
+        "text": "AI 在创作中给出书名候选，作者选定后改名，其他主题字段不变",
+        "testIds": [
+          "DT-64",
+          "DT-65"
+        ],
+        "status": "真实 Electron 通过（r5：第 4 轮给出 3 个带理由的候选，选定后作品与主题改名为「死信必留」，其他字段不变）；r2/r3 观察到候选；起名时机取决于模型（r4 未到起名阶段）"
+      },
+      {
+        "id": "DT-R7",
+        "text": "对话框内展开列表的悬停高亮（前景色 8% 叠加），键盘焦点加描边",
+        "testIds": [
+          "DT-45",
+          "DT-66"
+        ],
+        "status": "组件通过；真实 Electron 通过（DT-66，两套主题）"
+      },
+      {
+        "id": "DT-R8",
+        "text": "Windows 平台",
+        "testIds": [],
+        "status": "未执行（无目标机）"
+      }
+    ],
+    "verification": "docs/627-defer-title-verification.md",
+    "codeReview": "docs/627-defer-title-code-review.md",
+    "evidence": [
+      "docs/627-defer-title-evidence/r2/report.json",
+      "docs/627-defer-title-evidence/r3/report.json",
+      "docs/627-defer-title-evidence/r4/report.json",
+      "docs/627-defer-title-evidence/r5/report.json"
+    ]
+  },
+  "createModeMenuRevision": {
+    "date": "2026-12-10",
+    "scope": "创建作品对话框：空文件夹时主按钮带 ▾，悬停或 ↓ 打开「创作向导 / 对话创建」；点击主按钮 = 创作向导，提示词首行带书名；对话创建把模板填入 AI 对话输入框，首条消息在所选文件夹建书；已有草稿先确认替换。另按用户 2026-12-10 截图要求去掉 AI 起名菜单与「按要求起名」浮窗的外发光",
+    "status": "已实现；单元 53/53；浏览器 work-entry-dialog 31/31（连续 3 次）、chat-empty-state 46/46；真实 Electron r2 22/22（含外发光检查 CM-60）；全量 npm test 中与 HEAD 不同的失败均来自未提交的 docs/623 窗口加载改动或已复跑通过（见 verification §3）；Windows 未执行",
+    "uiApproval": {
+      "date": "2026-12-10",
+      "userStatement": "UI审核通过,继续",
+      "boundary": "docs/implementation-boundaries.md USER-2026-12-10-CREATE-MODE-MENU"
+    },
+    "research": "docs/626-create-mode-menu-research.md",
+    "design": "design/create-mode-menu/index.html",
+    "plan": "docs/626-create-mode-menu-plan.md",
+    "planReview": "docs/626-create-mode-menu-plan-review.md",
+    "testCases": "docs/626-create-mode-menu-test-cases.md",
+    "testCasesReview": "docs/626-create-mode-menu-test-cases-review.md",
+    "requirements": [
+      {
+        "id": "CM-R1",
+        "text": "只有空文件夹且可确认时主按钮带 ▾ 与菜单；打开作品、导入作品、不可用按钮没有菜单",
+        "testIds": [
+          "CM-07",
+          "CM-10",
+          "CM-11",
+          "CM-12",
+          "CM-14b",
+          "CM-25a",
+          "CM-46"
+        ],
+        "status": "单元、组件通过；真实 Electron 通过（CM-11、CM-46）"
+      },
+      {
+        "id": "CM-R2",
+        "text": "悬停或 ↓ 向上弹出菜单；键盘、Esc、Tab 离开行为",
+        "testIds": [
+          "CM-13",
+          "CM-14",
+          "CM-14a",
+          "CM-19",
+          "CM-19a",
+          "CM-19b",
+          "CM-20",
+          "CM-40"
+        ],
+        "status": "组件通过；真实 Electron 通过（CM-40）"
+      },
+      {
+        "id": "CM-R3",
+        "text": "点击主按钮 / 名称框 ↩ / 创作向导：流程不变，提示词首行写书名",
+        "testIds": [
+          "CM-01",
+          "CM-02",
+          "CM-03",
+          "CM-15",
+          "CM-16",
+          "CM-17",
+          "CM-35",
+          "CM-43"
+        ],
+        "status": "单元、组件通过；真实 Electron 通过（CM-43）"
+      },
+      {
+        "id": "CM-R4",
+        "text": "对话创建：新对话、填入模板（题材卡加题材行）、聚焦且光标在末尾，不自动发送，首条消息在所选文件夹建书",
+        "testIds": [
+          "CM-04",
+          "CM-05",
+          "CM-06",
+          "CM-08",
+          "CM-09",
+          "CM-18",
+          "CM-30",
+          "CM-31",
+          "CM-32",
+          "CM-33",
+          "CM-33a",
+          "CM-34",
+          "CM-36",
+          "CM-37",
+          "CM-38",
+          "CM-39",
+          "CM-39a",
+          "CM-39b",
+          "CM-39c",
+          "CM-41",
+          "CM-42",
+          "CM-44",
+          "CM-47",
+          "CM-48"
+        ],
+        "status": "单元、组件通过；真实 Electron 通过（CM-41、CM-42、CM-44、CM-47、CM-48，DeepSeek 建书）"
+      },
+      {
+        "id": "CM-R5",
+        "text": "输入框已有草稿时先确认替换",
+        "testIds": [
+          "CM-21",
+          "CM-22",
+          "CM-23",
+          "CM-24",
+          "CM-24a",
+          "CM-24b",
+          "CM-24c",
+          "CM-45"
+        ],
+        "status": "组件通过；真实 Electron 通过（CM-45）"
+      },
+      {
+        "id": "CM-R6",
+        "text": "确认中、撤销、失败处理",
+        "testIds": [
+          "CM-25",
+          "CM-26",
+          "CM-27a"
+        ],
+        "status": "组件通过"
+      },
+      {
+        "id": "CM-R7",
+        "text": "两套主题下菜单颜色；AI 起名菜单与「按要求起名」浮窗只保留 1px 描边、无外发光，创建方式菜单保留阴影",
+        "testIds": [
+          "CM-27",
+          "CM-60"
+        ],
+        "status": "组件通过（CM-27）；真实 Electron 通过（CM-60 读取计算后的 box-shadow，截图 r2/09、r2/10）"
+      },
+      {
+        "id": "CM-R8",
+        "text": "回归：按名称查找「创建作品」的既有用例",
+        "testIds": [
+          "CM-27b"
+        ],
+        "status": "组件通过"
+      },
+      {
+        "id": "CM-R9",
+        "text": "Windows 平台",
+        "testIds": [],
+        "status": "未执行（无目标机）"
+      }
+    ],
+    "verification": "docs/626-create-mode-menu-verification.md",
+    "codeReview": "docs/626-create-mode-menu-code-review.md",
+    "evidence": [
+      "docs/626-create-mode-menu-evidence/r1/report.json",
+      "docs/626-create-mode-menu-evidence/r2/report.json"
+    ]
+  },
+  "unifiedWorkEntryRevision": {
+    "date": "2026-12-09",
+    "scope": "创建作品入口合一：创建作品类入口先弹对话框（作品名称 + 选择文件夹），按文件夹识别为创建 / 打开 / 导入；作品名称内置 AI 起名",
+    "status": "已实现；单元 71/71、组件通过；真实 Electron r5 19/20（WE-100 为 Playwright 调试端口）；r5 后两处小改未经真实 Electron 复验；全量 5682 中 56 失败均非本任务（见 verification §3）",
+    "uiApproval": {
+      "date": "2026-12-09",
+      "userStatement": "UI审核通过,继续",
+      "boundary": "docs/implementation-boundaries.md USER-2026-12-09-UNIFIED-WORK-ENTRY"
+    },
+    "research": "docs/625-unified-work-entry-research.md",
+    "design": "design/unified-work-entry/index.html",
+    "plan": "docs/625-unified-work-entry-plan.md",
+    "planReview": "docs/625-unified-work-entry-plan-review.md",
+    "testCases": "docs/625-unified-work-entry-test-cases.md",
+    "testCasesReview": "docs/625-unified-work-entry-test-cases-review.md",
+    "requirements": [
+      {
+        "id": "WE-R1",
+        "text": "四类创建作品入口先弹对话框",
+        "testIds": [
+          "WE-65",
+          "WE-66",
+          "WE-67",
+          "WE-68",
+          "WE-99a",
+          "WE-99b",
+          "WE-123"
+        ],
+        "status": "组件通过；真实 Electron 通过（菜单与 ⌘N、侧栏）"
+      },
+      {
+        "id": "WE-R2",
+        "text": "空文件夹：创建作品，进入创作向导，首条消息直接在该文件夹建书",
+        "testIds": [
+          "WE-01",
+          "WE-71",
+          "WE-72",
+          "WE-93",
+          "WE-104",
+          "WE-106",
+          "WE-107",
+          "WE-107b"
+        ],
+        "status": "组件通过；真实 Electron 通过（WE-93、WE-107b）"
+      },
+      {
+        "id": "WE-R3",
+        "text": "玄印作品：打开作品，名称为空时填入书名，打开并侧栏定位",
+        "testIds": [
+          "WE-03",
+          "WE-56",
+          "WE-73",
+          "WE-74",
+          "WE-75",
+          "WE-94",
+          "WE-95",
+          "WE-101",
+          "WE-122"
+        ],
+        "status": "组件通过；真实 Electron 通过（WE-94、WE-95）"
+      },
+      {
+        "id": "WE-R4",
+        "text": "小说文件：导入作品，自动填写书名，以所选文件夹进入导入向导",
+        "testIds": [
+          "WE-08",
+          "WE-58",
+          "WE-76",
+          "WE-77",
+          "WE-96",
+          "WE-111",
+          "WE-112",
+          "WE-113"
+        ],
+        "status": "组件通过；真实 Electron 通过（WE-96）"
+      },
+      {
+        "id": "WE-R5",
+        "text": "其他内容与仅 EPUB/MOBI 不可用",
+        "testIds": [
+          "WE-11",
+          "WE-13",
+          "WE-18",
+          "WE-79",
+          "WE-97",
+          "WE-103",
+          "WE-119"
+        ],
+        "status": "组件通过；真实 Electron 通过（WE-97）"
+      },
+      {
+        "id": "WE-R6",
+        "text": "AI 起名：点击即快速起名，悬停菜单，按要求起名浮窗，打开作品时隐藏",
+        "testIds": [
+          "WE-46",
+          "WE-47",
+          "WE-50",
+          "WE-83",
+          "WE-84",
+          "WE-85",
+          "WE-98",
+          "WE-98b"
+        ],
+        "status": "组件通过；真实 Electron 通过（DeepSeek）；本地 ollama 开思考模型未执行"
+      },
+      {
+        "id": "WE-R7",
+        "text": "保持原流程：侧栏导入作品、⌘O、菜单导入、对话中 AI 建书、首屏新建作品",
+        "testIds": [
+          "WE-69",
+          "WE-99c",
+          "WE-99d",
+          "WE-99e",
+          "WE-99f"
+        ],
+        "status": "真实 Electron 通过 WE-99c、WE-99d；WE-99e、WE-99f 未执行"
+      },
+      {
+        "id": "WE-R8",
+        "text": "离线启动、无 HTTP 监听",
+        "testIds": [
+          "WE-100"
+        ],
+        "status": "普通启动无监听端口（手动 lsof）；Playwright 下有其调试端口"
+      },
+      {
+        "id": "WE-R9",
+        "text": "Windows 平台",
+        "testIds": [
+          "WE-125",
+          "WE-126"
+        ],
+        "status": "待验收（无目标机）"
+      }
+    ],
+    "verification": "docs/625-unified-work-entry-verification.md",
+    "codeReview": "docs/625-unified-work-entry-code-review.md",
+    "evidence": [
+      "docs/625-unified-work-entry-evidence/r5/report.json"
+    ]
+  },
+  "windowLoadFailureRevision": {
+    "date": "2026-12-09",
+    "scope": "窗口主框架加载失败防护：协议处理器永不抛出（主文档失败返回中文说明页）、主文档静态兜底、失败可诊断（脱敏日志）、失败可由用户决策恢复（不自动重载，每窗口最多提示一次）",
+    "status": "展示层与主进程防护已实现；单元通过；Electron E2E 部分通过（E-01/E-02 通过，E-03/E-04 未稳定通过，不计为通过）；用户会话中的真实触发点未确证",
+    "research": "docs/623-window-load-failure-research.md",
+    "plan": "docs/623-window-load-failure-plan.md",
+    "planReview": "docs/623-window-load-failure-plan-review.md",
+    "testCases": "docs/623-window-load-failure-test-cases.md",
+    "verification": "docs/623-window-load-failure-verification.md",
+    "implementation": [
+      "desktop/main/protocol-guard.ts",
+      "desktop/main/window-load-recovery.ts",
+      "desktop/main/window-load-wiring.ts",
+      "desktop/main/window-diagnostics.ts",
+      "desktop/main/static-ui.ts",
+      "desktop/main/index.ts",
+      "desktop/main/root-relocation-window.ts",
+      "desktop/main/root-maintenance-window.ts"
+    ],
+    "testIds": [
+      "G-01..G-09",
+      "R-01..R-11",
+      "S-01..S-06",
+      "E-01..E-05"
+    ],
+    "evidence": [
+      "docs/evidence/623-electron-e2e.log"
+    ],
+    "pendingAcceptance": [
+      "用户会话中的真实触发点（辅助窗口 / 窗口重建 / 处理器抛出 / 协议未注册 / 请求被取消）待诊断日志确证",
+      "E-03 / E-04 Electron E2E 未稳定通过",
+      "全量 npm test 本轮未重跑"
+    ]
+  },
+  "chatMessageToneRevision": {
+    "date": "2026-12-09",
+    "scope": "AI 对话展示层：技术原文（JSON / 调用栈 / 无中文报错）不再渲染、消息类红字改淡灰 muted-foreground、带 ⚠ 的提示改警告黄 text-warning；不改模型侧工具结果、回合终态判定与服务层返回",
+    "status": "展示层已实现并通过组件级验证；真实 Electron + 真实模型回合的原生复现待验收",
+    "research": "docs/622-chat-message-tone-research.md",
+    "plan": "docs/622-chat-message-tone-plan.md",
+    "planReview": "docs/622-chat-message-tone-plan-review.md",
+    "testCases": "docs/622-chat-message-tone-test-cases.md",
+    "testCasesReview": "docs/622-chat-message-tone-test-cases-review.md",
+    "codeReview": "docs/622-chat-message-tone-code-review.md",
+    "verification": "docs/622-chat-message-tone-verification.md",
+    "approvedUi": "design/chat-message-tone/index.html",
+    "implementation": [
+      "src/lib/chat-message-text.ts",
+      "src/components/chat/types.ts",
+      "src/components/chat/ToolCallCard.tsx",
+      "src/components/layout/ChatPanel.tsx",
+      "src/components/chat/SubAgentRow.tsx",
+      "src/components/chat/CandidateActionPanel.tsx",
+      "src/components/chat/CandidateDrawCard.tsx",
+      "src/components/chat/StoryTaskNavigationPanel.tsx",
+      "src/components/content/CandidatePanel.tsx"
+    ],
+    "testIds": [
+      "U-01..U-32",
+      "B-01..B-14",
+      "R-01..R-07"
+    ],
+    "evidence": [
+      "docs/evidence/chat-message-tone/unit-node24.log",
+      "docs/evidence/chat-message-tone/browser-node24.log",
+      "docs/evidence/chat-message-tone/targeted-regression-node24.log",
+      "docs/evidence/chat-message-tone/npm-test-node24.log"
+    ],
+    "pendingAcceptance": [
+      "真实 Electron + 真实模型回合复现工具入参校验失败",
+      "失败卡「查看已保存改动」详情区仍渲染回执 JSON（边界项，待用户决定）"
+    ]
+  },
   "version01Revision": {
     "date": "2026-10-19",
     "displayVersion": "0.1",
@@ -137,6 +641,58 @@
     },
     "evidence": "docs/evidence/api-key-reveal/（密文回填、明文、回切密文三张截图与 report.json 菜单能力记录）",
     "limits": "未跑全量；未做真实 macOS 验证；浏览器用例用系统 Chrome 代替 Electron Chromium。密钥仅经新 IPC 进入渲染进程输入框，不进日志/事件/对话引用；演示使用隔离数据根与公开假 Key，已清理测试剪贴板与临时目录。"
+  },
+  "minimaxM4CatalogRevision": {
+    "date": "2026-12-08",
+    "status": "implemented-and-scoped-verified; real-target catalog report and user acceptance pending",
+    "desktopModules": [
+      "desktop/shared/provider-capabilities.ts",
+      "desktop/shared/builtin-model-catalog.ts",
+      "desktop/shared/verified-model-seeds.json"
+    ],
+    "researchRecords": [
+      "docs/minimax-m4-catalog/official-seeds-research.json"
+    ],
+    "verification": "docs/minimax-m4-catalog/07-verification.md",
+    "independentReviews": [
+      "docs/reviews/2026-12-08-minimax-m4-catalog-plan-review.md",
+      "docs/reviews/2026-12-08-minimax-m4-catalog-plan-review-2.md",
+      "docs/minimax-m4-catalog/05-test-review.md",
+      "docs/minimax-m4-catalog/06-code-review.md"
+    ],
+    "scope": "MiniMax 目录元数据：静态能力表新增 MiniMax-M4 与 MiniMax-M3.1-Flash 并移除七个已下线精确 ID；builtin-model-catalog 增加与 kind 无关的 minimaxRetired 精确 ID 集合；无 Key 种子换成当前在售型号。未改 classify、modelChoices、对话框、刷新与持久化。",
+    "testIds": [
+      "MM-01",
+      "MM-02",
+      "MM-03",
+      "MM-04",
+      "MM-05",
+      "MM-06",
+      "MM-07",
+      "MM-08",
+      "MM-09",
+      "MM-10",
+      "MM-11",
+      "MM-12",
+      "MM-13",
+      "MM-14",
+      "MM-15",
+      "MM-16",
+      "MM-17",
+      "MM-18"
+    ],
+    "results": {
+      "scopedTests": "45/45",
+      "redLightBeforeImplementation": "31/45 通过、14 失败（MM-01/02/03/04/05/06/08/09/10/11/12/13/14/15）",
+      "typecheck": "npm run typecheck 退出 0",
+      "typecheckFoundation": "既有失败：word-extractor 类型声明未被 tsconfig.foundation.json 收录",
+      "fullSuite": "等价 npm test：5519 项，5490 通过、29 失败；失败文件均未导入本轮改动模块",
+      "build": "npm run build 退出 0",
+      "inAppEvidence": "应用运行日志出现 openai.chat / MiniMax-M4 的真实调用，无目录错误",
+      "realTargetCatalogReport": "未执行（修复前基线 docs/evidence/byok/real-20261208090238039.json 不作为修复后证据）",
+      "userAcceptance": "待用户确认"
+    },
+    "allRepositoryAcceptancePassed": false
   },
   "modelCatalogFixRevision": {
     "date": "2026-10-15",
@@ -6320,6 +6876,39 @@
         "CLM-I08 由红转绿（tools 文本协议降级）",
         "创作流程自动化 E2E（docs/evidence/621-local-small-model-evidence/novel-flow-e2e.json）：qwen2.5:0.5b 自动走通 简报→主题→角色→世界→读取规划，前五步零工具失败；proposeNovelPlanning 的嵌套批处理结构超出 0.5b 能力，剧情/大纲/正文环节未走通",
         "真实 Electron 端到端与面板章节生成/评审的真实 E2E 未执行；导入作品链路按范围未改未验"
+      ]
+    },
+    {
+      "id": "AWC-624",
+      "requirement": "作品创作流程/AI 对话生成的世界线，事件卡片之间必须有明确、准确的时间先后，不能全部挤在同一时刻（用户 2026-12-09）",
+      "source": [
+        "docs/624-ai-worldline-chronology-research.md",
+        "docs/624-ai-worldline-chronology-plan.md",
+        "docs/624-ai-worldline-chronology-plan-review.md",
+        "docs/624-ai-worldline-chronology-test-cases.md",
+        "docs/624-ai-worldline-chronology-cases-review.md",
+        "docs/624-ai-worldline-chronology-code-review.md"
+      ],
+      "implementation": [
+        "src/lib/planning/time-offset.ts（time.offset 按世界线日历换算小时）",
+        "src/lib/planning/chronology.ts（chronologyIssues/assertChronology/timeCollisions）",
+        "src/lib/planning/domain.ts（事件 put 的 offset 待换算、fork 前与末尾换算、PLANNING_PARENT_RANGE/PLANNING_OUTSIDE_PARENT）",
+        "src/lib/services/planning.ts（proposePlanning 与 applyPlanningProposal 校验、回执 timeline）",
+        "src/lib/services/story-workflow.ts（世界线评审材料按时间排序并列出时间相同事件、coverageNote）",
+        "src/lib/ai/planning-tools.ts、src/lib/prompts/story-workflow.ts、src/lib/prompts/chat-system-compact.ts（offset 用法与要求）"
+      ],
+      "tests": [
+        "AC-01–AC-20、AC-10a–g、AC-13a–e、AC-18a–d、C1（tests/unit/planning-ai-chronology.test.ts）",
+        "AC-21/21b、AC-24–AC-29、C2/C6（tests/integration/planning-ai-chronology.test.ts）",
+        "wl-624 r3/r4（真实 Electron + DeepSeek）"
+      ],
+      "verificationKind": "unit+integration+full-suite-baseline-diff+real-electron-real-model",
+      "status": "implemented-full-suite-verified-real-target",
+      "requirementEvidence": "docs/624-ai-worldline-chronology-verification.md",
+      "evidence": [
+        "docs/624-ai-worldline-chronology-evidence/real-target-readback.json",
+        "docs/624-ai-worldline-chronology-evidence/r4-worldline-panel.png",
+        "docs/624-ai-worldline-chronology-evidence/wl-624.mjs"
       ]
     }
   ],

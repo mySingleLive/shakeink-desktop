@@ -61,6 +61,7 @@ import { useWizardTemplates } from "@/lib/desktop/use-wizard-templates"
 import { cn } from "@/lib/utils"
 import { useChatStore } from "@/stores/chat"
 import { freshWizardFilters, type WizardPreset } from "@/lib/creation-wizard/presets"
+import { revokeWorkEntryTarget } from "@/lib/desktop/work-entry"
 
 const CATEGORY_META: Record<WizardCategory, { name: string; icon: LucideIcon }> = {
   theme: { name: "主题", icon: Lightbulb },
@@ -172,6 +173,7 @@ export function CreateNovelDialog({
   novels,
   initialPreset,
   draftFocusRef,
+  entry,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -179,6 +181,9 @@ export function CreateNovelDialog({
   initialPreset?: WizardPreset
   /** Only the chat welcome supplies this; cancel keeps the original trigger focus behavior. */
   draftFocusRef?: RefObject<HTMLElement | null>
+  /** docs/625: the 创建作品 dialog already chose the title and an empty folder (opaque token). */
+  /** docs/627: deferredTitle = 暂不起名; title is then the placeholder and stays out of the prompt. */
+  entry?: { title: string; target: string; deferredTitle?: boolean } | null
 }) {
   const { templates, loading: templatesLoading, error: templatesError, reload: reloadTemplates } = useWizardTemplates(open)
   const templateById = useMemo(() => new Map(templates.map(template => [template.id, template])), [templates])
@@ -190,16 +195,21 @@ export function CreateNovelDialog({
   const [confirmReplace, setConfirmReplace] = useState(false)
   const gridRef = useRef<HTMLDivElement>(null)
   const wasOpen = useRef(false)
+  const lastEntry = useRef<{ title: string; target: string } | null>(null)
   const prepared = useRef(false)
   // Initialize before paint, only on an actual opening; ordinary rerenders never override author edits.
   useLayoutEffect(() => {
+    // docs/625 R1-4: a wizard closed without 确定 abandons the dialog's folder; so does a newer folder replacing it.
+    if (!open && wasOpen.current && !prepared.current && entry) revokeWorkEntryTarget(entry.target)
+    if (lastEntry.current && lastEntry.current !== entry && !prepared.current) revokeWorkEntryTarget(lastEntry.current.target)
+    lastEntry.current = entry ?? null
     if (open && !wasOpen.current) {
       prepared.current = false
       setFilters(freshWizardFilters(initialPreset))
       setTagError(""); setCat("theme"); setPicks({...BLANK_PICKS}); setDetail(null); setConfirmReplace(false)
     }
     wasOpen.current = open
-  }, [open, initialPreset])
+  }, [open, initialPreset, entry])
 
   const genres = useMemo(() => genresForChannel(filters.channel), [filters.channel])
   const styles = useMemo(() => stylesForChannel(filters.channel), [filters.channel])
@@ -314,7 +324,7 @@ export function CreateNovelDialog({
     for (const c of WIZARD_CATEGORIES) {
       resolved[c] = picks[c] === "blank" ? null : (templateById.get(picks[c]) ?? null)
     }
-    const draft = composeWizardDraft(filters, resolved)
+    const draft = composeWizardDraft(filters, resolved, entry?.deferredTitle ? undefined : entry?.title)
     if (useChatStore.getState().draft.trim() && !confirmReplace) {
       setConfirmReplace(true)
       return
@@ -322,8 +332,9 @@ export function CreateNovelDialog({
     useChatStore.getState().requestNewConversation({
       novelId: null,
       draft,
-      pendingNovelTitle: fallbackTitle(novels),
+      pendingNovelTitle: entry?.title ?? fallbackTitle(novels),
       pendingNovelPosition: positionFromFilters(filters),
+      ...(entry ? { pendingNovelTarget: entry.target } : {}),
     })
     prepared.current = true
     closeWizard()

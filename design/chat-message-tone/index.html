@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="zh-CN" class="ink">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 对话消息降噪与失败色调 · 设计审核稿</title>
+<style>
+/* 令牌取自 src/app/globals.css（宣纸 .paper / 玄墨 .ink / 对话区 .chatpane），仅作审核还原 */
+html.paper {
+  --background:#f4edda; --foreground:#2b251b; --card:#faf5e8; --popover:#fcf8ee;
+  --primary:#b03524; --muted:#eae1c8; --muted-foreground:#7d7157; --destructive:#9b2c1f;
+  --border:#d8cba6; --input:#cfc29b; --success:#64804a; --warning:#8f6b23; --hover-wash:rgba(96,74,38,.06);
+  --chat-bg:#f0e7d1; --chat-surface:#f9f4e4; --chat-overlay:#fefcf4;
+  --chat-line:rgba(96,74,38,.12); --chat-line-strong:rgba(96,74,38,.18);
+  color-scheme: light;
+}
+html.ink {
+  --background:#0d0b0a; --foreground:#ece7e1; --card:#141110; --popover:#171312;
+  --primary:#e07a5f; --muted:#181413; --muted-foreground:#9a918a; --destructive:#e5534b;
+  --border:rgba(255,248,240,.09); --input:rgba(255,248,240,.13); --success:#7cb083; --warning:#d9a45b; --hover-wash:rgba(255,248,240,.05);
+  --chat-bg:#0d0b0a; --chat-surface:#171312; --chat-overlay:#1f1a17;
+  --chat-line:rgba(255,248,240,.09); --chat-line-strong:rgba(255,248,240,.13);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin:0; background:var(--background); color:var(--foreground);
+  font-family:"Noto Sans SC",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:14px; line-height:1.6;
+}
+.mono { font-family:"JetBrains Mono","SF Mono",Menlo,monospace; }
+.page { max-width:1180px; margin:0 auto; padding:28px 24px 72px; }
+header.top { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px 20px; margin-bottom:8px; }
+header.top h1 { margin:0; font-size:20px; font-weight:600; letter-spacing:.01em; }
+header.top p { margin:0; color:var(--muted-foreground); font-size:12.5px; }
+.spacer { flex:1; }
+.theme { display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+.theme button { all:unset; cursor:pointer; padding:5px 12px; font-size:12.5px; color:var(--muted-foreground); }
+.theme button[aria-pressed="true"] { background:var(--muted); color:var(--foreground); }
+.note { margin:12px 0 28px; padding:10px 14px; border:1px solid var(--border); border-radius:12px; color:var(--muted-foreground); font-size:12.5px; }
+.note b { color:var(--foreground); font-weight:600; }
+section.case { margin:0 0 34px; }
+section.case > h2 { margin:0 0 4px; font-size:15px; font-weight:600; }
+section.case > p.why { margin:0 0 12px; color:var(--muted-foreground); font-size:12.5px; }
+.cols { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+@media (max-width: 900px) { .cols { grid-template-columns:1fr; } }
+.col > .tag { display:inline-block; margin-bottom:6px; padding:1px 8px; border:1px solid var(--border); border-radius:999px; font-size:11.5px; color:var(--muted-foreground); }
+.col.after > .tag { border-color:var(--chat-line-strong); color:var(--foreground); }
+.pane { background:var(--chat-bg); border:1px solid var(--chat-line); border-radius:12px; padding:16px 18px; }
+.pane + .pane { margin-top:10px; }
+
+/* ── 工具行（还原 ToolCallCard） ───────────────────────── */
+.tool { display:flex; width:100%; align-items:flex-start; gap:6px; padding:2px 4px; border-radius:8px; cursor:pointer; color:var(--muted-foreground); font-size:13.5px; text-align:left; background:none; border:0; }
+.tool:hover { color:var(--foreground); background:var(--hover-wash); }
+.tool .ico { flex:none; width:14px; height:14px; margin-top:3px; }
+.tool .label { flex:none; }
+.tool .summary { min-width:0; flex:1; }
+.tool .summary.one { display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden; }
+.tool .summary.two { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.tool .state { flex:none; width:14px; height:14px; margin-top:3px; }
+.tool .chev { flex:none; width:14px; height:14px; margin-top:3px; opacity:0; }
+.tool:hover .chev { opacity:1; }
+.red { color:var(--destructive); }
+.gray { color:var(--muted-foreground); }
+.ok { color:var(--success); }
+.warn { color:var(--warning); }
+.detail { position:relative; margin:2px 0 4px 24px; padding:6px 10px; border:1px solid var(--chat-line); border-radius:8px; background:var(--popover); font-size:12px; }
+.detail .copy { position:absolute; top:6px; right:6px; width:20px; height:20px; display:flex; align-items:center; justify-content:center; border-radius:6px; color:var(--muted-foreground); }
+.kv { display:flex; gap:10px; padding:1.5px 0; }
+.kv .k { flex:none; width:64px; font-size:11px; line-height:1.7; color:var(--muted-foreground); }
+.kv .v { min-width:0; flex:1; line-height:1.7; color:var(--foreground); white-space:pre-wrap; word-break:break-word; }
+.kv .v.dim { color:var(--muted-foreground); }
+.hidden-note { margin-top:4px; color:var(--muted-foreground); font-size:11.5px; }
+.assistant { margin:10px 0 2px; font-size:14px; color:var(--foreground); }
+
+/* ── 回合失败卡（还原 ChatPanel） ─────────────────────── */
+.failcard { display:flex; flex-direction:column; gap:6px; padding:10px 14px; border-radius:12px; border:1px solid var(--destructive); border-color:color-mix(in srgb, var(--destructive) 25%, transparent); background:color-mix(in srgb, var(--destructive) 6%, transparent); }
+.failcard.neutral { border-color:var(--border); background:color-mix(in srgb, var(--muted) 40%, transparent); }
+.failcard .title { display:flex; align-items:center; gap:6px; font-size:13px; font-weight:600; }
+.failcard .title.red { color:var(--destructive); }
+.failcard .title.gray { color:var(--muted-foreground); }
+.failcard .body { font-size:12.5px; line-height:1.6; color:color-mix(in srgb, var(--foreground) 80%, transparent); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.failcard.neutral .body { color:var(--muted-foreground); }
+.failcard .acts { display:flex; flex-wrap:wrap; gap:8px; margin-top:2px; }
+.btn { padding:3px 10px; border:1px solid var(--input); border-radius:8px; font-size:12px; color:var(--muted-foreground); }
+.btn.ghost { border-color:transparent; }
+
+/* ── 候选操作面板提示行 ─────────────────────────────── */
+.panel { border:1px solid var(--chat-line-strong); border-radius:16px; background:var(--chat-surface); overflow:hidden; }
+.panel .head { display:flex; align-items:center; gap:6px; padding:8px 14px; border-bottom:1px solid var(--border); font-size:12.5px; }
+.badge { padding:1px 8px; border-radius:999px; font-size:11px; background:color-mix(in srgb, var(--destructive) 10%, transparent); color:var(--destructive); }
+.badge.gray { background:var(--muted); color:var(--muted-foreground); }
+.panel .row { padding:6px 14px; border-bottom:1px solid var(--border); font-size:12px; }
+.panel .row:last-child { border-bottom:0; }
+.panel .row.red { color:var(--destructive); }
+.panel .row.gray { color:var(--muted-foreground); }
+.dot { display:inline-flex; width:15px; height:15px; align-items:center; justify-content:center; border-radius:999px; background:var(--destructive); color:#fff; font-size:9px; vertical-align:-2px; }
+
+/* ── 说明表 ─────────────────────────────────────────── */
+table { width:100%; border-collapse:collapse; font-size:12.5px; }
+th, td { padding:7px 10px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+th { color:var(--muted-foreground); font-weight:500; }
+td.rec { color:var(--foreground); }
+.pill { display:inline-block; padding:0 7px; border-radius:999px; border:1px solid var(--border); font-size:11px; color:var(--muted-foreground); }
+.keep { color:var(--muted-foreground); }
+h2.sec { margin:38px 0 10px; font-size:16px; font-weight:600; }
+ul.plain { margin:6px 0 0; padding-left:18px; color:var(--muted-foreground); font-size:12.5px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>AI 对话消息降噪与失败色调 · 设计审核稿</h1>
+      <p>对应调研 <span class="mono">docs/622-chat-message-tone-research.md</span> · 现状 / 改后对比 · 仅作审核媒介，不进入产品</p>
+    </div>
+    <div class="spacer"></div>
+    <div class="theme" role="group" aria-label="主题">
+      <button type="button" data-theme="ink" aria-pressed="true">玄墨</button>
+      <button type="button" data-theme="paper" aria-pressed="false">宣纸</button>
+    </div>
+  </header>
+
+  <div class="note">
+    <b>改后口径：</b>① 技术性原文（JSON、调用栈、纯英文报错）不再渲染，界面只显示中性文案，原始数据仍可复制；② A 类消息类红字统一改为淡灰（<span class="mono">muted-foreground</span>），与既有「内部步骤未完成」行一致，失败由 ✕ 形状表达；③ 带 ⚠ 符号的提示用警告黄（<span class="mono">text-warning</span>），覆盖对话内候选操作面板与候选稿内容面板，与既有「⚠ 待处理」一致；④ 语义徽标、失败圆点、删除与停止按钮保持红色。点击任意工具行可展开详情区。
+  </div>
+
+  <!-- 案例 1 -->
+  <section class="case">
+    <h2>1 · 工具行：技术性失败（JSON 原文）</h2>
+    <p class="why">现状把 Zod 校验 issue 的 JSON 当作失败摘要红字外露。改后显示中性文案，展开区也不再渲染原文。</p>
+    <div class="cols">
+      <div class="col before">
+        <span class="tag">现状</span>
+        <div class="pane">
+          <button class="tool mono" data-toggle>
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            <span class="label">提出剧情规划建议</span>
+            <span class="summary two red">[ { "expected": "number", "code": "invalid_type", "path": [ "importance" ], "message": "Invalid input: expected number, received string" }, { "expected": "number", "code": "invalid_type", "path": [ "time", "value" ],…</span>
+            <svg class="state red" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+          <div class="detail" hidden>
+            <span class="copy" title="复制原始数据"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span>
+            <div class="kv"><span class="k mono">参数</span><span class="v">{"expectedVersion":3,"operations":[{"op":"put","kind":"event","data":{"importance":"3","time":{"value":"720"}}}]}</span></div>
+            <div class="kv"><span class="k mono">结果</span><span class="v">[ { "expected": "number", "code": "invalid_type", "path": [ "importance" ], "message": "Invalid input: expected number, received string" }, … ]</span></div>
+          </div>
+          <p class="assistant">数值字段在提交时被转成了字符串（服务端校验拒绝），我先确认哪些字段可以省略。</p>
+        </div>
+      </div>
+      <div class="col after">
+        <span class="tag">改后</span>
+        <div class="pane">
+          <button class="tool mono" data-toggle>
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            <span class="label">提出剧情规划建议</span>
+            <span class="summary one gray">内部步骤未完成</span>
+            <svg class="state gray" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+          <div class="detail" hidden>
+            <span class="copy" title="复制原始数据"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span>
+            <div class="kv"><span class="k mono">参数</span><span class="v dim">参数未能解析（技术细节已隐藏）</span></div>
+            <div class="kv"><span class="k mono">结果</span><span class="v dim">内部步骤未完成</span></div>
+            <p class="hidden-note">技术细节已隐藏，可点右上角复制原始数据查看。</p>
+          </div>
+          <p class="assistant">数值字段在提交时被转成了字符串（服务端校验拒绝），我先确认哪些字段可以省略。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 案例 2 -->
+  <section class="case">
+    <h2>2 · 工具行：业务失败（人话）</h2>
+    <p class="why">文案本身是人话，保留原文，只把红色改为淡灰；失败仍由右侧 ✕ 表达。</p>
+    <div class="cols">
+      <div class="col before">
+        <span class="tag">现状</span>
+        <div class="pane">
+          <button class="tool mono" data-toggle>
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            <span class="label">提出剧情规划建议</span>
+            <span class="summary two red">“夺舍失败，元婴被囚”的世界线不存在</span>
+            <svg class="state red" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="col after">
+        <span class="tag">改后</span>
+        <div class="pane">
+          <button class="tool mono" data-toggle>
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            <span class="label">提出剧情规划建议</span>
+            <span class="summary two gray">“夺舍失败，元婴被囚”的世界线不存在</span>
+            <svg class="state gray" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 案例 3 -->
+  <section class="case">
+    <h2>3 · 成功行与归组行（对照，确认不受影响）</h2>
+    <p class="why">成功行、归组计数行、进行中行的现有呈现不变，改后与失败行的差别只在右侧图标形状。</p>
+    <div class="cols">
+      <div class="col before">
+        <span class="tag">现状</span>
+        <div class="pane">
+          <div class="tool mono" style="cursor:default">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            <span class="label">读取世界线与叙事线</span>
+            <span class="summary one gray">3 条世界线 · 12 张叙事卡</span>
+            <svg class="state ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+          </div>
+          <div class="tool mono" style="cursor:default">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            <span class="label">构思剧情规划 × 5 · 成功 4 / 失败 1 / 待确认 0</span>
+            <svg class="chev" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+          </div>
+        </div>
+      </div>
+      <div class="col after">
+        <span class="tag">改后</span>
+        <div class="pane">
+          <div class="tool mono" style="cursor:default">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            <span class="label">读取世界线与叙事线</span>
+            <span class="summary one gray">3 条世界线 · 12 张叙事卡</span>
+            <svg class="state ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+          </div>
+          <div class="tool mono" style="cursor:default">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            <span class="label">构思剧情规划 × 5 · 成功 4 / 失败 1 / 待确认 0</span>
+            <svg class="chev" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 案例 4 -->
+  <section class="case">
+    <h2>4 · 回合失败卡</h2>
+    <p class="why">回合终态错误同样可能来自工具失败原文。改后复用既有「已停止」中性卡样式；正文取统一错误分类的中文文案（与标题同源，随错误类型变化），技术原文不再出现。</p>
+    <div class="cols">
+      <div class="col before">
+        <span class="tag">现状</span>
+        <div class="pane">
+          <div class="failcard">
+            <div class="title red">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+              生成失败
+            </div>
+            <div class="body">[ { "expected": "number", "code": "invalid_type", "path": [ "importance" ], "message": "Invalid input: expected number, received string" }, … ]</div>
+            <div class="acts"><span class="btn">重试本轮</span><span class="btn ghost">复制错误详情</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="col after">
+        <span class="tag">改后</span>
+        <div class="pane">
+          <div class="failcard neutral">
+            <div class="title gray">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+              生成未完成
+            </div>
+            <div class="body">执行未完成，请核对状态后重试；持续出现请反馈</div>
+            <div class="acts"><span class="btn">重试本轮</span><span class="btn ghost">复制错误详情</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 案例 5 -->
+  <section class="case">
+    <h2>5 · 子代理中断行</h2>
+    <p class="why">子代理行的中断文案同样是「某步没完成」的陈述，改为淡灰。</p>
+    <div class="cols">
+      <div class="col before">
+        <span class="tag">现状</span>
+        <div class="pane">
+          <div class="tool mono" style="cursor:default">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            <span class="summary one red">剧作家 · 已中断</span>
+          </div>
+        </div>
+      </div>
+      <div class="col after">
+        <span class="tag">改后</span>
+        <div class="pane">
+          <div class="tool mono" style="cursor:default">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            <span class="summary one gray">剧作家 · 已中断</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 案例 6 -->
+  <section class="case">
+    <h2>6 · 候选操作面板内的提示行</h2>
+    <p class="why">面板内的读取失败、操作失败提示属于消息类文字，改为淡灰；带 ⚠ 的检查提示改为警告黄（见案例 7）；「未通过检查」徽标属于语义徽标，保持红色。</p>
+    <div class="cols">
+      <div class="col before">
+        <span class="tag">现状</span>
+        <div class="pane">
+          <div class="panel">
+            <div class="head"><span>已选择：《第 3 章》候选稿</span><span class="badge">未通过检查</span></div>
+            <div class="row red">⚠ 候选稿缺少结尾段落；字数低于下限</div>
+            <div class="row red">读取候选状态失败，请重新读取</div>
+          </div>
+        </div>
+      </div>
+      <div class="col after">
+        <span class="tag">改后</span>
+        <div class="pane">
+          <div class="panel">
+            <div class="head"><span>已选择：《第 3 章》候选稿</span><span class="badge">未通过检查</span></div>
+            <div class="row warn">⚠ 候选稿缺少结尾段落；字数低于下限</div>
+            <div class="row gray">读取候选状态失败，请重新读取</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 案例 7 -->
+  <section class="case">
+    <h2>7 · ⚠ 类消息：警告黄</h2>
+    <p class="why">带 ⚠ 的提示表达「需要注意，但不等于失败」，统一用警告黄（<span class="mono">text-warning</span>），与既有叙事检查卡「⚠ 待处理」一致；不带 ⚠ 的失败类消息仍为淡灰。</p>
+    <div class="cols">
+      <div class="col before">
+        <span class="tag">现状</span>
+        <div class="pane">
+          <div class="panel">
+            <div class="head"><span>候选稿检查</span><span class="badge">未通过检查</span></div>
+            <div class="row red">⚠ 候选稿缺少结尾段落；字数低于下限</div>
+          </div>
+          <div class="panel" style="margin-top:10px">
+            <div class="head"><span>叙事检查</span><span class="badge gray">待细化</span></div>
+            <div class="row warn">⚠ 待处理</div>
+          </div>
+        </div>
+      </div>
+      <div class="col after">
+        <span class="tag">改后</span>
+        <div class="pane">
+          <div class="panel">
+            <div class="head"><span>候选稿检查</span><span class="badge">未通过检查</span></div>
+            <div class="row warn">⚠ 候选稿缺少结尾段落；字数低于下限</div>
+          </div>
+          <div class="panel" style="margin-top:10px">
+            <div class="head"><span>叙事检查</span><span class="badge gray">待细化</span></div>
+            <div class="row warn">⚠ 待处理</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <h2 class="sec">保持不变（语义红，非消息）</h2>
+  <div class="pane">
+    <table>
+      <thead><tr><th style="width:34%">元素</th><th style="width:26%">呈现</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>叙事检查「缺失」徽标</td><td><span class="badge">缺失</span></td><td class="keep">状态徽标，红色表达严重度</td></tr>
+        <tr><td>候选稿「未通过检查」徽标</td><td><span class="badge">未通过检查</span></td><td class="keep">同上</td></tr>
+        <tr><td>计划/流程失败圆点</td><td><span class="dot">✕</span></td><td class="keep">进度圆点，非文字消息</td></tr>
+        <tr><td>暂存批次「删除」标签</td><td><span class="red" style="font-weight:600;font-size:11px">删除</span></td><td class="keep">危险操作标识</td></tr>
+        <tr><td>字数超档标注（边界项）</td><td><span class="red" style="font-size:11.5px">（超 320）</span></td><td class="keep">数据标注而非消息；默认保持红色，审核可改为灰色</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 class="sec">待审核决策</h2>
+  <div class="pane">
+    <table>
+      <thead><tr><th style="width:6%">#</th><th style="width:24%">决策</th><th style="width:35%">本稿采用（推荐）</th><th>备选</th></tr></thead>
+      <tbody>
+        <tr><td>D1</td><td>失败色调</td><td class="rec">统一 <span class="mono">muted-foreground</span>，与既有「内部步骤未完成」行一致，失败仅由 ✕ 形状表达</td><td class="keep">更淡一档（<span class="mono">foreground/45</span>）</td></tr>
+        <tr><td>D2</td><td>技术原文的替代文案</td><td class="rec">复用既有「内部步骤未完成」，不新增文案</td><td class="keep">新增「这一步没有完成」</td></tr>
+        <tr><td>D3</td><td>原始数据出口</td><td class="rec">保留「复制原始数据 / 复制错误详情」，界面不渲染原文</td><td class="keep">完全隐藏，不可复制</td></tr>
+        <tr><td>D4</td><td>改造范围</td><td class="rec">A 类全部消息类红字（工具行、子代理行、回合失败卡、候选面板提示、任务导航提示）</td><td class="keep">只改工具行</td></tr>
+        <tr><td>D5</td><td>回合失败卡标题</td><td class="rec">「生成失败」→「生成未完成」，与中性卡一致</td><td class="keep">保留「生成失败」文案，只改颜色</td></tr>
+        <tr><td>D6</td><td>⚠ 类消息色调</td><td class="rec">带 ⚠ 的提示用警告黄 <span class="mono">text-warning</span>（对话内候选操作面板 + 候选稿内容面板，后者整块底色同步改 <span class="mono">bg-warning/6</span>），与既有「⚠ 待处理」一致；不带 ⚠ 的失败类消息仍为淡灰</td><td class="keep">与其它消息统一淡灰</td></tr>
+      </tbody>
+    </table>
+    <ul class="plain">
+      <li>技术判定口径（建议）：整串可解析为 JSON、或含 JSON/调用栈特征（<span class="mono">"code":</span>、<span class="mono">invalid_type</span>、<span class="mono">ZodError</span>、<span class="mono">    at </span>、<span class="mono">node_modules</span>）、或不含任何中文字符 → 判为技术原文。</li>
+      <li>不改模型侧收到的工具结果，不改回合终态判定；本次只改展示层。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+  // 主题切换（宣纸 / 玄墨）
+  const root = document.documentElement
+  for (const button of document.querySelectorAll("[data-theme]")) {
+    button.addEventListener("click", () => {
+      root.className = button.dataset.theme
+      for (const other of document.querySelectorAll("[data-theme]")) other.setAttribute("aria-pressed", String(other === button))
+    })
+  }
+  // 工具行展开 / 收起详情区
+  for (const row of document.querySelectorAll("[data-toggle]")) {
+    row.addEventListener("click", () => {
+      const detail = row.nextElementSibling
+      if (detail && detail.classList.contains("detail")) detail.hidden = !detail.hidden
+    })
+  }
+</script>
+</body>
+</html>

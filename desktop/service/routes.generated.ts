@@ -19,6 +19,7 @@ export const routes: Route[] = [
   { scope: "turn", path: "/api/chat/turns/[turnId]/navigation", methods: ["POST"], load: () => import("../handlers/chat/turns/[turnId]/navigation/route") },
   { scope: "turn", path: "/api/chat/turns/[turnId]", methods: ["GET"], load: () => import("../handlers/chat/turns/[turnId]/route") },
   { scope: "global", path: "/api/generate/test", methods: ["POST"], load: () => import("../handlers/generate/test/route") },
+  { scope: "global", path: "/api/generate/title", methods: ["POST"], load: () => import("../handlers/generate/title/route") },
   { scope: "global", path: "/api/image-models", methods: ["GET"], load: () => import("../handlers/image-models/route") },
   { scope: "global", path: "/api/models", methods: ["GET"], load: () => import("../handlers/models/route") },
   { scope: "novel", path: "/api/novels/[id]/attributes/[attributeId]", methods: ["PATCH","DELETE"], load: () => import("../handlers/novels/[id]/attributes/[attributeId]/route") },

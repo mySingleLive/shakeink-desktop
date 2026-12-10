@@ -56,7 +56,8 @@ test("IMG60-02: actual streamed renderer transport cancels quota overflow before
 test("IMG60-03: actual main protocol callback returns exact image bytes and HEAD/security headers, with safe failures and no arbitrary RPC", async () => {
   const source = ts.createSourceFile("main.ts", readFileSync("desktop/main/index.ts", "utf8"), ts.ScriptTarget.Latest, true)
   let callback: ts.Expression | undefined
-  function visit(node: ts.Node) { if (ts.isCallExpression(node) && node.expression.getText(source) === "protocol.handle" && node.arguments[0]?.getText(source) === '"shakeink"') callback = node.arguments[1]; ts.forEachChild(node, visit) }
+  // docs/623 起主处理器被 guardProtocolHandler 包裹：取被守卫的处理器体（仍只依赖注入依赖）
+  function visit(node: ts.Node) { if (ts.isCallExpression(node) && node.expression.getText(source) === "guardProtocolHandler" && ts.isArrowFunction(node.arguments[0]) && node.arguments[0].getText(source).includes("localImageRequest")) callback = node.arguments[0]; ts.forEachChild(node, visit) }
   visit(source); assert.ok(callback)
   const code = transformSync(`export const handler=${callback.getText(source)}`, { loader: "ts", format: "cjs" }).code
   const root = await mkdtemp(join(tmpdir(), "xuanxiang-protocol-review-")); await mkdir(join(root, "out"))

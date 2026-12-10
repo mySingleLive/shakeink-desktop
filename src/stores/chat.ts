@@ -37,6 +37,8 @@ export interface NewConversationPayload {
    */
   pendingNovelPosition?: NovelPosition
   pendingNovelTitle?: string
+  /** docs/625: opaque token of the empty folder chosen in the 创建作品 dialog; bound to the creation request in resetConversation. */
+  pendingNovelTarget?: string
 }
 
 /** 会话级模型选择：modelId 为本地模型 ID，显式 null 表示未选择；effort=null 为模型默认档。 */
@@ -53,6 +55,8 @@ interface ChatState {
   draftId: string
   draftNovelId: string | null
   novelCreationRequestId: string | null
+  /** docs/627: pendingNovelTitle is the title numbered at the first send of novelCreationRequestId. */
+  pendingNovelTitleResolved: boolean
   creatingNovel: boolean
   draftAction: ChatAction | null
   pendingPlan: (ChatInteraction & { turnId: string; payload: PlanProposal }) | null
@@ -72,6 +76,11 @@ interface ChatState {
   /** 待创建小说的书名（对话入口延迟建书）；首条消息发送时消费，切换/新建会话时清除 */
   pendingNovelPosition: NovelPosition | null
   pendingNovelTitle: string | null
+  /**
+   * docs/625: the 创建作品 dialog's folder, usable only while `requestId` equals novelCreationRequestId. Every other path
+   * that replaces or clears the request id makes it stale. Not saved with drafts: after a restart the native picker returns.
+   */
+  pendingNovelTarget: { token: string; requestId: string } | null
   /** 输入框草稿 */
   draft: string
   /** 是否正在流式生成 */
@@ -129,6 +138,7 @@ const chatStore: StateCreator<ChatState> = (set) => ({
   draftId: "",
   draftNovelId: null,
   novelCreationRequestId: null,
+  pendingNovelTitleResolved: false,
   creatingNovel: false,
   suspendedExecution: false,
   draftAction: null,
@@ -140,6 +150,7 @@ const chatStore: StateCreator<ChatState> = (set) => ({
   newConversationRequested: false,
   newConversationPayload: null,
   pendingNovelTitle: null,
+  pendingNovelTarget: null,
   pendingNovelPosition: null,
   draft: "",
   isGenerating: false,
@@ -164,6 +175,7 @@ const chatStore: StateCreator<ChatState> = (set) => ({
       pendingNovelTitle: payload?.pendingNovelTitle ?? null,
       pendingNovelPosition: payload?.pendingNovelPosition ?? null,
       novelCreationRequestId: payload?.pendingNovelTitle ? crypto.randomUUID() : null,
+      pendingNovelTitleResolved: false,
     }),
   clearNewConversationRequest: () =>
     set({ newConversationRequested: false, newConversationPayload: null }),
@@ -175,7 +187,7 @@ const chatStore: StateCreator<ChatState> = (set) => ({
     set((s) => ({ modelEffortMemory: { ...s.modelEffortMemory, [modelId]: effort } })),
   rememberModelChoice: (lastModelChoice) => set({ lastModelChoice }),
   setPendingQuestion: (pendingQuestion) => set({ pendingQuestion }),
-  setPendingNovelTitle: (pendingNovelTitle) => set({ pendingNovelTitle, ...(pendingNovelTitle === null ? { novelCreationRequestId: null, pendingNovelPosition: null } : {}) }),
+  setPendingNovelTitle: (pendingNovelTitle) => set({ pendingNovelTitle, pendingNovelTitleResolved: false, ...(pendingNovelTitle === null ? { novelCreationRequestId: null, pendingNovelPosition: null } : {}) }),
   enqueueMessage: (msg) => set((s) => ({ queuedMessages: [...s.queuedMessages, msg] })),
   removeQueuedMessage: (id) =>
     set((s) => ({ queuedMessages: s.queuedMessages.filter((q) => q.id !== id) })),

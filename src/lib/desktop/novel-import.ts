@@ -19,8 +19,10 @@ interface ImportUiState {
   decisionDrafts: Record<string, ImportDecisionDraft>
   /** Chosen sources are being read: the wizard opens at once with a waiting state. */
   reading: boolean
+  /** docs/625 R2-3: the replace screen was opened by the 创建作品 dialog for this title. */
+  entryTitle: string | null
 }
-export const useNovelImportStore = create<ImportUiState>(() => ({ view: null, open: false, screen: 'source', busy: 0, error: null, source: null, previewReturn: 'source', decisionDrafts: {}, reading: false }))
+export const useNovelImportStore = create<ImportUiState>(() => ({ view: null, open: false, screen: 'source', busy: 0, error: null, source: null, previewReturn: 'source', decisionDrafts: {}, reading: false, entryTitle: null }))
 
 type Mutation = ImportAction extends infer A ? A extends { revision: number } ? Omit<A, 'id' | 'revision'> : never : never
 type Change = Mutation | ((view: ImportView) => Mutation)
@@ -53,6 +55,11 @@ function adopt(response: ImportResponse, show = false) {
   })
 }
 
+/** Electron prefixes remote errors with "Error invoking remote method '…': Error: "; the author sees the message only. */
+function importErrorMessage(error: unknown) {
+  const raw = error instanceof Error ? error.message : ''
+  return raw.replace(/^Error invoking remote method '[^']+': (?:[A-Za-z]*Error: )?/u, '') || '导入操作失败，请重试。'
+}
 async function call(action: ImportAction, show = false) {
   const bridge = window.desktop
   useNovelImportStore.setState(state => ({ busy: state.busy + 1, error: null }))
@@ -63,8 +70,9 @@ async function call(action: ImportAction, show = false) {
     adopt(response, show)
     return response
   } catch (error) {
-    useNovelImportStore.setState({ error: error instanceof Error ? error.message : '导入操作失败，请重试。' })
-    if(action.type==='choose'&&!useNovelImportStore.getState().open)toast.error(error instanceof Error?error.message:'导入操作失败，请重试。')
+    const message = importErrorMessage(error)
+    useNovelImportStore.setState({ error: message })
+    if(action.type==='choose'&&!useNovelImportStore.getState().open)toast.error(message)
     // Refresh the authoritative revision without repeating the rejected mutation.
     if ('revision' in action && bridge?.novelImport) {
       try { adopt(await bridge.novelImport({ type: 'current' })) } catch { /* retain the original actionable error */ }
@@ -102,7 +110,44 @@ export function needsNovelImportCloseConfirmation(view: ImportView | null) {
   if (startedWizardSteps.some(step => { const state = wizard.stepState[step]; return !!state && ['running', 'done', 'waiting', 'failed'].includes(state) })) return true
   return wizard.tasks.some(task => task.state !== 'waiting')
 }
+/**
+ * docs/625: the folder chosen in the 创建作品 dialog. Only one replace screen can carry it; every other way of leaving
+ * that screen (keep, close, failed abandon, an ordinary import) drops it so it never leaks into another import.
+ */
+let pendingEntry: { source: string; title: string } | null = null
+function dropPendingEntry() {
+  const entry = pendingEntry
+  pendingEntry = null
+  if (useNovelImportStore.getState().entryTitle !== null) useNovelImportStore.setState({ entryTitle: null })
+  if (entry) void window.desktop?.workEntry({ type: 'drop', id: entry.source }).catch(() => undefined)
+}
+function chooseEntry(entry: { source: string; title: string }) {
+  if (choosing) return choosing
+  const result = Promise.resolve().then(() => call({ type: 'choose', entry: entry.source, title: entry.title }, true))
+  choosing = result
+  void result.finally(() => { if (choosing === result) choosing = null; useNovelImportStore.setState({ reading: false }) })
+  return result
+}
+export async function requestNovelImportFromEntry(source: string, title: string) {
+  dropPendingEntry()
+  if (choosing) { void window.desktop?.workEntry({ type: 'drop', id: source }).catch(() => undefined); toast.info('导入来源正在选择，所选文件夹未使用'); return null }
+  trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  const view = useNovelImportStore.getState().view
+  if (abandonableImport(view)) {
+    pendingEntry = { source, title }
+    const state = useNovelImportStore.getState(); if (state.screen !== 'replace') replaceReturn = state.screen
+    useNovelImportStore.setState({ open: true, screen: 'replace', error: null, entryTitle: title })
+    return null
+  }
+  if (view && view.phase !== 'completed') {
+    void window.desktop?.workEntry({ type: 'drop', id: source }).catch(() => undefined)
+    reopenNovelImport(); toast.info('已有导入正在保存，所选文件夹未使用')
+    return null
+  }
+  return chooseEntry({ source, title })
+}
 export async function requestNovelImport(mode?: 'files' | 'folder') {
+  dropPendingEntry()
   if (choosing) return choosing
   trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
   const view = useNovelImportStore.getState().view
@@ -124,11 +169,14 @@ export async function abandonNovelImport() {
     return false
   } finally { abandoning = null }
 }
-export function keepCurrentNovelImport() { setNovelImportScreen(replaceReturn) }
+export function keepCurrentNovelImport() { dropPendingEntry(); setNovelImportScreen(replaceReturn) }
 /** Replace an unfinished import: delete it, then pick sources for a new one. */
 export async function replaceNovelImport(mode?: 'files' | 'folder') {
-  if (!await abandonNovelImport()) return null
-  return chooseSources(mode, false, true)
+  const entry = pendingEntry
+  pendingEntry = null
+  if (!await abandonNovelImport()) { if (entry) { pendingEntry = entry; dropPendingEntry() } return null }
+  useNovelImportStore.setState({ entryTitle: null })
+  return entry ? chooseEntry(entry) : chooseSources(mode, false, true)
 }
 export async function appendNovelImport(mode?: 'files' | 'folder') {
   return chooseSources(mode, true, false)
@@ -228,7 +276,7 @@ export function setNovelImportScreen(screen: ImportScreen) { useNovelImportStore
 export function setImportDecisionDraft(key: string, change: Partial<ImportDecisionDraft>) {
   useNovelImportStore.setState(state => ({ decisionDrafts: { ...state.decisionDrafts, [key]: { ...emptyImportDecision, ...state.decisionDrafts[key], ...change } } }))
 }
-export function hideNovelImport() { useNovelImportStore.setState({ open: false }) }
+export function hideNovelImport() { dropPendingEntry(); useNovelImportStore.setState({ open: false }) }
 export function reopenNovelImport() {
   const view = useNovelImportStore.getState().view
   if (view) useNovelImportStore.setState({ open: true, error: null })

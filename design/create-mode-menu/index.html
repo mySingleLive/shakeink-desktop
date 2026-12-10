@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>创建作品 · 创作向导 / 对话创建 审核稿</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* 布局：上方审核说明，左侧可交互对话框还原，右侧当前状态的行为说明；令牌取自 src/app/globals.css 宣纸 / 玄墨 */
+:root {
+  --background:#f4edda; --foreground:#2b251b; --popover:#fcf8ee; --primary:#b03524; --primary-fg:#faf3e3;
+  --muted:#eae1c8; --muted-fg:#7d7157; --border:#d8cba6; --input:#cfc29b; --success:#64804a; --warning:#8f6b23;
+  --hover:rgba(96,74,38,.06); --chat-bg:#f0e7d1; --line:rgba(96,74,38,.12); --line-strong:rgba(96,74,38,.2);
+  --overlay:rgba(43,37,27,.28);
+  --font-ui:"Noto Sans SC",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  --font-mono:"JetBrains Mono","SF Mono",Menlo,monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --background:#0d0b0a; --foreground:#ece7e1; --popover:#171312; --primary:#e07a5f; --primary-fg:#1d110b;
+  --muted:#181413; --muted-fg:#9a918a; --border:rgba(255,248,240,.09); --input:rgba(255,248,240,.13); --success:#7cb083; --warning:#d9a45b;
+  --hover:rgba(255,248,240,.05); --chat-bg:#0d0b0a; --line:rgba(255,248,240,.09); --line-strong:rgba(255,248,240,.16);
+  --overlay:rgba(0,0,0,.5); color-scheme:dark } }
+:root[data-theme="dark"] {
+  --background:#0d0b0a; --foreground:#ece7e1; --popover:#171312; --primary:#e07a5f; --primary-fg:#1d110b;
+  --muted:#181413; --muted-fg:#9a918a; --border:rgba(255,248,240,.09); --input:rgba(255,248,240,.13); --success:#7cb083; --warning:#d9a45b;
+  --hover:rgba(255,248,240,.05); --chat-bg:#0d0b0a; --line:rgba(255,248,240,.09); --line-strong:rgba(255,248,240,.16);
+  --overlay:rgba(0,0,0,.5); color-scheme:dark }
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body { background:var(--background); color:var(--foreground); font-family:var(--font-ui); font-size:14px; line-height:1.6;
+  padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)); padding-block:24px 64px }
+.page { max-width:1160px; margin:0 auto; display:flex; flex-direction:column; gap:20px }
+.top { display:flex; flex-wrap:wrap; gap:10px 18px; align-items:flex-end }
+.top h1 { margin:0; font-size:20px; font-weight:600; text-wrap:balance }
+.top p { margin:0; color:var(--muted-fg); font-size:12.5px }
+.spacer { flex:1 }
+.seg { display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden }
+.seg button { all:unset; cursor:pointer; padding:5px 12px; font-size:12.5px; color:var(--muted-fg) }
+.seg button[aria-pressed="true"] { background:var(--muted); color:var(--foreground) }
+.seg button:focus-visible, .chip:focus-visible { outline:2px solid var(--primary); outline-offset:-2px }
+.note { padding:10px 14px; border:1px dashed var(--line-strong); border-radius:10px; color:var(--muted-fg); font-size:12.5px }
+.note b { color:var(--foreground); font-weight:600 }
+.cases { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+.cases > span { font-size:12px; color:var(--muted-fg); margin-right:4px }
+.chip { all:unset; cursor:pointer; border:1px solid var(--line-strong); border-radius:999px; padding:2px 11px; font-size:12.5px; color:var(--muted-fg) }
+.chip:hover { background:var(--hover); color:var(--foreground) }
+.chip[aria-pressed="true"] { border-color:var(--primary); color:var(--primary); font-weight:500 }
+.grid { display:grid; grid-template-columns:minmax(0,560px) minmax(0,1fr); gap:20px; align-items:start }
+@media (max-width:900px) { .grid { grid-template-columns:1fr } }
+/* ── 桌面工作台背景 + 遮罩（仅审核还原） ── */
+.stage { position:relative; background:var(--chat-bg); border:1px solid var(--line); border-radius:12px; padding:44px 22px; min-width:0 }
+.stage::before { content:""; position:absolute; inset:0; background:var(--overlay); border-radius:inherit }
+</style>
+<style>
+/* ── 对话框（还原 DialogContent：rounded-xl bg-popover ring-1 ring-foreground/10） ── */
+.dlg { position:relative; background:var(--popover); border-radius:14px; box-shadow:0 0 0 1px var(--line-strong), 0 16px 40px rgba(0,0,0,.18);
+  padding:20px 22px 18px; display:flex; flex-direction:column; gap:14px; max-width:520px; margin:0 auto }
+.dlg h2 { margin:0; font-size:17px; font-weight:600 }
+.x { all:unset; position:absolute; top:14px; right:14px; width:28px; height:28px; display:grid; place-items:center; border-radius:6px; color:var(--muted-fg); cursor:pointer }
+.x:hover { background:var(--muted); color:var(--foreground) }
+.name { display:flex; align-items:stretch; border:1px solid var(--input); border-radius:10px; background:transparent }
+.name:focus-within { border-color:var(--primary); box-shadow:0 0 0 3px color-mix(in oklch, var(--primary), transparent 82%) }
+.name .ico { display:grid; place-items:center; width:42px; border-right:1px solid var(--line-strong); color:var(--muted-fg) }
+.name input { all:unset; flex:1; min-width:0; padding:9px 12px; font-size:14px; color:var(--foreground) }
+.name input::placeholder { color:var(--muted-fg) }
+.field-help { margin:-8px 2px 0; font-size:12px; color:var(--muted-fg) }
+.field-help:empty { display:none }
+/* ── AI 起名：输入框右端图标、悬停菜单、按要求起名浮窗 ── */
+.name-wrap { position:relative }
+.ai-anchor { position:relative; display:flex; align-items:center; padding-right:6px }
+.ai-btn { all:unset; cursor:pointer; width:30px; height:30px; display:grid; place-items:center; border-radius:7px; color:var(--muted-fg) }
+.ai-btn:hover, .ai-btn[aria-expanded="true"] { background:var(--muted); color:var(--primary) }
+.ai-btn:focus-visible { outline:2px solid var(--primary); outline-offset:-2px }
+.ai-btn[disabled] { opacity:.4; cursor:default; pointer-events:none }
+.ai-btn .spin { margin:0 }
+.menu { position:absolute; top:calc(100% + 4px); right:0; z-index:5; min-width:196px; padding:4px; border-radius:10px; background:var(--popover);
+  box-shadow:0 0 0 1px var(--line-strong), 0 10px 28px rgba(0,0,0,.18); display:flex; flex-direction:column }
+.menu::before { content:""; position:absolute; left:0; right:0; top:-8px; height:8px }
+.menu button { all:unset; cursor:pointer; display:flex; flex-direction:column; padding:6px 10px; border-radius:7px }
+.menu button:hover, .menu button:focus-visible { background:var(--muted) }
+.menu b { font-size:13px; font-weight:500 }
+.menu span { font-size:11.5px; color:var(--muted-fg) }
+.pop { position:absolute; top:calc(100% + 6px); left:0; right:0; z-index:6; padding:12px; border-radius:12px; background:var(--popover);
+  box-shadow:0 0 0 1px var(--line-strong), 0 14px 34px rgba(0,0,0,.22); display:flex; flex-direction:column; gap:8px }
+.pop-head strong { font-size:13.5px; font-weight:600 }
+.pop textarea { all:unset; box-sizing:border-box; width:100%; min-height:88px; max-height:200px; overflow:auto; resize:vertical; white-space:pre-wrap;
+  border:1px solid var(--input); border-radius:8px; padding:8px 10px; font-size:13px; line-height:1.6; color:var(--foreground) }
+.pop textarea:focus { border-color:var(--primary) }
+.pop textarea::placeholder { color:var(--muted-fg) }
+.pop-foot { display:flex; align-items:center; gap:8px }
+.pop-hint { flex:1; font-size:11.5px; color:var(--muted-fg) }
+.folder { border:1px solid var(--line-strong); border-radius:10px; padding:18px 16px; display:flex; flex-direction:column; gap:10px }
+.folder.empty { align-items:center; text-align:center; padding:22px 16px }
+.folder.empty strong { font-size:14px; font-weight:500 }
+.btn { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:6px; border-radius:8px; padding:6px 14px; font-size:13.5px; line-height:1.4; white-space:nowrap }
+.btn:focus-visible { outline:2px solid var(--primary); outline-offset:2px }
+.btn.ghost { background:color-mix(in oklch, var(--muted), var(--foreground) 7%); color:var(--foreground) }
+.btn.ghost:hover { background:color-mix(in oklch, var(--muted), var(--foreground) 13%) }
+.btn.outline { border:1px solid var(--border); color:var(--foreground) }
+.btn.outline:hover { background:var(--muted) }
+.btn.primary { background:var(--primary); color:var(--primary-fg); font-weight:500 }
+.btn.primary:hover { background:color-mix(in oklch, var(--primary), transparent 20%) }
+.btn[disabled] { opacity:.45; cursor:default; pointer-events:none }
+.btn.sm { padding:4px 10px; font-size:12.5px }
+.picked { display:flex; align-items:center; gap:10px; min-width:0 }
+.picked .fi { flex:none; width:34px; height:34px; border-radius:8px; background:var(--muted); display:grid; place-items:center; color:var(--muted-fg) }
+.picked .txt { min-width:0; flex:1; display:flex; flex-direction:column }
+.picked .txt b { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.picked .txt code { font-family:var(--font-mono); font-size:11.5px; color:var(--muted-fg); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.detect { display:flex; align-items:flex-start; gap:8px; font-size:12.5px; color:var(--muted-fg); border-top:1px solid var(--line); padding-top:10px }
+.detect .tag { flex:none; border-radius:999px; padding:0 8px; font-size:11.5px; line-height:20px; border:1px solid var(--line-strong); color:var(--foreground) }
+.detect .tag.ok { border-color:color-mix(in oklch, var(--success), transparent 50%); color:var(--success) }
+.detect .tag.warn { border-color:color-mix(in oklch, var(--warning), transparent 50%); color:var(--warning) }
+.detect .files { display:flex; flex-wrap:wrap; gap:4px 10px; margin-top:4px; font-family:var(--font-mono); font-size:11.5px }
+.spin { width:14px; height:14px; border:2px solid var(--line-strong); border-top-color:var(--muted-fg); border-radius:50%; animation:s .8s linear infinite; flex:none; margin-top:3px }
+@keyframes s { to { transform:rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { .spin { animation:none } }
+.foot { display:flex; justify-content:flex-end; gap:10px; padding-top:4px }
+.foot .btn { padding:8px 20px; font-size:14px }
+.result { margin-top:14px; position:relative; font-size:12.5px; color:var(--foreground); background:var(--popover); border:1px solid var(--line-strong); border-radius:10px; padding:8px 12px; max-width:520px; margin-inline:auto }
+/* ── 右侧说明 ── */
+.spec { display:flex; flex-direction:column; gap:14px; min-width:0 }
+.card { border:1px solid var(--line); border-radius:12px; padding:14px 16px; background:var(--popover) }
+.card h3 { margin:0 0 6px; font-size:14px; font-weight:600 }
+.card p, .card li { margin:0; font-size:13px; color:var(--muted-fg) }
+.card ul, .card ol { margin:0; padding-left:18px; display:flex; flex-direction:column; gap:4px }
+.card b { color:var(--foreground); font-weight:500 }
+.tbl { overflow-x:auto }
+table { border-collapse:collapse; width:100%; font-size:12.5px; min-width:560px }
+th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align:top }
+th { color:var(--muted-fg); font-weight:500 }
+.q { display:flex; flex-direction:column; gap:12px }
+.q .opt { display:flex; gap:8px; font-size:13px; color:var(--muted-fg) }
+.q .opt b { color:var(--foreground); font-weight:500; flex:none }
+.rec { font-size:11px; color:var(--primary); border:1px solid color-mix(in oklch, var(--primary), transparent 55%); border-radius:999px; padding:0 6px; margin-left:4px; white-space:nowrap }
+.ai-anchor { display:flex; align-items:center; padding-right:6px; color:var(--muted-fg) }
+.ai-anchor span { width:30px; height:30px; display:grid; place-items:center }
+/* ── 新增：主按钮菜单（沿用 AI 起名菜单 .we-menu 的样式与交互，向上展开） ── */
+.go-anchor { position:relative; display:inline-flex }
+.btn.primary .chev { margin-left:2px; margin-right:-6px; opacity:.85; transition:transform .15s }
+.btn.primary[aria-expanded="true"] .chev { transform:rotate(180deg) }
+.go-anchor .menu { top:auto; bottom:calc(100% + 4px); right:0; min-width:232px }
+.go-anchor .menu::before { top:auto; bottom:-8px }
+.menu .row { display:flex; gap:10px; align-items:flex-start }
+.menu .row svg { flex:none; margin-top:3px; color:var(--muted-fg) }
+.menu .row div { display:flex; flex-direction:column }
+.confirm { display:flex; align-items:center; gap:10px; justify-content:flex-end; flex-wrap:wrap }
+.confirm span { font-size:12.5px; color:var(--muted-fg) }
+/* ── 去向示意：对话输入框 / 向导草稿 ── */
+.after { margin-top:16px; position:relative; z-index:1 }
+.after h4 { margin:0 0 8px; font-size:12.5px; font-weight:500; color:var(--muted-fg) }
+.composer { max-width:560px; margin:0 auto; background:var(--popover); border:1px solid var(--primary); box-shadow:0 0 0 3px color-mix(in oklch, var(--primary), transparent 82%); border-radius:14px; padding:10px 12px 8px }
+.composer .text { min-height:54px; font-size:14px; white-space:pre-wrap }
+.composer .caret { display:inline-block; width:1.5px; height:1.1em; vertical-align:-2px; background:var(--foreground); animation:blink 1s steps(1) infinite }
+@keyframes blink { 50% { opacity:0 } }
+@media (prefers-reduced-motion: reduce) { .composer .caret { animation:none } }
+.composer .bar { display:flex; gap:8px; align-items:center; font-size:12px; color:var(--muted-fg); padding-top:6px; border-top:1px solid var(--line) }
+.composer .pill { border:1px solid var(--line-strong); border-radius:999px; padding:0 8px; line-height:20px }
+.composer .send { margin-left:auto; width:28px; height:28px; border-radius:8px; background:var(--primary); color:var(--primary-fg); display:grid; place-items:center }
+.wizard-draft { max-width:560px; margin:0 auto; background:var(--popover); border:1px solid var(--line-strong); border-radius:12px; padding:10px 14px; font-size:13px; white-space:pre-wrap }
+.wizard-draft mark, .composer mark { background:color-mix(in oklch, var(--primary), transparent 82%); color:inherit; border-radius:3px; padding:0 2px }
+.legend { font-size:11.5px; color:var(--muted-fg); margin-top:6px; text-align:center }
+</style>
+<div class="page">
+  <header class="top">
+    <div><h1>创建作品 · 创作向导 / 对话创建 · 设计审核稿</h1><p>docs/626 · 在 docs/625「创建作品」对话框的主按钮上加两种创作方式</p></div>
+    <div class="spacer"></div>
+    <div class="seg" role="group" aria-label="主题"><button type="button" id="t-paper" aria-pressed="false">宣纸</button><button type="button" id="t-ink" aria-pressed="false">玄墨</button></div>
+  </header>
+  <div class="note"><b>审核说明</b>：状态切换条、主题切换、「输入框已有草稿」「从题材卡进入」开关、示例书名与路径只用于审核，不进入产品。对话框只改主按钮，其余与已批准的 625 稿相同。可以把鼠标移到「创建作品」上看菜单，点菜单项看去向。</div>
+  <div class="cases" role="group" aria-label="对话框状态" id="cases"><span>对话框状态</span></div>
+  <div class="cases" role="group" aria-label="审核开关">
+    <span>审核开关</span>
+    <button type="button" class="chip" id="opt-draft" aria-pressed="false">输入框已有草稿</button>
+    <button type="button" class="chip" id="opt-preset" aria-pressed="false">从题材卡「仙侠」进入</button>
+  </div>
+  <div class="grid">
+    <div class="stage">
+      <div class="dlg" role="dialog" aria-labelledby="dlg-title">
+        <h2 id="dlg-title">创建作品</h2>
+        <button type="button" class="x" aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        <div class="name"><span class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 19.5V5a1.5 1.5 0 0 1 1.5-1.5H17a1.5 1.5 0 0 1 1.5 1.5v14.5H6A2 2 0 0 1 4 17.5"/><path d="M8 8h6"/></svg></span><input id="work-name" aria-label="作品名称" placeholder="作品名称" maxlength="80" autocomplete="off" value="雾港来信"><span class="ai-anchor" id="ai-anchor"><span><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg></span></span></div>
+        <p class="field-help" id="name-help"></p>
+        <div class="folder" id="folder"></div>
+        <div class="foot" id="foot"></div>
+      </div>
+      <div class="after" id="after" hidden></div>
+    </div>
+    <div class="spec">
+      <div class="card"><h3 id="state-title"></h3><ul id="state-list"></ul></div>
+      <div class="card"><h3>主按钮菜单</h3><ul>
+        <li>只在<b>空文件夹且主按钮可用</b>时出现；「打开作品」「导入作品」和不可用的按钮没有菜单，也不显示 ▾。</li>
+        <li>直接点击主按钮、在名称框按 ↩：等同「创作向导」，与现在一致。</li>
+        <li>鼠标悬停弹出菜单，向上展开、右对齐；聚焦按钮后按 ↓ 也能打开，↑↓ 切换，↩ 选择，Esc 只关菜单。交互与样式沿用 AI 起名菜单。</li>
+      </ul></div>
+      <div class="card"><h3>创作向导</h3><ul>
+        <li>流程不变：关闭对话框，打开创作向导；书名和文件夹已记下。</li>
+        <li>向导「确定」后生成的提示词首行写上书名：<b>我想创作一部新小说《作品名》，请带我一步步完成它。</b></li>
+      </ul></div>
+      <div class="card"><h3>对话创建</h3><ul>
+        <li>关闭对话框，新建对话；对话面板收起时自动展开，输入框获得焦点，光标在末尾。</li>
+        <li>输入框填入：<b>我想创作一部新小说，书名是《作品名》，请带我一步步完成它。</b>从题材卡进入时第二行加「题材：仙侠」。</li>
+        <li>不自动发送。作品菜单显示「《作品名》（待创建）」；发送第一条消息时在所选文件夹建书，不再弹目录对话框。</li>
+        <li>输入框已有草稿时，先在对话框底部确认替换（与创作向导的确认文字一致）。</li>
+      </ul></div>
+    </div>
+  </div>
+  <section class="card q" aria-labelledby="q-title">
+    <h3 id="q-title">请审核时一并回答</h3>
+    <div><p><b>1. 主按钮是否加 ▾ 小箭头？</b>悬停才出现的菜单不容易被发现。</p>
+      <div class="opt"><b>A</b><span>加 ▾，只在有菜单时显示。<span class="rec">推荐</span></span></div>
+      <div class="opt"><b>B</b><span>不加，保持纯文字按钮，与截图一致。</span></div></div>
+    <div><p><b>2. 对话创建的提示词</b>：按上面的一句话模板，从题材卡进入时附「题材：…」一行。是否同意，或给出你想要的文字？</p></div>
+    <div><p><b>3. 直接点击主按钮</b>等同「创作向导」（保持现状，↩ 也一样）。是否同意？另一种做法是点击只打开菜单。</p></div>
+  </section>
+</div>
+<script>
+(() => {
+  const root = document.documentElement, $ = id => document.getElementById(id)
+  const tp = $('t-paper'), ti = $('t-ink')
+  const paint = () => { const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; tp.setAttribute('aria-pressed', String(!dark)); ti.setAttribute('aria-pressed', String(dark)) }
+  tp.onclick = () => { root.dataset.theme = 'light'; paint() }; ti.onclick = () => { root.dataset.theme = 'dark'; paint() }; paint()
+
+  const FOLDER = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4l2 2h8A1.5 1.5 0 0 1 20.5 9v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/></svg>'
+  const CHEV = '<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>'
+  const WAND = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17M9 9v11"/></svg>'
+  const CHAT = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-8l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5z"/></svg>'
+  // 示例数据，仅审核使用
+  const S = {
+    empty:  { label:'空文件夹', folder:'雾港来信', path:'~/Documents/小说/雾港来信', btn:'创建作品', menu:true },
+    hover:  { label:'悬停菜单', folder:'雾港来信', path:'~/Documents/小说/雾港来信', btn:'创建作品', menu:true, open:true },
+    noname: { label:'未填名称', folder:'雾港来信', path:'~/Documents/小说/雾港来信', btn:'创建作品', clearName:true },
+    novel:  { label:'导入作品', folder:'青崖剑录', path:'~/Downloads/青崖剑录', btn:'导入作品', title:'导入作品', tag:['ok','小说文件'], text:'找到 14 个可导入的文件，将作为《{n}》导入。' },
+    work:   { label:'打开作品', folder:'长夜灯', path:'~/Documents/小说/长夜灯', btn:'打开作品', title:'打开作品', tag:['ok','玄印作品'], text:'这是玄印写作的作品《长夜灯》。', noAi:true },
+  }
+  const NOTES = {
+    empty:['主按钮右侧显示 ▾，表示有两种创建方式。','直接点击或在名称框按 ↩ = 创作向导。'],
+    hover:['鼠标悬停主按钮弹出菜单，移开 160ms 后收起；从按钮移到菜单不会收起。','两项各带一行说明。'],
+    noname:['主按钮不可用，没有菜单，不显示 ▾。','填写名称后恢复。'],
+    novel:['导入作品流程不变，主按钮没有菜单。'],
+    work:['打开作品流程不变，主按钮没有菜单。'],
+  }
+  let state = 'empty', draft = false, preset = false, confirming = null
+  const name = $('work-name'), foot = $('foot'), after = $('after'), cases = $('cases')
+  Object.keys(S).forEach(k => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.k = k; b.textContent = S[k].label; b.onclick = () => select(k); cases.append(b) })
+  const toggle = (id, set) => $(id).onclick = () => { set(); confirming = null; render() }
+  toggle('opt-draft', () => { draft = !draft; $('opt-draft').setAttribute('aria-pressed', String(draft)) })
+  toggle('opt-preset', () => { preset = !preset; $('opt-preset').setAttribute('aria-pressed', String(preset)) })
+  function select(k) {
+    state = k; confirming = null; after.hidden = true
+    if (S[k].clearName) name.value = ''
+    else name.value = k === 'work' ? '长夜灯' : k === 'novel' ? '青崖剑录' : '雾港来信'
+    render()
+  }
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c])
+  function render() {
+    const s = S[state], n = name.value.trim(), ok = !!n
+    cases.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.k === state)))
+    $('dlg-title').textContent = s.title || '创建作品'
+    $('ai-anchor').hidden = !!s.noAi
+    $('name-help').textContent = ok ? '' : '填写作品名称后即可继续。'
+    $('folder').innerHTML = `<div class="picked"><span class="fi">${FOLDER}</span><span class="txt"><b>${s.folder}</b><code>${s.path}</code></span><button type="button" class="btn outline sm">更换</button></div>`
+      + (s.tag ? `<div class="detect"><span class="tag ${s.tag[0]}">${s.tag[1]}</span><div>${esc(s.text.replace('{n}', n))}</div></div>` : '')
+    if (confirming) {
+      foot.innerHTML = `<div class="confirm"><span>将替换输入框已有内容，确认？</span><button type="button" class="btn outline" id="back">返回</button><button type="button" class="btn primary" id="force">仍要替换</button></div>`
+      $('back').onclick = () => { confirming = null; render() }
+      $('force').onclick = () => { const k = confirming; confirming = null; finish(k) }
+      return
+    }
+    const hasMenu = s.menu && ok
+    foot.innerHTML = `<button type="button" class="btn ghost" id="cancel">取消</button><span class="go-anchor" id="go-anchor"><button type="button" class="btn primary" id="go" ${ok ? '' : 'disabled'} ${hasMenu ? 'aria-haspopup="menu" aria-expanded="false"' : ''}>${s.btn}${hasMenu ? CHEV : ''}</button>${hasMenu ? `<div class="menu" id="go-menu" role="menu" aria-label="创建方式" hidden><button type="button" role="menuitem" data-m="wizard"><div class="row">${WAND}<div><b>创作向导</b><span>选择题材和模板，逐步生成提示词</span></div></div></button><button type="button" role="menuitem" data-m="chat"><div class="row">${CHAT}<div><b>对话创建</b><span>直接在对话中和 AI 商量</span></div></div></button></div>` : ''}</span>`
+    $('cancel').onclick = () => select('empty')
+    const go = $('go')
+    if (!hasMenu) { go.onclick = () => showPlain(); }
+    else wireMenu(go, $('go-menu'), $('go-anchor'))
+    $('state-title').textContent = `当前状态：${s.label}`
+    $('state-list').innerHTML = NOTES[state].map(t => `<li>${t}</li>`).join('')
+  }
+  function wireMenu(go, menu, anchor) {
+    let t
+    const open = () => { clearTimeout(t); menu.hidden = false; go.setAttribute('aria-expanded', 'true') }
+    const close = () => { clearTimeout(t); menu.hidden = true; go.setAttribute('aria-expanded', 'false') }
+    if (S[state].open) open()
+    anchor.addEventListener('mouseenter', open)
+    anchor.addEventListener('mouseleave', () => { t = setTimeout(close, 160) })
+    go.onclick = () => choose('wizard')
+    go.addEventListener('keydown', e => { if (e.key === 'ArrowDown') { e.preventDefault(); open(); menu.querySelector('button').focus() } })
+    menu.addEventListener('keydown', e => { const items = [...menu.querySelectorAll('button')], i = items.indexOf(document.activeElement)
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus() }
+      if (e.key === 'Escape') { e.preventDefault(); close(); go.focus() } })
+    menu.querySelectorAll('button').forEach(b => b.onclick = () => choose(b.dataset.m))
+  }
+  function choose(kind) {
+    if (draft) { confirming = kind; after.hidden = true; render(); return }
+    finish(kind)
+  }
+  function finish(kind) {
+    const n = esc(name.value.trim()), p = preset ? '\n题材：仙侠' : ''
+    after.hidden = false
+    after.innerHTML = kind === 'chat'
+      ? `<h4>对话框已关闭 → 对话输入框（已聚焦，未发送）</h4><div class="composer"><div class="text">我想创作一部新小说，书名是<mark>《${n}》</mark>，请带我一步步完成它。${p}<span class="caret"></span></div><div class="bar"><span class="pill">《${n}》（待创建）</span><span class="pill">默认模型</span><span class="send">↑</span></div></div><p class="legend">高亮为对话框中填写的作品名；作者可以继续修改后再发送。</p>`
+      : `<h4>对话框已关闭 → 创作向导；向导「确定」后输入框中的提示词</h4><div class="wizard-draft">我想创作一部新小说<mark>《${n}》</mark>，请带我一步步完成它。\n\n我的作品定位：\n频道：男频\n篇幅：长篇\n…（其余与现有向导相同）</div><p class="legend">只改首行；定位段和模板段不变。</p>`
+  }
+  function showPlain() {
+    after.hidden = false
+    after.innerHTML = `<h4>流程与 625 相同</h4><div class="wizard-draft">${state === 'novel' ? '进入导入向导「核对来源」' : '侧栏定位并展开该作品'}</div>`
+  }
+  name.addEventListener('input', () => { confirming = null; render() })
+  select('empty')
+})()
+</script>
+</html>

@@ -14,3 +14,10 @@ export function tentativeNovelTitle(date: Date = new Date()): string {
 export function isTentativeNovelTitle(title: string | null | undefined): boolean {
   return !!title?.startsWith(TENTATIVE_NOVEL_TITLE_PREFIX)
 }
+
+/** 作者在创建作品时选了「暂不起名」或书名留空时的占位名（docs/627）：「未命名作品」或「未命名作品 N」，不含带日期的对话占位名。 */
+const DEFERRED_NOVEL_TITLE = /^未命名作品(?: \d+)?$/
+export const DEFERRED_NOVEL_TITLE_BASE = "未命名作品"
+export function isDeferredNovelTitle(title: string | null | undefined): boolean {
+  return !!title && DEFERRED_NOVEL_TITLE.test(title.trim())
+}

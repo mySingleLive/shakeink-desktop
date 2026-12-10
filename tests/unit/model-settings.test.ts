@@ -679,3 +679,44 @@ test("model management: disabling requires confirmation and cancelling cannot re
     ui.click(`启用模型 ${model.name}`);await ui.settle();assert.equal(writes.length,2);assert.equal(state.models[0].enabled,true)
   }finally{ui.finish()}
 })
+
+const minimaxRetired = ["MiniMax-M2.7","MiniMax-M2.7-highspeed","MiniMax-M2.5","MiniMax-M2.5-highspeed","MiniMax-M2.1","MiniMax-M2.1-highspeed","MiniMax-M2"]
+const minimaxCatalog = (models: catalog.CatalogEntry[], extra: Partial<catalog.CatalogResult> = {}): catalog.CatalogResult => ({ ok:true, provider:"minimax", kind:"TEXT", models, authoritative:true, complete:true, unknownCapabilityIds:[], permission:"listed-unverified", sources:[], checkedAt:"2026-12-08T00:00:00Z", warnings:[], ...extra })
+const minimaxEntry = (id: string): catalog.CatalogEntry => ({ id, name:id, kind:"TEXT", permission:"listed-unverified", source:"https://fixture.invalid/models", contextWindow:204800 })
+const retiredModel = (modelId: string) => sample({ provider:"minimax", protocol:"openai", endpoint:"https://api.minimax.cn/v1", modelId, kind:"TEXT", contextWindow:204800, thinkingLevels:[], defaultThinking:"default" })
+
+test("MM-12: a cached snapshot that still holds retired IDs hides them, clears a retired selection and blocks save/test", async () => {
+  const ui = configuration({ model: retiredModel("MiniMax-M2.7"), read: async () => minimaxCatalog([minimaxEntry("MiniMax-M4"), ...minimaxRetired.map(minimaxEntry)]) })
+  try {
+    await ui.settle()
+    const options = (ui.find("可用模型").element.props.options as Array<{id:string}>).map(row => row.id)
+    assert.ok(options.includes("MiniMax-M4")); assert.equal(options.some(id => minimaxRetired.includes(id)), false)
+    assert.equal(ui.find("可用模型").element.props.value, "")
+    assert.ok(ui.all().some(row => row.element.props.role === "status" && row.name.includes("请重新选择可用模型")))
+    ui.click("保存模型"); ui.click("测试连接"); await ui.settle()
+    assert.equal(ui.writes.length, 0); assert.equal(ui.tested.length, 0)
+  } finally { ui.finish() }
+})
+
+test("MM-13: a refresh that still returns retired IDs hides them and auto-replaces a retired selection with MiniMax-M4", async () => {
+  const ui = configuration({ model: retiredModel("MiniMax-M2.7"), discover: async () => minimaxCatalog([minimaxEntry("MiniMax-M4"), minimaxEntry("MiniMax-M3.1-Flash"), minimaxEntry("MiniMax-M3"), ...minimaxRetired.map(minimaxEntry)]) })
+  try {
+    await ui.settle()
+    ui.click("刷新模型列表"); await ui.settle()
+    const options = (ui.find("可用模型").element.props.options as Array<{id:string}>).map(row => row.id)
+    assert.equal(options.some(id => minimaxRetired.includes(id)), false)
+    assert.equal(ui.find("可用模型").element.props.value, "MiniMax-M4")
+    assert.ok(ui.all().some(row => row.element.props.role === "status" && row.name.includes("已替换为下一个可用模型")))
+  } finally { ui.finish() }
+})
+
+test("MM-14: an authoritative minimax catalog hides retired IDs and never backfills seeds", async () => {
+  const ui = configuration({ read: async () => minimaxCatalog([minimaxEntry("MiniMax-M4"), ...minimaxRetired.map(minimaxEntry)]) })
+  try {
+    ui.choose("供应商", "minimax")
+    assert.deepEqual(ui.find("可用模型").element.props.options, [])
+    await ui.settle()
+    assert.deepEqual((ui.find("可用模型").element.props.options as Array<{id:string}>).map(row => row.id), ["MiniMax-M4"])
+  } finally { ui.finish() }
+})
+

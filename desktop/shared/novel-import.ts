@@ -40,7 +40,10 @@ export const importActionSchema=z.discriminatedUnion('type',[
  z.object({type:z.literal('wizard-read-scene-identity'),...mutable,expectedLedgerHash:sceneLedgerHash,identityId:sceneIdentityId,cursor:z.number().int().nonnegative(),limit:z.number().int().min(1).max(50)}).strict(),
  z.object({type:z.literal('wizard-read-scene-source'),...mutable,expectedLedgerHash:sceneLedgerHash,memberKey:sceneLedgerHash,neighbor:z.union([z.literal(-1),z.literal(0),z.literal(1)]),offset:z.number().int().nonnegative(),limit:z.number().int().min(1).max(32768)}).strict(),
  z.object({type:z.literal('current')}).strict(),
- z.object({type:z.literal('choose'),mode:z.enum(['files','folder']).optional(),append:z.boolean().optional()}).strict(),
+ // docs/625: entry+title name a folder already chosen and classified in the 创建作品 dialog (no picker, title from
+ // the dialog). They travel together and never with picker fields.
+ z.object({type:z.literal('choose'),mode:z.enum(['files','folder']).optional(),append:z.boolean().optional(),entry:z.uuid().optional(),title:z.string().trim().min(1).max(100).optional()}).strict()
+  .refine(value=>(value.entry===undefined)===(value.title===undefined)&&(value.entry===undefined||(value.mode===undefined&&value.append===undefined)),'导入来源参数无效'),
  z.object({type:z.literal('read-source'),id:z.uuid(),fileId:z.string().min(1).max(160),offset:z.number().int().nonnegative().optional(),limit:z.number().int().min(1).max(32768).optional()}).strict(),
  z.object({type:z.literal('read-pdf-page'),...mutable,fileId:z.string().min(1).max(160),page:pdfPage,requestId:z.uuid()}).strict(),
  z.object({type:z.literal('cancel-pdf-preview'),id:z.uuid(),requestId:z.uuid()}).strict(),

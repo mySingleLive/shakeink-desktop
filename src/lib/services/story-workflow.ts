@@ -2,11 +2,13 @@ import { randomUUID } from "node:crypto"
 import type { Prisma } from "@/generated/prisma/client"
 import { z } from "zod"
 import { prisma } from "@/lib/db"
+import { isDeferredNovelTitle } from "@/lib/novel-title"
 import { ContentError } from "@/lib/content-errors"
 import { generateJSON } from "@/lib/ai/generate"
 import { countChineseWords } from "@/lib/text"
 import { STORY_PHASES, storyPhaseDefinition, type StoryPhase } from "@/lib/sop/graph"
-import { findEvent, orderedCards, readingCards, resolveTime, worldEvents, type PlanningData } from "@/lib/planning/domain"
+import { findEvent, orderedCards, readingCards, resolveTime, timeCollisions, worldEvents, type PlanningData, type PlanningEvent } from "@/lib/planning/domain"
+import { createCalendarAdapter } from "@/lib/planning/worldline-layout"
 import { normalizeStoryPhase, parseCheckpointKey, phaseIncludes, plotCheckpointKey, staleStoryEdges, storyReachable, storyApprovalsSchema, storyCheckpointsSchema, storyCheckpointSchema, storyRevisionSchema, storyPhaseSchema, PLOT_SUB_KEYS, type PlotSubKey, type StoryArtifact, type StoryPhaseStatus, type StoryPhaseValue, type StoryWorkflowView, type StoryCheckpoint } from "@/lib/story-workflow"
 import { requestHash } from "./content-commit"
 import { ownedStory, readStoryArtifacts, storyJson, storyEvidenceHash, type StoryScope } from "./story-artifacts"
@@ -217,6 +219,14 @@ export async function updateStoryWorkflow(scope: StoryScope, input: z.infer<type
 
 /** 只预装工具参数，不执行创作动作；减少能力较弱模型在目录选择上的空转。 */
 export async function storyToolHints(scope: StoryScope) {
+  const hints = await phaseToolHints(scope)
+  // docs/627: a work still called 未命名作品 gets its title from the author's pick, which can come in any phase; keep the
+  // theme tool primed so the rename is not lost to a tool that is not loaded (seen in the r3 real run, outline phase).
+  if (hints.includes("upsertTheme")) return hints
+  const novel = await prisma.novel.findUnique({ where: { id: scope.novelId }, select: { title: true } }).catch(() => null)
+  return isDeferredNovelTitle(novel?.title) ? [...hints, "upsertTheme"] : hints
+}
+async function phaseToolHints(scope: StoryScope) {
   const view = await getStoryWorkflow(scope)
   const phase = view?.phase
   if (phase === "writing" || phase === "revision") return ["generateStoryChapters", "getStorySources", "getStoryImpact", "requestContentApproval", "reviewWholeNovel", "improveChapterContent"]
@@ -241,18 +251,28 @@ export async function reopenStoryPhase(scope: StoryScope, phase: StoryPhaseValue
 }
 
 /** plot 子键评审材料：worldline=各世界线的事件/时期结构化摘要；narrative=主叙事线卡片树（标题/类型/视角/披露/引用事件标题）。 */
-function plotReviewMaterial(sub: PlotSubKey, graph: Graph): { key: string; title: string; text: string }[] {
+export function plotReviewMaterial(sub: PlotSubKey, graph: Graph): { key: string; title: string; text: string }[] {
   const planning = graph.planning
   if (!planning) return []
   if (sub === "worldline") {
-    return planning.worlds.map(w => ({
-      key: `worldline:${w.id}`, title: w.name,
-      text: [
-        `世界线《${w.name}》`,
-        ...planning.periods.filter(p => p.line === w.id).map(p => `时期：${p.title}`),
-        ...worldEvents(planning, w.id).map(e => `事件：${e.title}（${e.time.kind === "unknown" ? "待定位" : e.time.label || `时点 ${e.time.value}`}${e.ongoing ? "，持续中" : ""}）${e.fact ? `——${e.fact}` : ""}`),
-      ].join("\n"),
-    }))
+    // docs/624 §4: events in resolved time order with their calendar time, and same-moment pairs listed first.
+    const collisions = timeCollisions(planning)
+    return planning.worlds.map(w => {
+      const adapter = createCalendarAdapter(w.calendar)
+      const start = (e: PlanningEvent) => { try { return resolveTime(planning, e).start } catch { return null } }
+      const events = worldEvents(planning, w.id).map(e => ({ e, t: start(e) }))
+        .sort((a, b) => (a.t === null ? 1 : 0) - (b.t === null ? 1 : 0) || (a.t ?? 0) - (b.t ?? 0))
+      const same = collisions.filter(([a]) => a.line === w.id)
+      return {
+        key: `worldline:${w.id}`, title: w.name,
+        text: [
+          `世界线《${w.name}》（事件按时间先后排列）`,
+          ...(same.length ? [`时间相同的事件（共 ${same.length} 处）：${same.slice(0, 10).map(([a, b]) => `“${a.title}”与“${b.title}”`).join("；")}`] : []),
+          ...planning.periods.filter(p => p.line === w.id).map(p => `时期：${p.title}`),
+          ...events.map(({ e, t }) => `事件：${e.title}（${t === null ? "待定位" : adapter.treeTime(t, e.time.precision, false)}${e.time.label ? `；原文：${e.time.label}` : ""}${e.ongoing ? "，持续中" : ""}）${e.fact ? `——${e.fact}` : ""}`),
+        ].join("\n"),
+      }
+    })
   }
   const primary = planning.lines.find(l => l.primary)
   if (!primary) return []
@@ -324,7 +344,7 @@ export async function reviewStoryCheckpoint(scope: StoryScope, key: string, deps
     ...(target ? {} : { checkpoint: view.checkpoints[a.key] }),
   }))
   const coverageNote = sub === "worldline"
-    ? "\n覆盖判断要求（世界线检查点）：全部世界线合计的已确认事件是否足以覆盖故事主干的来龙去脉（硬下限 3 个，是否「足以覆盖」由你按题材判断）；事件可以有待定时间，但不允许全部待定位。评审意见必须说明覆盖判断依据。"
+    ? "\n覆盖判断要求（世界线检查点）：全部世界线合计的已确认事件是否足以覆盖故事主干的来龙去脉（硬下限 3 个，是否「足以覆盖」由你按题材判断）；事件须按时间先后排列：材料开头列出的“时间相同的事件”作为 blocking 问题指出，并建议用 time.anchor+time.offset 排出先后，除非作者已明确说明这些事件同时发生；少量待定位事件可以接受，但不允许全部待定位。评审意见必须说明覆盖判断依据。"
     : sub === "narrative"
       ? "\n覆盖判断要求（叙事线检查点）：主叙事线的实际讲述卡片是否覆盖故事主干（由你判断）；至少一张事件描述卡片应引用世界线事件，证明叙事基于世界线而非凭空编排；卡片可以暂不分配卷章。评审意见必须说明覆盖判断依据。"
       : ""

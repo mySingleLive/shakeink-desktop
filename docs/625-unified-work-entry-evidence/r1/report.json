@@ -1,0 +1,112 @@
+{
+  "label": "r1",
+  "startedAt": "2026-12-09T14:31:16.966Z",
+  "checks": [
+    {
+      "id": "WE-99a",
+      "name": "menu 文件→创建作品 opens the dialog, not the wizard",
+      "pass": true
+    },
+    {
+      "id": "WE-99a",
+      "name": "Cmd+N opens the dialog",
+      "pass": true
+    },
+    {
+      "id": "WE-71",
+      "name": "empty folder: no tag/explanation, title 创建作品",
+      "pass": true
+    },
+    {
+      "id": "WE-93",
+      "name": "one native dialog for the whole flow",
+      "pass": true,
+      "calls93": [
+        {
+          "title": "选择作品文件夹",
+          "properties": [
+            "openDirectory",
+            "createDirectory"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "WE-93",
+      "name": "work created in the chosen folder with the typed title",
+      "pass": true,
+      "title": "雾港来信·验证",
+      "phase": "ready"
+    },
+    {
+      "id": "WE-93",
+      "name": "sidebar shows the new title",
+      "pass": true
+    },
+    {
+      "id": "WE-73/95",
+      "name": "listed work: title 打开作品, name filled, AI hidden, listed text",
+      "pass": true
+    },
+    {
+      "id": "WE-95/122",
+      "name": "no duplicate, row focused, no extra tab",
+      "pass": false,
+      "focusedRow": ""
+    },
+    {
+      "id": "WE-94",
+      "name": "unlisted work folder: 这是玄印写作的作品",
+      "pass": false
+    },
+    {
+      "id": "WE-94",
+      "name": "work is back in the list",
+      "pass": true
+    },
+    {
+      "id": "WE-76",
+      "name": "novel folder: 导入作品, suggested title, counts and EPUB note",
+      "pass": true
+    },
+    {
+      "id": "WE-96",
+      "name": "import wizard opened without a source picker, at 核对来源, titled from the dialog",
+      "pass": false,
+      "dialogCalls": [
+        {
+          "title": "选择作品文件夹",
+          "properties": [
+            "openDirectory",
+            "createDirectory"
+          ]
+        }
+      ],
+      "head": "导入作品\n确认文件\n\n第 2 步，共 22 步\n\n1\n准备\n2\n结构与正文\n3\n角色 · 场景 · 物品\n4\n世界观\n5\n剧情\n6\n校验与完成\n选中的文件\n\n按下列顺序合并。\n\n青崖剑录/人物设定.md\n8 字符 · UTF-8（自动识别） 编码不对？\n青崖剑录/书.epub\n0 字符\n不支持此文件格式\n青崖剑录/正文/第001章.txt\n20 字符 · UTF-8（自动识别） 编码不对？\n青崖剑"
+    },
+    {
+      "id": "WE-97",
+      "name": "image folder: disabled, 不能使用",
+      "pass": true
+    }
+  ],
+  "notExecuted": [],
+  "dialogCalls": [
+    {
+      "case": "WE-93",
+      "calls": [
+        {
+          "title": "选择作品文件夹",
+          "properties": [
+            "openDirectory",
+            "createDirectory"
+          ]
+        }
+      ]
+    }
+  ],
+  "error": "page.waitForFunction: Timeout 30000ms exceeded.\n    at chooseFolder (/Users/dt_flys/Projects/shakeink-desktop/scripts/verify-work-entry-625.mjs:56:138)\n    at async file:///Users/dt_flys/Projects/shakeink-desktop/scripts/verify-work-entry-625.mjs:144:3",
+  "finishedAt": "2026-12-09T14:32:14.067Z",
+  "passed": 10,
+  "failed": 3
+}

@@ -139,7 +139,8 @@ test("SS-06 real business Dialog stays above a still-existing hover card", () =>
   })
   assert.equal(overlap.sameCard, true); assert.equal(overlap.count, 1, "An absent card cannot prove stacking")
   assert.equal(overlap.covered, true, "Modal surface/backdrop must cover the card")
-  await page.getByRole("dialog", { name: "创作向导", exact: true }).waitFor()
+  // docs/625: the sidebar 创建作品 now opens the 创建作品 dialog first (the wizard follows an empty folder).
+  await page.getByRole("dialog", { name: "创建作品", exact: true }).waitFor()
 }))
 
 test("SS-07 entering real row actions clears the card and leaves the menu usable", () => withSidebar(browser, {}, async page => {
@@ -156,4 +157,23 @@ test("SS-07 entering real row actions clears the card and leaves the menu usable
   assert.equal(await page.locator('[role="tooltip"]').count(), 0)
   await page.getByRole("menuitem", { name: "重命名", exact: true }).click()
   await page.getByRole("dialog", { name: "重命名小说", exact: true }).waitFor()
+}))
+
+test("DT-52 暂不起名 + 创作向导 from the sidebar keeps the placeholder out of the prompt", () => withSidebar(browser, {}, async page => {
+  await page.evaluate(() => {
+    // This fixture page is not a secure context, so it lacks crypto.randomUUID (Electron has it); the chat store needs one.
+    if (!crypto.randomUUID) (crypto as any).randomUUID = () => "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (Number(c) ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> Number(c) / 4).toString(16))
+    ;(window as any).sidebarFixture.data["/api/templates/wizard"] = { templates: [], revision: 1 }
+    ;(window as any).sidebarFixture.workEntry.setState({ wizardRequest: { nonce: 1, origin: "sidebar", route: "wizard", title: "未命名作品", target: "3d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a", deferredTitle: true } })
+  })
+  const wizard = page.getByRole("dialog", { name: "创作向导" }); await wizard.waitFor()
+  const ok = wizard.getByRole("button", { name: "确定", exact: true })
+  const box = await ok.boundingBox(), size = page.viewportSize()
+  // The sidebar fixture's viewport is small; the wizard footer can sit below it, so the press goes to the element.
+  if (!box || !size || box.y + box.height > size.height) await ok.evaluate(el => (el as HTMLButtonElement).click()); else await ok.click()
+  await wizard.waitFor({ state: "hidden" })
+  const chat = await page.evaluate(() => { const c = (window as any).sidebarFixture.state().chat; return { draft: c.newConversationPayload?.draft ?? c.draft, title: c.newConversationPayload?.pendingNovelTitle ?? c.pendingNovelTitle } })
+  assert.equal(chat.draft.split("\n")[0], "我想创作一部新小说，请带我一步步完成它。")
+  assert.equal(chat.draft.includes("《未命名作品》"), false)
+  assert.equal(chat.title, "未命名作品")
 }))

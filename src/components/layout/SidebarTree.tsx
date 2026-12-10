@@ -140,6 +140,7 @@ import {
 import { Seal } from "../marketing/seal"
 import { NavigationLabel } from "./NavigationLabel"
 import { ScenarioLibraryDialog, type ScenarioLibrarySession } from "./ScenarioLibraryDialog"
+import { clearRevealRequest, openWorkEntry, takeWizardRequest, useWorkEntryStore, wizardRequestConsumer } from "@/lib/desktop/work-entry"
 import { NAVIGATION_LABELS, NAVIGATION_VIEWS, ROLE_TAGS, ROLE_TONES, NavigationContextMenu, NavigationMenu, NavigationMenuContent, NavigationTransientBoundary, settingTone, useNavigationScroll, useNavigationTransient, type NavigationTone, type NavigationView } from "./sidebar-navigation-state"
 import {
   normalizeCrop,
@@ -1495,7 +1496,16 @@ export function SidebarTree({ user, onToggleSidebar, interactionPaused = false }
   const [titleInput, setTitleInput] = useState("")
   /** 创建作品两步向导（书名 + 创作切入方式） */
   const [createOpen, setCreateOpen] = useState(false)
-  useDesktopCommands({"file.new":()=>setCreateOpen(true),'file.import':()=>requestNovelImport().then(()=>{}),'file.import-folder':()=>requestNovelImport().then(()=>{})})
+  /** docs/625: title and folder token from the 创建作品 dialog, handed to the wizard. */
+  const [createEntry, setCreateEntry] = useState<{ title: string; target: string; deferredTitle?: boolean } | null>(null)
+  const wizardRequest = useWorkEntryStore(state => state.wizardRequest)
+  useEffect(() => {
+    if (!wizardRequest || wizardRequestConsumer(wizardRequest) !== "sidebar") return
+    const request = takeWizardRequest("sidebar")
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- consuming a one-shot store request
+    if (request) { setCreateEntry({ title: request.title, target: request.target, deferredTitle: request.deferredTitle }); setCreateOpen(true) }
+  }, [wizardRequest])
+  useDesktopCommands({"file.new":()=>openWorkEntry("sidebar"),'file.import':()=>requestNovelImport().then(()=>{}),'file.import-folder':()=>requestNovelImport().then(()=>{})})
 
   const { data: novelList, isPending, isError, isFetching, refetch } = useNovelList()
   const novels = novelList?.novels
@@ -1957,6 +1967,35 @@ export function SidebarTree({ user, onToggleSidebar, interactionPaused = false }
   const creating = (kind: "character" | "item" | "foreshadow", novelId: string) => pendingCreates.includes(`${kind}:${novelId}`)
   /** The work row that opened the menu, so dialogs return focus to it. */
   const workRowOf = (novelId: string) => document.querySelector<HTMLElement>(`[data-work-row="${CSS.escape(novelId)}"] .tree-row`)
+  // docs/625: 打开作品 from the 创建作品 dialog shows the work in the works view, expanded and focused.
+  const revealRequest = useWorkEntryStore(state => state.revealRequest)
+  const revealSwitched = useRef<number | null>(null)
+  // Switch to 作品 once per request, then wait for the refreshed list; never pull the author back after that.
+  useEffect(() => {
+    if (!revealRequest || revealSwitched.current === revealRequest.nonce) return
+    revealSwitched.current = revealRequest.nonce
+    const { novelId, nonce } = revealRequest
+    if (view !== "works") chooseView("works")
+    setExpandedByView(previous => previous.works?.[novelId] === true ? previous : { ...previous, works: { ...previous.works, [novelId]: true } })
+    const giveUp = setTimeout(() => clearRevealRequest(nonce), 5000)
+    return () => clearTimeout(giveUp)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per request
+  }, [revealRequest])
+  useEffect(() => {
+    if (!revealRequest) return
+    const { novelId, nonce } = revealRequest
+    if (isError || (novelList && !novelList.novels.some(novel => novel.id === novelId) && novelList.unavailableWorks.some(work => work.novelId === novelId))) { clearRevealRequest(nonce); return }
+    if (view !== "works" || !novels?.some(novel => novel.id === novelId)) return
+    const frame = requestAnimationFrame(() => {
+      const row = workRowOf(novelId)
+      if (!row) return
+      row.scrollIntoView({ block: "nearest" })
+      row.focus({ preventScroll: true })
+      clearRevealRequest(nonce)
+    })
+    return () => cancelAnimationFrame(frame)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the refreshed list arrives
+  }, [revealRequest, novels, novelList, isError, view])
 
   /** Healthy-work menu, shared by … and right-click (docs/609 adds 编辑, create and export items). */
   const novelMenuItems = (novel: NovelSummary) => <>
@@ -2021,7 +2060,7 @@ export function SidebarTree({ user, onToggleSidebar, interactionPaused = false }
       <SidebarWindowControls onToggleSidebar={onToggleSidebar} />
       <div className="sidebar-brand"><span aria-hidden="true"><Seal variant="mark" className="brand-logo size-[30px]" /></span><span className="brand-title">玄印写作</span></div>
       <div className="create-actions">
-        <button type="button" className="create-action" onClick={() => setCreateOpen(true)}><NotebookPen aria-hidden="true" size={18} strokeWidth={1.7} /><NavigationLabel>创建作品</NavigationLabel></button>
+        <button type="button" className="create-action" onClick={() => openWorkEntry("sidebar")}><NotebookPen aria-hidden="true" size={18} strokeWidth={1.7} /><NavigationLabel>创建作品</NavigationLabel></button>
         <button type="button" className="create-action" onClick={()=>void requestNovelImport()}><FileInput aria-hidden="true" size={18} strokeWidth={1.7}/><NavigationLabel>导入作品</NavigationLabel></button>
         <button type="button" className="create-action" onClick={() => useChatStore.getState().requestNewConversation()}><MessageCirclePlus aria-hidden="true" size={18} strokeWidth={1.7} /><NavigationLabel>新对话</NavigationLabel></button>
       </div>
@@ -2435,6 +2474,7 @@ export function SidebarTree({ user, onToggleSidebar, interactionPaused = false }
         open={createOpen}
         onOpenChange={setCreateOpen}
         novels={novels ?? []}
+        entry={createEntry}
       />
 
       <ScenarioLibraryDialog session={scenarioSession} scope={scope} onClose={() => setScenarioSession(null)} fallbackFocus={() => tabRefs.current[view]} />

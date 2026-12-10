@@ -1,0 +1,44 @@
+{
+  "label": "r1",
+  "startedAt": "2026-12-09T21:12:29.334Z",
+  "checks": [
+    {
+      "id": "DT-30",
+      "name": "paper: menu has 暂不起名",
+      "pass": true
+    },
+    {
+      "id": "DT-66",
+      "name": "paper: hovered AI naming item differs from the menu",
+      "pass": true,
+      "item": "oklch(0.267915 0.0197841 none / 0.08)",
+      "menu": "rgb(252, 248, 238)"
+    },
+    {
+      "id": "DT-60",
+      "name": "paper: read-only 暂不起名 with hint and ×, 创建作品 usable",
+      "pass": true,
+      "readonly": "",
+      "label": "作品名称：暂不起名",
+      "value": "",
+      "overlay": "暂不起名\n创作中由 AI 根据主题、设定和剧情起名",
+      "focused": "取消暂不起名",
+      "go": true
+    },
+    {
+      "id": "DT-66",
+      "name": "paper: hovered create-mode item differs from the menu",
+      "pass": true,
+      "item": "oklch(0.267915 0.0197841 none / 0.08)",
+      "menu": "rgb(252, 248, 238)"
+    }
+  ],
+  "observed": [],
+  "notExecuted": [],
+  "turns": [],
+  "dialogCalls": [],
+  "error": "locator.click: Error: strict mode violation: locator('.we-dialog').getByRole('button', { name: '取消' }) resolved to 2 elements:\n    1) <button type=\"button\" class=\"we-undefer\" aria-label=\"取消暂不起名\">…</button> aka getByRole('button', { name: '取消暂不起名' })\n    2) <button tabindex=\"0\" type=\"button\" data-slot=\"button\" class=\"group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 da…>取消</button> aka getByRole('button', { name: '取消', exact: true })\n\nCall log:\n\u001b[2m  - waiting for locator('.we-dialog').getByRole('button', { name: '取消' })\u001b[22m\n\n    at closeEntry (/Users/dt_flys/Projects/shakeink-desktop/scripts/verify-defer-title-627.mjs:52:110)\n    at async file:///Users/dt_flys/Projects/shakeink-desktop/scripts/verify-defer-title-627.mjs:89:66",
+  "finishedAt": "2026-12-09T21:12:41.502Z",
+  "passed": 4,
+  "failed": 0
+}

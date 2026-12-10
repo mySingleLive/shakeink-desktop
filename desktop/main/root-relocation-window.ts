@@ -6,6 +6,9 @@ import {RootRelocationController} from './root-relocation-controller'
 import {rootRelocationPreflight,type RootRelocationPreflight} from './root-relocation-preflight'
 import {executeStartupReset} from './startup-recovery'
 import {prepareSessionDirectory} from './session-directory'
+import {guardProtocolHandler} from './protocol-guard'
+import {createLoadRecovery} from './window-load-recovery'
+import {attachWindowLoadRecovery,askLoadFailure,createWindowDiagnosticsFor,createTestFailureHooks,testLoadFailureChoice} from './window-load-wiring'
 import {staticUiResponse} from './static-ui'
 import type {RootRelocationCommand,RootRelocationNotice} from '../shared/root-relocation'
 import type {BrandFamily} from '../shared/brand-names'
@@ -42,7 +45,12 @@ async function openRestrictedWindow(bootstrap:string,entry:{mode:'lost'|'blocked
   let allowed=false;try{allowed=['shakeink:','data:','blob:','devtools:'].includes(new URL(details.url).protocol)}catch{}
   callback({cancel:!allowed})
  })
- isolated.protocol.handle('shakeink',request=>staticUiResponse(request,join(app.getAppPath(),'out')))
+ const diagnostics=createWindowDiagnosticsFor(process.env.SHAKEINK_TEST_ROOT??null)
+ const recordDiagnostic=(event:string,failure?:{role?:string;kind?:string;code?:number;description?:string;pathShape?:string;reason?:string;exitCode?:number})=>{try{void diagnostics.record({event,...(failure??{})})}catch{}}
+ const testFailureHooks=createTestFailureHooks()
+ const guardedRelocation=guardProtocolHandler(request=>staticUiResponse(request,join(app.getAppPath(),'out')),(error,shape)=>recordDiagnostic('handler-error',{role:'relocation',kind:'handler-error',description:'PROTOCOL_HANDLER_ERROR',pathShape:shape}))
+ const guardedFailureRelocation=guardProtocolHandler(()=>{throw new Error('SHAKEINK_TEST_WINDOW_LOAD_FAILURE')},(error,shape)=>recordDiagnostic('handler-error',{role:'relocation',kind:'handler-error',description:'PROTOCOL_HANDLER_ERROR',pathShape:shape}))
+ isolated.protocol.handle('shakeink',request=>{if(testFailureHooks.outer(request.url))throw new Error('SHAKEINK_TEST_WINDOW_LOAD_FAILURE');if(testFailureHooks.inner(request.url))return guardedFailureRelocation(request);return guardedRelocation(request)})
  const theme=nativeTheme.shouldUseDarkColors?'ink':'paper'
  syncNativeThemeSource(nativeTheme,theme)
  const nativeAppearance=nativeWindowAppearance(theme,nativeTheme.shouldUseDarkColors)
@@ -112,6 +120,9 @@ async function openRestrictedWindow(bootstrap:string,entry:{mode:'lost'|'blocked
   if(loaded&&mainFrame!==false&&sameDocument!==true){ownerAlive=false;prompts.cancelAll({force:true});close()}
  })
  owned.webContents.on('render-process-gone',()=>{ownerAlive=false;prompts.cancelAll({force:true});close()})
+ // docs/623：辅助窗口不自动重载（其控制器把新文档视为属主失效并关闭）；只记录 + 原生对话框
+ const recovery=createLoadRecovery({role:'relocation',ask:()=>askLoadFailure('relocation',owned,testLoadFailureChoice()),reopen:()=>{},quit:()=>{close()},record:recordDiagnostic,shouldSkip:()=>exiting||closeFlight!==null})
+ attachWindowLoadRecovery(owned,recovery)
  owned.on('close',event=>{if(!exiting){event.preventDefault();close()}})
  const unsubscribe=controller.subscribe(()=>{if(ownerAlive&&!owned.isDestroyed()){owned.setTitle(title());owned.webContents.send('desktop:relocation-event',state())}})
  owned.on('closed',()=>{ownerAlive=false;prompts.cancelAll({force:true});unsubscribe();current=null;if(!exiting)close()})
@@ -137,7 +148,7 @@ async function openRestrictedWindow(bootstrap:string,entry:{mode:'lost'|'blocked
  owned.once('ready-to-show',()=>{if(!exiting&&!owned.isDestroyed())owned.show()})
  // Reserve owner synchronously before load/ready/close callbacks can run.
  const started=controller.start(owner);void started.catch(()=>{})
- await owned.loadURL('shakeink://app/');loaded=true
+ try{await owned.loadURL('shakeink://app/');loaded=true}catch(error){await recovery.fail({role:'relocation',kind:'load-url-rejected',code:(error as {code?:number}).code,description:'LOAD_URL_REJECTED',pathShape:'doc'})}
  await started
 }
 export async function launchRootRelocation(bootstrap:string,_initial:RootRelocationPreflight,recovery?:StartupRecoveryWindowInput):Promise<void>{

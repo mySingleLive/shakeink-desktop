@@ -1,3 +1,4 @@
+import { isDeferredNovelTitle } from "@/lib/novel-title"
 import { renderSceneDetails, renderSceneDirectory, renderSceneContext, selectedSceneIds } from "@/lib/scene-context"
 import { sceneFactions } from "@/lib/services/scene"
 import { planningSchema } from "@/lib/planning/domain"
@@ -89,6 +90,25 @@ export function renderTheme(theme: Theme): string {
     `- 核心卖点：${theme.sellingPoints}`,
     `- 目标受众：${theme.targetAudience}`,
     `- 参考案例：${theme.referenceCases}`,
+  ].join("\n")
+}
+
+/**
+ * docs/627 书名待定：作品还叫「未命名作品」/「未命名作品 N」时（暂不起名，或向导里书名留空），由 AI 在创作中提出书名候选、
+ * 作者选定后才改名。带日期的对话占位名不在此列（对话建书保持原流程）。
+ */
+export function renderTitlePendingNotice(title: string | null | undefined): string {
+  if (!isDeferredNovelTitle(title)) return ""
+  const current = title!.trim()
+  return [
+    "",
+    "## 书名待定",
+    `作品还没有正式书名（当前为占位名「${current}」），需要你在创作中帮作者起名。`,
+    "1. 等主题、主要设定、世界观和主线剧情大体成形后再起名，不要在刚开始时就起。时机到了，主动调用 askUserQuestion 给出 3 个书名候选，每个选项写成「书名——一句理由」。面板自带自由输入框，作者可以填自己的书名；不要另加「自己填写」之类的选项。",
+    `2. 作者选定之前，所有 upsertTheme 的 title 都原样填「${current}」，不要自行改名。创作向导模板里的主题标题不是书名。`,
+    "3. 作者选定后，调用 upsertTheme：其他字段按当前主题原样回填，只改 title，并传 titleConfirmed: true。",
+    "4. 已经问过、作者还没回答时不要重复询问；作者说暂时不想定，就等主线剧情推进后再问一次。",
+    "5. 作者选定后的这一轮就要完成改名，不要只在回复里说「先保存书名」；upsertTheme 不在当前可用工具中时，先按工具加载说明启用它。",
   ].join("\n")
 }
 

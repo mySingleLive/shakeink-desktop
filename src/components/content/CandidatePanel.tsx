@@ -195,9 +195,9 @@ export function CandidatePanel({ novelId, refId, chapterId }: ContentPanelProps)
       </div>
 
       {hardChecks.length > 0 && (
-        <div className="shrink-0 border-b bg-destructive/6 px-4 py-2">
+        <div className="shrink-0 border-b bg-warning/6 px-4 py-2">
           {hardChecks.map((check, index) => (
-            <p key={index} className="text-[12px] text-destructive">⚠ {check.message}</p>
+            <p key={index} className="text-[12px] text-warning">⚠ {check.message}</p>
           ))}
         </div>
       )}

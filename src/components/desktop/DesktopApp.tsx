@@ -36,6 +36,8 @@ import {WorkLeasePendingDialog} from "./WorkLeasePendingDialog"
 import {OnboardingController} from "./OnboardingController"
 import {modelOnboardingNeeded,onboardingCanShow} from "@/lib/desktop/onboarding-flow"
 import {NovelImportDialog} from './NovelImportDialog'
+import {WorkEntryDialog} from './WorkEntryDialog'
+import {observeWorkEntryTargets} from '@/lib/desktop/work-entry'
 import {NovelImportSourcePickerDialog} from './NovelImportSourcePickerDialog'
 import {useNovelImportSourcePickerStore} from '@/lib/desktop/novel-import-source-picker'
 import {DesktopPromptHost,type PromptHostBridge} from './DesktopPromptHost'
@@ -190,6 +192,9 @@ export default function DesktopApp() {
     document.documentElement.style.setProperty("--desktop-body-line-height", String(appearance.lineHeight))
     document.documentElement.style.setProperty("--font-ui", desktopFontFamily(appearance.uiFont))
   }, [bootstrap, setTheme])
+  // docs/625 R1-4: revoke a 创建作品 folder token once its pending creation is abandoned. Declared after the existing
+  // effects so their order stays the same.
+  useEffect(()=>observeWorkEntryTargets(),[])
   // Same element and key in every branch so a pending prompt survives the loading → workbench switch.
   const promptHost=<DesktopPromptHost key="desktop-prompts" bridge={desktopPromptBridge()} onOpenChange={promptChanged}/>
   const leaseDialog=<WorkLeasePendingDialog key="work-lease-pending" open={leasePending&&!promptOpen}/>
@@ -201,6 +206,7 @@ export default function DesktopApp() {
   return <>{promptHost}{leaseDialog}<DesktopCommandController /><DesktopNavigation />
    <div inert={leasePending} className="contents"><DashboardShell user={{ id: "local-author", name: profile.penName, email: profile.email, avatarUrl: profile.avatarAssetId ? `shakeink://asset/global/${profile.avatarAssetId}` : undefined }} /></div>
    <WindowsMenuControl /><TemplateManagementDialog open={normalDialogs&&templatesOpen} onOpenChange={setTemplatesOpen}/><SettingsDialog open={normalDialogs&&settingsOpen} onOpenChange={setSettingsOpen} initialSection={settingsSection} />
+   <WorkEntryDialog suspended={!normalDialogs||settingsOpen||closing}/>
    <NovelImportDialog suspended={!normalDialogs||settingsOpen||closing||importSourcePickerOpen}/>
    <NovelImportSourcePickerDialog suspended={!normalDialogs||settingsOpen||closing}/>
    {!closing&&<ImportImageQueue/>}

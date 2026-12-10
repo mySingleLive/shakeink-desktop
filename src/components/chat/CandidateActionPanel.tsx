@@ -235,7 +235,7 @@ export function CandidateActionPanel({ novelId, conversationId, onLayout }: { no
       </div>
 
       {hard.length > 0 && (
-        <div className="border-b border-border px-3.5 py-1.5 text-[12px] text-destructive">⚠ {hard.map((c) => c.message).join("；")}</div>
+        <div className="border-b border-border px-3.5 py-1.5 text-[12px] text-warning">⚠ {hard.map((c) => c.message).join("；")}</div>
       )}
       {hard.length === 0 && soft.length > 0 && (
         <div className="border-b border-border px-3.5 py-1.5 text-[12px] text-muted-foreground">△ {soft.map((c) => c.message).join("；")}</div>
@@ -244,7 +244,7 @@ export function CandidateActionPanel({ novelId, conversationId, onLayout }: { no
       {detailQuery.isLoading && <p className="px-3.5 py-3 text-[12.5px] text-muted-foreground">正在读取候选状态…</p>}
       {detailQuery.isError && (
         <div className="flex items-center gap-2 px-3.5 py-3 text-[12.5px]">
-          <p role="alert" className="text-destructive">{detailQuery.error.message}</p>
+          <p role="alert" className="text-muted-foreground">{detailQuery.error.message}</p>
           <button type="button" className="rounded-inner border border-input px-2 py-0.5 text-xs" onClick={() => void detailQuery.refetch()}>重新读取</button>
         </div>
       )}
@@ -301,7 +301,7 @@ export function CandidateActionPanel({ novelId, conversationId, onLayout }: { no
                       <span className="min-w-0 flex-1 leading-relaxed">
                         {busy === row.testid ? "正在执行…" : row.text}
                         {row.sub && (
-                          <span className={cn("mt-0.5 block text-xs", row.tone === "err" ? "text-destructive" : row.tone === "strong" ? "text-primary" : "text-muted-foreground")}>
+                          <span className={cn("mt-0.5 block text-xs", row.tone === "err" ? "text-muted-foreground" : row.tone === "strong" ? "text-primary" : "text-muted-foreground")}>
                             {row.sub}
                           </span>
                         )}
@@ -316,7 +316,7 @@ export function CandidateActionPanel({ novelId, conversationId, onLayout }: { no
         </div>
       )}
 
-      {actionError && <p role="alert" className="border-t border-border px-3.5 py-1.5 text-[12px] text-destructive">{actionError}</p>}
+      {actionError && <p role="alert" className="border-t border-border px-3.5 py-1.5 text-[12px] text-muted-foreground">{actionError}</p>}
       <div className="border-t border-border px-3.5 py-1.5 text-[11px] text-muted-foreground">
         选项即点即执行 · Esc 或 ✕ 返回输入框 · 右侧预览可对照全文
       </div>

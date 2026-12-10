@@ -6,6 +6,11 @@ import { prisma } from "@/lib/db";
 import { ContentError } from "@/lib/content-errors";
 import {
   applyPlanningOperations,
+  assertChronology,
+  findEvent,
+  PlanningError,
+  worldEvents,
+  resolveTime,
   cardSchema,
   chapterProjection,
   operationSchema,
@@ -14,6 +19,7 @@ import {
   type PlanningData,
   type PlanningOperation,
 } from "@/lib/planning/domain";
+import { createCalendarAdapter } from "@/lib/planning/worldline-layout";
 import {
   commitChapterRevisionInTransaction,
   lockContentOperation,
@@ -381,7 +387,8 @@ async function commitPlanning(
   };
   return transaction ? run(transaction) : prisma.$transaction(run, { timeout: 30000 });
 }
-export async function mutatePlanning(scope: StoryScope, raw: unknown) {
+/** docs/624 §3: the AI proposal and apply paths require explicit, distinct event times; manual edits do not. */
+export async function mutatePlanning(scope: StoryScope, raw: unknown, options: { chronology?: boolean } = {}) {
   const input = planningMutationSchema.parse(raw);
   return commitPlanning(
     scope,
@@ -403,14 +410,40 @@ export async function mutatePlanning(scope: StoryScope, raw: unknown) {
               400,
             );
         }
-      return applyPlanningOperations(
-        old,
-        input.operations,
-        input.expectedVersion,
-      );
+      const build = () => applyPlanningOperations(old, input.operations, input.expectedVersion);
+      return options.chronology ? assertChronology(old, build) : build();
     },
     input,
   );
+}
+
+/** docs/624 §3: the proposal receipt lists each added/moved event with its rank on its line and its calendar time. */
+function proposalTimeline(before: PlanningData, after: PlanningData) {
+  const when = (data: PlanningData, e: PlanningData["events"][number]) => {
+    try {
+      return resolveTime(data, e).start;
+    } catch {
+      return null;
+    }
+  };
+  const rows: { line: string; order: number; id: string; title: string; time: string; start: number }[] = [];
+  for (const world of after.worlds) {
+    // docs/624 C2: the rank counts the fork's frozen history too; only live events are listed.
+    const placed = worldEvents(after, world.id)
+      .map((e) => ({ e, start: when(after, e) }))
+      .filter((x): x is { e: (typeof x)["e"]; start: number } => x.start !== null)
+      .sort((a, b) => a.start - b.start);
+    const adapter = createCalendarAdapter(world.calendar);
+    const frozen = new Set((world.fork?.events ?? []).map((e) => e.id));
+    placed.forEach(({ e, start }, i) => {
+      if (frozen.has(e.id)) return;
+      const prior = findEvent(before, e.line, e.id);
+      if (prior && JSON.stringify(prior.time) === JSON.stringify(e.time) && when(before, prior) === start) return;
+      rows.push({ line: world.id, order: i + 1, id: e.id, title: e.title, time: adapter.treeTime(start, "hour", false), start });
+    });
+  }
+  // Rows are already grouped by worldline in world order and sorted by start within each line.
+  return rows.map(({ start: _start, ...row }) => row);
 }
 
 /**
@@ -564,16 +597,16 @@ export async function proposePlanning(scope: StoryScope, raw: unknown) {
     });
     if (prior && requestHash(prior.snapshot) !== requestHash(input))
       throw new ContentError("OPERATION_CONFLICT", "建议编号已用于不同内容");
-    let proposalRowId = prior?.id;
+    let proposalRowId = prior?.id,
+      timeline: ReturnType<typeof proposalTimeline> | undefined;
     if (!prior) {
       const current = await getPlanning(scope, db);
       if (current.version !== input.expectedVersion)
         throw new ContentError("VERSION_CONFLICT", "规划已变化，请重新查询");
-      const next = applyPlanningOperations(
-        current.data,
-        input.operations,
-        current.version,
+      const next = assertChronology(current.data, () =>
+        applyPlanningOperations(current.data, input.operations, current.version),
       );
+      timeline = proposalTimeline(current.data, next);
       await validateReferences(db, scope, next);
       const created = await db.contentVersion.create({
         data: {
@@ -591,8 +624,9 @@ export async function proposePlanning(scope: StoryScope, raw: unknown) {
       id: proposalRowId,
       expectedVersion: input.expectedVersion,
       operations: input.operations,
+      ...(timeline?.length ? { timeline } : {}),
       // 对话内采用闭环：不要把确认推给面板操作（2026-09-25 作者反馈的断流问题）
-      message: `规划建议已保存为候选（提案ID=${proposalRowId}），当前规划未改变。立即用 askUserQuestion 列出要点请作者确认（选项如：采用这份提案 / 需要调整）；作者明确同意后调用 applyNovelPlanningProposal 落入作品并继续后续挂载，不要把确认推给面板操作。`,
+      message: `规划建议已保存为候选（提案ID=${proposalRowId}），当前规划未改变。${timeline?.length ? "timeline 是新增/改动事件换算后的时间与同线名次，确认时按此顺序列给作者。" : ""}立即用 askUserQuestion 列出要点请作者确认（选项如：采用这份提案 / 需要调整）；作者明确同意后调用 applyNovelPlanningProposal 落入作品并继续后续挂载，不要把确认推给面板操作。`,
     };
   });
 }
@@ -623,7 +657,14 @@ export async function applyPlanningProposal(scope: StoryScope, id: string) {
   });
   if (!proposal)
     throw new ContentError("PROPOSAL_NOT_FOUND", "建议不存在", 404);
-  return mutatePlanning(scope, proposal.snapshot);
+  try {
+    return await mutatePlanning(scope, proposal.snapshot, { chronology: true });
+  } catch (error) {
+    // docs/624 P13: a candidate saved before the check (or by an older build) cannot be adopted as is.
+    if (error instanceof PlanningError && error.code === "PLANNING_CHRONOLOGY")
+      throw new PlanningError(error.code, `该提案不能采用，请让 AI 按以下要求重新提出。${error.message}`);
+    throw error;
+  }
 }
 
 /** 提案涉及的线索引摘要（AI 引用与作者确认用）：集合名 + 标题/名称/ID。 */
