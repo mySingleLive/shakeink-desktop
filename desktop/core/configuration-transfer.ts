@@ -47,7 +47,7 @@ const portableSettingsSchema=settingsSchema.extend({
  general:generalSettingsInputSchema.omit({defaultParent:true}).transform(({restoreSession})=>({restoreSession})),
  user:settingsSchema.shape.user.omit({avatarAssetId:true}),
  shortcuts:settingsSchema.shape.shortcuts.extend({darwin:namespaceSchema,win32:namespaceSchema}),
-})
+}).omit({creationWizard:true})
 const modelPaths:ModelSelectionPath[]=["/agent/textModelId","/agent/reviewModelId","/agent/imageModelId"]
 const fileSchema=z.object({
  format:z.enum(["xuanxiang-settings","shakeink-settings"]),version:z.literal(1),exportedAt:z.iso.datetime(),
@@ -71,7 +71,7 @@ function checkedSnapshot(current:ConfigurationSnapshot):ConfigurationSnapshot{
  if(!parsed.success||new Set(parsed.data.models.map(model=>model.id)).size!==parsed.data.models.length)return fail("INVALID_SNAPSHOT")
  return parsed.data
 }
-const excluded=Object.freeze(["general.defaultParent","dataRoot","user.avatarAssetId","models.endpoint","models.apiKey","models.encryptedKey","models.keyMask","models.authRevision","models.enabled"])
+const excluded=Object.freeze(["general.defaultParent","dataRoot","user.avatarAssetId","creationWizard.customTags","models.endpoint","models.apiKey","models.encryptedKey","models.keyMask","models.authRevision","models.enabled"])
 const choicesSchema=z.object({
  selectedPaths:z.array(z.string().max(600)).max(11000),
  modelBindings:z.object({"/agent/textModelId":z.string().max(200).nullable().optional(),"/agent/reviewModelId":z.string().max(200).nullable().optional(),"/agent/imageModelId":z.string().max(200).nullable().optional()}).strict().optional(),
@@ -138,9 +138,9 @@ function writeChange(settings:Settings,change:InternalChange,value:unknown):void
 export function exportConfiguration(current:ConfigurationSnapshot):string{
  const parsed=settingsSchema.safeParse(current.settings)
  if(!parsed.success)return fail("INVALID_SNAPSHOT")
- const {defaultParent:_path,...general}=parsed.data.general,{avatarAssetId:_avatar,...user}=parsed.data.user
+ const {defaultParent:_path,...general}=parsed.data.general,{avatarAssetId:_avatar,...user}=parsed.data.user,{creationWizard:_tags,...portable}=parsed.data
  const references=current.models.map(model=>({id:model.id,name:model.name,provider:model.provider,...(model.providerName===undefined?{}:{providerName:model.providerName}),protocol:model.protocol,modelId:model.modelId,kind:model.kind}))
- const file=fileSchema.safeParse({format:"shakeink-settings",version:1,exportedAt:new Date().toISOString(),settings:{...parsed.data,general,user},modelReferences:references})
+ const file=fileSchema.safeParse({format:"shakeink-settings",version:1,exportedAt:new Date().toISOString(),settings:{...portable,general,user},modelReferences:references})
  if(!file.success)return fail("INVALID_SCHEMA")
  const text=JSON.stringify(file.data,null,2)+"\n"
  if(Buffer.byteLength(text,"utf8")>MAX_CONFIGURATION_BYTES)return fail("CONFIG_TOO_LARGE")

@@ -5717,958 +5717,958 @@
         "CC-40/41（《诡秘之主》第一卷开发构建真实运行、截图与读回）未执行，需要可用模型账户"
       ]
     },
-  {
-    "id": "SD-01",
-    "requirement": "导入作品在任何条件和进度下都允许停止导入并删除这次导入（用户 2026-11-12，附截图：第 22 步已暂停，无法保存、停止或删除）；保存已开始时，作品已写入则只删导入草稿、保留作品，保存未完成则清理本次导入在目标目录写入的半成品；第 22 步继续保存不再索取发送正文授权；.DS_Store 不使目录视为非空",
-    "source": [
-     "docs/560-import-stop-after-save-plan.md",
-     "docs/560-import-stop-after-save-plan-review.md",
-     "docs/561-import-stop-after-save-cases.md",
-     "docs/562-import-stop-after-save-cases-review.md",
-     "docs/563-import-stop-after-save-code-review.md",
-     "docs/564-import-stop-after-save-summary.md"
-    ],
-    "implementation": [
-     "desktop/main/novel-import.ts",
-     "desktop/main/index.ts",
-     "desktop/shared/novel-import.ts",
-     "desktop/service/workspaces.ts",
-     "desktop/service/work-creation-reservations.ts",
-     "desktop/service/novel-import-discard.ts",
-     "desktop/service/index.ts",
-     "src/lib/desktop/novel-import.ts",
-     "src/components/desktop/NovelImportWizard.tsx",
-     "src/components/desktop/NovelImportDialog.tsx"
-    ],
-    "testIds": [
-     "tests/unit/novel-import-stop-after-save.test.ts SD-01..SD-19b, SD-50u, SD-50e",
-     "tests/integration/novel-import-discard.test.ts SD-20..SD-33b",
-     "tests/unit/novel-import-integration.test.ts SD-31, SD-35",
-     "tests/unit/novel-import-close-confirmation.test.ts SD-34, NICC-02",
-     "tests/unit/novel-import-abandon.test.ts IA-12a",
-     "tests/browser/novel-import-wizard.test.ts SD-40..SD-47c",
-     "tests/browser/novel-import-abandon.test.ts IA-B08b, NICC-B13",
-     "scripts/verify-import-stop-after-save.mjs SD-13r, SD-43r, SD-50..SD-52b"
-    ],
-    "status": "implemented-verified-real-target-macos",
-    "verificationKind": {
-     "单元·控制器夹具": [
-      "SD-01..SD-19b",
-      "SD-50u",
-      "SD-50e",
-      "SD-34"
-     ],
-     "集成·真实 Workspaces/PGlite": [
-      "SD-20..SD-33b"
-     ],
-     "单元·worker 真实回调与主进程接线": [
-      "SD-31",
-      "SD-35（接线以 AST 抽取验证，非端到端）"
-     ],
-     "界面·夹具": [
-      "SD-40..SD-47c",
-      "IA-B08b",
-      "NICC-B13"
-     ],
-     "真实目标系统（macOS 构建版，隔离数据根，仅拷贝、无模型）": [
-      "SD-13r",
-      "SD-50u",
-      "SD-50a",
-      "SD-50",
-      "SD-43r",
-      "SD-51",
-      "SD-52a",
-      "SD-52",
-      "SD-52b"
-     ],
-     "未执行": [
-      "Windows 原生验收",
-      "签名安装包",
-      "用户真实草稿（未改动，仅只读核对）"
-     ]
+    {
+      "id": "SD-01",
+      "requirement": "导入作品在任何条件和进度下都允许停止导入并删除这次导入（用户 2026-11-12，附截图：第 22 步已暂停，无法保存、停止或删除）；保存已开始时，作品已写入则只删导入草稿、保留作品，保存未完成则清理本次导入在目标目录写入的半成品；第 22 步继续保存不再索取发送正文授权；.DS_Store 不使目录视为非空",
+      "source": [
+        "docs/560-import-stop-after-save-plan.md",
+        "docs/560-import-stop-after-save-plan-review.md",
+        "docs/561-import-stop-after-save-cases.md",
+        "docs/562-import-stop-after-save-cases-review.md",
+        "docs/563-import-stop-after-save-code-review.md",
+        "docs/564-import-stop-after-save-summary.md"
+      ],
+      "implementation": [
+        "desktop/main/novel-import.ts",
+        "desktop/main/index.ts",
+        "desktop/shared/novel-import.ts",
+        "desktop/service/workspaces.ts",
+        "desktop/service/work-creation-reservations.ts",
+        "desktop/service/novel-import-discard.ts",
+        "desktop/service/index.ts",
+        "src/lib/desktop/novel-import.ts",
+        "src/components/desktop/NovelImportWizard.tsx",
+        "src/components/desktop/NovelImportDialog.tsx"
+      ],
+      "testIds": [
+        "tests/unit/novel-import-stop-after-save.test.ts SD-01..SD-19b, SD-50u, SD-50e",
+        "tests/integration/novel-import-discard.test.ts SD-20..SD-33b",
+        "tests/unit/novel-import-integration.test.ts SD-31, SD-35",
+        "tests/unit/novel-import-close-confirmation.test.ts SD-34, NICC-02",
+        "tests/unit/novel-import-abandon.test.ts IA-12a",
+        "tests/browser/novel-import-wizard.test.ts SD-40..SD-47c",
+        "tests/browser/novel-import-abandon.test.ts IA-B08b, NICC-B13",
+        "scripts/verify-import-stop-after-save.mjs SD-13r, SD-43r, SD-50..SD-52b"
+      ],
+      "status": "implemented-verified-real-target-macos",
+      "verificationKind": {
+        "单元·控制器夹具": [
+          "SD-01..SD-19b",
+          "SD-50u",
+          "SD-50e",
+          "SD-34"
+        ],
+        "集成·真实 Workspaces/PGlite": [
+          "SD-20..SD-33b"
+        ],
+        "单元·worker 真实回调与主进程接线": [
+          "SD-31",
+          "SD-35（接线以 AST 抽取验证，非端到端）"
+        ],
+        "界面·夹具": [
+          "SD-40..SD-47c",
+          "IA-B08b",
+          "NICC-B13"
+        ],
+        "真实目标系统（macOS 构建版，隔离数据根，仅拷贝、无模型）": [
+          "SD-13r",
+          "SD-50u",
+          "SD-50a",
+          "SD-50",
+          "SD-43r",
+          "SD-51",
+          "SD-52a",
+          "SD-52",
+          "SD-52b"
+        ],
+        "未执行": [
+          "Windows 原生验收",
+          "签名安装包",
+          "用户真实草稿（未改动，仅只读核对）"
+        ]
+      },
+      "evidence": [
+        "docs/560-import-stop-after-save-evidence/real-target-report.json",
+        "docs/560-import-stop-after-save-evidence/real-step22-paused.png",
+        "docs/560-import-stop-after-save-evidence/real-step22-stop-confirm.png",
+        "docs/560-import-stop-after-save-evidence/real-step22-completed.png"
+      ]
     },
-    "evidence": [
-     "docs/560-import-stop-after-save-evidence/real-target-report.json",
-     "docs/560-import-stop-after-save-evidence/real-step22-paused.png",
-     "docs/560-import-stop-after-save-evidence/real-step22-stop-confirm.png",
-     "docs/560-import-stop-after-save-evidence/real-step22-completed.png"
-    ]
-  },
-  {
-    "id": "NI-20",
-    "requirement": "删除作品后重新导入同一小说，选择原来已清空的保存目录时不再报“保存目录不能与来源或应用目录重叠”（用户 2026-11-11）；导入或新建作品时，所选目录为空或不含本项目作品存储文件，即使以前用过/导入过，也允许继续使用",
-    "source": [
-      "docs/567-reused-empty-import-target-plan.md",
-      "docs/567-reused-empty-import-target-plan-review.md",
-      "docs/568-reused-empty-import-target-cases.md",
-      "docs/568-reused-empty-import-target-cases-review.md",
-      "docs/569-reused-empty-import-target-code-review.md"
-    ],
-    "implementation": [
-      "desktop/service/workspaces.ts",
-      "desktop/service/conversation-runtime.ts",
-      "desktop/service/local-response.ts",
-      "desktop/service/index.ts",
-      "scripts/verify-reused-import-target.mjs"
-    ],
-    "testIds": [
-      "568-RT-01..RT-23",
-      "tests/unit/reused-import-target.test.ts",
-      "567-3R LR-01..LR-08",
-      "tests/unit/service-local-response-release.test.ts",
-      "568-RT-R1/RT-R2（真实目标）"
-    ],
-    "verificationKind": "NOVEL_IMPORT_TARGETED",
-    "status": "implemented-targeted-verified-real-target-met",
-    "evidence": [
-      "tests/unit/reused-import-target.test.ts 22/22 通过（修复前 RT-11 复现原报错）",
-      "tests/unit/service-local-response-release.test.ts 8/8 通过（LR-07 对改前 start() 失败）",
-      "docs/567-reused-empty-import-target-evidence/real-target-report.json（构建版应用、隔离数据根、仅复制正文无模型：导入→侧边栏删除→未清空仍报重叠→清空后接受→再次导入保存成功、列表仅一部作品→重启后 1 部作品 0 异常；6/6 PASS）",
-      "docs/567-reused-empty-import-target-evidence/rt-r2-not-emptied-refused.png、rt-r1-emptied-accepted.png、rt-r1-after-reimport.png",
-      "/private/tmp/shakeink-reuse-567/full-4.txt（全量 npm test 4856 项，42 项失败均在修复前基线失败集合内，无新增）"
-    ],
-    "verificationLimits": [
-      "目录预留记录不删除；只调整受保护目录判定",
-      "普通删除后清空目录再新建作品时，旧作品记录从列表移除并删除其关联对话（用户 2026-11-11 选择）",
-      "用户手动清空仍在使用的作品目录后，该目录也可被新作品使用，旧记录随之移除",
-      "本地服务只对非流式响应提前读完正文；对话/生成等流式响应生命周期不变",
-      "失败的全量用例与修复前基线相同（docs/569 记录）；LP-29、NI-LB07 为负载敏感用例，单独运行通过",
-      "未读取正文的响应占用请求名额直到关闭服务（早于本项，docs/569 3R 中1，待用户决定）"
-    ]
-  },
-  {
-    "id": "WL-586",
-    "requirement": "世界线事件表视图中时间轴标签不应只显示到年，应根据时间轴缩放程度显示到年、月、日、上午/下午或时分（用户 2026-11-18）；缩放改为按时间拉伸（用户同日选择）",
-    "source": [
-      "docs/586-worldline-table-rail-precision-plan.md"
-    ],
-    "implementation": [
-      "src/lib/planning/worldline-layout.ts",
-      "src/components/content/planning/worldline/EventTable.tsx",
-      "src/components/content/planning/worldline/WorldlineToolbar.tsx",
-      "src/components/content/planning/worldline/worldline.module.css",
-      "src/components/content/planning/PlanningWorkspace.tsx"
-    ],
-    "testIds": [
-      "586-RL-01..RL-07",
-      "tests/unit/worldline-layout.test.ts",
-      "586-RL-B1..RL-B5",
-      "tests/browser/planning-worldline-table-rail.test.ts",
-      "WU-19c/WU-19j/WU-45/WU-47b/CP-08（迁移）",
-      "586-E 层 rail-586（真实目标）"
-    ],
-    "verificationKind": "WORLDLINE_TARGETED",
-    "status": "implemented-targeted-verified-real-target-met",
-    "evidence": [
-      "tests/unit/worldline-layout.test.ts 52/52 通过",
-      "tests/browser/planning-worldline-table-rail.test.ts 5/5，planning-worldline-table-scale 与 canvas 合计 24/24 通过",
-      "世界线与卡片菜单浏览器用例 138 项中仅 CM-02/03/06/10 失败，改前 HEAD 同样失败",
-      "全量 npm test 4997 项、43 项失败；失败文件在改前 HEAD（链接生成的 Prisma 客户端后）同样失败，无新增",
-      "~/shakeink-test-roots/worldline-ui-583-evidence/rail-586/<label>/result.json 与截图（构建版应用、隔离根、两份《诡秘之主》第 1 卷导入、无模型调用）：复位为上下午档，放大到时分、缩小到年，档位单调，主段相邻可见标签不重复，年档只剩年徽章，正常退出"
-    ],
-    "verificationLimits": [
-      "档位按整张表统一按 k 选；圆点仍按段内首尾线性插值，实际密度与 k 有偏差（docs/586 已知取舍）",
-      "单个时间间隔拉伸封顶 240px",
-      "一次渲染前多次 Ctrl + 滚轮越过边界可能留下滚动锚点（改前已存在，未处理）",
-      "窄栏 5 位以上年份的月档文字约超出 4px"
-    ]
-  },
-  {
-    "id": "WL-587",
-    "requirement": "导入作品的世界线需补齐事件层次（有关联的事件归到同一父事件下）、事件类型与重要度（用户 2026-11-18，以《诡秘之主》第 1 卷、只选世界线验证）",
-    "source": [
-      "docs/587-worldline-import-hierarchy-plan.md",
-      "docs/587-worldline-import-hierarchy-plan-review.md",
-      "docs/587-worldline-import-hierarchy-code-review.md"
-    ],
-    "implementation": [
-      "desktop/core/novel-import-wizard-grouping.ts",
-      "desktop/main/novel-import.ts",
-      "desktop/service/novel-import-ai.ts",
-      "desktop/core/novel-import-ai-payload.ts",
-      "desktop/service/novel-import-publish.ts",
-      "desktop/core/novel-import-semantics.ts",
-      "desktop/core/novel-import-wizard-state.ts",
-      "desktop/core/novel-import-wizard-checks.ts",
-      "desktop/core/novel-import-wizard-timeline.ts",
-      "desktop/core/novel-import-runtime-proof.ts"
-    ],
-    "testIds": [
-      "587-WG-01..WG-26",
-      "tests/unit/novel-import-worldline-grouping.test.ts",
-      "587-WG-11/WG-12/WG-14",
-      "tests/unit/novel-import-worldline-timeline.test.ts",
-      "587-WG-13/WG-16/WG-30..WG-38",
-      "tests/unit/novel-import-lines-performance.test.ts",
-      "587-WG-20",
-      "tests/integration/novel-import-wizard-publish.test.ts",
-      "587-WG-R1..WG-R4（真实目标）"
-    ],
-    "verificationKind": "IMPORT_TARGETED",
-    "status": "implemented-targeted-verified-real-target-partially-met",
-    "evidence": [
-      "tests/unit/novel-import-worldline-grouping.test.ts 17/17 通过（含 fixed/gregorian 各 5000 组固定种子模糊测试，发布数据均通过 validatePlanning）",
-      "全量 npm test 5027 项、44 项失败，均为改前 HEAD 4d61712 基线失败；LP-30 为负载下的计时用例，14 路并行时 HEAD 与改后均 12/14 失败",
-      "prompt golden --check 通过：只新增 legacy-scene:analyze/grouping/worldline/// 一个键，其余 25 组逐字节不变",
-      "npm run typecheck 与 npm run build 通过",
-      "~/shakeink-test-roots/worldline-ui-583-evidence/import-runs/evidence/wg-r1（隔离根、构建版应用、第 1 卷、只选世界线，第一次运行）：保存 1061 个事件，61 个父事件，690 个事件（65%）有父事件，组大小 2–62（中位 9）；类型非“其他” 69%；重要度 1/2/3 为 394/483/184；归组 2 段并行 180 s，无丢弃；第 17 步 13 min（wu91-r2 为 12 min 23 s）",
-      "~/shakeink-test-roots/worldline-ui-583-evidence/587/shots：时间线与事件表显示父事件框与子事件；事件编辑器类型下拉为“揭示”、重要程度“重要”",
-      "20 个组抽查（只看父名与成员名）未见明显错归"
-    ],
-    "verificationLimits": [
-      "“其他”仍占 31%，未达 <20% 目标；未按配额调提示词",
-      "最大两组 62 与 35 个成员，可能合并了多件事",
-      "window 祖先下跨度超过一天的 exact 家族可能差 1 ulp 无法发布（HEAD 同样不能发布，只在第 21 步手工改为 window 时出现）",
-      "worldGrouped.parents 与 precisions 上限 5000，全书导入未验证",
-      "已导入的作品不会自动更新，需重新导入"
-    ]
-  },
-  {
-    "id": "WL-588",
-    "requirement": "世界线事件表视图支持两种时间轴模式：对齐（事件日期与卡片头部同一水平线）与等距（现有），右上角切换按钮随时切换，默认对齐；父事件卡片占满分组框宽度与顶部；悬停时间轴日期时标签、圆点、引线与卡片一起高亮（用户 2026-11-18，设计稿三轮修改后审核通过）；对齐模式默认显示每张卡片的日期，不去重隐藏，日期文字与事件目录相同（用户验收 2026-11-19）",
-    "source": [
-      "docs/588-worldline-table-rail-modes-research.md",
-      "design/worldline-rail-modes/index.html",
-      "docs/588-worldline-table-rail-modes-plan.md",
-      "docs/588-worldline-table-rail-modes-plan-review.md",
-      "docs/588-worldline-table-rail-modes-code-review.md"
-    ],
-    "implementation": [
-      "src/lib/planning/worldline-layout.ts",
-      "src/components/content/planning/worldline/EventTable.tsx",
-      "src/components/content/planning/worldline/EventCard.tsx",
-      "src/components/content/planning/worldline/worldline.module.css",
-      "src/components/content/planning/PlanningWorkspace.tsx"
-    ],
-    "testIds": [
-      "588-RM-01..RM-08（含 RM-01b、RM-05b）",
-      "tests/unit/worldline-layout.test.ts",
-      "588-RM-B1..RM-B8（含 RM-B2b、RM-B4b）",
-      "tests/browser/planning-worldline-table-rail-modes.test.ts",
-      "WU-19j/RL-02/CW-11/RL-B1..B5/WU-45/WU-44/WU-44b（迁移）",
-      "588-RM-09 / RM-E1..E4（真实目标 rail-588）"
-    ],
-    "verificationKind": "WORLDLINE_TARGETED",
-    "status": "implemented-targeted-verified-real-target-met",
-    "evidence": [
-      "tests/unit/worldline-layout.test.ts 63/63 通过",
-      "世界线浏览器用例 143/143 通过（新文件 10/10；RM-B4、RM-B6、RM-B8 经变异检查：去掉对应实现时失败）",
-      "全量 npm test 5036 项、43 项失败，失败名单均在 docs/587 基线中，无新增",
-      "~/shakeink-test-roots/worldline-ui-583-evidence/588/e2/result.json 与截图（构建版应用、隔离根、LOTM-587-wg-r1、无模型调用）：默认对齐 100%；五个滚动位置圆点与卡片头偏差 0px（调研前中位 173px）；切换等距再切回卡片位置不变，等距复位为年档；悬停标签卡片高亮并出现参考线；标题栏与框对齐、高 36；回退圆点 61 个，与纯函数 backs-588.json 一致；正常退出"
-    ],
-    "verificationLimits": [
-      "对齐模式时间轴不单调，回退以 ↺、空心圆点与虚线表示",
-      "对齐模式缩放只改卡片间距，不改标签精度",
-      "滚动中顶到视口顶部的分组标题栏右端约 170px 会被切换按钮遮住，滚动可避开",
-      "等距模式圆点端点改读卡片头，展开卡片时移动 ≤ 5px"
-    ]
-  },
-  {
-    "id": "NI-590",
-    "requirement": "导入作品时，导入世界线与导入叙事线出错不再立即停下等待[重试]，而是自动重试：同一处最多 5 次，间隔 0/1/2/4/8 秒（用户 2026-11-19 选定第 5 次 8 秒）；该处通过后计数清零，下一处从第 1 次计；5 次仍失败则停下并显示[重试]，点[重试]后同样最多自动重试 5 次（用户 2026-11-19）",
-    "source": [
-      "docs/590-line-step-auto-retry-plan.md",
-      "docs/590-line-step-auto-retry-plan-review.md",
-      "docs/590-line-step-auto-retry-code-review.md"
-    ],
-    "implementation": [
-      "desktop/main/novel-import.ts"
-    ],
-    "testIds": [
-      "590-AR-00..AR-16（AR-09/AR-10、AR-08/AR-12 合并；AR-13 由既有 OP 用例覆盖）",
-      "LP-08b/LP-08c/LP-10/LP-15b/WT-32/WG-31/WG-32/WG-13（按新行为更新）",
-      "tests/unit/novel-import-lines-performance.test.ts"
-    ],
-    "verificationKind": "IMPORT_TARGETED",
-    "status": "implemented-targeted-verified-real-target-not-run",
-    "evidence": [
-      "tests/unit/novel-import-lines-performance.test.ts 59/59 通过（连续两次）",
-      "全量 npm test 5071 项、44 项失败；失败文件逐个单独重跑，与改前干净 HEAD c0e98c9 worktree 相同或 HEAD 失败更多（novel-import-wizard-publish HEAD 5 项失败、改后 1 项卡在 detect-scene；root-startup 改后单独 8/8 通过），无本改动引入的失败",
-      "tsc --noEmit 通过"
-    ],
-    "verificationLimits": [
-      "真实目标未执行：步骤 17/18 的自然失败无法按需触发，正式代码不加故障注入；自动重试路径只有单元用例证据",
-      "多处轮流失败时总尝试次数上限为 5×出错位置数；每次尝试重算批内额外请求预算，最坏请求数约为原来的 6 倍",
-      "步骤收尾（记录修复项、进入下一步）的失败不自动重试，避免重跑时跳过下一步"
-    ]
-  },
-  {
-    "id": "WL-591",
-    "requirement": "世界线顶部图例：点击取消某个事件类型或重要度（一般/重要/关键）后，画布中不显示这一类事件并重新排版（原为置灰）；父事件被取消时整组不显示；左侧事件目录同步筛选（用户 2026-11-19）",
-    "source": [
-      "docs/591-worldline-legend-filter-plan.md",
-      "docs/591-worldline-legend-filter-plan-review.md",
-      "docs/591-worldline-legend-filter-code-review.md"
-    ],
-    "implementation": [
-      "src/lib/planning/worldline-layout.ts",
-      "src/components/content/planning/PlanningWorkspace.tsx",
-      "src/components/content/planning/worldline/WorldlineToolbar.tsx",
-      "src/components/content/planning/worldline/EventTable.tsx",
-      "src/components/content/planning/worldline/EventTimeline.tsx",
-      "src/components/content/planning/worldline/worldline.module.css"
-    ],
-    "testIds": [
-      "591-LF-01..LF-06",
-      "tests/unit/worldline-layout.test.ts",
-      "591-LF-B1..LF-B4、LF-B9、WU-33/WU-34（改）",
-      "tests/browser/planning-worldline-table.test.ts",
-      "591-LF-B5..LF-B8、LF-B7b、WU-09e/WU-34b（改）",
-      "tests/browser/planning-worldline-workspace.test.ts",
-      "WU-21b（改）",
-      "591-LF-R1（真实目标 lf-r1）"
-    ],
-    "verificationKind": "WORLDLINE_TARGETED",
-    "status": "implemented-targeted-verified-real-target-met",
-    "evidence": [
-      "tests/browser/planning-worldline-*.test.ts 153/153 通过；tests/unit/worldline-layout.test.ts 69/69 通过；tsc 与 npm run build 通过",
-      "~/shakeink-test-roots/worldline-ui-583-evidence/591/lf-r1（隔离根、构建版应用、LOTM-587-wg-r1 1061 个事件、无模型调用）：取消“其他”显示 717/1061，事件表高度 51598→32640px，重排 84 ms；再取消“一般”561/1061、25135px、68 ms、无重要度 1 圆点；“显示全部”147 ms 恢复到初始高度；截图 0–4"
-    ],
-    "verificationLimits": [
-      "图例计数仍按全部事件计；状态栏显示“显示 X / 共 Y”",
-      "编辑、保存或定位到被筛掉的事件时，自动恢复该事件及祖先的类型与重要度并提示"
-    ]
-  },
-  {
-    "id": "WL-592",
-    "requirement": "世界线收起卡片标题最多两行；时间线滚轮缩小时卡片随之缩小（最小 0.75），一般事件改为时间点（重要度圆点 + 日期 + 渐隐短标题，灰色、无卡片），再缩小父事件自动折叠，缩到最小只留关键事件为卡片；事件表与时间线中子事件折叠的父事件画成四角圆角、下方两层的层叠卡；时间线悬停卡片或时间点时其日期与标尺同一时间高亮（用户 2026-11-20，设计稿审核三轮后批准）",
-    "source": [
-      "docs/592-worldline-card-zoom-stack-research.md",
-      "design/worldline-card-zoom/index.html",
-      "docs/592-worldline-card-zoom-stack-plan.md",
-      "docs/592-worldline-card-zoom-stack-plan-review.md",
-      "docs/592-worldline-card-zoom-stack-code-review.md"
-    ],
-    "implementation": [
-      "src/lib/planning/worldline-layout.ts",
-      "src/lib/planning/worldline-viewport.ts",
-      "src/components/content/planning/PlanningWorkspace.tsx",
-      "src/components/content/planning/worldline/EventTimeline.tsx",
-      "src/components/content/planning/worldline/EventCard.tsx",
-      "src/components/content/planning/worldline/EventPoint.tsx",
-      "src/components/content/planning/worldline/EventTable.tsx",
-      "src/components/content/planning/worldline/WorldlineToolbar.tsx",
-      "src/components/content/planning/worldline/worldline.module.css"
-    ],
-    "testIds": [
-      "592-ZP-01..ZP-16、ZP-01b（tests/unit/worldline-layout.test.ts）",
-      "592-ZB-01..ZB-27、ZB-05b（tests/browser/planning-worldline-card-zoom.test.ts，夹具 zoomView / F60 / F885）",
-      "WU-35、WU-41/42/48、RM-B5、WU-19j/RM-01/RM-01b（改，需求导致）",
-      "592-E8（真实目标 e8 + fade-592）"
-    ],
-    "verificationKind": "WORLDLINE_TARGETED",
-    "status": "implemented-targeted-verified-real-target-met",
-    "evidence": [
-      "浏览器夹具（内存 API，非真实目标）：tests/browser/planning-*.test.ts 191 项，187 通过，4 项失败为改动前基线已有的 CM-02/03/06/10；tests/unit/worldline-layout.test.ts 86/86；npm test 5093 项中 44 项失败与 docs/587 记录的基线逐条相同；tsc 与 npm run build 通过",
-      "~/shakeink-test-roots/worldline-ui-583-evidence/592/e8（隔离根、构建版应用、LOTM-587-wg-r1 1061 个事件、无模型调用、只滚轮/悬停/读 DOM）：复位视窗约 1178 年为第 5 级，21 张卡片 + 74 个时间点 + 21 张层叠卡，状态行“313 个一般和重要事件显示为时间点”；逐级放大 46 步无“视图内没有事件”；第 3 级起状态行“164 个一般事件…”，第 2 级“384 个…”，d > 46 后无时间点；卡片系数 0.75→1；悬停 19 个目标帧间隔 p50 16.7 / p95 18.3 / 最大 18.7 ms，标尺胶囊与竖线出现；窄面板事件表 25 张两行卡，折叠后出现层叠卡；作品版本前后均为 1",
-      "fade-592.json：真实字体下一行估算被渐隐的卡片 0 张（另 19 张为构建范围边缘被裁短的卡片，与估算无关）"
-    ],
-    "verificationLimits": [
-      "现有时间线浏览器用例在测试夹具中关闭缩放分级运行（TimelineZoomLevelsContext=false，docs/592 §7.1），不覆盖分级打开时的行为；分级打开时由 ZB-* 与真实目标 e8 覆盖",
-      "父事件不能被拖到其子事件之外（规划数据校验，非本次范围）；ZB-12 的保存检查在叶子事件上进行",
-      "数值阈值（d = 160 / 40 / 10 / 2.5 px、最小系数 0.75）按设计稿批准值，未做用户可调设置"
-    ]
-  },
-  {
-    "id": "WL-594",
-    "requirement": "世界线时间线：鼠标悬停在收起成时间点的事件上时显示完整标题，标题浮在其他事件卡片之上，位置不变（用户 2026-11-20）",
-    "source": [
-      "docs/594-worldline-point-hover-title-plan.md",
-      "docs/594-worldline-point-hover-title-plan-review.md",
-      "docs/594-worldline-point-hover-title-code-review.md"
-    ],
-    "implementation": [
-      "src/components/content/planning/worldline/worldline.module.css"
-    ],
-    "testIds": [
-      "594-ZB-34（r3 / r8）、ZB-35、ZB-36（tests/browser/planning-worldline-card-zoom.test.ts，夹具 zoomView，内存 API）",
-      "594-H1（真实目标 hover-594.mjs）"
-    ],
-    "verificationKind": "WORLDLINE_TARGETED",
-    "status": "implemented-targeted-verified-real-target-met",
-    "evidence": [
-      "浏览器夹具（内存 API，非真实目标）：去掉 docs/594 CSS 时 ZB-34/35/36 共 4 项全部失败，加上后全部通过；tests/browser/planning-*.test.ts 201 项，197 通过，4 项失败为 WL-592 记录的基线 CM-02/03/06/10；tsc 通过；npm run build 通过",
-      "~/shakeink-test-roots/worldline-ui-583-evidence/594/h1（隔离根、构建版应用、LOTM-587-wg-r1、无模型调用、只滚轮/悬停/读 DOM）：d ≈ 12.9（只有一般事件为时间点），4 个完整标题会压住卡片的长标题时间点：悬停后标题宽 94 → 168–281px、不再截断，圆点/日期/标题左边缘位移 0，外层 z-index 8，衬底为 --background；被压住的点悬停前命中卡片、悬停后命中时间点；移开后恢复渐隐；作品版本前后均为 1；截图 0–3-hover.png"
-    ],
-    "verificationLimits": [
-      "画布右边缘（.lane overflow: clip）仍会截断伸长的标题，靠原生 title 提示兜底",
-      "悬停时按在伸长的标题上选中该时间点，而不是下面的卡片（标题在最上层的结果）"
-    ]
-  },
-  {
-    "id": "WL-595",
-    "requirement": "世界线时间线右下角小地图大部分区域没有事件标记（缺陷，用户 2026-11-20）",
-    "source": [
-      "docs/595-worldline-minimap-segments-plan.md",
-      "docs/595-worldline-minimap-segments-plan-review.md",
-      "docs/595-worldline-minimap-segments-code-review.md"
-    ],
-    "implementation": [
-      "src/lib/planning/worldline-layout.ts"
-    ],
-    "testIds": [
-      "595-MM-01..MM-03（tests/unit/worldline-layout.test.ts）",
-      "595-MM-B1（tests/browser/planning-worldline-minimap.test.ts，夹具 30 段，内存 API，1440 / 820px）",
-      "595-E1（真实目标 mini-595.mjs before / after）"
-    ],
-    "verificationKind": "WORLDLINE_TARGETED",
-    "status": "implemented-targeted-verified",
-    "evidence": [
-      "单元：MM-01..03 在 HEAD 的 minimapModel 下失败，修改后通过；tests/unit/worldline-layout.test.ts 94/94；tsc 通过；npm test 5102 项 45 项失败，全部在与世界线无关的文件（导入审计、打包、备份移除、关闭作品等），unit/integration 中只有 worldline-layout.test.ts 引用改动模块",
-      "浏览器夹具（非真实目标）：MM-B1 在 HEAD 的 minimapModel 下失败（标记画在别的段），修改后通过；planning-*.test.ts 203 项 198 通过，失败为基线 CM-02/03/06/10 与负载相关的 ZB-20（新旧代码各 6 次交替运行均为 3 过 3 败，p95 均约 33ms）",
-      "~/shakeink-test-roots/worldline-ui-583-evidence/595/before 与 after（隔离根、构建版应用、LOTM-587-wg-r1 371 个根事件、30 段、只读 DOM 与点击小地图、无模型调用、作品版本不变）：修改前 262/371 个标记在自己的段框内、25/30 个段框有自己的标记、2px 槽位 30、段间距 406px；修改后 371/371、30/30、槽位 137、间距 84px、最窄段 4px；窄面板（265px）371/371、槽位 101"
-    ],
-    "verificationLimits": [
-      "点击窄段（多为 4px）时视窗常跳不到该段：框外点击用 left = px − 半框宽，属于原有交互；真实目标点击 3 个段中 1 个命中。由 WL-596（小地图上下左右移动）改为以点击处为视窗中心并补用例",
-      "视窗落在段内没有根事件开始的部分或段间空档时，视窗框夹在段边（最小 8px）"
-    ]
-  },
-  {
-    "id": "WL-596",
-    "requirement": "世界线时间线小地图允许上下左右移动视口，高度适当增加（用户 2026-11-20；选择“全时间轴 + 当前排版纵向”、高 120px）",
-    "source": [
-      "docs/596-worldline-minimap-2d-plan.md",
-      "docs/596-worldline-minimap-2d-plan-review.md",
-      "docs/596-worldline-minimap-2d-code-review.md"
-    ],
-    "implementation": [
-      "src/components/content/planning/worldline/EventTimeline.tsx",
-      "src/components/content/planning/worldline/worldline.module.css",
-      "tests/helpers/worldline-browser-fixture.ts"
-    ],
-    "testIds": [
-      "596-MM-B2..B9、MM-B4b、MM-B4c（tests/browser/planning-worldline-minimap.test.ts，夹具 F60 / withChanges / mm30，内存 API）",
-      "ZB-30、WU-66f、WU-56/56b（改，需求导致）",
-      "596-E1（真实目标 mini2d-596.mjs r1；mini-595.mjs after-596 回归）"
-    ],
-    "verificationKind": "WORLDLINE_TARGETED",
-    "status": "implemented-targeted-verified-real-target-met",
-    "evidence": [
-      "浏览器夹具（非真实目标）：新用例在改动前全部失败；MM-B9 关掉编辑器边距改动时失败；planning-*.test.ts 213 项，最后一轮 207 通过，失败为基线 CM-02/03/06/10 与负载相关的 WU-40b、ZB-20（单独运行各 3/3 通过）；CP-07 长任务由改动初版的 15–19 降到 1–5（与旧代码交替运行相同）；tsc、npm run build 通过",
-      "~/shakeink-test-roots/worldline-ui-583-evidence/596/r1（隔离根、构建版应用、LOTM-587-wg-r1、无模型调用、作品版本不变）：小地图高 120；复位视图内容高 3747、可见 993，拖动视窗框 (+60, +25) 时 y 变化 −1040.8（期望 −1040.8）；放大后三次点击：均改了时间，构建范围内的点击改了 y，远处点击 y 不变；截图 0-initial、1-after-clicks、2-minimap",
-      "~/shakeink-test-roots/worldline-ui-583-evidence/595/after-596：371/371 个标记在自己段框内、30/30 段框有标记、窄面板 371/371（docs/595 结果保持）"
-    ],
-    "verificationLimits": [
-      "纵向只描述当前构建范围（视窗左 3 屏、右 4 屏）的排版；隐藏和范围外的根事件画在底行；跳到构建范围外的点击只改时间",
-      "macOS 应用菜单把 Escape 绑定为“停止生成”，真实应用中拖动时 Esc 到不了页面（现有行为，画布平移同样）；Esc 恢复只由浏览器夹具 MM-B7 验证"
-    ]
-  },
-  {
-    "id": "TXT-598",
-    "requirement": "所有可框选文本（输入框、不可编辑但可框选的文本、AI 对话消息）可用 Cmd/Ctrl+C 复制；输入框还可 Cmd/Ctrl+V 粘贴、X 剪切、Shift+V 纯文本粘贴、A 全选、Z / Shift+Z（Ctrl+Y）撤销重做；不可编辑文本只复制（用户 2026-11-21；范围经用户选择“剪贴板 + 全选 + 撤销/重做”）",
-    "source": [
-      "docs/598-text-clipboard-shortcuts-plan.md",
-      "docs/598-text-clipboard-shortcuts-plan-review.md",
-      "docs/598-text-clipboard-shortcuts-code-review.md"
-    ],
-    "implementation": [
-      "src/components/desktop/DesktopCommandController.tsx",
-      "src/lib/desktop/text-shortcuts.ts",
-      "src/lib/desktop/text-shortcut-source.ts",
-      "src/lib/desktop/command-targets.ts",
-      "src/lib/desktop/monaco-text-context.ts"
-    ],
-    "testIds": [
-      "TS-01..05（tests/unit/text-shortcuts.test.ts）",
-      "CTRL598-01..08（tests/unit/desktop-command-controller.test.ts）",
-      "MONACOCTRL48-06/07（改，需求导致）",
-      "TSB-01..07、TSM-01..04（tests/browser/text-shortcuts.test.ts，CDP 按键不带编辑命令，安装版命令目录，内存剪贴板桥）",
-      "TSB-08（HEAD 控制器对照）",
-      "598-E1..E13（真实目标 e2e-598.mjs r6）"
-    ],
-    "verificationKind": "TEXT_SHORTCUT_TARGETED",
-    "status": "implemented-targeted-verified-real-target-met-macos",
-    "evidence": [
-      "根因（真实应用，sendInputEvent 按键）：setIgnoreMenuShortcuts(true) 且菜单 text.* 无 role，macOS 无原生编辑来源；控制器对未改动的文本键交给原生、none 作用域不启用 text 命令。改动前输入框、消息输入框、Monaco、对话消息 Cmd+C/V 均无效果",
-      "浏览器夹具（非真实目标）：tests/browser/text-shortcuts.test.ts 11/11 通过；对照 HEAD 控制器 TSB-01/02/03/05/07、TSM-01/02/03 失败，TSB-04/06（不复制守护）通过",
-      "既有浏览器回归 9 个文件 173/173 通过（api-key-clipboard、text-context-menu、text-selection、text-selection-cards、chat-empty-state、composer-clipboard、composer-clipboard-review、desktop-modal-commands-review、monaco-text-context）",
-      "单元：控制器相关 6 个文件 43/43 通过；npm test 全量失败项均为 HEAD 基线已失败的导入/启动用例（HEAD 工作树 /private/tmp/shakeink-598-base 对照，3 个仅本次失败的用例单独重跑在两边均通过，root-startup 在 HEAD 单跑 7 项失败）；tsc、npm run build 通过",
-      "真实目标 ~/shakeink-test-roots/copy-paste-598/evidence/r6（构建版、隔离根、复制的 WL-wl-base1、无模型调用）：E1 用户资料笔名 C/V/Z/A/X；E2 消息输入框 C/V/Z/Shift+Z/A/X/Shift+V；E3 Markdown 编辑器 C/V/Z/A/X；E4 正文预览拖选复制；E5 跨两条已存储对话消息复制；E6 单条 assistant 消息复制且 V/X/Z 不改变；E7 下拉菜单搜索框 C/V；E8 设置中删除 Cmd+C 后不复制、重新录制提示与 suggestWidgetCopy 冲突、恢复默认后复制；E9 由 TSB-04 覆盖；E10 外观数字输入框粘贴；E11 API Key 遮罩框不复制不剪切；E12 Monaco 查找框粘贴不改正文；E13 录制中 Cmd+C 被录制而不复制。全部 PASS；作品 Chapter 内容 md5 与源作品一致，证据无 Key"
-    ],
-    "verificationLimits": [
-      "真实目标的窗口聚焦为模拟：BrowserWindow.prototype.isFocused 打桩 + CDP Emulation.setFocusEmulationEnabled（会话无法让窗口成为前台）",
-      "Windows 未在真实目标验证：捕获阶段处理后取代 Blink 原生 Ctrl+C/V；无来源时 Ctrl+A 不再全选整页",
-      "AI 对话消息为写入隔离作品数据库的已存储消息，未经模型生成",
-      "改绑为多键组合的 text 命令在 none 作用域（静态文字、对话消息）不生效",
-      "禁用输入框内的选区不支持快捷键复制（右键菜单可以）",
-      "焦点在下拉选项上、背景有可选文字选区时 Cmd+C 复制该选区",
-      "只读 Monaco、世界线搜索框只在浏览器夹具验证；E9（对话框屏障）只在浏览器夹具验证",
-      "已知风险（未处理）：markdown 渲染不做 sanitize（src/lib/markdown.ts:22），CSP unsafe-inline；本次未新增 IPC"
-    ]
-  },
-  {
-   "id": "WL-599",
-   "requirement": "世界线事件卡片编辑形态：编辑形态即展开形态的同一张卡，各信息原位可改；进入编辑尺寸不变；添加角色、保存、新增角色转变、点击外部取消、角色胶囊点击 / 编辑替换、时间浮层（开始 / 结束、填空句、拖动时间轴、步进框）、父子事件同一编辑形态与新建子事件、未改动的新子事件取消即删除、Esc 取消、角色胶囊悬停简介（用户 2026-11-22，设计稿 design/worldline-card-edit 经 10 轮审核通过；R1–R18）",
-   "source": [
-    "docs/599-worldline-card-edit-research.md",
-    "docs/599-worldline-card-edit-plan.md",
-    "docs/599-worldline-card-edit-plan-review.md",
-    "docs/599-worldline-card-edit-test-review.md",
-    "docs/599-worldline-card-edit-code-review.md",
-    "docs/599-worldline-card-edit-code-review-r4.md"
-   ],
-   "implementation": [
-    "src/components/content/planning/worldline/EventCardEditor.tsx",
-    "src/components/content/planning/worldline/EventTimePicker.tsx",
-    "src/components/content/planning/worldline/ParagraphEditor.tsx",
-    "src/components/content/planning/worldline/CharacterHover.tsx",
-    "src/components/content/planning/worldline/popover-fit.ts",
-    "src/components/content/planning/worldline/EventCard.tsx",
-    "src/components/content/planning/worldline/EventTimeline.tsx",
-    "src/components/content/planning/worldline/worldline.module.css",
-    "src/components/content/planning/PlanningWorkspace.tsx（reuse，docs/577–598 同例）",
-    "src/components/content/planning/planning.module.css（reuse）",
-    "src/components/layout/ChatPanel.tsx（reuse：ai.stop 与 worldline.escape 互斥）",
-    "src/lib/planning/event-draft.ts",
-    "src/lib/planning/event-time-strip.ts",
-    "src/lib/desktop/worldline-escape.ts",
-    "desktop/shared/commands.json、command-registry.ts、command-catalogs.generated.json（worldline.escape）"
-   ],
-   "testIds": [
-    "CE-01..86、TP-01..11（tests/browser/planning-worldline-card-edit.test.ts，63 项）",
-    "ETS-*（tests/unit/event-time-strip.test.ts）",
-    "既有 planning-worldline-* 用例按 docs/599 §15.11 改（夹具 characters / 初始历史行）",
-    "599-r3、599-esc-r2（真实目标 edit-599.mjs、esc-599.mjs）"
-   ],
-   "verificationKind": "WORLDLINE_CARD_EDIT_TARGETED",
-   "status": "implemented-targeted-verified-real-target-met-macos",
-   "requirementEvidence": {
-    "R1-R3 原位编辑、同布局": "真实目标 599-r3 R3 saved fields / put back（标题、类型、重要度、时间偏移、角色增改换）+ 浏览器夹具 CE-10/13/14/15/73",
-    "R4 尺寸不变": "真实目标 599-r3（两视图 195→195）+ esc-r2 R4 sweep（最长时间文字 40 张，0 失败，其中 20 张展开行本已换行、编辑行一行）+ 浏览器夹具 CE-01/02/04/05/85",
-    "R5-R7 ＋、保存、新增角色转变": "浏览器夹具 CE-13/14/15/72/75；真实目标 599-r3 经元信息“添加”与“添加参与角色”加角色",
-    "R8 点击外部取消": "真实目标 599-r3 R16（点击外部）+ 浏览器夹具 CE-20/22a-e/23/26/27/29",
-    "R9/R10 胶囊点击打开角色 / 编辑替换": "真实目标 599-r3 R9 pill opens character tab、更换角色 + 浏览器夹具 CE-13/40",
-    "时间浮层（第 4–6 轮）": "真实目标 599-r3 开始时间偏移 +1 保存并改回 + 浏览器夹具 TP-01..11、CE-82",
-    "R13-R15 父子事件、新建子事件、删光子事件": "真实目标 599-r3 R14 child created + 浏览器夹具 CE-30/30b/35/36/37",
-    "R16 未改动的新子事件取消即删除": "真实目标 599-r3 R16（restore，历史“恢复规划版本：6”，数据与新建前相同）；delete / 409 分支仅浏览器夹具 CE-33/33b",
-    "R17 Esc 取消": "真实目标 esc-r2（sendInputEvent，焦点在标题 / 正文 / 按钮，两视图 6/6）+ 浏览器夹具 CE-21/60/61/65/66/67/68；生成中、组字中 Esc 仅浏览器夹具 CE-12",
-    "R18 胶囊悬停简介": "真实目标 599-r3 R18 hover card + 浏览器夹具 CE-41/42/43/44/47/49/51/53/80",
-    "C1 已通过功能不变": "浏览器 planning-*.test.ts 全量：只剩 CM-02/03/06/10（HEAD 基线）、ZB-20（HEAD 同样失败 p95 25ms）、CP-07 / WU-40b（负载相关，单独各跑两次通过）"
-   },
-   "evidence": [
-    "tsc 通过；npm run build 通过（~/shakeink-test-roots/worldline-ui-583-evidence/599/build-2.txt）",
-    "npm test：失败项与第 1 次全量（unit-1.txt）同集合减去 NI-LB07；其中 EC-budget、NI-C02 在 HEAD 工作树 /private/tmp/shakeink-599-base（链接 src/generated）同样失败；其余与 docs/598 基线 final-names 相同（unit-3.txt）",
-    "浏览器 tests/browser/planning-*.test.ts 全量（browser-3.txt）：失败 CM-02/03/06/10（基线）、ZB-20（HEAD 同样失败）、CP-07、WU-40b（单独重跑通过）；planning-worldline-card-edit 单独 63/63",
-    "真实目标（构建版、隔离根 ~/shakeink-test-roots/worldline-ui-599 由 worldline-ui-583 复制并移走租约收据、作品 LOTM-587-wg-r1、无模型调用）：599/r3 PASS 12/12，599/esc-r2 PASS（Esc 6/6、R4 sweep 40/40、版本不变）；该作品原无角色，驱动经 API 新建虚构角色 测试角色甲/乙/丙（记录于 result.json）",
-    "真实目标发现并修复：时间线展开行一行、编辑行（两个 caret + ＋）换行，约 138/1061 个事件进入编辑长 26px（599/meta-widths.json、r4-diag.json）；改为编辑行不换行、时间文字省略（用户选择），CE-85 去掉修复后失败；窄事件表弹层越界（代码审核 r4 P2-2），useFitPopover，CE-86 去掉修复后失败"
-   ],
-   "verificationLimits": [
-    "R16 的 delete / 409 回退、生成中 Esc、组字中 Esc、剪贴板粘贴只有浏览器夹具证据（离线无模型无法在真实目标复现外部修改与生成）",
-    "R4 sweep 跳过 10 张：7 张在该缩放下未画出、3 张时间线标题被其他卡片遮挡无法双击",
-    "测试用例审核列出的 CE-03/06/11c/24/28/31e/38/45/46/48/50b/52 与 CE-66 的标题拖动、框选、小地图拖动未写，未执行，不计为通过",
-    "Windows 未在真实目标验证"
-   ]
-  },
-  {
-    "id": "WL-600",
-    "requirement": "世界线事件表视图：Ctrl + 滚轮缩放画布（只有滚轮时仍上下滚动），并与时间线视图一样随缩放程度自动展开 / 收起父事件的子事件、自动展开 / 收起普通卡片、把普通事件卡片收缩成一行标题、按重要度隐藏或显示事件卡片（用户 2026-11-23；确认：Ctrl + 滚轮缩放、与时间线相同的拥挤度规则、只在有空间时展开、收起卡片缩到 0.75、家族内子事件也按时间拉伸、分组头不参与自动展开）",
-    "source": [
-      "docs/600-worldline-table-zoom-plan.md",
-      "docs/600-worldline-table-zoom-plan-review.md",
-      "docs/600-worldline-table-zoom-test-review.md",
-      "docs/600-worldline-table-zoom-code-review.md"
-    ],
-    "implementation": [
-      "src/components/content/planning/worldline/EventTable.tsx",
-      "src/lib/planning/worldline-layout.ts（tableLayout plan / gapMax / stretchChildren、tableZoomBounds levels、tableCrowding、tableGapFor、tableAutoOpenFits、projectAnchor、isProgrammaticScroll、decideAutoOpen）",
-      "src/lib/planning/worldline-viewport.ts（提示 store 按 owner 写入 / 清除）",
-      "src/components/content/planning/worldline/EventTimeline.tsx（提示 owner）",
-      "src/components/content/planning/worldline/EventCard.tsx（onSelectOnly）",
-      "src/components/content/planning/PlanningWorkspace.tsx（reuse：zoomLevelsOn、两视图都显示缩放提示、定位事件通知）",
-      "src/components/content/planning/worldline/worldline.module.css"
-    ],
-    "testIds": [
-      "TZ-01..14（tests/unit/worldline-table-zoom.test.ts；TZ-02 为 9dca205 上生成的布局快照）",
-      "TZB-01..21、06b..06e、12b、13e、17b（tests/browser/planning-worldline-table-zoom.test.ts）",
-      "ZB-02（改，需求导致：分级关闭）、ZB-05 / 08 / 37 / 40（只改注释）",
-      "600-r3（真实目标 table-zoom-600.mjs）"
-    ],
-    "verificationKind": "WORLDLINE_TABLE_ZOOM_TARGETED",
-    "supersededBy": "WL-602（2026-11-25）：T6“有空间时自动展开”被“卡片到最大后再放大一步全部展开（两种模式）”取代；T2 收起卡缩小在事件表中由 1.0–1.2× 微调取代。原证据保留，记录的是 docs/600 当时的行为。",
-    "status": "implemented-targeted-verified-real-target-met-macos",
-    "requirementEvidence": {
-      "T1 Ctrl + 滚轮缩放、普通滚轮滚动": "真实目标 600-r3 plain wheel scrolls + 每步记录 data-crowding；浏览器夹具 TZB-01、TZB-18",
-      "T2 收起卡片缩小": "真实目标 600-r3 复位级别 2 data-card-zoom 0.75；浏览器夹具 TZB-11（分组头、层叠卡、高度）",
-      "T3 一行标题（时间点）": "真实目标 600-r3 级别 2–5 时间点计数与截图 out-L2..L5；浏览器夹具 TZB-01/02/04/21",
-      "T4 自动折叠 / 展开父事件": "真实目标 600-r3 级别 3–4 层叠卡计数；浏览器夹具 TZB-02/03",
-      "T5 按重要度隐藏": "真实目标 600-r3 级别 6 无时间点、只剩关键卡片；浏览器夹具 TZB-01/15/16/17",
-      "T6 有空间时自动展开": "真实目标 600-r3 级别 0 滚动 20 屏：7 屏自动展开、切换 2 次（截图 level0-z1/z2）；浏览器夹具 TZB-06/06b..06e/07/13/13e/14",
-      "C1 界面状态不写作品、只作用于事件表": "真实目标 600-r3 作品版本 8→8；浏览器夹具 TZB-03/09",
-      "C2 已通过功能不变": "浏览器 planning-*.test.ts 全量 314 项：失败 CM-02/03/06/10（基线）、ZB-20（HEAD 同样失败）、CP-07（负载）、EC-73/74、WT-55（同文件 WT-55 超时 180 s 后连带，单独与 9dca205 上均 3/3 通过）"
+    {
+      "id": "NI-20",
+      "requirement": "删除作品后重新导入同一小说，选择原来已清空的保存目录时不再报“保存目录不能与来源或应用目录重叠”（用户 2026-11-11）；导入或新建作品时，所选目录为空或不含本项目作品存储文件，即使以前用过/导入过，也允许继续使用",
+      "source": [
+        "docs/567-reused-empty-import-target-plan.md",
+        "docs/567-reused-empty-import-target-plan-review.md",
+        "docs/568-reused-empty-import-target-cases.md",
+        "docs/568-reused-empty-import-target-cases-review.md",
+        "docs/569-reused-empty-import-target-code-review.md"
+      ],
+      "implementation": [
+        "desktop/service/workspaces.ts",
+        "desktop/service/conversation-runtime.ts",
+        "desktop/service/local-response.ts",
+        "desktop/service/index.ts",
+        "scripts/verify-reused-import-target.mjs"
+      ],
+      "testIds": [
+        "568-RT-01..RT-23",
+        "tests/unit/reused-import-target.test.ts",
+        "567-3R LR-01..LR-08",
+        "tests/unit/service-local-response-release.test.ts",
+        "568-RT-R1/RT-R2（真实目标）"
+      ],
+      "verificationKind": "NOVEL_IMPORT_TARGETED",
+      "status": "implemented-targeted-verified-real-target-met",
+      "evidence": [
+        "tests/unit/reused-import-target.test.ts 22/22 通过（修复前 RT-11 复现原报错）",
+        "tests/unit/service-local-response-release.test.ts 8/8 通过（LR-07 对改前 start() 失败）",
+        "docs/567-reused-empty-import-target-evidence/real-target-report.json（构建版应用、隔离数据根、仅复制正文无模型：导入→侧边栏删除→未清空仍报重叠→清空后接受→再次导入保存成功、列表仅一部作品→重启后 1 部作品 0 异常；6/6 PASS）",
+        "docs/567-reused-empty-import-target-evidence/rt-r2-not-emptied-refused.png、rt-r1-emptied-accepted.png、rt-r1-after-reimport.png",
+        "/private/tmp/shakeink-reuse-567/full-4.txt（全量 npm test 4856 项，42 项失败均在修复前基线失败集合内，无新增）"
+      ],
+      "verificationLimits": [
+        "目录预留记录不删除；只调整受保护目录判定",
+        "普通删除后清空目录再新建作品时，旧作品记录从列表移除并删除其关联对话（用户 2026-11-11 选择）",
+        "用户手动清空仍在使用的作品目录后，该目录也可被新作品使用，旧记录随之移除",
+        "本地服务只对非流式响应提前读完正文；对话/生成等流式响应生命周期不变",
+        "失败的全量用例与修复前基线相同（docs/569 记录）；LP-29、NI-LB07 为负载敏感用例，单独运行通过",
+        "未读取正文的响应占用请求名额直到关闭服务（早于本项，docs/569 3R 中1，待用户决定）"
+      ]
     },
-    "evidence": [
-      "tsc、npm run build 通过（~/shakeink-test-roots/worldline-ui-583-evidence/600/build-600.log）",
-      "单元：worldline-table-zoom + worldline-layout 114/114",
-      "浏览器 planning-*.test.ts 全量（browser-600b.log）：314 项 305 通过，失败见 C2",
-      "真实目标（构建版、隔离根 ~/shakeink-test-roots/worldline-ui-599、作品 LOTM-587-wg-r1、无模型调用）：600/r3 PASS 12/12；复位级别 2（d 21.657）；下限级别 6（d 0.12）；从下限 53 步进入级别 0；对齐时间轴圆点偏差每步 ≤ 0.5px；作品版本不变"
-    ],
-    "verificationLimits": [
-      "自动展开在停止输入约 160 ms 后出现 / 消失",
-      "级别 0 时根事件间空白随缩放增大，最多 1200px",
-      "首帧估算高度偏小时可能退出自动展开一次；家族跨度大于到下一根事件的间隔时该家族不自动展开",
-      "GAP / KEEP 回差边界只在单元层验证（浏览器夹具未构造刚好放得下的边界）",
-      "真实目标窄工具栏下“复位”按钮隐藏，复位改用 − 按钮验证；滚动为脚本写 scrollTop（模拟用户滚动）",
-      "Windows 未在真实目标验证"
-    ]
-  },
-  {
-    "id": "WL-601",
-    "requirement": "世界线事件表视图：默认缩放下事件卡片和字体太小、卡片间空隙太大；去掉无意义的空隙，卡片之间的空隙相等（用户 2026-11-24；确认：对齐模式在任何缩放级别都按固定间距排列、等距模式继续按时间拉伸、对齐模式不再自动展开；保留“相隔 N 年”文字，放进卡片间距；事件表收起卡片在所有级别保持原尺寸；年份徽章 / 相隔文字只在出现处加宽到刚好放下）",
-    "source": [
-      "docs/601-worldline-table-equal-gaps-plan.md",
-      "docs/601-worldline-table-equal-gaps-plan-review.md",
-      "docs/601-worldline-table-equal-gaps-code-review.md"
-    ],
-    "implementation": [
-      "src/lib/planning/worldline-layout.ts（tableLayout equalGaps、RAIL_MARK_SPAN / RAIL_BREAK_SPAN、TableLayout.equal、alignedRailMarks 段线端与段首徽章、tableAutoOpenFits 拒绝 equal 布局）",
-      "src/components/content/planning/worldline/EventTable.tsx（收起卡 zScale 1、对齐模式 equalGaps / layoutK 0 / 不自动展开、模式切换锚点、用户滚动清除滚轮锚点）",
-      "src/components/content/planning/worldline/worldline.module.css（.railBreakTight）"
-    ],
-    "testIds": [
-      "EG-01..10（tests/unit/worldline-table-equal-gaps.test.ts）",
-      "EGB-01..04、06..11（tests/browser/planning-worldline-table-equal-gaps.test.ts）",
-      "TZB-06*/07/12/12b/13/13e/14/17b 改为等距模式；TZB-01/11 改为无缩放包层；TZB-19 计时前先悬停（tests/browser/planning-worldline-table-zoom.test.ts）",
-      "RM-B3 改为第一张可见卡片不动（tests/browser/planning-worldline-table-rail-modes.test.ts）；ZB-37/38 事件表检查改在等距模式（planning-worldline-auto-open.test.ts）",
-      "601-r2（真实目标 table-equal-601.mjs）"
-    ],
-    "verificationKind": "WORLDLINE_TABLE_EQUAL_GAPS_TARGETED",
-    "supersededBy": "WL-602（2026-11-25）：Q1“收起卡在所有级别原尺寸”改为 1.0–1.2× 随缩放微调（1.0 为原尺寸）；Q6“对齐模式不自动展开”改为对齐与等距都在上限处全部展开。原证据保留，记录的是 docs/601 当时的行为。",
-    "status": "implemented-targeted-verified-real-target-met-macos",
-    "requirementEvidence": {
-      "Q1 卡片原尺寸": "真实目标 601-r2 复位（级别 2）、放大 12 步（级别 1）、级别 4 均无 data-card-zoom，标题 13px 与未缩放相同；浏览器 EGB-02、TZB-01/11",
-      "Q2 对齐模式等间距": "真实目标 601-r2 三个缩放各 8 个滚动位置，同层相邻块间距全部为 6px；浏览器 EGB-01/08/09，单元 EG-01/02/06",
-      "Q3/Q4 相隔文字保留且只在出现处加宽": "真实目标 601-r2 含标记的间距 6–33px（≤ 40），时间轴文字两两不相交 0/24；浏览器 EGB-03/09，单元 EG-03/03b/05/07/09/10",
-      "Q6 对齐不自动展开、等距照旧": "真实目标 601-r2 各位置无 data-auto-open；浏览器 EGB-04/06，TZB-06* 在等距下通过",
-      "Q7 模式切换第一张可见卡片不动": "真实目标 601-r2 表格 30% / 75% 处往返偏差 ≤ 0.07px；浏览器 RM-B3、EGB-11",
-      "C1 等距与时间线不变": "TZ-02 布局快照通过；浏览器全量与 052627a 失败集合比较见 evidence"
+    {
+      "id": "WL-586",
+      "requirement": "世界线事件表视图中时间轴标签不应只显示到年，应根据时间轴缩放程度显示到年、月、日、上午/下午或时分（用户 2026-11-18）；缩放改为按时间拉伸（用户同日选择）",
+      "source": [
+        "docs/586-worldline-table-rail-precision-plan.md"
+      ],
+      "implementation": [
+        "src/lib/planning/worldline-layout.ts",
+        "src/components/content/planning/worldline/EventTable.tsx",
+        "src/components/content/planning/worldline/WorldlineToolbar.tsx",
+        "src/components/content/planning/worldline/worldline.module.css",
+        "src/components/content/planning/PlanningWorkspace.tsx"
+      ],
+      "testIds": [
+        "586-RL-01..RL-07",
+        "tests/unit/worldline-layout.test.ts",
+        "586-RL-B1..RL-B5",
+        "tests/browser/planning-worldline-table-rail.test.ts",
+        "WU-19c/WU-19j/WU-45/WU-47b/CP-08（迁移）",
+        "586-E 层 rail-586（真实目标）"
+      ],
+      "verificationKind": "WORLDLINE_TARGETED",
+      "status": "implemented-targeted-verified-real-target-met",
+      "evidence": [
+        "tests/unit/worldline-layout.test.ts 52/52 通过",
+        "tests/browser/planning-worldline-table-rail.test.ts 5/5，planning-worldline-table-scale 与 canvas 合计 24/24 通过",
+        "世界线与卡片菜单浏览器用例 138 项中仅 CM-02/03/06/10 失败，改前 HEAD 同样失败",
+        "全量 npm test 4997 项、43 项失败；失败文件在改前 HEAD（链接生成的 Prisma 客户端后）同样失败，无新增",
+        "~/shakeink-test-roots/worldline-ui-583-evidence/rail-586/<label>/result.json 与截图（构建版应用、隔离根、两份《诡秘之主》第 1 卷导入、无模型调用）：复位为上下午档，放大到时分、缩小到年，档位单调，主段相邻可见标签不重复，年档只剩年徽章，正常退出"
+      ],
+      "verificationLimits": [
+        "档位按整张表统一按 k 选；圆点仍按段内首尾线性插值，实际密度与 k 有偏差（docs/586 已知取舍）",
+        "单个时间间隔拉伸封顶 240px",
+        "一次渲染前多次 Ctrl + 滚轮越过边界可能留下滚动锚点（改前已存在，未处理）",
+        "窄栏 5 位以上年份的月档文字约超出 4px"
+      ]
     },
-    "evidence": [
-      "tsc、npm run build 通过（~/shakeink-test-roots/worldline-ui-583-evidence/601/build-601.log）",
-      "单元：worldline-table-equal-gaps + worldline-table-zoom + worldline-layout 125/125",
-      "npm test 全量（~/shakeink-test-roots/worldline-ui-583-evidence/601/unit-601.log）：5157 项 42 失败，与 052627a（unit-head-052627a.log，133 失败）对比均为基线失败；ROOT11-07、NI-LB07 单独重跑通过（负载超时，与本改动无关）",
-      "浏览器 planning-*.test.ts 全量（~/shakeink-test-roots/worldline-ui-583-evidence/601/browser-601.log）：324 项，失败 CM-02/03/06/10 与 052627a 相同；WU-35（断档文字 text-overflow 省略号）已改为渐隐裁切，planning-worldline-table / equal-gaps / rail-modes 重跑 36/36 通过",
-      "真实目标（构建版、隔离根 ~/shakeink-test-roots/worldline-ui-599、作品 LOTM-587-wg-r1、无模型调用）：~/shakeink-test-roots/worldline-ui-583-evidence/601/r2 PASS 20/20；复位级别 2，可见卡片 8–14 张、时间点 5–14 个；作品版本不变",
-      "红检：关闭 equal（EGB-01/03/04/08/09 失败）、恢复 cardScale（EGB-02 失败）、去掉模式锚点（RM-B3 失败）、去掉滚动清锚点（EGB-10/11 失败）"
-    ],
-    "verificationLimits": [
-      "对齐模式卡片位置不再反映时间间隔，间隔由日期标签、年份徽章与相隔文字表达",
-      "对齐模式不自动展开；需要时手动展开或切到等距",
-      "复位级别 2 时一般事件仍是一行时间点（11px），未改",
-      "全为纪元精度的段没有段首徽章，仍留 62px 卡头距"
-    ]
-  },
-  {
-    "id": "WL-602",
-    "requirement": "世界线事件表视图：缩放时若没有触发卡片展开 / 收起 / 折叠，看不出变化，需修改（用户 2026-11-24；确认：卡片与字体随缩放微调，当前尺寸为最小、1.2× 为最大、复位 1.1×，两种模式，展开 / 编辑卡不缩放；设计稿审核后修改：缩到最小或放到最大后不再累计、反向第一步立即生效；放大到一定程度所有卡片自动展开——卡片最大后再放大一步，两种模式，等距模式展开后继续拉开间距直到不再变化；缩小时跳过无变化的步。用户 2026-11-24 UI 审核通过）",
-    "source": [
-      "docs/602-worldline-table-card-scale-research.md",
-      "design/worldline-table-card-scale/index.html",
-      "docs/602-worldline-table-card-scale-plan.md",
-      "docs/602-worldline-table-card-scale-plan-review.md",
-      "docs/602-worldline-table-card-scale-test-review.md",
-      "docs/602-worldline-table-card-scale-code-review.md"
-    ],
-    "implementation": [
-      "src/lib/planning/worldline-layout.ts（tableCardScale、tableZoomModel / tableLabelClasses / tableZoomLevelAt / tableZoomView / tableZoomStep：按每级 zoomPlan（含用户折叠与保留卡）求外观与拉伸对，跳过无变化步；tableLayout 有缩放计划时估宽余量 +3；删除 tableAutoOpenFits / decideAutoOpen）",
-      "src/components/content/planning/PlanningWorkspace.tsx（缩放级别与回差由上次画出的级别求得；滚轮 / 工具栏按有效步前进，两端置灰；EventTable 新 props zoomLevel / cardScale / allOpen）",
-      "src/components/content/planning/worldline/EventTable.tsx（收起卡包层 zoom = 卡片尺寸；全部展开集合；删除放得下才展开的判定与锁存；尺寸 / 全部展开步保持视图；首行只在变化时上报）"
-    ],
-    "testIds": [
-      "TS-01..14（tests/unit/worldline-table-card-scale.test.ts；TS-14 用 zoomPlan + tableLayout 真实布局逐步比较）",
-      "TSB-01..18、04b、15b（tests/browser/planning-worldline-table-card-scale.test.ts，内存夹具，非真实目标）",
-      "改写：TZB-01/02/06*/11/12/17b/18，删除 TZB-06e/07/13/13e（planning-worldline-table-zoom.test.ts）；EGB-02/04/07/08（planning-worldline-table-equal-gaps.test.ts）；删除单元 TZ-07/10、TZ-14、EG-08",
-      "602-r13（真实目标 card-scale-602.mjs）"
-    ],
-    "verificationKind": "WORLDLINE_TABLE_CARD_SCALE_TARGETED",
-    "status": "implemented-targeted-verified-real-target-met-macos",
-    "requirementEvidence": {
-      "卡片尺寸 1.0–1.2×、复位 1.1×": "真实目标 602-r13：复位 data-card-scale 1.1、标题行 19.8px（18 × 1.1）；6 步到 1.2、6 步到 1.0；包层 zoom 与尺寸全程一致；浏览器 TSB-01/05/06、单元 TS-01/12",
-      "每步都有变化": "真实目标 602-r13：对齐放大 7 步、缩小 9 步、等距放大 55 步，整表（卡片数、时间点、层叠、展开、表高）与视图逐步比较死步均为 0；单元 TS-04/14（真实布局）；浏览器 TSB-02/03/04/04b/10",
-      "两端停止、反向立即生效": "真实目标 602-r13 三个方向到头后再滚 10 步无变化（读数也不变），反向第一步变化；快速 10 次缩小 = 10 个有效步；浏览器 TSB-02/03/04、单元 TS-04/08",
-      "全部展开": "真实目标 602-r13：对齐 +7 步（266%）全部展开即上限，前一步 1.2× 收起；等距第 7 步全部展开、继续到第 55 步；用户折叠的父事件展开、子事件不出现；浏览器 TSB-07/08/16、EGB-04",
-      "视图与性能": "真实目标 602-r13：全部展开那一步 90 ms；全部展开下滚动 20 屏帧对 p95 34 ms、参照卡片偏差 ≤ 0.2px；浏览器 TSB-09/14/15/15b（F885 夹具）",
-      "标题不截断": "真实目标 602-r13 2600px 窗口全表：1.1 / 1.2 无比 1.0 多出的截断（1.0 也为 0）；浏览器 TSB-05",
-      "C1 分级关不变、时间线不变": "单元 TS-09、TZ-02 布局快照；浏览器 TSB-12（步数 = docs/601）、TZB-10"
+    {
+      "id": "WL-587",
+      "requirement": "导入作品的世界线需补齐事件层次（有关联的事件归到同一父事件下）、事件类型与重要度（用户 2026-11-18，以《诡秘之主》第 1 卷、只选世界线验证）",
+      "source": [
+        "docs/587-worldline-import-hierarchy-plan.md",
+        "docs/587-worldline-import-hierarchy-plan-review.md",
+        "docs/587-worldline-import-hierarchy-code-review.md"
+      ],
+      "implementation": [
+        "desktop/core/novel-import-wizard-grouping.ts",
+        "desktop/main/novel-import.ts",
+        "desktop/service/novel-import-ai.ts",
+        "desktop/core/novel-import-ai-payload.ts",
+        "desktop/service/novel-import-publish.ts",
+        "desktop/core/novel-import-semantics.ts",
+        "desktop/core/novel-import-wizard-state.ts",
+        "desktop/core/novel-import-wizard-checks.ts",
+        "desktop/core/novel-import-wizard-timeline.ts",
+        "desktop/core/novel-import-runtime-proof.ts"
+      ],
+      "testIds": [
+        "587-WG-01..WG-26",
+        "tests/unit/novel-import-worldline-grouping.test.ts",
+        "587-WG-11/WG-12/WG-14",
+        "tests/unit/novel-import-worldline-timeline.test.ts",
+        "587-WG-13/WG-16/WG-30..WG-38",
+        "tests/unit/novel-import-lines-performance.test.ts",
+        "587-WG-20",
+        "tests/integration/novel-import-wizard-publish.test.ts",
+        "587-WG-R1..WG-R4（真实目标）"
+      ],
+      "verificationKind": "IMPORT_TARGETED",
+      "status": "implemented-targeted-verified-real-target-partially-met",
+      "evidence": [
+        "tests/unit/novel-import-worldline-grouping.test.ts 17/17 通过（含 fixed/gregorian 各 5000 组固定种子模糊测试，发布数据均通过 validatePlanning）",
+        "全量 npm test 5027 项、44 项失败，均为改前 HEAD 4d61712 基线失败；LP-30 为负载下的计时用例，14 路并行时 HEAD 与改后均 12/14 失败",
+        "prompt golden --check 通过：只新增 legacy-scene:analyze/grouping/worldline/// 一个键，其余 25 组逐字节不变",
+        "npm run typecheck 与 npm run build 通过",
+        "~/shakeink-test-roots/worldline-ui-583-evidence/import-runs/evidence/wg-r1（隔离根、构建版应用、第 1 卷、只选世界线，第一次运行）：保存 1061 个事件，61 个父事件，690 个事件（65%）有父事件，组大小 2–62（中位 9）；类型非“其他” 69%；重要度 1/2/3 为 394/483/184；归组 2 段并行 180 s，无丢弃；第 17 步 13 min（wu91-r2 为 12 min 23 s）",
+        "~/shakeink-test-roots/worldline-ui-583-evidence/587/shots：时间线与事件表显示父事件框与子事件；事件编辑器类型下拉为“揭示”、重要程度“重要”",
+        "20 个组抽查（只看父名与成员名）未见明显错归"
+      ],
+      "verificationLimits": [
+        "“其他”仍占 31%，未达 <20% 目标；未按配额调提示词",
+        "最大两组 62 与 35 个成员，可能合并了多件事",
+        "window 祖先下跨度超过一天的 exact 家族可能差 1 ulp 无法发布（HEAD 同样不能发布，只在第 21 步手工改为 window 时出现）",
+        "worldGrouped.parents 与 precisions 上限 5000，全书导入未验证",
+        "已导入的作品不会自动更新，需重新导入"
+      ]
     },
-    "evidence": [
-      "~/shakeink-test-roots/worldline-ui-583-evidence/602/r13/result.json 与截图（reset-40、reset-one-open、all-open、all-open-folded、max-size、floor、linear-top、wide-reset）；r1–r10 为修复过程记录",
-      "~/shakeink-test-roots/worldline-ui-583-evidence/602/build.log、build-head.txt（构建后、运行期间未再构建）",
-      "单元全量（npm test）：当前 5169 项 42 失败，干净 HEAD 052627a 5092 项 134 失败，当前的失败全部也在 HEAD 中出现，无新增（/tmp 对比）",
-      "浏览器 planning-worldline-* 与 planning-card-menu 全量（~/shakeink-test-roots/worldline-ui-583-evidence/602/browser-602.log）：337 通过、4 失败（CM-02/03/06/10），与干净 HEAD 052627a 的失败集合相同（browser-head-052627a.log），无新增；CP-07（时间线长任务计数）在 HEAD 5 次中 4 次超过 2，属基线不稳定，本次全量通过"
-    ],
-    "verificationLimits": [
-      "浏览器用例为内存夹具，不作为真实目标通过依据；真实目标只在 macOS 构建版、隔离根 worldline-ui-599（LOTM-587-wg-r1，无模型）执行。",
-      "等距模式全部展开后，展开卡实测高于估计时可能多停一步（审核 P3-1，方向为多停不漏变）。",
-      "被跳过的缩放位置不能停留；跳步时读数一次变化多步。复位已是上限或 fit = 0 的世界线不会全部展开。",
-      "全部展开时工具栏“全部展开 / 全部收起”仍按手动展开集合判断。",
-      "窄面板中展开卡长标题换行后压在卡头下方内容上（docs/602 §11.5，既有样式，未在本次修改，待用户决定）。"
-    ]
-  },
-  {
-    "id": "WD-608",
-    "requirement": "点击作品菜单“删除”时弹出对话框询问是否连磁盘文件一起删除；选“否”只从玄印写作删除作品数据（移出作品列表、删除关联对话，文件保留，可再用“打开作品”加入），选“是”连作品目录永久删除；正常作品与不可用作品都用此对话框；标题“删除《作品名》”、正文“是否同时删除磁盘上的作品文件？”+ 完整路径 +“选「否」只从玄印写作中删除，文件保留。”、按钮 取消/否/是，删除文件（用户 2026-11-25）；按钮改为 取消/删除/删除，不保留文件，提示句改为“选「删除」只从玄印写作中删除，文件保留。”（用户 2026-11-26，“否”易误解）",
-    "source": [
-      "docs/608-work-delete-files-plan.md",
-      "docs/608-work-delete-files-plan-review.md",
-      "docs/608-work-delete-files-cases.md",
-      "docs/608-work-delete-files-cases-review.md",
-      "docs/608-work-delete-files-code-review.md"
-    ],
-    "implementation": [
-      "desktop/service/workspaces.ts（removeWork：预检 inspectDeletion → 忙检查与 forgotten 同步 → 关闭连接失败即拒绝 → 锁快照 → 提交 → 提交后 deleteWorkFolder 逐条目复核身份/清单/锁，清单最后删；deletionRefusal 纯函数；removeTreeOnDevice 不跨设备不跟随链接；keptDeletions 残留目录受保护）",
-      "desktop/service/dispatcher.ts（GET /api/works/location；DELETE /api/works/[id] 严格请求体 {deleteFiles,path}）",
-      "desktop/service/work-creation-reservations.ts（records）",
-      "desktop/service/index.ts（引导目录加入受保护根）",
-      "src/components/layout/SidebarTree.tsx（统一删除对话框；正常作品不再调用 DELETE /api/novels/[id]；删除后先移除列表行与该作品查询）"
-    ],
-    "testIds": [
-      "tests/unit/work-delete-files.test.ts WDU-01/01b/02/03/04/05/06",
-      "tests/integration/work-delete-files.test.ts WD-01..24、06b/06c、09b、14b、17b",
-      "tests/integration/faulted-work-removal.test.ts WN-10（响应含 files）",
-      "tests/browser/works-loading.test.ts WDB-01..13、07b/09b（取代 WN-48'/49、50'、51'/52、53'），内存夹具，非真实目标",
-      "scripts/verify-work-delete-files.mjs WDR-01/01b/02/03/04（真实目标）",
-      "scripts/verify-reused-import-target.mjs 删除步骤改为新对话框选“否”"
-    ],
-    "verificationKind": "WORK_DELETE_FILES_TARGETED",
-    "status": "implemented-targeted-verified-real-target-met-macos",
-    "requirementEvidence": {
-      "对话框文案与路径": "真实目标 WDR-03：标题、问句、真实目录完整路径、提示句、按钮 取消/删除/删除，不保留文件（docs/608-work-delete-files-evidence/wdr-03-dialog.png）；浏览器 WDB-01/02",
-      "否：只删玄印数据": "真实目标 WDR-01：列表移除，目录条目除锁外不变；WDR-01b 用“打开作品”重新加入；集成 WD-01/02",
-      "是：永久删除目录": "真实目标 WDR-02：目录不存在，同级目录不变（wdr-02-ls.txt）；集成 WD-03（外部链接/硬链接不受影响）",
-      "不可用作品": "真实目标 WDR-04：移走目录后选“是”，提示未找到作品目录，移走的目录不变；集成 WD-06/06c",
-      "防误删": "集成 WD-07..16、21、24、14b、06b（符号链接、替换、清单不符、嵌套、预留、外机/存活/同进程锁、连接未关闭、数据根重叠、检查期间开始任务）；单元 WDU-04/05（挂载点、/、主目录、常用文件夹、数据根、引导目录）、WDU-01/01b/06（跨设备、提交后新锁）",
-      "部分失败": "集成 WD-17/17b：files=kept，清单保留，残留目录仍受保护（含无预留的打开作品）"
+    {
+      "id": "WL-588",
+      "requirement": "世界线事件表视图支持两种时间轴模式：对齐（事件日期与卡片头部同一水平线）与等距（现有），右上角切换按钮随时切换，默认对齐；父事件卡片占满分组框宽度与顶部；悬停时间轴日期时标签、圆点、引线与卡片一起高亮（用户 2026-11-18，设计稿三轮修改后审核通过）；对齐模式默认显示每张卡片的日期，不去重隐藏，日期文字与事件目录相同（用户验收 2026-11-19）",
+      "source": [
+        "docs/588-worldline-table-rail-modes-research.md",
+        "design/worldline-rail-modes/index.html",
+        "docs/588-worldline-table-rail-modes-plan.md",
+        "docs/588-worldline-table-rail-modes-plan-review.md",
+        "docs/588-worldline-table-rail-modes-code-review.md"
+      ],
+      "implementation": [
+        "src/lib/planning/worldline-layout.ts",
+        "src/components/content/planning/worldline/EventTable.tsx",
+        "src/components/content/planning/worldline/EventCard.tsx",
+        "src/components/content/planning/worldline/worldline.module.css",
+        "src/components/content/planning/PlanningWorkspace.tsx"
+      ],
+      "testIds": [
+        "588-RM-01..RM-08（含 RM-01b、RM-05b）",
+        "tests/unit/worldline-layout.test.ts",
+        "588-RM-B1..RM-B8（含 RM-B2b、RM-B4b）",
+        "tests/browser/planning-worldline-table-rail-modes.test.ts",
+        "WU-19j/RL-02/CW-11/RL-B1..B5/WU-45/WU-44/WU-44b（迁移）",
+        "588-RM-09 / RM-E1..E4（真实目标 rail-588）"
+      ],
+      "verificationKind": "WORLDLINE_TARGETED",
+      "status": "implemented-targeted-verified-real-target-met",
+      "evidence": [
+        "tests/unit/worldline-layout.test.ts 63/63 通过",
+        "世界线浏览器用例 143/143 通过（新文件 10/10；RM-B4、RM-B6、RM-B8 经变异检查：去掉对应实现时失败）",
+        "全量 npm test 5036 项、43 项失败，失败名单均在 docs/587 基线中，无新增",
+        "~/shakeink-test-roots/worldline-ui-583-evidence/588/e2/result.json 与截图（构建版应用、隔离根、LOTM-587-wg-r1、无模型调用）：默认对齐 100%；五个滚动位置圆点与卡片头偏差 0px（调研前中位 173px）；切换等距再切回卡片位置不变，等距复位为年档；悬停标签卡片高亮并出现参考线；标题栏与框对齐、高 36；回退圆点 61 个，与纯函数 backs-588.json 一致；正常退出"
+      ],
+      "verificationLimits": [
+        "对齐模式时间轴不单调，回退以 ↺、空心圆点与虚线表示",
+        "对齐模式缩放只改卡片间距，不改标签精度",
+        "滚动中顶到视口顶部的分组标题栏右端约 170px 会被切换按钮遮住，滚动可避开",
+        "等距模式圆点端点改读卡片头，展开卡片时移动 ≤ 5px"
+      ]
     },
-    "evidence": [
-      "docs/608-work-delete-files-evidence/real-target-report.json、wdr-03-dialog.png、wdr-02-after-delete.png、wdr-02-ls.txt",
-      "/private/tmp/shakeink-delete-608/evidence/build.log、build-head.txt、run.log（构建后、运行期间未再构建）",
-      "单元+集成全量（npm test）：5211 项 43 失败；干净 HEAD 9947f8e 比较的失败集合包含全部 43 项，无新增",
-      "浏览器 works-loading 33/33、sidebar-navigation 22/22"
-    ],
-    "verificationLimits": [
-      "浏览器用例为内存夹具，不作为真实目标通过依据；真实目标只在 macOS 构建版、隔离 SHAKEINK_TEST_ROOT（零模型）执行，作品通过真实 POST /api/novels 创建，只替换原生目录选择框。",
-      "跨设备、挂载点只用注入 lstat 的单元测试覆盖，未挂载真实卷。",
-      "removeTreeOnDevice 按路径递归，“目录换成符号链接”的本机竞态只能收窄（审核低 3），未彻底消除；大目录预检与删除没有条目上限（审核低 4）。",
-      "取代：正常作品原“删除小说”（DELETE /api/novels/[id]，仅标记 DELETED，对话保留）改为本流程，选“否”会删除关联对话。Web 路由 DELETE /api/novels/[id] 保留，桌面界面已无调用方；以前通过它删除的作品仍留在 catalog 中，本次不处理。",
-      "残留目录（部分删除失败）若没有创建预留，只在本次应用运行期间受保护，重启后不再受保护（代码评审中2 复审）。",
-      "删除后的一次侧栏级联计数请求（GET /api/novels/:id/cascade）可能在列表刷新前返回“作品未关联到本地目录”，只在主进程日志中出现，界面无提示。"
-    ]
-  },
-  {
-    "id": "WM-609",
-    "requirement": "作品菜单（… 与右键相同）在「重命名」之下、「删除」之上加入：「编辑」（打开该作品的主题面板）；创建类「创建角色」「创建物品」「创建场景」「创建情景」「创建世界」「创建伏笔」（行为与各面板自带的新建按钮相同）；导出类「导出大纲」「导出正文」，各带子菜单 TXT/Markdown/Word/PDF，导出整书（用户 2026-11-26）",
-    "source": [
-      "docs/609-work-menu-items-plan.md",
-      "docs/609-work-menu-items-plan-review.md",
-      "docs/609-work-menu-items-cases.md",
-      "docs/609-work-menu-items-cases-review.md",
-      "docs/609-work-menu-items-code-review.md"
-    ],
-    "implementation": [
-      "src/components/layout/SidebarTree.tsx（novelMenuItems 新增项；创建角色/物品/伏笔 mutation，进行中禁用对应项；创建场景/伏笔先 openTabForNavigation 成功再写场景请求/面板聚焦；创建情景焦点回到作品行；顶层 useCollectionExport，删除成功与数据目录变化时取消）",
-      "src/components/layout/OutlineTreeMenu.tsx（导出逻辑抽成 useCollectionExport，正文树菜单行为不变）",
-      "src/lib/foreshadow-title.ts（nextForeshadowTitle，伏笔面板与菜单共用）",
-      "src/stores/scene-ui.ts（action.sceneId 允许 null，表示创建根场景）"
-    ],
-    "testIds": [
-      "tests/unit/work-menu-items.test.ts WMU-01",
-      "tests/unit/sidebar-help-menu.test.ts SH-04（查找起点改为设置项之后）",
-      "tests/browser/works-loading.test.ts WN-56'（菜单项、分隔栏、子菜单触发器），内存夹具，非真实目标",
-      "tests/browser/work-menu-items.test.ts WM-01..12、05b（真实场景/伏笔面板），内存夹具，非真实目标",
-      "tests/browser/file-export.test.ts EXB16-05b/05c/05d、WME-01..06（sidebar/volume 模式，主进程导出服务写真实隔离目录）",
-      "scripts/verify-work-menu-items.mjs WMR-00..05、01b（真实目标）",
-      "scripts/verify-faulted-work-nodes.mjs 健康作品右键菜单期望改为新 11 项"
-    ],
-    "verificationKind": "WORK_MENU_ITEMS_TARGETED",
-    "status": "implemented-targeted-verified-real-target-met-macos",
-    "requirementEvidence": {
-      "菜单结构": "真实目标 WMR-01：… 与右键菜单都为 11 项且完整位于窗口内（wmr-01-dots-menu.png、wmr-01-context-menu.png）；WMR-01b：最小窗口高度 580 下位于窗口底部的作品行，两种菜单都在窗口内，真实点击删除（wmr-01-context-menu-bottom.png）；浏览器 WN-56'",
-      "编辑": "真实目标 WMR-02；浏览器 WM-01",
-      "创建角色/物品/伏笔": "真实目标 WMR-03 读回记录；浏览器 WM-02..05、09a–d、10、10b、11",
-      "创建场景/世界/情景": "真实目标 WMR-04（wmr-04-scenario-dialog.png）；浏览器 WM-06a–f、07a/b、08",
-      "导出大纲/正文": "真实目标 WMR-05：… 导出正文 md、右键导出大纲 txt，文件内容分别含各自终点标记（wmr-05-dots-export-submenu.png、wmr-05-context-export-submenu.png）；浏览器 WM-12、WME-01..06、EXB16-05/05b/05c"
+    {
+      "id": "NI-590",
+      "requirement": "导入作品时，导入世界线与导入叙事线出错不再立即停下等待[重试]，而是自动重试：同一处最多 5 次，间隔 0/1/2/4/8 秒（用户 2026-11-19 选定第 5 次 8 秒）；该处通过后计数清零，下一处从第 1 次计；5 次仍失败则停下并显示[重试]，点[重试]后同样最多自动重试 5 次（用户 2026-11-19）",
+      "source": [
+        "docs/590-line-step-auto-retry-plan.md",
+        "docs/590-line-step-auto-retry-plan-review.md",
+        "docs/590-line-step-auto-retry-code-review.md"
+      ],
+      "implementation": [
+        "desktop/main/novel-import.ts"
+      ],
+      "testIds": [
+        "590-AR-00..AR-16（AR-09/AR-10、AR-08/AR-12 合并；AR-13 由既有 OP 用例覆盖）",
+        "LP-08b/LP-08c/LP-10/LP-15b/WT-32/WG-31/WG-32/WG-13（按新行为更新）",
+        "tests/unit/novel-import-lines-performance.test.ts"
+      ],
+      "verificationKind": "IMPORT_TARGETED",
+      "status": "implemented-targeted-verified-real-target-not-run",
+      "evidence": [
+        "tests/unit/novel-import-lines-performance.test.ts 59/59 通过（连续两次）",
+        "全量 npm test 5071 项、44 项失败；失败文件逐个单独重跑，与改前干净 HEAD c0e98c9 worktree 相同或 HEAD 失败更多（novel-import-wizard-publish HEAD 5 项失败、改后 1 项卡在 detect-scene；root-startup 改后单独 8/8 通过），无本改动引入的失败",
+        "tsc --noEmit 通过"
+      ],
+      "verificationLimits": [
+        "真实目标未执行：步骤 17/18 的自然失败无法按需触发，正式代码不加故障注入；自动重试路径只有单元用例证据",
+        "多处轮流失败时总尝试次数上限为 5×出错位置数；每次尝试重算批内额外请求预算，最坏请求数约为原来的 6 倍",
+        "步骤收尾（记录修复项、进入下一步）的失败不自动重试，避免重跑时跳过下一步"
+      ]
     },
-    "evidence": [
-      "docs/609-work-menu-items-evidence/real-target-report.json 及截图",
-      "/private/tmp/shakeink-menu-609/build.log、build-head.txt、run.log、faulted-run.log（构建后、运行期间未再构建）",
-      "单元+集成全量：5216 项 44 失败；单独复跑唯一不在 HEAD 失败集合中的 BDC07，工作区与 HEAD 均通过（并行运行时的偶发失败）",
-      "浏览器：work-menu-items 21/21、file-export 18/18、works-loading 33/33、sidebar-navigation 全部通过；sidebar-surfaces SS-03 在 HEAD 同样失败"
-    ],
-    "verificationLimits": [
-      "浏览器用例为内存夹具，不作为真实目标通过依据；真实目标只在 macOS 构建版、隔离 SHAKEINK_TEST_ROOT（零模型）执行，作品与章节由 scripts/seed-work-menu-items.ts 写入隔离目录（大纲在应用内是叙事线投影，不能经大纲接口写入），只替换原生保存对话框。",
-      "期望随 609 改变、不计为新通过：WN-56'、SH-04、verify-faulted-work-nodes.mjs 健康作品菜单。verify-faulted-work-nodes.mjs 另把删除按钮名从“确认删除”改为“删除”（608 改名后该脚本未同步）。",
-      "works-loading 夹具页面改为与真实外壳一样不滚动（原夹具页面可滚动，11 项右键菜单会越出视口）；真实窗口由 WMR-01/01b 确认。",
-      "桌面保存全局只允许一个任务：作品菜单导出等待保存对话框时，正文树菜单导出提示“已有文件正在保存，请稍后重试”（现有行为，WME-03）。",
-      "伏笔 tab 中当前条目有未保存修改时，从菜单创建伏笔会选中新条目并丢弃这些修改，与面板 + 相同。",
-      "侧栏 CharacterSubtree 在角色接口返回非预期形状时会无限重新请求（既有问题，本次未改，仅在夹具中给出正确回复）。",
-      "伏笔取名用缓存的伏笔列表（与面板 + 相同），缓存过期时可能与其他来源新建的伏笔重名（代码审核低4，接受）；场景/伏笔导航的取消信号不随数据目录切换中止（代码审核低5，接受，导航在活动 tab 变化时已自行放弃）。"
-    ]
-  },
-  {
-    "id": "IP-610",
-    "requirement": "导入作品保存时，章节正文去除开头的卷名、章节名行，并修复没有换行挤在一起的问题（按缩进/句末标点/短行/行内全角缩进分段，段落以空行分隔）；导入会话与导入记录保留原文（用户 2026-11-27，《诡秘之主》第一卷实测）",
-    "source": [
-      "docs/610-import-prose-format-plan.md",
-      "docs/610-import-prose-format-plan-review.md",
-      "docs/610-import-prose-format-cases.md",
-      "docs/610-import-prose-format-cases-review.md",
-      "docs/610-import-prose-format-code-review.md"
-    ],
-    "implementation": [
-      "desktop/core/novel-import-prose.ts（formatImportChapterProse、importContentAnchor）",
-      "desktop/service/novel-import-publish.ts（章节 content/wordCount 用排版后正文；伏笔 CHAPTER_CONTENT 锚点映射到排版后偏移，落在标题内的退为整章引用）"
-    ],
-    "testIds": [
-      "tests/unit/novel-import-prose.test.ts IPF-01..25",
-      "tests/integration/novel-import-{publish,semantic-publish,pdf-publish,verify-publish,wizard-publish}.test.ts（期望改为排版后正文并含写死字符串；NIW-S06 改用 legacySceneFixture 后经真实发布验证锚点重映射）",
-      "tests/unit/lotm-local-import-audit.test.ts（freezeRows 与发布一致）",
-      "scripts/verify-import-prose-format.mjs IPF-R0..R8（真实目标，尚未执行）"
-    ],
-    "verificationKind": "IMPORT_PROSE_FORMAT_TARGETED",
-    "status": "implemented-targeted-verified-real-target-pending",
-    "requirementEvidence": {
-      "去除卷名章节名": "离线对《诡秘之主》第一卷 213 章运行 formatImportChapterProse（生产切章 detectImportChapterCuts）：0 章以卷名/章名开头",
-      "分段": "同一离线运行：213/213 章段落数等于原文去标题后的非空行数；去空白后全文一致",
-      "真实目标": "未执行：scripts/verify-import-prose-format.mjs 尚未运行；用户正在已构建应用中手动验收",
-      "已知存量失败": "lotm-import-audit 11 项（仍有章节缺少细纲）与 lotm-local-import-audit FROZEN_CHAPTER_ORACLE_MISMATCH 在 HEAD 上同样失败，与本次无关"
-    }
-  },
-  {
-    "id": "CR-611",
-    "requirement": "作品正文（章节内容面板）预览改为网文阅读排版：章首（卷名·章节号·章名·字数·状态·装饰线）、顶栏面包屑、书页与桌面底色、衬线正文 18px/1.95/段距.75em/缩进 2 字、章末「本章完」；「Aa 阅读设置」弹出框可设章首对齐、卷名/章节号/字数显示、字号 16–22、宣纸与玄墨各一套背景（分别记忆），即时保存；弹出框外任意点击或 Esc 关闭。其他编辑器与预览不变（用户 2026-11-28 批准设计稿 v4）",
-    "source": [
-      "docs/611-chapter-reader-research.md",
-      "design/chapter-reader/index.html（v4，已批准）",
-      "docs/611-chapter-reader-plan.md",
-      "docs/611-chapter-reader-plan-review.md",
-      "docs/611-chapter-reader-cases.md",
-      "docs/611-chapter-reader-cases-review.md",
-      "docs/611-chapter-reader-code-review.md"
-    ],
-    "implementation": [
-      "src/lib/chapter-reader.ts（chineseNumeral、chapterHeading）",
-      "src/stores/chapter-reader.ts（阅读设置 zustand persist chapter-reader-v1，读回逐项校验）",
-      "src/components/content/ChapterReader.tsx（章首、章末、阅读设置弹出框、useChapterReader）",
-      "src/components/content/ChapterContentPanel.tsx（面包屑；传 reader）",
-      "src/components/editor/MarkdownEditor.tsx（可选 reader：预览插槽与工具条插槽）",
-      "src/components/comments/CommentablePreview.tsx（可选 header/footer/contentClassName/attributes）",
-      "src/components/editor/preview-selection.ts（[data-preview-chrome] 视为界面）",
-      "src/app/desktop.css（.chapter-reader 作用域样式）"
-    ],
-    "testIds": [
-      "tests/unit/chapter-reader.test.ts CRU-01..10、CR611-61",
-      "tests/browser/chapter-reader.test.ts CR611-01..60b（含 01b/05b/11b/21b/41b/51b/55b–e）",
-      "scripts/verify-chapter-reader.mjs CR611-R01..R07（含 R01b，真实 Electron）"
-    ],
-    "verificationKind": "CHAPTER_READER_TARGETED",
-    "status": "implemented-targeted-verified-real-target-verified",
-    "requirementEvidence": {
-      "单元": "tests/unit/chapter-reader.test.ts 16/16 通过",
-      "浏览器": "tests/browser/chapter-reader.test.ts 36/36 通过（真实 ChapterContentPanel/CandidatePanel/DesktopCommandController/globals.css+desktop.css，Chromium）；移除 reader 或 [data-preview-chrome] 时对应用例失败",
-      "真实目标": "docs/611-chapter-reader-evidence/real-target-report.json passed：macOS arm64 Electron 44.6.0，合成隔离根，零模型，离线；R01–R12 全部通过（含重启后设置保留、正文 sha256 与 version 不变；R08 Ctrl+滚轮连续缩放：一格 760→878px 经 13 个中间宽度过渡，继续放大至铺满面板 1020px（无阴影、无页边），再缩小至 573px；字号 18px 与窗口缩放 1 始终不变；R09 阅读设置页面缩放滑块默认 100%/760px，真实键盘左移 10 次为 90%/684px，鼠标拖到最右为「铺满」1020px，楷体/黑体/仿宋/宋体生效；R10 打开第二个章节标签后（第一个标签的阅读视图仍挂载但隐藏）滑块可用，方向键调到 80%/720px；R11 真实键盘在百分比框输入 85 回车为 765px；100% 为 900px，滑块拇指位于轨道正中；R12 宣纸三个背景色块分别为 #fbf6e9/#e3eedb/#ffffff；R09 本机 229 个字体中内置 43 项、14 项标「未安装」、本机字体分组 201 项，苹方/兰亭黑/手札体等生效）；截图存于 ~/shakeink-test-roots/chapter-reader-611-evidence/，不进仓库",
-      "回归": "npm test 5253 项中 42 项失败，与 HEAD 基线同批文件逐项比对：除 LOTM-L-C04 外均在 HEAD 同样失败；LOTM-L-C04 单独在两侧各跑 3 次全部通过（并发负载下偶发）。相关浏览器套件 74 项两侧失败集完全相同（text-context-menu 11 项为既有失败）。tsc --noEmit 通过",
-      "范围": "CR611-59/60a/60b：候选稿面板、其他评论预览、版本历史、候选稿对比预览无阅读排版，段落样式不变"
+    {
+      "id": "WL-591",
+      "requirement": "世界线顶部图例：点击取消某个事件类型或重要度（一般/重要/关键）后，画布中不显示这一类事件并重新排版（原为置灰）；父事件被取消时整组不显示；左侧事件目录同步筛选（用户 2026-11-19）",
+      "source": [
+        "docs/591-worldline-legend-filter-plan.md",
+        "docs/591-worldline-legend-filter-plan-review.md",
+        "docs/591-worldline-legend-filter-code-review.md"
+      ],
+      "implementation": [
+        "src/lib/planning/worldline-layout.ts",
+        "src/components/content/planning/PlanningWorkspace.tsx",
+        "src/components/content/planning/worldline/WorldlineToolbar.tsx",
+        "src/components/content/planning/worldline/EventTable.tsx",
+        "src/components/content/planning/worldline/EventTimeline.tsx",
+        "src/components/content/planning/worldline/worldline.module.css"
+      ],
+      "testIds": [
+        "591-LF-01..LF-06",
+        "tests/unit/worldline-layout.test.ts",
+        "591-LF-B1..LF-B4、LF-B9、WU-33/WU-34（改）",
+        "tests/browser/planning-worldline-table.test.ts",
+        "591-LF-B5..LF-B8、LF-B7b、WU-09e/WU-34b（改）",
+        "tests/browser/planning-worldline-workspace.test.ts",
+        "WU-21b（改）",
+        "591-LF-R1（真实目标 lf-r1）"
+      ],
+      "verificationKind": "WORLDLINE_TARGETED",
+      "status": "implemented-targeted-verified-real-target-met",
+      "evidence": [
+        "tests/browser/planning-worldline-*.test.ts 153/153 通过；tests/unit/worldline-layout.test.ts 69/69 通过；tsc 与 npm run build 通过",
+        "~/shakeink-test-roots/worldline-ui-583-evidence/591/lf-r1（隔离根、构建版应用、LOTM-587-wg-r1 1061 个事件、无模型调用）：取消“其他”显示 717/1061，事件表高度 51598→32640px，重排 84 ms；再取消“一般”561/1061、25135px、68 ms、无重要度 1 圆点；“显示全部”147 ms 恢复到初始高度；截图 0–4"
+      ],
+      "verificationLimits": [
+        "图例计数仍按全部事件计；状态栏显示“显示 X / 共 Y”",
+        "编辑、保存或定位到被筛掉的事件时，自动恢复该事件及祖先的类型与重要度并提示"
+      ]
     },
-    "deviations": [
-      "章首不可选择（批准稿 .chapter-head 为 user-select:text）：跨章首选区会使评论/伏笔取不到锚点（CR611-55）",
-      "阅读视图不使用设置里的正文字号与行距，由阅读设置字号与固定行距 1.95 取代；正文字体仍跟随设置（CR611-05/05b）",
-      "弹出框打开期间全局菜单命令与快捷键按模态拦截，与其他弹出层一致（CR611-49）",
-      "阅读设置存于数据根 session 目录的 localStorage，不随「导出配置」迁移；数据根迁移后是否保留未验证",
-      "窗口拖拽区与原生菜单的点击不会关闭弹出框（无页面指针事件），未自动化",
-      "窄工具条（容器 < 640px）中按钮只显示「Aa」，可访问名称仍为「阅读设置」；窄面板书页左右内边距 40px（批准稿 26px），避免评论钮压住正文",
-      "CR611-59 的第二个调用方为合成的 MarkdownEditor（SETTING 评论目标）而非真实 WorldPanel/SettingContentEditor",
+    {
+      "id": "WL-592",
+      "requirement": "世界线收起卡片标题最多两行；时间线滚轮缩小时卡片随之缩小（最小 0.75），一般事件改为时间点（重要度圆点 + 日期 + 渐隐短标题，灰色、无卡片），再缩小父事件自动折叠，缩到最小只留关键事件为卡片；事件表与时间线中子事件折叠的父事件画成四角圆角、下方两层的层叠卡；时间线悬停卡片或时间点时其日期与标尺同一时间高亮（用户 2026-11-20，设计稿审核三轮后批准）",
+      "source": [
+        "docs/592-worldline-card-zoom-stack-research.md",
+        "design/worldline-card-zoom/index.html",
+        "docs/592-worldline-card-zoom-stack-plan.md",
+        "docs/592-worldline-card-zoom-stack-plan-review.md",
+        "docs/592-worldline-card-zoom-stack-code-review.md"
+      ],
+      "implementation": [
+        "src/lib/planning/worldline-layout.ts",
+        "src/lib/planning/worldline-viewport.ts",
+        "src/components/content/planning/PlanningWorkspace.tsx",
+        "src/components/content/planning/worldline/EventTimeline.tsx",
+        "src/components/content/planning/worldline/EventCard.tsx",
+        "src/components/content/planning/worldline/EventPoint.tsx",
+        "src/components/content/planning/worldline/EventTable.tsx",
+        "src/components/content/planning/worldline/WorldlineToolbar.tsx",
+        "src/components/content/planning/worldline/worldline.module.css"
+      ],
+      "testIds": [
+        "592-ZP-01..ZP-16、ZP-01b（tests/unit/worldline-layout.test.ts）",
+        "592-ZB-01..ZB-27、ZB-05b（tests/browser/planning-worldline-card-zoom.test.ts，夹具 zoomView / F60 / F885）",
+        "WU-35、WU-41/42/48、RM-B5、WU-19j/RM-01/RM-01b（改，需求导致）",
+        "592-E8（真实目标 e8 + fade-592）"
+      ],
+      "verificationKind": "WORLDLINE_TARGETED",
+      "status": "implemented-targeted-verified-real-target-met",
+      "evidence": [
+        "浏览器夹具（内存 API，非真实目标）：tests/browser/planning-*.test.ts 191 项，187 通过，4 项失败为改动前基线已有的 CM-02/03/06/10；tests/unit/worldline-layout.test.ts 86/86；npm test 5093 项中 44 项失败与 docs/587 记录的基线逐条相同；tsc 与 npm run build 通过",
+        "~/shakeink-test-roots/worldline-ui-583-evidence/592/e8（隔离根、构建版应用、LOTM-587-wg-r1 1061 个事件、无模型调用、只滚轮/悬停/读 DOM）：复位视窗约 1178 年为第 5 级，21 张卡片 + 74 个时间点 + 21 张层叠卡，状态行“313 个一般和重要事件显示为时间点”；逐级放大 46 步无“视图内没有事件”；第 3 级起状态行“164 个一般事件…”，第 2 级“384 个…”，d > 46 后无时间点；卡片系数 0.75→1；悬停 19 个目标帧间隔 p50 16.7 / p95 18.3 / 最大 18.7 ms，标尺胶囊与竖线出现；窄面板事件表 25 张两行卡，折叠后出现层叠卡；作品版本前后均为 1",
+        "fade-592.json：真实字体下一行估算被渐隐的卡片 0 张（另 19 张为构建范围边缘被裁短的卡片，与估算无关）"
+      ],
+      "verificationLimits": [
+        "现有时间线浏览器用例在测试夹具中关闭缩放分级运行（TimelineZoomLevelsContext=false，docs/592 §7.1），不覆盖分级打开时的行为；分级打开时由 ZB-* 与真实目标 e8 覆盖",
+        "父事件不能被拖到其子事件之外（规划数据校验，非本次范围）；ZB-12 的保存检查在叶子事件上进行",
+        "数值阈值（d = 160 / 40 / 10 / 2.5 px、最小系数 0.75）按设计稿批准值，未做用户可调设置"
+      ]
+    },
+    {
+      "id": "WL-594",
+      "requirement": "世界线时间线：鼠标悬停在收起成时间点的事件上时显示完整标题，标题浮在其他事件卡片之上，位置不变（用户 2026-11-20）",
+      "source": [
+        "docs/594-worldline-point-hover-title-plan.md",
+        "docs/594-worldline-point-hover-title-plan-review.md",
+        "docs/594-worldline-point-hover-title-code-review.md"
+      ],
+      "implementation": [
+        "src/components/content/planning/worldline/worldline.module.css"
+      ],
+      "testIds": [
+        "594-ZB-34（r3 / r8）、ZB-35、ZB-36（tests/browser/planning-worldline-card-zoom.test.ts，夹具 zoomView，内存 API）",
+        "594-H1（真实目标 hover-594.mjs）"
+      ],
+      "verificationKind": "WORLDLINE_TARGETED",
+      "status": "implemented-targeted-verified-real-target-met",
+      "evidence": [
+        "浏览器夹具（内存 API，非真实目标）：去掉 docs/594 CSS 时 ZB-34/35/36 共 4 项全部失败，加上后全部通过；tests/browser/planning-*.test.ts 201 项，197 通过，4 项失败为 WL-592 记录的基线 CM-02/03/06/10；tsc 通过；npm run build 通过",
+        "~/shakeink-test-roots/worldline-ui-583-evidence/594/h1（隔离根、构建版应用、LOTM-587-wg-r1、无模型调用、只滚轮/悬停/读 DOM）：d ≈ 12.9（只有一般事件为时间点），4 个完整标题会压住卡片的长标题时间点：悬停后标题宽 94 → 168–281px、不再截断，圆点/日期/标题左边缘位移 0，外层 z-index 8，衬底为 --background；被压住的点悬停前命中卡片、悬停后命中时间点；移开后恢复渐隐；作品版本前后均为 1；截图 0–3-hover.png"
+      ],
+      "verificationLimits": [
+        "画布右边缘（.lane overflow: clip）仍会截断伸长的标题，靠原生 title 提示兜底",
+        "悬停时按在伸长的标题上选中该时间点，而不是下面的卡片（标题在最上层的结果）"
+      ]
+    },
+    {
+      "id": "WL-595",
+      "requirement": "世界线时间线右下角小地图大部分区域没有事件标记（缺陷，用户 2026-11-20）",
+      "source": [
+        "docs/595-worldline-minimap-segments-plan.md",
+        "docs/595-worldline-minimap-segments-plan-review.md",
+        "docs/595-worldline-minimap-segments-code-review.md"
+      ],
+      "implementation": [
+        "src/lib/planning/worldline-layout.ts"
+      ],
+      "testIds": [
+        "595-MM-01..MM-03（tests/unit/worldline-layout.test.ts）",
+        "595-MM-B1（tests/browser/planning-worldline-minimap.test.ts，夹具 30 段，内存 API，1440 / 820px）",
+        "595-E1（真实目标 mini-595.mjs before / after）"
+      ],
+      "verificationKind": "WORLDLINE_TARGETED",
+      "status": "implemented-targeted-verified",
+      "evidence": [
+        "单元：MM-01..03 在 HEAD 的 minimapModel 下失败，修改后通过；tests/unit/worldline-layout.test.ts 94/94；tsc 通过；npm test 5102 项 45 项失败，全部在与世界线无关的文件（导入审计、打包、备份移除、关闭作品等），unit/integration 中只有 worldline-layout.test.ts 引用改动模块",
+        "浏览器夹具（非真实目标）：MM-B1 在 HEAD 的 minimapModel 下失败（标记画在别的段），修改后通过；planning-*.test.ts 203 项 198 通过，失败为基线 CM-02/03/06/10 与负载相关的 ZB-20（新旧代码各 6 次交替运行均为 3 过 3 败，p95 均约 33ms）",
+        "~/shakeink-test-roots/worldline-ui-583-evidence/595/before 与 after（隔离根、构建版应用、LOTM-587-wg-r1 371 个根事件、30 段、只读 DOM 与点击小地图、无模型调用、作品版本不变）：修改前 262/371 个标记在自己的段框内、25/30 个段框有自己的标记、2px 槽位 30、段间距 406px；修改后 371/371、30/30、槽位 137、间距 84px、最窄段 4px；窄面板（265px）371/371、槽位 101"
+      ],
+      "verificationLimits": [
+        "点击窄段（多为 4px）时视窗常跳不到该段：框外点击用 left = px − 半框宽，属于原有交互；真实目标点击 3 个段中 1 个命中。由 WL-596（小地图上下左右移动）改为以点击处为视窗中心并补用例",
+        "视窗落在段内没有根事件开始的部分或段间空档时，视窗框夹在段边（最小 8px）"
+      ]
+    },
+    {
+      "id": "WL-596",
+      "requirement": "世界线时间线小地图允许上下左右移动视口，高度适当增加（用户 2026-11-20；选择“全时间轴 + 当前排版纵向”、高 120px）",
+      "source": [
+        "docs/596-worldline-minimap-2d-plan.md",
+        "docs/596-worldline-minimap-2d-plan-review.md",
+        "docs/596-worldline-minimap-2d-code-review.md"
+      ],
+      "implementation": [
+        "src/components/content/planning/worldline/EventTimeline.tsx",
+        "src/components/content/planning/worldline/worldline.module.css",
+        "tests/helpers/worldline-browser-fixture.ts"
+      ],
+      "testIds": [
+        "596-MM-B2..B9、MM-B4b、MM-B4c（tests/browser/planning-worldline-minimap.test.ts，夹具 F60 / withChanges / mm30，内存 API）",
+        "ZB-30、WU-66f、WU-56/56b（改，需求导致）",
+        "596-E1（真实目标 mini2d-596.mjs r1；mini-595.mjs after-596 回归）"
+      ],
+      "verificationKind": "WORLDLINE_TARGETED",
+      "status": "implemented-targeted-verified-real-target-met",
+      "evidence": [
+        "浏览器夹具（非真实目标）：新用例在改动前全部失败；MM-B9 关掉编辑器边距改动时失败；planning-*.test.ts 213 项，最后一轮 207 通过，失败为基线 CM-02/03/06/10 与负载相关的 WU-40b、ZB-20（单独运行各 3/3 通过）；CP-07 长任务由改动初版的 15–19 降到 1–5（与旧代码交替运行相同）；tsc、npm run build 通过",
+        "~/shakeink-test-roots/worldline-ui-583-evidence/596/r1（隔离根、构建版应用、LOTM-587-wg-r1、无模型调用、作品版本不变）：小地图高 120；复位视图内容高 3747、可见 993，拖动视窗框 (+60, +25) 时 y 变化 −1040.8（期望 −1040.8）；放大后三次点击：均改了时间，构建范围内的点击改了 y，远处点击 y 不变；截图 0-initial、1-after-clicks、2-minimap",
+        "~/shakeink-test-roots/worldline-ui-583-evidence/595/after-596：371/371 个标记在自己段框内、30/30 段框有标记、窄面板 371/371（docs/595 结果保持）"
+      ],
+      "verificationLimits": [
+        "纵向只描述当前构建范围（视窗左 3 屏、右 4 屏）的排版；隐藏和范围外的根事件画在底行；跳到构建范围外的点击只改时间",
+        "macOS 应用菜单把 Escape 绑定为“停止生成”，真实应用中拖动时 Esc 到不了页面（现有行为，画布平移同样）；Esc 恢复只由浏览器夹具 MM-B7 验证"
+      ]
+    },
+    {
+      "id": "TXT-598",
+      "requirement": "所有可框选文本（输入框、不可编辑但可框选的文本、AI 对话消息）可用 Cmd/Ctrl+C 复制；输入框还可 Cmd/Ctrl+V 粘贴、X 剪切、Shift+V 纯文本粘贴、A 全选、Z / Shift+Z（Ctrl+Y）撤销重做；不可编辑文本只复制（用户 2026-11-21；范围经用户选择“剪贴板 + 全选 + 撤销/重做”）",
+      "source": [
+        "docs/598-text-clipboard-shortcuts-plan.md",
+        "docs/598-text-clipboard-shortcuts-plan-review.md",
+        "docs/598-text-clipboard-shortcuts-code-review.md"
+      ],
+      "implementation": [
+        "src/components/desktop/DesktopCommandController.tsx",
+        "src/lib/desktop/text-shortcuts.ts",
+        "src/lib/desktop/text-shortcut-source.ts",
+        "src/lib/desktop/command-targets.ts",
+        "src/lib/desktop/monaco-text-context.ts"
+      ],
+      "testIds": [
+        "TS-01..05（tests/unit/text-shortcuts.test.ts）",
+        "CTRL598-01..08（tests/unit/desktop-command-controller.test.ts）",
+        "MONACOCTRL48-06/07（改，需求导致）",
+        "TSB-01..07、TSM-01..04（tests/browser/text-shortcuts.test.ts，CDP 按键不带编辑命令，安装版命令目录，内存剪贴板桥）",
+        "TSB-08（HEAD 控制器对照）",
+        "598-E1..E13（真实目标 e2e-598.mjs r6）"
+      ],
+      "verificationKind": "TEXT_SHORTCUT_TARGETED",
+      "status": "implemented-targeted-verified-real-target-met-macos",
+      "evidence": [
+        "根因（真实应用，sendInputEvent 按键）：setIgnoreMenuShortcuts(true) 且菜单 text.* 无 role，macOS 无原生编辑来源；控制器对未改动的文本键交给原生、none 作用域不启用 text 命令。改动前输入框、消息输入框、Monaco、对话消息 Cmd+C/V 均无效果",
+        "浏览器夹具（非真实目标）：tests/browser/text-shortcuts.test.ts 11/11 通过；对照 HEAD 控制器 TSB-01/02/03/05/07、TSM-01/02/03 失败，TSB-04/06（不复制守护）通过",
+        "既有浏览器回归 9 个文件 173/173 通过（api-key-clipboard、text-context-menu、text-selection、text-selection-cards、chat-empty-state、composer-clipboard、composer-clipboard-review、desktop-modal-commands-review、monaco-text-context）",
+        "单元：控制器相关 6 个文件 43/43 通过；npm test 全量失败项均为 HEAD 基线已失败的导入/启动用例（HEAD 工作树 /private/tmp/shakeink-598-base 对照，3 个仅本次失败的用例单独重跑在两边均通过，root-startup 在 HEAD 单跑 7 项失败）；tsc、npm run build 通过",
+        "真实目标 ~/shakeink-test-roots/copy-paste-598/evidence/r6（构建版、隔离根、复制的 WL-wl-base1、无模型调用）：E1 用户资料笔名 C/V/Z/A/X；E2 消息输入框 C/V/Z/Shift+Z/A/X/Shift+V；E3 Markdown 编辑器 C/V/Z/A/X；E4 正文预览拖选复制；E5 跨两条已存储对话消息复制；E6 单条 assistant 消息复制且 V/X/Z 不改变；E7 下拉菜单搜索框 C/V；E8 设置中删除 Cmd+C 后不复制、重新录制提示与 suggestWidgetCopy 冲突、恢复默认后复制；E9 由 TSB-04 覆盖；E10 外观数字输入框粘贴；E11 API Key 遮罩框不复制不剪切；E12 Monaco 查找框粘贴不改正文；E13 录制中 Cmd+C 被录制而不复制。全部 PASS；作品 Chapter 内容 md5 与源作品一致，证据无 Key"
+      ],
+      "verificationLimits": [
+        "真实目标的窗口聚焦为模拟：BrowserWindow.prototype.isFocused 打桩 + CDP Emulation.setFocusEmulationEnabled（会话无法让窗口成为前台）",
+        "Windows 未在真实目标验证：捕获阶段处理后取代 Blink 原生 Ctrl+C/V；无来源时 Ctrl+A 不再全选整页",
+        "AI 对话消息为写入隔离作品数据库的已存储消息，未经模型生成",
+        "改绑为多键组合的 text 命令在 none 作用域（静态文字、对话消息）不生效",
+        "禁用输入框内的选区不支持快捷键复制（右键菜单可以）",
+        "焦点在下拉选项上、背景有可选文字选区时 Cmd+C 复制该选区",
+        "只读 Monaco、世界线搜索框只在浏览器夹具验证；E9（对话框屏障）只在浏览器夹具验证",
+        "已知风险（未处理）：markdown 渲染不做 sanitize（src/lib/markdown.ts:22），CSP unsafe-inline；本次未新增 IPC"
+      ]
+    },
+    {
+      "id": "WL-599",
+      "requirement": "世界线事件卡片编辑形态：编辑形态即展开形态的同一张卡，各信息原位可改；进入编辑尺寸不变；添加角色、保存、新增角色转变、点击外部取消、角色胶囊点击 / 编辑替换、时间浮层（开始 / 结束、填空句、拖动时间轴、步进框）、父子事件同一编辑形态与新建子事件、未改动的新子事件取消即删除、Esc 取消、角色胶囊悬停简介（用户 2026-11-22，设计稿 design/worldline-card-edit 经 10 轮审核通过；R1–R18）",
+      "source": [
+        "docs/599-worldline-card-edit-research.md",
+        "docs/599-worldline-card-edit-plan.md",
+        "docs/599-worldline-card-edit-plan-review.md",
+        "docs/599-worldline-card-edit-test-review.md",
+        "docs/599-worldline-card-edit-code-review.md",
+        "docs/599-worldline-card-edit-code-review-r4.md"
+      ],
+      "implementation": [
+        "src/components/content/planning/worldline/EventCardEditor.tsx",
+        "src/components/content/planning/worldline/EventTimePicker.tsx",
+        "src/components/content/planning/worldline/ParagraphEditor.tsx",
+        "src/components/content/planning/worldline/CharacterHover.tsx",
+        "src/components/content/planning/worldline/popover-fit.ts",
+        "src/components/content/planning/worldline/EventCard.tsx",
+        "src/components/content/planning/worldline/EventTimeline.tsx",
+        "src/components/content/planning/worldline/worldline.module.css",
+        "src/components/content/planning/PlanningWorkspace.tsx（reuse，docs/577–598 同例）",
+        "src/components/content/planning/planning.module.css（reuse）",
+        "src/components/layout/ChatPanel.tsx（reuse：ai.stop 与 worldline.escape 互斥）",
+        "src/lib/planning/event-draft.ts",
+        "src/lib/planning/event-time-strip.ts",
+        "src/lib/desktop/worldline-escape.ts",
+        "desktop/shared/commands.json、command-registry.ts、command-catalogs.generated.json（worldline.escape）"
+      ],
+      "testIds": [
+        "CE-01..86、TP-01..11（tests/browser/planning-worldline-card-edit.test.ts，63 项）",
+        "ETS-*（tests/unit/event-time-strip.test.ts）",
+        "既有 planning-worldline-* 用例按 docs/599 §15.11 改（夹具 characters / 初始历史行）",
+        "599-r3、599-esc-r2（真实目标 edit-599.mjs、esc-599.mjs）"
+      ],
+      "verificationKind": "WORLDLINE_CARD_EDIT_TARGETED",
+      "status": "implemented-targeted-verified-real-target-met-macos",
+      "requirementEvidence": {
+        "R1-R3 原位编辑、同布局": "真实目标 599-r3 R3 saved fields / put back（标题、类型、重要度、时间偏移、角色增改换）+ 浏览器夹具 CE-10/13/14/15/73",
+        "R4 尺寸不变": "真实目标 599-r3（两视图 195→195）+ esc-r2 R4 sweep（最长时间文字 40 张，0 失败，其中 20 张展开行本已换行、编辑行一行）+ 浏览器夹具 CE-01/02/04/05/85",
+        "R5-R7 ＋、保存、新增角色转变": "浏览器夹具 CE-13/14/15/72/75；真实目标 599-r3 经元信息“添加”与“添加参与角色”加角色",
+        "R8 点击外部取消": "真实目标 599-r3 R16（点击外部）+ 浏览器夹具 CE-20/22a-e/23/26/27/29",
+        "R9/R10 胶囊点击打开角色 / 编辑替换": "真实目标 599-r3 R9 pill opens character tab、更换角色 + 浏览器夹具 CE-13/40",
+        "时间浮层（第 4–6 轮）": "真实目标 599-r3 开始时间偏移 +1 保存并改回 + 浏览器夹具 TP-01..11、CE-82",
+        "R13-R15 父子事件、新建子事件、删光子事件": "真实目标 599-r3 R14 child created + 浏览器夹具 CE-30/30b/35/36/37",
+        "R16 未改动的新子事件取消即删除": "真实目标 599-r3 R16（restore，历史“恢复规划版本：6”，数据与新建前相同）；delete / 409 分支仅浏览器夹具 CE-33/33b",
+        "R17 Esc 取消": "真实目标 esc-r2（sendInputEvent，焦点在标题 / 正文 / 按钮，两视图 6/6）+ 浏览器夹具 CE-21/60/61/65/66/67/68；生成中、组字中 Esc 仅浏览器夹具 CE-12",
+        "R18 胶囊悬停简介": "真实目标 599-r3 R18 hover card + 浏览器夹具 CE-41/42/43/44/47/49/51/53/80",
+        "C1 已通过功能不变": "浏览器 planning-*.test.ts 全量：只剩 CM-02/03/06/10（HEAD 基线）、ZB-20（HEAD 同样失败 p95 25ms）、CP-07 / WU-40b（负载相关，单独各跑两次通过）"
+      },
+      "evidence": [
+        "tsc 通过；npm run build 通过（~/shakeink-test-roots/worldline-ui-583-evidence/599/build-2.txt）",
+        "npm test：失败项与第 1 次全量（unit-1.txt）同集合减去 NI-LB07；其中 EC-budget、NI-C02 在 HEAD 工作树 /private/tmp/shakeink-599-base（链接 src/generated）同样失败；其余与 docs/598 基线 final-names 相同（unit-3.txt）",
+        "浏览器 tests/browser/planning-*.test.ts 全量（browser-3.txt）：失败 CM-02/03/06/10（基线）、ZB-20（HEAD 同样失败）、CP-07、WU-40b（单独重跑通过）；planning-worldline-card-edit 单独 63/63",
+        "真实目标（构建版、隔离根 ~/shakeink-test-roots/worldline-ui-599 由 worldline-ui-583 复制并移走租约收据、作品 LOTM-587-wg-r1、无模型调用）：599/r3 PASS 12/12，599/esc-r2 PASS（Esc 6/6、R4 sweep 40/40、版本不变）；该作品原无角色，驱动经 API 新建虚构角色 测试角色甲/乙/丙（记录于 result.json）",
+        "真实目标发现并修复：时间线展开行一行、编辑行（两个 caret + ＋）换行，约 138/1061 个事件进入编辑长 26px（599/meta-widths.json、r4-diag.json）；改为编辑行不换行、时间文字省略（用户选择），CE-85 去掉修复后失败；窄事件表弹层越界（代码审核 r4 P2-2），useFitPopover，CE-86 去掉修复后失败"
+      ],
+      "verificationLimits": [
+        "R16 的 delete / 409 回退、生成中 Esc、组字中 Esc、剪贴板粘贴只有浏览器夹具证据（离线无模型无法在真实目标复现外部修改与生成）",
+        "R4 sweep 跳过 10 张：7 张在该缩放下未画出、3 张时间线标题被其他卡片遮挡无法双击",
+        "测试用例审核列出的 CE-03/06/11c/24/28/31e/38/45/46/48/50b/52 与 CE-66 的标题拖动、框选、小地图拖动未写，未执行，不计为通过",
+        "Windows 未在真实目标验证"
+      ]
+    },
+    {
+      "id": "WL-600",
+      "requirement": "世界线事件表视图：Ctrl + 滚轮缩放画布（只有滚轮时仍上下滚动），并与时间线视图一样随缩放程度自动展开 / 收起父事件的子事件、自动展开 / 收起普通卡片、把普通事件卡片收缩成一行标题、按重要度隐藏或显示事件卡片（用户 2026-11-23；确认：Ctrl + 滚轮缩放、与时间线相同的拥挤度规则、只在有空间时展开、收起卡片缩到 0.75、家族内子事件也按时间拉伸、分组头不参与自动展开）",
+      "source": [
+        "docs/600-worldline-table-zoom-plan.md",
+        "docs/600-worldline-table-zoom-plan-review.md",
+        "docs/600-worldline-table-zoom-test-review.md",
+        "docs/600-worldline-table-zoom-code-review.md"
+      ],
+      "implementation": [
+        "src/components/content/planning/worldline/EventTable.tsx",
+        "src/lib/planning/worldline-layout.ts（tableLayout plan / gapMax / stretchChildren、tableZoomBounds levels、tableCrowding、tableGapFor、tableAutoOpenFits、projectAnchor、isProgrammaticScroll、decideAutoOpen）",
+        "src/lib/planning/worldline-viewport.ts（提示 store 按 owner 写入 / 清除）",
+        "src/components/content/planning/worldline/EventTimeline.tsx（提示 owner）",
+        "src/components/content/planning/worldline/EventCard.tsx（onSelectOnly）",
+        "src/components/content/planning/PlanningWorkspace.tsx（reuse：zoomLevelsOn、两视图都显示缩放提示、定位事件通知）",
+        "src/components/content/planning/worldline/worldline.module.css"
+      ],
+      "testIds": [
+        "TZ-01..14（tests/unit/worldline-table-zoom.test.ts；TZ-02 为 9dca205 上生成的布局快照）",
+        "TZB-01..21、06b..06e、12b、13e、17b（tests/browser/planning-worldline-table-zoom.test.ts）",
+        "ZB-02（改，需求导致：分级关闭）、ZB-05 / 08 / 37 / 40（只改注释）",
+        "600-r3（真实目标 table-zoom-600.mjs）"
+      ],
+      "verificationKind": "WORLDLINE_TABLE_ZOOM_TARGETED",
+      "supersededBy": "WL-602（2026-11-25）：T6“有空间时自动展开”被“卡片到最大后再放大一步全部展开（两种模式）”取代；T2 收起卡缩小在事件表中由 1.0–1.2× 微调取代。原证据保留，记录的是 docs/600 当时的行为。",
+      "status": "implemented-targeted-verified-real-target-met-macos",
+      "requirementEvidence": {
+        "T1 Ctrl + 滚轮缩放、普通滚轮滚动": "真实目标 600-r3 plain wheel scrolls + 每步记录 data-crowding；浏览器夹具 TZB-01、TZB-18",
+        "T2 收起卡片缩小": "真实目标 600-r3 复位级别 2 data-card-zoom 0.75；浏览器夹具 TZB-11（分组头、层叠卡、高度）",
+        "T3 一行标题（时间点）": "真实目标 600-r3 级别 2–5 时间点计数与截图 out-L2..L5；浏览器夹具 TZB-01/02/04/21",
+        "T4 自动折叠 / 展开父事件": "真实目标 600-r3 级别 3–4 层叠卡计数；浏览器夹具 TZB-02/03",
+        "T5 按重要度隐藏": "真实目标 600-r3 级别 6 无时间点、只剩关键卡片；浏览器夹具 TZB-01/15/16/17",
+        "T6 有空间时自动展开": "真实目标 600-r3 级别 0 滚动 20 屏：7 屏自动展开、切换 2 次（截图 level0-z1/z2）；浏览器夹具 TZB-06/06b..06e/07/13/13e/14",
+        "C1 界面状态不写作品、只作用于事件表": "真实目标 600-r3 作品版本 8→8；浏览器夹具 TZB-03/09",
+        "C2 已通过功能不变": "浏览器 planning-*.test.ts 全量 314 项：失败 CM-02/03/06/10（基线）、ZB-20（HEAD 同样失败）、CP-07（负载）、EC-73/74、WT-55（同文件 WT-55 超时 180 s 后连带，单独与 9dca205 上均 3/3 通过）"
+      },
+      "evidence": [
+        "tsc、npm run build 通过（~/shakeink-test-roots/worldline-ui-583-evidence/600/build-600.log）",
+        "单元：worldline-table-zoom + worldline-layout 114/114",
+        "浏览器 planning-*.test.ts 全量（browser-600b.log）：314 项 305 通过，失败见 C2",
+        "真实目标（构建版、隔离根 ~/shakeink-test-roots/worldline-ui-599、作品 LOTM-587-wg-r1、无模型调用）：600/r3 PASS 12/12；复位级别 2（d 21.657）；下限级别 6（d 0.12）；从下限 53 步进入级别 0；对齐时间轴圆点偏差每步 ≤ 0.5px；作品版本不变"
+      ],
+      "verificationLimits": [
+        "自动展开在停止输入约 160 ms 后出现 / 消失",
+        "级别 0 时根事件间空白随缩放增大，最多 1200px",
+        "首帧估算高度偏小时可能退出自动展开一次；家族跨度大于到下一根事件的间隔时该家族不自动展开",
+        "GAP / KEEP 回差边界只在单元层验证（浏览器夹具未构造刚好放得下的边界）",
+        "真实目标窄工具栏下“复位”按钮隐藏，复位改用 − 按钮验证；滚动为脚本写 scrollTop（模拟用户滚动）",
+        "Windows 未在真实目标验证"
+      ]
+    },
+    {
+      "id": "WL-601",
+      "requirement": "世界线事件表视图：默认缩放下事件卡片和字体太小、卡片间空隙太大；去掉无意义的空隙，卡片之间的空隙相等（用户 2026-11-24；确认：对齐模式在任何缩放级别都按固定间距排列、等距模式继续按时间拉伸、对齐模式不再自动展开；保留“相隔 N 年”文字，放进卡片间距；事件表收起卡片在所有级别保持原尺寸；年份徽章 / 相隔文字只在出现处加宽到刚好放下）",
+      "source": [
+        "docs/601-worldline-table-equal-gaps-plan.md",
+        "docs/601-worldline-table-equal-gaps-plan-review.md",
+        "docs/601-worldline-table-equal-gaps-code-review.md"
+      ],
+      "implementation": [
+        "src/lib/planning/worldline-layout.ts（tableLayout equalGaps、RAIL_MARK_SPAN / RAIL_BREAK_SPAN、TableLayout.equal、alignedRailMarks 段线端与段首徽章、tableAutoOpenFits 拒绝 equal 布局）",
+        "src/components/content/planning/worldline/EventTable.tsx（收起卡 zScale 1、对齐模式 equalGaps / layoutK 0 / 不自动展开、模式切换锚点、用户滚动清除滚轮锚点）",
+        "src/components/content/planning/worldline/worldline.module.css（.railBreakTight）"
+      ],
+      "testIds": [
+        "EG-01..10（tests/unit/worldline-table-equal-gaps.test.ts）",
+        "EGB-01..04、06..11（tests/browser/planning-worldline-table-equal-gaps.test.ts）",
+        "TZB-06*/07/12/12b/13/13e/14/17b 改为等距模式；TZB-01/11 改为无缩放包层；TZB-19 计时前先悬停（tests/browser/planning-worldline-table-zoom.test.ts）",
+        "RM-B3 改为第一张可见卡片不动（tests/browser/planning-worldline-table-rail-modes.test.ts）；ZB-37/38 事件表检查改在等距模式（planning-worldline-auto-open.test.ts）",
+        "601-r2（真实目标 table-equal-601.mjs）"
+      ],
+      "verificationKind": "WORLDLINE_TABLE_EQUAL_GAPS_TARGETED",
+      "supersededBy": "WL-602（2026-11-25）：Q1“收起卡在所有级别原尺寸”改为 1.0–1.2× 随缩放微调（1.0 为原尺寸）；Q6“对齐模式不自动展开”改为对齐与等距都在上限处全部展开。原证据保留，记录的是 docs/601 当时的行为。",
+      "status": "implemented-targeted-verified-real-target-met-macos",
+      "requirementEvidence": {
+        "Q1 卡片原尺寸": "真实目标 601-r2 复位（级别 2）、放大 12 步（级别 1）、级别 4 均无 data-card-zoom，标题 13px 与未缩放相同；浏览器 EGB-02、TZB-01/11",
+        "Q2 对齐模式等间距": "真实目标 601-r2 三个缩放各 8 个滚动位置，同层相邻块间距全部为 6px；浏览器 EGB-01/08/09，单元 EG-01/02/06",
+        "Q3/Q4 相隔文字保留且只在出现处加宽": "真实目标 601-r2 含标记的间距 6–33px（≤ 40），时间轴文字两两不相交 0/24；浏览器 EGB-03/09，单元 EG-03/03b/05/07/09/10",
+        "Q6 对齐不自动展开、等距照旧": "真实目标 601-r2 各位置无 data-auto-open；浏览器 EGB-04/06，TZB-06* 在等距下通过",
+        "Q7 模式切换第一张可见卡片不动": "真实目标 601-r2 表格 30% / 75% 处往返偏差 ≤ 0.07px；浏览器 RM-B3、EGB-11",
+        "C1 等距与时间线不变": "TZ-02 布局快照通过；浏览器全量与 052627a 失败集合比较见 evidence"
+      },
+      "evidence": [
+        "tsc、npm run build 通过（~/shakeink-test-roots/worldline-ui-583-evidence/601/build-601.log）",
+        "单元：worldline-table-equal-gaps + worldline-table-zoom + worldline-layout 125/125",
+        "npm test 全量（~/shakeink-test-roots/worldline-ui-583-evidence/601/unit-601.log）：5157 项 42 失败，与 052627a（unit-head-052627a.log，133 失败）对比均为基线失败；ROOT11-07、NI-LB07 单独重跑通过（负载超时，与本改动无关）",
+        "浏览器 planning-*.test.ts 全量（~/shakeink-test-roots/worldline-ui-583-evidence/601/browser-601.log）：324 项，失败 CM-02/03/06/10 与 052627a 相同；WU-35（断档文字 text-overflow 省略号）已改为渐隐裁切，planning-worldline-table / equal-gaps / rail-modes 重跑 36/36 通过",
+        "真实目标（构建版、隔离根 ~/shakeink-test-roots/worldline-ui-599、作品 LOTM-587-wg-r1、无模型调用）：~/shakeink-test-roots/worldline-ui-583-evidence/601/r2 PASS 20/20；复位级别 2，可见卡片 8–14 张、时间点 5–14 个；作品版本不变",
+        "红检：关闭 equal（EGB-01/03/04/08/09 失败）、恢复 cardScale（EGB-02 失败）、去掉模式锚点（RM-B3 失败）、去掉滚动清锚点（EGB-10/11 失败）"
+      ],
+      "verificationLimits": [
+        "对齐模式卡片位置不再反映时间间隔，间隔由日期标签、年份徽章与相隔文字表达",
+        "对齐模式不自动展开；需要时手动展开或切到等距",
+        "复位级别 2 时一般事件仍是一行时间点（11px），未改",
+        "全为纪元精度的段没有段首徽章，仍留 62px 卡头距"
+      ]
+    },
+    {
+      "id": "WL-602",
+      "requirement": "世界线事件表视图：缩放时若没有触发卡片展开 / 收起 / 折叠，看不出变化，需修改（用户 2026-11-24；确认：卡片与字体随缩放微调，当前尺寸为最小、1.2× 为最大、复位 1.1×，两种模式，展开 / 编辑卡不缩放；设计稿审核后修改：缩到最小或放到最大后不再累计、反向第一步立即生效；放大到一定程度所有卡片自动展开——卡片最大后再放大一步，两种模式，等距模式展开后继续拉开间距直到不再变化；缩小时跳过无变化的步。用户 2026-11-24 UI 审核通过）",
+      "source": [
+        "docs/602-worldline-table-card-scale-research.md",
+        "design/worldline-table-card-scale/index.html",
+        "docs/602-worldline-table-card-scale-plan.md",
+        "docs/602-worldline-table-card-scale-plan-review.md",
+        "docs/602-worldline-table-card-scale-test-review.md",
+        "docs/602-worldline-table-card-scale-code-review.md"
+      ],
+      "implementation": [
+        "src/lib/planning/worldline-layout.ts（tableCardScale、tableZoomModel / tableLabelClasses / tableZoomLevelAt / tableZoomView / tableZoomStep：按每级 zoomPlan（含用户折叠与保留卡）求外观与拉伸对，跳过无变化步；tableLayout 有缩放计划时估宽余量 +3；删除 tableAutoOpenFits / decideAutoOpen）",
+        "src/components/content/planning/PlanningWorkspace.tsx（缩放级别与回差由上次画出的级别求得；滚轮 / 工具栏按有效步前进，两端置灰；EventTable 新 props zoomLevel / cardScale / allOpen）",
+        "src/components/content/planning/worldline/EventTable.tsx（收起卡包层 zoom = 卡片尺寸；全部展开集合；删除放得下才展开的判定与锁存；尺寸 / 全部展开步保持视图；首行只在变化时上报）"
+      ],
+      "testIds": [
+        "TS-01..14（tests/unit/worldline-table-card-scale.test.ts；TS-14 用 zoomPlan + tableLayout 真实布局逐步比较）",
+        "TSB-01..18、04b、15b（tests/browser/planning-worldline-table-card-scale.test.ts，内存夹具，非真实目标）",
+        "改写：TZB-01/02/06*/11/12/17b/18，删除 TZB-06e/07/13/13e（planning-worldline-table-zoom.test.ts）；EGB-02/04/07/08（planning-worldline-table-equal-gaps.test.ts）；删除单元 TZ-07/10、TZ-14、EG-08",
+        "602-r13（真实目标 card-scale-602.mjs）"
+      ],
+      "verificationKind": "WORLDLINE_TABLE_CARD_SCALE_TARGETED",
+      "status": "implemented-targeted-verified-real-target-met-macos",
+      "requirementEvidence": {
+        "卡片尺寸 1.0–1.2×、复位 1.1×": "真实目标 602-r13：复位 data-card-scale 1.1、标题行 19.8px（18 × 1.1）；6 步到 1.2、6 步到 1.0；包层 zoom 与尺寸全程一致；浏览器 TSB-01/05/06、单元 TS-01/12",
+        "每步都有变化": "真实目标 602-r13：对齐放大 7 步、缩小 9 步、等距放大 55 步，整表（卡片数、时间点、层叠、展开、表高）与视图逐步比较死步均为 0；单元 TS-04/14（真实布局）；浏览器 TSB-02/03/04/04b/10",
+        "两端停止、反向立即生效": "真实目标 602-r13 三个方向到头后再滚 10 步无变化（读数也不变），反向第一步变化；快速 10 次缩小 = 10 个有效步；浏览器 TSB-02/03/04、单元 TS-04/08",
+        "全部展开": "真实目标 602-r13：对齐 +7 步（266%）全部展开即上限，前一步 1.2× 收起；等距第 7 步全部展开、继续到第 55 步；用户折叠的父事件展开、子事件不出现；浏览器 TSB-07/08/16、EGB-04",
+        "视图与性能": "真实目标 602-r13：全部展开那一步 90 ms；全部展开下滚动 20 屏帧对 p95 34 ms、参照卡片偏差 ≤ 0.2px；浏览器 TSB-09/14/15/15b（F885 夹具）",
+        "标题不截断": "真实目标 602-r13 2600px 窗口全表：1.1 / 1.2 无比 1.0 多出的截断（1.0 也为 0）；浏览器 TSB-05",
+        "C1 分级关不变、时间线不变": "单元 TS-09、TZ-02 布局快照；浏览器 TSB-12（步数 = docs/601）、TZB-10"
+      },
+      "evidence": [
+        "~/shakeink-test-roots/worldline-ui-583-evidence/602/r13/result.json 与截图（reset-40、reset-one-open、all-open、all-open-folded、max-size、floor、linear-top、wide-reset）；r1–r10 为修复过程记录",
+        "~/shakeink-test-roots/worldline-ui-583-evidence/602/build.log、build-head.txt（构建后、运行期间未再构建）",
+        "单元全量（npm test）：当前 5169 项 42 失败，干净 HEAD 052627a 5092 项 134 失败，当前的失败全部也在 HEAD 中出现，无新增（/tmp 对比）",
+        "浏览器 planning-worldline-* 与 planning-card-menu 全量（~/shakeink-test-roots/worldline-ui-583-evidence/602/browser-602.log）：337 通过、4 失败（CM-02/03/06/10），与干净 HEAD 052627a 的失败集合相同（browser-head-052627a.log），无新增；CP-07（时间线长任务计数）在 HEAD 5 次中 4 次超过 2，属基线不稳定，本次全量通过"
+      ],
+      "verificationLimits": [
+        "浏览器用例为内存夹具，不作为真实目标通过依据；真实目标只在 macOS 构建版、隔离根 worldline-ui-599（LOTM-587-wg-r1，无模型）执行。",
+        "等距模式全部展开后，展开卡实测高于估计时可能多停一步（审核 P3-1，方向为多停不漏变）。",
+        "被跳过的缩放位置不能停留；跳步时读数一次变化多步。复位已是上限或 fit = 0 的世界线不会全部展开。",
+        "全部展开时工具栏“全部展开 / 全部收起”仍按手动展开集合判断。",
+        "窄面板中展开卡长标题换行后压在卡头下方内容上（docs/602 §11.5，既有样式，未在本次修改，待用户决定）。"
+      ]
+    },
+    {
+      "id": "WD-608",
+      "requirement": "点击作品菜单“删除”时弹出对话框询问是否连磁盘文件一起删除；选“否”只从玄印写作删除作品数据（移出作品列表、删除关联对话，文件保留，可再用“打开作品”加入），选“是”连作品目录永久删除；正常作品与不可用作品都用此对话框；标题“删除《作品名》”、正文“是否同时删除磁盘上的作品文件？”+ 完整路径 +“选「否」只从玄印写作中删除，文件保留。”、按钮 取消/否/是，删除文件（用户 2026-11-25）；按钮改为 取消/删除/删除，不保留文件，提示句改为“选「删除」只从玄印写作中删除，文件保留。”（用户 2026-11-26，“否”易误解）",
+      "source": [
+        "docs/608-work-delete-files-plan.md",
+        "docs/608-work-delete-files-plan-review.md",
+        "docs/608-work-delete-files-cases.md",
+        "docs/608-work-delete-files-cases-review.md",
+        "docs/608-work-delete-files-code-review.md"
+      ],
+      "implementation": [
+        "desktop/service/workspaces.ts（removeWork：预检 inspectDeletion → 忙检查与 forgotten 同步 → 关闭连接失败即拒绝 → 锁快照 → 提交 → 提交后 deleteWorkFolder 逐条目复核身份/清单/锁，清单最后删；deletionRefusal 纯函数；removeTreeOnDevice 不跨设备不跟随链接；keptDeletions 残留目录受保护）",
+        "desktop/service/dispatcher.ts（GET /api/works/location；DELETE /api/works/[id] 严格请求体 {deleteFiles,path}）",
+        "desktop/service/work-creation-reservations.ts（records）",
+        "desktop/service/index.ts（引导目录加入受保护根）",
+        "src/components/layout/SidebarTree.tsx（统一删除对话框；正常作品不再调用 DELETE /api/novels/[id]；删除后先移除列表行与该作品查询）"
+      ],
+      "testIds": [
+        "tests/unit/work-delete-files.test.ts WDU-01/01b/02/03/04/05/06",
+        "tests/integration/work-delete-files.test.ts WD-01..24、06b/06c、09b、14b、17b",
+        "tests/integration/faulted-work-removal.test.ts WN-10（响应含 files）",
+        "tests/browser/works-loading.test.ts WDB-01..13、07b/09b（取代 WN-48'/49、50'、51'/52、53'），内存夹具，非真实目标",
+        "scripts/verify-work-delete-files.mjs WDR-01/01b/02/03/04（真实目标）",
+        "scripts/verify-reused-import-target.mjs 删除步骤改为新对话框选“否”"
+      ],
+      "verificationKind": "WORK_DELETE_FILES_TARGETED",
+      "status": "implemented-targeted-verified-real-target-met-macos",
+      "requirementEvidence": {
+        "对话框文案与路径": "真实目标 WDR-03：标题、问句、真实目录完整路径、提示句、按钮 取消/删除/删除，不保留文件（docs/608-work-delete-files-evidence/wdr-03-dialog.png）；浏览器 WDB-01/02",
+        "否：只删玄印数据": "真实目标 WDR-01：列表移除，目录条目除锁外不变；WDR-01b 用“打开作品”重新加入；集成 WD-01/02",
+        "是：永久删除目录": "真实目标 WDR-02：目录不存在，同级目录不变（wdr-02-ls.txt）；集成 WD-03（外部链接/硬链接不受影响）",
+        "不可用作品": "真实目标 WDR-04：移走目录后选“是”，提示未找到作品目录，移走的目录不变；集成 WD-06/06c",
+        "防误删": "集成 WD-07..16、21、24、14b、06b（符号链接、替换、清单不符、嵌套、预留、外机/存活/同进程锁、连接未关闭、数据根重叠、检查期间开始任务）；单元 WDU-04/05（挂载点、/、主目录、常用文件夹、数据根、引导目录）、WDU-01/01b/06（跨设备、提交后新锁）",
+        "部分失败": "集成 WD-17/17b：files=kept，清单保留，残留目录仍受保护（含无预留的打开作品）"
+      },
+      "evidence": [
+        "docs/608-work-delete-files-evidence/real-target-report.json、wdr-03-dialog.png、wdr-02-after-delete.png、wdr-02-ls.txt",
+        "/private/tmp/shakeink-delete-608/evidence/build.log、build-head.txt、run.log（构建后、运行期间未再构建）",
+        "单元+集成全量（npm test）：5211 项 43 失败；干净 HEAD 9947f8e 比较的失败集合包含全部 43 项，无新增",
+        "浏览器 works-loading 33/33、sidebar-navigation 22/22"
+      ],
+      "verificationLimits": [
+        "浏览器用例为内存夹具，不作为真实目标通过依据；真实目标只在 macOS 构建版、隔离 SHAKEINK_TEST_ROOT（零模型）执行，作品通过真实 POST /api/novels 创建，只替换原生目录选择框。",
+        "跨设备、挂载点只用注入 lstat 的单元测试覆盖，未挂载真实卷。",
+        "removeTreeOnDevice 按路径递归，“目录换成符号链接”的本机竞态只能收窄（审核低 3），未彻底消除；大目录预检与删除没有条目上限（审核低 4）。",
+        "取代：正常作品原“删除小说”（DELETE /api/novels/[id]，仅标记 DELETED，对话保留）改为本流程，选“否”会删除关联对话。Web 路由 DELETE /api/novels/[id] 保留，桌面界面已无调用方；以前通过它删除的作品仍留在 catalog 中，本次不处理。",
+        "残留目录（部分删除失败）若没有创建预留，只在本次应用运行期间受保护，重启后不再受保护（代码评审中2 复审）。",
+        "删除后的一次侧栏级联计数请求（GET /api/novels/:id/cascade）可能在列表刷新前返回“作品未关联到本地目录”，只在主进程日志中出现，界面无提示。"
+      ]
+    },
+    {
+      "id": "WM-609",
+      "requirement": "作品菜单（… 与右键相同）在「重命名」之下、「删除」之上加入：「编辑」（打开该作品的主题面板）；创建类「创建角色」「创建物品」「创建场景」「创建情景」「创建世界」「创建伏笔」（行为与各面板自带的新建按钮相同）；导出类「导出大纲」「导出正文」，各带子菜单 TXT/Markdown/Word/PDF，导出整书（用户 2026-11-26）",
+      "source": [
+        "docs/609-work-menu-items-plan.md",
+        "docs/609-work-menu-items-plan-review.md",
+        "docs/609-work-menu-items-cases.md",
+        "docs/609-work-menu-items-cases-review.md",
+        "docs/609-work-menu-items-code-review.md"
+      ],
+      "implementation": [
+        "src/components/layout/SidebarTree.tsx（novelMenuItems 新增项；创建角色/物品/伏笔 mutation，进行中禁用对应项；创建场景/伏笔先 openTabForNavigation 成功再写场景请求/面板聚焦；创建情景焦点回到作品行；顶层 useCollectionExport，删除成功与数据目录变化时取消）",
+        "src/components/layout/OutlineTreeMenu.tsx（导出逻辑抽成 useCollectionExport，正文树菜单行为不变）",
+        "src/lib/foreshadow-title.ts（nextForeshadowTitle，伏笔面板与菜单共用）",
+        "src/stores/scene-ui.ts（action.sceneId 允许 null，表示创建根场景）"
+      ],
+      "testIds": [
+        "tests/unit/work-menu-items.test.ts WMU-01",
+        "tests/unit/sidebar-help-menu.test.ts SH-04（查找起点改为设置项之后）",
+        "tests/browser/works-loading.test.ts WN-56'（菜单项、分隔栏、子菜单触发器），内存夹具，非真实目标",
+        "tests/browser/work-menu-items.test.ts WM-01..12、05b（真实场景/伏笔面板），内存夹具，非真实目标",
+        "tests/browser/file-export.test.ts EXB16-05b/05c/05d、WME-01..06（sidebar/volume 模式，主进程导出服务写真实隔离目录）",
+        "scripts/verify-work-menu-items.mjs WMR-00..05、01b（真实目标）",
+        "scripts/verify-faulted-work-nodes.mjs 健康作品右键菜单期望改为新 11 项"
+      ],
+      "verificationKind": "WORK_MENU_ITEMS_TARGETED",
+      "status": "implemented-targeted-verified-real-target-met-macos",
+      "requirementEvidence": {
+        "菜单结构": "真实目标 WMR-01：… 与右键菜单都为 11 项且完整位于窗口内（wmr-01-dots-menu.png、wmr-01-context-menu.png）；WMR-01b：最小窗口高度 580 下位于窗口底部的作品行，两种菜单都在窗口内，真实点击删除（wmr-01-context-menu-bottom.png）；浏览器 WN-56'",
+        "编辑": "真实目标 WMR-02；浏览器 WM-01",
+        "创建角色/物品/伏笔": "真实目标 WMR-03 读回记录；浏览器 WM-02..05、09a–d、10、10b、11",
+        "创建场景/世界/情景": "真实目标 WMR-04（wmr-04-scenario-dialog.png）；浏览器 WM-06a–f、07a/b、08",
+        "导出大纲/正文": "真实目标 WMR-05：… 导出正文 md、右键导出大纲 txt，文件内容分别含各自终点标记（wmr-05-dots-export-submenu.png、wmr-05-context-export-submenu.png）；浏览器 WM-12、WME-01..06、EXB16-05/05b/05c"
+      },
+      "evidence": [
+        "docs/609-work-menu-items-evidence/real-target-report.json 及截图",
+        "/private/tmp/shakeink-menu-609/build.log、build-head.txt、run.log、faulted-run.log（构建后、运行期间未再构建）",
+        "单元+集成全量：5216 项 44 失败；单独复跑唯一不在 HEAD 失败集合中的 BDC07，工作区与 HEAD 均通过（并行运行时的偶发失败）",
+        "浏览器：work-menu-items 21/21、file-export 18/18、works-loading 33/33、sidebar-navigation 全部通过；sidebar-surfaces SS-03 在 HEAD 同样失败"
+      ],
+      "verificationLimits": [
+        "浏览器用例为内存夹具，不作为真实目标通过依据；真实目标只在 macOS 构建版、隔离 SHAKEINK_TEST_ROOT（零模型）执行，作品与章节由 scripts/seed-work-menu-items.ts 写入隔离目录（大纲在应用内是叙事线投影，不能经大纲接口写入），只替换原生保存对话框。",
+        "期望随 609 改变、不计为新通过：WN-56'、SH-04、verify-faulted-work-nodes.mjs 健康作品菜单。verify-faulted-work-nodes.mjs 另把删除按钮名从“确认删除”改为“删除”（608 改名后该脚本未同步）。",
+        "works-loading 夹具页面改为与真实外壳一样不滚动（原夹具页面可滚动，11 项右键菜单会越出视口）；真实窗口由 WMR-01/01b 确认。",
+        "桌面保存全局只允许一个任务：作品菜单导出等待保存对话框时，正文树菜单导出提示“已有文件正在保存，请稍后重试”（现有行为，WME-03）。",
+        "伏笔 tab 中当前条目有未保存修改时，从菜单创建伏笔会选中新条目并丢弃这些修改，与面板 + 相同。",
+        "侧栏 CharacterSubtree 在角色接口返回非预期形状时会无限重新请求（既有问题，本次未改，仅在夹具中给出正确回复）。",
+        "伏笔取名用缓存的伏笔列表（与面板 + 相同），缓存过期时可能与其他来源新建的伏笔重名（代码审核低4，接受）；场景/伏笔导航的取消信号不随数据目录切换中止（代码审核低5，接受，导航在活动 tab 变化时已自行放弃）。"
+      ]
+    },
+    {
+      "id": "IP-610",
+      "requirement": "导入作品保存时，章节正文去除开头的卷名、章节名行，并修复没有换行挤在一起的问题（按缩进/句末标点/短行/行内全角缩进分段，段落以空行分隔）；导入会话与导入记录保留原文（用户 2026-11-27，《诡秘之主》第一卷实测）",
+      "source": [
+        "docs/610-import-prose-format-plan.md",
+        "docs/610-import-prose-format-plan-review.md",
+        "docs/610-import-prose-format-cases.md",
+        "docs/610-import-prose-format-cases-review.md",
+        "docs/610-import-prose-format-code-review.md"
+      ],
+      "implementation": [
+        "desktop/core/novel-import-prose.ts（formatImportChapterProse、importContentAnchor）",
+        "desktop/service/novel-import-publish.ts（章节 content/wordCount 用排版后正文；伏笔 CHAPTER_CONTENT 锚点映射到排版后偏移，落在标题内的退为整章引用）"
+      ],
+      "testIds": [
+        "tests/unit/novel-import-prose.test.ts IPF-01..25",
+        "tests/integration/novel-import-{publish,semantic-publish,pdf-publish,verify-publish,wizard-publish}.test.ts（期望改为排版后正文并含写死字符串；NIW-S06 改用 legacySceneFixture 后经真实发布验证锚点重映射）",
+        "tests/unit/lotm-local-import-audit.test.ts（freezeRows 与发布一致）",
+        "scripts/verify-import-prose-format.mjs IPF-R0..R8（真实目标，尚未执行）"
+      ],
+      "verificationKind": "IMPORT_PROSE_FORMAT_TARGETED",
+      "status": "implemented-targeted-verified-real-target-pending",
+      "requirementEvidence": {
+        "去除卷名章节名": "离线对《诡秘之主》第一卷 213 章运行 formatImportChapterProse（生产切章 detectImportChapterCuts）：0 章以卷名/章名开头",
+        "分段": "同一离线运行：213/213 章段落数等于原文去标题后的非空行数；去空白后全文一致",
+        "真实目标": "未执行：scripts/verify-import-prose-format.mjs 尚未运行；用户正在已构建应用中手动验收",
+        "已知存量失败": "lotm-import-audit 11 项（仍有章节缺少细纲）与 lotm-local-import-audit FROZEN_CHAPTER_ORACLE_MISMATCH 在 HEAD 上同样失败，与本次无关"
+      }
+    },
+    {
+      "id": "CR-611",
+      "requirement": "作品正文（章节内容面板）预览改为网文阅读排版：章首（卷名·章节号·章名·字数·状态·装饰线）、顶栏面包屑、书页与桌面底色、衬线正文 18px/1.95/段距.75em/缩进 2 字、章末「本章完」；「Aa 阅读设置」弹出框可设章首对齐、卷名/章节号/字数显示、字号 16–22、宣纸与玄墨各一套背景（分别记忆），即时保存；弹出框外任意点击或 Esc 关闭。其他编辑器与预览不变（用户 2026-11-28 批准设计稿 v4）",
+      "source": [
+        "docs/611-chapter-reader-research.md",
+        "design/chapter-reader/index.html（v4，已批准）",
+        "docs/611-chapter-reader-plan.md",
+        "docs/611-chapter-reader-plan-review.md",
+        "docs/611-chapter-reader-cases.md",
+        "docs/611-chapter-reader-cases-review.md",
+        "docs/611-chapter-reader-code-review.md"
+      ],
+      "implementation": [
+        "src/lib/chapter-reader.ts（chineseNumeral、chapterHeading）",
+        "src/stores/chapter-reader.ts（阅读设置 zustand persist chapter-reader-v1，读回逐项校验）",
+        "src/components/content/ChapterReader.tsx（章首、章末、阅读设置弹出框、useChapterReader）",
+        "src/components/content/ChapterContentPanel.tsx（面包屑；传 reader）",
+        "src/components/editor/MarkdownEditor.tsx（可选 reader：预览插槽与工具条插槽）",
+        "src/components/comments/CommentablePreview.tsx（可选 header/footer/contentClassName/attributes）",
+        "src/components/editor/preview-selection.ts（[data-preview-chrome] 视为界面）",
+        "src/app/desktop.css（.chapter-reader 作用域样式）"
+      ],
+      "testIds": [
+        "tests/unit/chapter-reader.test.ts CRU-01..10、CR611-61",
+        "tests/browser/chapter-reader.test.ts CR611-01..60b（含 01b/05b/11b/21b/41b/51b/55b–e）",
+        "scripts/verify-chapter-reader.mjs CR611-R01..R07（含 R01b，真实 Electron）"
+      ],
+      "verificationKind": "CHAPTER_READER_TARGETED",
+      "status": "implemented-targeted-verified-real-target-verified",
+      "requirementEvidence": {
+        "单元": "tests/unit/chapter-reader.test.ts 16/16 通过",
+        "浏览器": "tests/browser/chapter-reader.test.ts 36/36 通过（真实 ChapterContentPanel/CandidatePanel/DesktopCommandController/globals.css+desktop.css，Chromium）；移除 reader 或 [data-preview-chrome] 时对应用例失败",
+        "真实目标": "docs/611-chapter-reader-evidence/real-target-report.json passed：macOS arm64 Electron 44.6.0，合成隔离根，零模型，离线；R01–R12 全部通过（含重启后设置保留、正文 sha256 与 version 不变；R08 Ctrl+滚轮连续缩放：一格 760→878px 经 13 个中间宽度过渡，继续放大至铺满面板 1020px（无阴影、无页边），再缩小至 573px；字号 18px 与窗口缩放 1 始终不变；R09 阅读设置页面缩放滑块默认 100%/760px，真实键盘左移 10 次为 90%/684px，鼠标拖到最右为「铺满」1020px，楷体/黑体/仿宋/宋体生效；R10 打开第二个章节标签后（第一个标签的阅读视图仍挂载但隐藏）滑块可用，方向键调到 80%/720px；R11 真实键盘在百分比框输入 85 回车为 765px；100% 为 900px，滑块拇指位于轨道正中；R12 宣纸三个背景色块分别为 #fbf6e9/#e3eedb/#ffffff；R09 本机 229 个字体中内置 43 项、14 项标「未安装」、本机字体分组 201 项，苹方/兰亭黑/手札体等生效）；截图存于 ~/shakeink-test-roots/chapter-reader-611-evidence/，不进仓库",
+        "回归": "npm test 5253 项中 42 项失败，与 HEAD 基线同批文件逐项比对：除 LOTM-L-C04 外均在 HEAD 同样失败；LOTM-L-C04 单独在两侧各跑 3 次全部通过（并发负载下偶发）。相关浏览器套件 74 项两侧失败集完全相同（text-context-menu 11 项为既有失败）。tsc --noEmit 通过",
+        "范围": "CR611-59/60a/60b：候选稿面板、其他评论预览、版本历史、候选稿对比预览无阅读排版，段落样式不变"
+      },
+      "deviations": [
+        "章首不可选择（批准稿 .chapter-head 为 user-select:text）：跨章首选区会使评论/伏笔取不到锚点（CR611-55）",
+        "阅读视图不使用设置里的正文字号与行距，由阅读设置字号与固定行距 1.95 取代；正文字体仍跟随设置（CR611-05/05b）",
+        "弹出框打开期间全局菜单命令与快捷键按模态拦截，与其他弹出层一致（CR611-49）",
+        "阅读设置存于数据根 session 目录的 localStorage，不随「导出配置」迁移；数据根迁移后是否保留未验证",
+        "窗口拖拽区与原生菜单的点击不会关闭弹出框（无页面指针事件），未自动化",
+        "窄工具条（容器 < 640px）中按钮只显示「Aa」，可访问名称仍为「阅读设置」；窄面板书页左右内边距 40px（批准稿 26px），避免评论钮压住正文",
+        "CR611-59 的第二个调用方为合成的 MarkdownEditor（SETTING 评论目标）而非真实 WorldPanel/SettingContentEditor",
         "章首不显示「已生成」状态（用户 2026-11-28 修改，CR611-01c）；其余四种状态照常显示，顶栏状态标签不变",
         "宣纸背景色块显示为同一颜色的修复（用户 2026-11-28）：按钮通用规则 background:transparent 优先级高于宣纸色块颜色，玄墨规则带 .ink 前缀不受影响；色块规则提高到同等作用域（CR611-21c、R12）",
         "正文字体扩展为分组下拉框（用户 2026-11-28）：宋体/明体、楷体、黑体、仿宋、其他五组共 43 项内置字体，另列「本机字体」分组；经 Local Font Access 读取本机字体，未安装的内置字体标「（未安装）」并禁用；所选字体未安装时提示「此字体未安装，正文暂以宋体显示」；每个字体栈以宋体与通用字体收尾；旧值 song/kai/hei/fangsong 保持原字体栈（CR611-80/80b、CRU-12/15、R09）；字体名称与 Windows 字体未在 Windows 验证",
         "页面缩放 100% 改为 900px（原 760px）且位于滑块正中：左半 60%→100%、右半 100%→铺满；百分比框可直接输入（回车或失焦生效，可带 %，超范围收到边界，最大即铺满，↑/↓ 每次 1%，非数字恢复原值）；旧默认 760px 读回时迁移为 900px，用户自选宽度保留（用户 2026-11-28 修改，CR611-81/84、CRU-13/14、R09–R11）",
         "阅读设置新增「正文字体」下拉框（原生 select，与设置页正文字体一致；跟随设置/宋体/楷体/黑体/仿宋，默认跟随设置，下拉框以所选字体显示；作用于正文与章首，元信息与章末仍用界面字体）和「页面缩放」滑块（60% 至铺满，步长 1%，百分比 = 书页宽 / 760px，默认 100%，最大显示「铺满」；与 Ctrl+滚轮共用同一宽度；窄面板禁用并显示「铺满」）（用户 2026-11-28 新增，CR611-80..82、R09）；宋体等为系统字体，Windows 上依赖本机字体，未在 Windows 验证",
         "Ctrl+滚轮调整书页宽度（用户 2026-11-28 新增，同日改为连续缩放）：按滚动量连续缩放（一格约 12.7%，触控板小增量对应几像素），逐帧缓动过渡；最小 456px（60%），最大铺满整个面板（无页边、无阴影、无桌面底色，记为 pageFill）；接近满宽时页边距与圆角连续收为 0；指针下文字保持屏幕位置；停止后保存，所有章节共用；文字大小与窗口缩放不变；窄面板（<820px）书页始终铺满，不响应（CR611-70..75、R08）"
-    ]
-  },
-  {
-    "id": "SA-612",
-    "requirement": "作品正文编辑/分屏/预览框选后弹出 AI 助手工具栏（添加评论 · 输入修改要求 · 润色 · 扩写 · 续写 · ⋯ 六项功能）；修改要求输入框（@ 引用、模型选择、默认润色、⌘↑↓/Alt+↑↓ 选择功能、↑↓ 移动光标）；底部处理框流式显示 AI 输出、停止/继续；完成后放弃/重试/替换；替换前后各记历史版本并可撤销；版本历史显示原因标签；AI 修改参考小说主题、角色、设定、世界线、叙事线、大纲与本章上下文（用户 2026-11-29 批准设计稿 v9）",
-    "source": [
-      "docs/612-selection-ai-toolbar-research.md",
-      "docs/612-selection-ai-toolbar-product.md",
-      "design/selection-ai-toolbar/index.html（v9，已批准）",
-      "docs/612-selection-ai-toolbar-plan.md",
-      "docs/612-selection-ai-toolbar-cases.md",
-      "docs/implementation-boundaries.md（USER-2026-11-29-SELECTION-AI-TOOLBAR）"
-    ],
-    "implementation": [
-      "src/lib/selection-ai.ts",
-      "src/lib/services/selection-ai.ts（流式生成、替换、撤销）",
-      "src/lib/services/content-commit.ts（selection、beforeReason）",
-      "desktop/handlers/novels/[id]/chapters/[chapterId]/selection-ai/{route,commit/route,undo/route}.ts",
-      "src/components/content/selection-ai/*",
-      "src/components/editor/MarkdownEditor.tsx（selectionActions）",
-      "src/components/comments/CommentablePreview.tsx、use-monaco-comments.tsx、selection-comment-bridge.ts",
-      "src/components/content/ChapterContentPanel.tsx、ChapterHistory.tsx",
-      "desktop/shared/commands.json、command-registry.ts（selectionAi.*）",
-      "src/lib/desktop/selection-ai-escape.ts、monaco-commands.ts（setMonacoUndoOverride）",
-      "prisma/seed-templates.ts（selection.rewrite）",
-      "src/lib/ai/context.ts（loadCharacterAttributeNames 修复）"
-    ],
-    "testIds": [
-      "tests/unit/selection-ai.test.ts SAU-01..15",
-      "tests/integration/selection-ai-service.test.ts SAI-01..16、SAC-01..14",
-      "tests/browser/selection-ai.test.ts SA-01..93、SA-04b..04h、代码审核回归",
-      "scripts/verify-selection-ai.mjs SA612-R00..R08（真实 Electron，部分执行）"
-    ],
-    "verificationKind": "SELECTION_AI_TARGETED",
-    "status": "implemented-targeted-verified-real-target-partial",
-    "evidence": [
-      "docs/612-selection-ai-toolbar-code-review.md",
-      "docs/612-selection-ai-toolbar-evidence/real-target-report.json"
-    ],
-    "requirementEvidence": {
-      "单元": "tests/unit/selection-ai.test.ts 15/15 通过",
-      "集成": "tests/integration/selection-ai-service.test.ts 22/22 通过（PGlite、真实上下文构建与模型网关，脚本化上游）",
-      "浏览器": "tests/browser/selection-ai.test.ts 31/31 通过（真实组件 + Chromium，仅本地接口与 Electron 桥接为替身；不是 Electron 运行）",
-      "回归": "npm test 5295 项中 43 项失败，均在 HEAD 干净副本上同样失败；相关浏览器文件 95/95 通过",
-      "真实目标": "docs/612-selection-ai-toolbar-evidence/real-target-report.json：仅 SA612-R08（无模型禁用）通过，驱动在添加脚本模型一步超时，其余 Electron 项未执行；真实供应商模型由用户验收",
-      "代码审核": "docs/612-selection-ai-toolbar-code-review.md"
-    }
-  },
-  {
-    "id": "WC-614",
-    "requirement": "世界线时间线画布美化：背景圆点与时间刻度线对齐（格距为刻度间距整数等分，平移缩放后保持）；标尺刻度向画布延伸 1px 背景虚线，位于时期条与时间轴之下；悬停刻度日期时日期与延伸线同时高亮（中性前景色）；标尺下沿关键事件刻度（仅关键，事件类型色）；时间线卡片与子事件已展开的家族框使用中性投影标准档，悬停加深，无彩色发光/内阴影，事件表格与时间点不变（用户 2026-11-29 批准设计稿第 5 轮）",
-    "source": [
-      "docs/614-worldline-canvas-polish-research.md",
-      "design/worldline-canvas-polish/index.html（第 5 轮，已批准）",
-      "docs/614-worldline-canvas-polish-plan.md",
-      "docs/614-worldline-canvas-polish-cases.md",
-      "docs/implementation-boundaries.md（USER-2026-11-29-WORLDLINE-CANVAS-POLISH）"
-    ],
-    "implementation": [
-      "src/lib/planning/timeline-canvas.ts（canvasGrid、gridTransform、keyTickMarks）",
-      "src/lib/planning/timeline.ts（timelineTickStep，timelineTicks 输出不变）",
-      "src/components/content/planning/worldline/EventTimeline.tsx（Ruler 延伸线/刻度悬停/关键刻度、标点层、时期衬底）",
-      "src/components/content/planning/worldline/worldline.module.css",
-      "src/app/globals.css（--canvas-mark、--tick-guide、--tl-card-shadow*、--tl-stack-top-shadow）"
-    ],
-    "testIds": [
-      "tests/unit/worldline-canvas-polish.test.ts WCU-01..08",
-      "tests/unit/worldline-canvas-polish-static.test.ts WCS-01",
-      "tests/browser/planning-worldline-canvas-polish.test.ts WCB-01..37（含 02b、06b、08b、11b、12b、12c、17b、17c、24b、25b、26b..26d）",
-      "~/shakeink-test-roots/worldline-ui-583-evidence/drivers/canvas-614.mjs WCE-01..07（真实 Electron，只读）"
-    ],
-    "verificationKind": "WORLDLINE_CANVAS_TARGETED",
-    "status": "implemented-targeted-verified-real-target-partial",
-    "evidence": [
-      "docs/614-worldline-canvas-polish-code-review.md",
-      "docs/614-worldline-canvas-polish-evidence/pre-change.json",
-      "docs/614-worldline-canvas-polish-evidence/regression-planning.json",
-      "docs/614-worldline-canvas-polish-evidence/real-target-report.json"
-    ],
-    "requirementEvidence": {
-      "单元": "tests/unit/worldline-canvas-polish*.test.ts 9/9 通过；planning-era-calendar 与 worldline-layout 现有用例通过",
-      "浏览器": "tests/browser/planning-worldline-canvas-polish.test.ts 37/37 通过，连续 3 次（内存夹具 + Chromium，不是 Electron 运行）",
-      "回归": "npm test 5321 项中 43 项失败（18 个文件，均与世界线无关），HEAD f73f7bc 干净副本同样失败、无新增；planning-* 浏览器（含新文件）378 项中 374 通过，失败的 CM-02/03/06/10 在 HEAD 同样失败；TSB-15 全量下偶发略超 100ms，单跑 5 次 p95 HEAD 69.6–98.6 / 本改动 74.2–85.5，不慢于 HEAD；CP-07 HEAD 已不通过（长任务 3,3,3,6,4），本改动 1,3,2,3,3，中位数持平",
-      "真实目标": "WCE-01..05、07 通过（LOTM 隔离根，两主题；planning version 与 state.json 不变）；WCE-06 稳定平移 p95 17.0–18.6ms 通过，打开后首次平移 16 次中 3 次 p95 33ms（HEAD 14 次中 0 次）未完全消除，记为未通过的观察项"
-    }
-  },
+      ]
+    },
+    {
+      "id": "SA-612",
+      "requirement": "作品正文编辑/分屏/预览框选后弹出 AI 助手工具栏（添加评论 · 输入修改要求 · 润色 · 扩写 · 续写 · ⋯ 六项功能）；修改要求输入框（@ 引用、模型选择、默认润色、⌘↑↓/Alt+↑↓ 选择功能、↑↓ 移动光标）；底部处理框流式显示 AI 输出、停止/继续；完成后放弃/重试/替换；替换前后各记历史版本并可撤销；版本历史显示原因标签；AI 修改参考小说主题、角色、设定、世界线、叙事线、大纲与本章上下文（用户 2026-11-29 批准设计稿 v9）",
+      "source": [
+        "docs/612-selection-ai-toolbar-research.md",
+        "docs/612-selection-ai-toolbar-product.md",
+        "design/selection-ai-toolbar/index.html（v9，已批准）",
+        "docs/612-selection-ai-toolbar-plan.md",
+        "docs/612-selection-ai-toolbar-cases.md",
+        "docs/implementation-boundaries.md（USER-2026-11-29-SELECTION-AI-TOOLBAR）"
+      ],
+      "implementation": [
+        "src/lib/selection-ai.ts",
+        "src/lib/services/selection-ai.ts（流式生成、替换、撤销）",
+        "src/lib/services/content-commit.ts（selection、beforeReason）",
+        "desktop/handlers/novels/[id]/chapters/[chapterId]/selection-ai/{route,commit/route,undo/route}.ts",
+        "src/components/content/selection-ai/*",
+        "src/components/editor/MarkdownEditor.tsx（selectionActions）",
+        "src/components/comments/CommentablePreview.tsx、use-monaco-comments.tsx、selection-comment-bridge.ts",
+        "src/components/content/ChapterContentPanel.tsx、ChapterHistory.tsx",
+        "desktop/shared/commands.json、command-registry.ts（selectionAi.*）",
+        "src/lib/desktop/selection-ai-escape.ts、monaco-commands.ts（setMonacoUndoOverride）",
+        "prisma/seed-templates.ts（selection.rewrite）",
+        "src/lib/ai/context.ts（loadCharacterAttributeNames 修复）"
+      ],
+      "testIds": [
+        "tests/unit/selection-ai.test.ts SAU-01..15",
+        "tests/integration/selection-ai-service.test.ts SAI-01..16、SAC-01..14",
+        "tests/browser/selection-ai.test.ts SA-01..93、SA-04b..04h、代码审核回归",
+        "scripts/verify-selection-ai.mjs SA612-R00..R08（真实 Electron，部分执行）"
+      ],
+      "verificationKind": "SELECTION_AI_TARGETED",
+      "status": "implemented-targeted-verified-real-target-partial",
+      "evidence": [
+        "docs/612-selection-ai-toolbar-code-review.md",
+        "docs/612-selection-ai-toolbar-evidence/real-target-report.json"
+      ],
+      "requirementEvidence": {
+        "单元": "tests/unit/selection-ai.test.ts 15/15 通过",
+        "集成": "tests/integration/selection-ai-service.test.ts 22/22 通过（PGlite、真实上下文构建与模型网关，脚本化上游）",
+        "浏览器": "tests/browser/selection-ai.test.ts 31/31 通过（真实组件 + Chromium，仅本地接口与 Electron 桥接为替身；不是 Electron 运行）",
+        "回归": "npm test 5295 项中 43 项失败，均在 HEAD 干净副本上同样失败；相关浏览器文件 95/95 通过",
+        "真实目标": "docs/612-selection-ai-toolbar-evidence/real-target-report.json：仅 SA612-R08（无模型禁用）通过，驱动在添加脚本模型一步超时，其余 Electron 项未执行；真实供应商模型由用户验收",
+        "代码审核": "docs/612-selection-ai-toolbar-code-review.md"
+      }
+    },
+    {
+      "id": "WC-614",
+      "requirement": "世界线时间线画布美化：背景圆点与时间刻度线对齐（格距为刻度间距整数等分，平移缩放后保持）；标尺刻度向画布延伸 1px 背景虚线，位于时期条与时间轴之下；悬停刻度日期时日期与延伸线同时高亮（中性前景色）；标尺下沿关键事件刻度（仅关键，事件类型色）；时间线卡片与子事件已展开的家族框使用中性投影标准档，悬停加深，无彩色发光/内阴影，事件表格与时间点不变（用户 2026-11-29 批准设计稿第 5 轮）",
+      "source": [
+        "docs/614-worldline-canvas-polish-research.md",
+        "design/worldline-canvas-polish/index.html（第 5 轮，已批准）",
+        "docs/614-worldline-canvas-polish-plan.md",
+        "docs/614-worldline-canvas-polish-cases.md",
+        "docs/implementation-boundaries.md（USER-2026-11-29-WORLDLINE-CANVAS-POLISH）"
+      ],
+      "implementation": [
+        "src/lib/planning/timeline-canvas.ts（canvasGrid、gridTransform、keyTickMarks）",
+        "src/lib/planning/timeline.ts（timelineTickStep，timelineTicks 输出不变）",
+        "src/components/content/planning/worldline/EventTimeline.tsx（Ruler 延伸线/刻度悬停/关键刻度、标点层、时期衬底）",
+        "src/components/content/planning/worldline/worldline.module.css",
+        "src/app/globals.css（--canvas-mark、--tick-guide、--tl-card-shadow*、--tl-stack-top-shadow）"
+      ],
+      "testIds": [
+        "tests/unit/worldline-canvas-polish.test.ts WCU-01..08",
+        "tests/unit/worldline-canvas-polish-static.test.ts WCS-01",
+        "tests/browser/planning-worldline-canvas-polish.test.ts WCB-01..37（含 02b、06b、08b、11b、12b、12c、17b、17c、24b、25b、26b..26d）",
+        "~/shakeink-test-roots/worldline-ui-583-evidence/drivers/canvas-614.mjs WCE-01..07（真实 Electron，只读）"
+      ],
+      "verificationKind": "WORLDLINE_CANVAS_TARGETED",
+      "status": "implemented-targeted-verified-real-target-partial",
+      "evidence": [
+        "docs/614-worldline-canvas-polish-code-review.md",
+        "docs/614-worldline-canvas-polish-evidence/pre-change.json",
+        "docs/614-worldline-canvas-polish-evidence/regression-planning.json",
+        "docs/614-worldline-canvas-polish-evidence/real-target-report.json"
+      ],
+      "requirementEvidence": {
+        "单元": "tests/unit/worldline-canvas-polish*.test.ts 9/9 通过；planning-era-calendar 与 worldline-layout 现有用例通过",
+        "浏览器": "tests/browser/planning-worldline-canvas-polish.test.ts 37/37 通过，连续 3 次（内存夹具 + Chromium，不是 Electron 运行）",
+        "回归": "npm test 5321 项中 43 项失败（18 个文件，均与世界线无关），HEAD f73f7bc 干净副本同样失败、无新增；planning-* 浏览器（含新文件）378 项中 374 通过，失败的 CM-02/03/06/10 在 HEAD 同样失败；TSB-15 全量下偶发略超 100ms，单跑 5 次 p95 HEAD 69.6–98.6 / 本改动 74.2–85.5，不慢于 HEAD；CP-07 HEAD 已不通过（长任务 3,3,3,6,4），本改动 1,3,2,3,3，中位数持平",
+        "真实目标": "WCE-01..05、07 通过（LOTM 隔离根，两主题；planning version 与 state.json 不变）；WCE-06 稳定平移 p95 17.0–18.6ms 通过，打开后首次平移 16 次中 3 次 p95 33ms（HEAD 14 次中 0 次）未完全消除，记为未通过的观察项"
+      }
+    },
     {
       "id": "CD-615",
       "requirement": "导入作品：角色大五人格按原文言行推定（单次与汇总请求必填五项，分段可省略）；主角、主要配角（命中正文单元占比 ≥8%）、主要反派（≥4%）做详尽分析，命中超过一批的按时间分段阅读（最多 6 段）再汇总；角色步骤共享 31 路调用名额，重要角色优先（用户 2026-11-29）",
@@ -6704,74 +6704,74 @@
       ]
     },
     {
-     "id": "IIQ-617",
-     "requirement": "导入作品：导入角色/场景/物品时，无论条目多少都能勾选生成头像、立绘、外景图、内景图、物品图标；导入时不同步生成，保存作品后在空闲时异步逐张生成，不影响性能（用户 2026-12-04）",
-     "source": [
-      "docs/617-import-image-queue-research.md",
-      "docs/617-import-image-queue-plan.md",
-      "docs/617-import-image-queue-plan-review.md",
-      "docs/617-import-image-queue-test-cases.md",
-      "docs/617-import-image-queue-test-cases-review.md",
-      "docs/617-import-image-queue-code-review.md"
-     ],
-     "implementation": [
-      "desktop/main/novel-import.ts（新会话不做 200 MiB 预估、不建图片任务、deferredImages）",
-      "desktop/core/novel-import-wizard-state.ts（imageQueueVersion、deferredImages）",
-      "desktop/service/novel-import-publish.ts（发布事务写清单）",
-      "desktop/service/import-image-queue.ts、import-image-queue-store.ts（后台队列）",
-      "desktop/handlers/novels/[id]/import-images/route.ts",
-      "src/lib/ai/image.ts、src/lib/long-task.ts（后台标记、让位前台）",
-      "desktop/main/model-service.ts、business-gate.ts、index.ts（后台调用不阻塞关闭）",
-      "src/components/desktop/ImportImageQueue.tsx、src/lib/desktop/import-image-queue.ts（调度与通知）"
-     ],
-     "testIds": [
-      "IIQ-U01、U02、U04–U15、U07s、U20–U24、U30–U32",
-      "IIQ-I01–I05、I10–I28（已实现项）",
-      "IIQ-B01–B03",
-      "IIQ-E01–E09（iiq-r2 + bg-r2）"
-     ],
-     "verificationKind": "unit+integration+browser+full-suite+real-electron-real-text-model-controlled-image-endpoint",
-     "status": "implemented-full-suite-verified-real-target-controlled-image",
-     "requirementEvidence": "docs/617-import-image-queue-verification.md",
-     "evidence": [
-      "全量 6687 项，失败均与 HEAD 基线相同或为单独重跑通过的时序抖动",
-      "iiq-r2：133 个角色头像与立绘均可勾选，保存前图片请求 0 次；bg-r2：266 张中生成 226、跳过 40（无外观描述），同时最多 1 张，关闭无任务提示，重启续跑完成",
-      "图像端点为受控本机端点，真实图像模型未验证；IIQ-I06 与调度器组件测试未实现"
-     ]
+      "id": "IIQ-617",
+      "requirement": "导入作品：导入角色/场景/物品时，无论条目多少都能勾选生成头像、立绘、外景图、内景图、物品图标；导入时不同步生成，保存作品后在空闲时异步逐张生成，不影响性能（用户 2026-12-04）",
+      "source": [
+        "docs/617-import-image-queue-research.md",
+        "docs/617-import-image-queue-plan.md",
+        "docs/617-import-image-queue-plan-review.md",
+        "docs/617-import-image-queue-test-cases.md",
+        "docs/617-import-image-queue-test-cases-review.md",
+        "docs/617-import-image-queue-code-review.md"
+      ],
+      "implementation": [
+        "desktop/main/novel-import.ts（新会话不做 200 MiB 预估、不建图片任务、deferredImages）",
+        "desktop/core/novel-import-wizard-state.ts（imageQueueVersion、deferredImages）",
+        "desktop/service/novel-import-publish.ts（发布事务写清单）",
+        "desktop/service/import-image-queue.ts、import-image-queue-store.ts（后台队列）",
+        "desktop/handlers/novels/[id]/import-images/route.ts",
+        "src/lib/ai/image.ts、src/lib/long-task.ts（后台标记、让位前台）",
+        "desktop/main/model-service.ts、business-gate.ts、index.ts（后台调用不阻塞关闭）",
+        "src/components/desktop/ImportImageQueue.tsx、src/lib/desktop/import-image-queue.ts（调度与通知）"
+      ],
+      "testIds": [
+        "IIQ-U01、U02、U04–U15、U07s、U20–U24、U30–U32",
+        "IIQ-I01–I05、I10–I28（已实现项）",
+        "IIQ-B01–B03",
+        "IIQ-E01–E09（iiq-r2 + bg-r2）"
+      ],
+      "verificationKind": "unit+integration+browser+full-suite+real-electron-real-text-model-controlled-image-endpoint",
+      "status": "implemented-full-suite-verified-real-target-controlled-image",
+      "requirementEvidence": "docs/617-import-image-queue-verification.md",
+      "evidence": [
+        "全量 6687 项，失败均与 HEAD 基线相同或为单独重跑通过的时序抖动",
+        "iiq-r2：133 个角色头像与立绘均可勾选，保存前图片请求 0 次；bg-r2：266 张中生成 226、跳过 40（无外观描述），同时最多 1 张，关闭无任务提示，重启续跑完成",
+        "图像端点为受控本机端点，真实图像模型未验证；IIQ-I06 与调度器组件测试未实现"
+      ]
     },
     {
-     "id": "IIN-619",
-     "requirement": "导入图片后台生成浮窗：点「隐藏」后能再次找回。浮窗移到应用右下角，隐藏时原地收成胶囊（显示进度），点胶囊展开；浮窗上加「取消」彻底终止该作品的后台生成；标题独占一行，说明与按钮左右排列；文字「隐藏」改为右上角向下箭头，任何状态都可收起（用户 2026-12-06、2026-12-07，UI 设计稿 v2 审核通过，v3、v4 追加）",
-     "source": [
-      "design/import-image-indicator/01-research.md",
-      "design/import-image-indicator/02-product.md",
-      "design/import-image-indicator/index.html",
-      "docs/619-import-image-notice-dock-plan.md",
-      "docs/619-import-image-notice-dock-plan-review.md",
-      "docs/619-import-image-notice-dock-test-cases.md",
-      "docs/619-import-image-notice-dock-test-cases-review.md",
-      "docs/619-import-image-notice-dock-code-review.md"
-     ],
-     "implementation": [
-      "src/components/desktop/ImportImageNotices.tsx、import-image-notices.css（右下角浮层、胶囊、避让、取消）",
-      "src/lib/desktop/import-image-notices.ts（通知存储）",
-      "src/lib/desktop/import-image-queue.ts（kind、标签、进度、resolveDockBottom）",
-      "src/components/desktop/ImportImageQueue.tsx（调度器改写存储，不再用 sonner 显示导入图片通知）",
-      "src/app/desktop.css（通知色值共享给浮层）"
-     ],
-     "testIds": [
-      "IIN-U01–U18",
-      "IIN-B01–B28（合成状态与伪接口，仅为组件验证）",
-      "IIN-E01–E11、IIN-L01（iin-r14）"
-     ],
-     "verificationKind": "unit+browser+full-suite-baseline+real-electron-real-text-model-controlled-image-endpoint",
-     "status": "implemented-real-target-verified-controlled-image",
-     "requirementEvidence": "docs/619-import-image-notice-dock-verification.md",
-     "evidence": [
-      "iin-r14（最终构建）：12 项全部通过，含隐藏后切换节点再找回、避让输入框 40px、暂停、暂停卡片收起再展开、取消后端点 0 个新请求且重启不再出现",
-      "全量 6720 项中 110 项失败；与只撤掉 619 的基线逐文件对比，没有 619 引入的失败（619 自身 2 项负载时序已修，单独 3 轮通过）",
-      "图像端点为受控本机端点，真实图像模型未验证；v3/v4 后未重跑全量"
-     ]
+      "id": "IIN-619",
+      "requirement": "导入图片后台生成浮窗：点「隐藏」后能再次找回。浮窗移到应用右下角，隐藏时原地收成胶囊（显示进度），点胶囊展开；浮窗上加「取消」彻底终止该作品的后台生成；标题独占一行，说明与按钮左右排列；文字「隐藏」改为右上角向下箭头，任何状态都可收起（用户 2026-12-06、2026-12-07，UI 设计稿 v2 审核通过，v3、v4 追加）",
+      "source": [
+        "design/import-image-indicator/01-research.md",
+        "design/import-image-indicator/02-product.md",
+        "design/import-image-indicator/index.html",
+        "docs/619-import-image-notice-dock-plan.md",
+        "docs/619-import-image-notice-dock-plan-review.md",
+        "docs/619-import-image-notice-dock-test-cases.md",
+        "docs/619-import-image-notice-dock-test-cases-review.md",
+        "docs/619-import-image-notice-dock-code-review.md"
+      ],
+      "implementation": [
+        "src/components/desktop/ImportImageNotices.tsx、import-image-notices.css（右下角浮层、胶囊、避让、取消）",
+        "src/lib/desktop/import-image-notices.ts（通知存储）",
+        "src/lib/desktop/import-image-queue.ts（kind、标签、进度、resolveDockBottom）",
+        "src/components/desktop/ImportImageQueue.tsx（调度器改写存储，不再用 sonner 显示导入图片通知）",
+        "src/app/desktop.css（通知色值共享给浮层）"
+      ],
+      "testIds": [
+        "IIN-U01–U18",
+        "IIN-B01–B28（合成状态与伪接口，仅为组件验证）",
+        "IIN-E01–E11、IIN-L01（iin-r14）"
+      ],
+      "verificationKind": "unit+browser+full-suite-baseline+real-electron-real-text-model-controlled-image-endpoint",
+      "status": "implemented-real-target-verified-controlled-image",
+      "requirementEvidence": "docs/619-import-image-notice-dock-verification.md",
+      "evidence": [
+        "iin-r14（最终构建）：12 项全部通过，含隐藏后切换节点再找回、避让输入框 40px、暂停、暂停卡片收起再展开、取消后端点 0 个新请求且重启不再出现",
+        "全量 6720 项中 110 项失败；与只撤掉 619 的基线逐文件对比，没有 619 引入的失败（619 自身 2 项负载时序已修，单独 3 轮通过）",
+        "图像端点为受控本机端点，真实图像模型未验证；v3/v4 后未重跑全量"
+      ]
     },
     {
       "id": "IIM-618",
@@ -9821,7 +9821,10 @@
       "screenshot": "/private/tmp/shakeink-lotm-first-volume-20261113/run-r4/evidence/roster-r4/005-detect-char-done.png",
       "sourceSha256": "04e1a336e29d8437de3f2bd68ffe09f84befebe0748b8750e8f84caeebdd964e",
       "chapters": 213,
-      "grantedIndices": [0, 212],
+      "grantedIndices": [
+        0,
+        212
+      ],
       "workingUnits": 760,
       "coveredUnits": 760,
       "modelCallsFulfilled": 19,
@@ -9837,17 +9840,338 @@
   },
   "creationPositionFreeform616": {
     "date": "2026-12-03",
-    "requirements": ["创建作品引导的定位段（频道/题材/题材子类/背景/风格/情节）可随意填写，超出候选也能继续，不报错", "篇幅无法识别时提示无法确认篇幅并给出选项让作者选择", "提示词模板可随意修改，无法识别的关键属性先由 LLM 分析，分析不出再询问作者"],
+    "requirements": [
+      "创建作品引导的定位段（频道/题材/题材子类/背景/风格/情节）可随意填写，超出候选也能继续，不报错",
+      "篇幅无法识别时提示无法确认篇幅并给出选项让作者选择",
+      "提示词模板可随意修改，无法识别的关键属性先由 LLM 分析，分析不出再询问作者"
+    ],
     "status": "implemented-and-real-model-verified",
     "plan": "docs/616-creation-position-freeform-plan.md",
-    "implementation": ["src/lib/creation-wizard/position.ts", "src/lib/services/novel-create.ts", "src/lib/services/theme.ts", "src/lib/ai/context.ts", "src/lib/ai/chat.ts", "src/lib/ai/tools.ts", "src/lib/chat-protocol.ts", "src/components/layout/ChatPanel.tsx"],
-    "reviews": ["docs/616-creation-position-freeform-plan-review.md", "docs/616-creation-position-freeform-test-cases-review.md", "docs/616-creation-position-freeform-code-review.md"],
-    "testIds": ["CPF-01..16", "CPF-08b", "CPF-09b", "CPF-I01..I10", "CPF-I04b", "CES-05p", "CES-05q"],
+    "implementation": [
+      "src/lib/creation-wizard/position.ts",
+      "src/lib/services/novel-create.ts",
+      "src/lib/services/theme.ts",
+      "src/lib/ai/context.ts",
+      "src/lib/ai/chat.ts",
+      "src/lib/ai/tools.ts",
+      "src/lib/chat-protocol.ts",
+      "src/components/layout/ChatPanel.tsx"
+    ],
+    "reviews": [
+      "docs/616-creation-position-freeform-plan-review.md",
+      "docs/616-creation-position-freeform-test-cases-review.md",
+      "docs/616-creation-position-freeform-code-review.md"
+    ],
+    "testIds": [
+      "CPF-01..16",
+      "CPF-08b",
+      "CPF-09b",
+      "CPF-I01..I10",
+      "CPF-I04b",
+      "CES-05p",
+      "CES-05q"
+    ],
     "results": {
       "typecheck": "passed on Node v24.18.0",
       "targeted": "unit 18/18, integration 11/11, browser chat-empty-state 35/35",
       "fullSuite": "5386 tests, 5358 pass, 28 fail; all 28 also fail on HEAD or are known load/environment failures (see verification doc)",
       "realTarget": "docs/616-creation-position-freeform-verification.md: pos-ask-r2 13/13, pos-analyze-r1 7/7, pos-long-r1 5/5, pos-format-r1 7/7, pos-plain-r1 7/7 with DeepSeek-V4.1-Flash on isolated root"
     }
+  },
+  "customWizardTags628": {
+    "date": "2026-12-10",
+    "scope": "创作向导定位条件区的题材/题材子类/背景/风格/情节自定义标签：行末 [+] 浮框添加、悬停 × 删除、持久化在用户本地配置 state.json、重开应用与向导仍在；自定义题材可加自定义子类；自定义值不参与模板筛选",
+    "status": "单元 124 项（含新增 56 项）、浏览器 20 项、真实 Electron r5 11/11 通过；代码审核 10 项已修复；全量用例见验证记录；Windows 未执行",
+    "uiApproval": {
+      "date": "2026-12-10",
+      "userStatement": "通过，按推荐项开始实现（设计稿含四轮审核修改）",
+      "boundary": "docs/implementation-boundaries.md USER-2026-12-10-CUSTOM-WIZARD-TAGS"
+    },
+    "research": "docs/628-custom-wizard-tags-research.md",
+    "design": "design/custom-wizard-tags/index.html",
+    "plan": "docs/628-custom-wizard-tags-plan.md",
+    "planReview": "docs/628-custom-wizard-tags-plan-review.md",
+    "testCases": "docs/628-custom-wizard-tags-test-cases.md",
+    "testCasesReview": "docs/628-custom-wizard-tags-test-cases-review.md",
+    "verification": "docs/628-custom-wizard-tags-verification.md",
+    "requirements": [
+      {
+        "id": "CWT-R1",
+        "text": "五类标签行末 [+] 弹出浮框添加；空值、重名、超长、每类超过 100 个在浮框内提示",
+        "testIds": [
+          "CT-04",
+          "CT-05",
+          "CT-06",
+          "CT-07",
+          "CT-08",
+          "CT-09",
+          "CTB-01",
+          "CTB-02",
+          "CTB-03",
+          "CTB-18",
+          "CTE-01",
+          "CT-16",
+          "CT-17",
+          "CT-18",
+          "CT-19",
+          "CTB-20"
+        ],
+        "status": "单元、浏览器、真实 Electron 通过"
+      },
+      {
+        "id": "CWT-R2",
+        "text": "自定义标签持久化在本地配置，重开应用与向导仍在；无桌面桥时仅会话内有效",
+        "testIds": [
+          "CT-SET-01",
+          "CT-SET-02",
+          "CT-SET-03",
+          "CT-SET-04",
+          "CT-SET-05",
+          "CT-STORE-01",
+          "CT-STORE-02",
+          "CT-STORE-03",
+          "CT-STORE-04",
+          "CT-STORE-05",
+          "CT-STORE-06",
+          "CTB-11",
+          "CTB-13",
+          "CTE-01",
+          "CTE-02",
+          "CT-SET-06",
+          "CT-STORE-07"
+        ],
+        "status": "单元、浏览器、真实 Electron 通过"
+      },
+      {
+        "id": "CWT-R3",
+        "text": "悬停出现 ×，点击删除并取消选中；删除自定义题材连带删除其子类且不二次确认",
+        "testIds": [
+          "CT-10",
+          "CT-11",
+          "CT-15",
+          "CTB-05",
+          "CTB-06",
+          "CTE-03"
+        ],
+        "status": "单元、浏览器、真实 Electron 通过"
+      },
+      {
+        "id": "CWT-R4",
+        "text": "选中自定义题材后可加自定义子类；内置题材同样可以",
+        "testIds": [
+          "CT-03",
+          "CT-14",
+          "CTB-04",
+          "CTB-17",
+          "CTE-04"
+        ],
+        "status": "单元、浏览器、真实 Electron 通过"
+      },
+      {
+        "id": "CWT-R5",
+        "text": "自定义题材/标签不参与模板筛选，模板只按选中的内置条件过滤",
+        "testIds": [
+          "CT-FLT-01",
+          "CT-FLT-02",
+          "CT-FLT-03",
+          "CT-FLT-04",
+          "CT-FLT-05",
+          "CT-FLT-06",
+          "CT-FLT-07",
+          "CT-FLT-08",
+          "CT-FLT-09",
+          "CTB-07",
+          "CTB-19",
+          "CTE-07"
+        ],
+        "status": "单元、浏览器、真实 Electron 通过"
+      },
+      {
+        "id": "CWT-R6",
+        "text": "[+] 为虚线胶囊、加号居中、比标签更暗一档；自定义标签外观与内置完全一致",
+        "testIds": [
+          "CTB-15",
+          "CTB-16"
+        ],
+        "status": "浏览器通过"
+      },
+      {
+        "id": "CWT-R7",
+        "text": "发送时自定义题材按已知题材处理，不记题材待确认",
+        "testIds": [
+          "CT-POS-01",
+          "CT-POS-02",
+          "CT-POS-03",
+          "CT-POS-04",
+          "CT-POS-05",
+          "CTE-05"
+        ],
+        "status": "单元、真实 Electron 通过"
+      },
+      {
+        "id": "CWT-R8",
+        "text": "写入失败回滚并提示，不污染全局设置错误，关窗与配置导入导出不受影响；配置导出不携带自定义标签",
+        "testIds": [
+          "CT-IPC-01",
+          "CT-IPC-02",
+          "CT-IPC-03",
+          "CT-IPC-04",
+          "CT-CFG-01",
+          "CT-CFG-02",
+          "CT-CFG-03",
+          "CT-CFG-04",
+          "CTB-12",
+          "CTE-06"
+        ],
+        "status": "单元、浏览器、真实 Electron 通过"
+      }
+    ],
+    "codeReview": "docs/628-custom-wizard-tags-code-review.md"
+  },
+  "reviseCurrentVersion629": {
+    "date": "2026-12-11",
+    "scope": "创作流程「这一版如何继续？」面板：推荐任务下方常驻「告诉 AI 怎么改…」输入框，点击原地展开；与 AI 对话输入框同一套编辑器、@ 引用与快捷键；多产物修改范围默认全选；提交走 revise 目录任务，不认可当前版，AI 改完再弹出面板；删除原「修改要求」入口",
+    "status": "单元 10、集成 14、浏览器 25（模拟 bootstrap）通过；真实 Electron + DeepSeek r7 18/18 通过（RE-06 侧栏拖入未执行）；代码审核 8 项已修复；全量基线比对无新增失败；Windows 未执行",
+    "uiApproval": {
+      "date": "2026-12-11",
+      "userStatement": "UI审核通过,继续（设计稿 v4，含三轮修改）",
+      "boundary": "docs/implementation-boundaries.md USER-2026-12-11-REVISE-CURRENT-VERSION"
+    },
+    "research": "docs/629-revise-current-version-research.md",
+    "design": "design/revise-current-version/index.html",
+    "plan": "docs/629-revise-current-version-plan.md",
+    "planReview": "docs/629-revise-current-version-plan-review.md",
+    "testCases": "docs/629-revise-current-version-test-cases.md",
+    "testCasesReview": "docs/629-revise-current-version-test-cases-review.md",
+    "codeReview": "docs/629-revise-current-version-code-review.md",
+    "verification": "docs/629-revise-current-version-verification.md",
+    "requirements": [
+      {
+        "id": "RCV-1",
+        "requirement": "推荐任务下方常驻输入框样式入口「告诉 AI 怎么改…」，图标与 A–E 序号同为灰色；删除「修改要求」",
+        "testIds": [
+          "RB-01",
+          "RB-02",
+          "RB-06",
+          "RE-01"
+        ],
+        "verificationKind": "browser-simulated+real-electron",
+        "status": "通过"
+      },
+      {
+        "id": "RCV-2",
+        "requirement": "点击原地展开；空草稿点外部收起，有内容保持；Esc 先关候选再收起再关面板",
+        "testIds": [
+          "RB-03",
+          "RB-07",
+          "RB-08",
+          "RB-10",
+          "RB-10b",
+          "RB-10c",
+          "RB-10d",
+          "RB-10e",
+          "RB-11",
+          "RB-12",
+          "RB-13",
+          "RB-14",
+          "RB-14b",
+          "RB-14c",
+          "RB-14d",
+          "RB-14e",
+          "RB-14f",
+          "RB-30b",
+          "RU-01",
+          "RU-02",
+          "RU-03",
+          "RU-04",
+          "RU-05",
+          "RU-11",
+          "RE-02"
+        ],
+        "verificationKind": "unit+browser-simulated+real-electron",
+        "status": "通过"
+      },
+      {
+        "id": "RCV-3",
+        "requirement": "多产物修改范围默认全选、至少保留一个；草稿恢复过滤失效对象",
+        "testIds": [
+          "RB-03",
+          "RB-20",
+          "RB-33"
+        ],
+        "verificationKind": "browser-simulated",
+        "status": "通过"
+      },
+      {
+        "id": "RCV-4",
+        "requirement": "与 AI 对话输入框一致：@ 引用与＋插入、全部 AI 输入框快捷键跟随绑定、复制剪切粘贴撤销、拖入芯片、输入历史",
+        "testIds": [
+          "RU-07",
+          "RU-08",
+          "RU-09",
+          "RB-15",
+          "RB-16",
+          "RB-17",
+          "RB-18",
+          "RB-25",
+          "RB-26",
+          "RB-27",
+          "RB-28",
+          "RB-29",
+          "RB-30",
+          "RB-31",
+          "RB-32",
+          "RB-33b",
+          "RE-04",
+          "RE-05"
+        ],
+        "verificationKind": "unit+browser-simulated+real-electron",
+        "status": "通过；RE-06（从真实侧栏拖入）未执行，组件层 RB-30/RB-30b 通过"
+      },
+      {
+        "id": "RCV-5",
+        "requirement": "提交走 revise：多对象 1–20、只改意见涉及的对象、不认可当前版、修改后面板仍列出整个范围；单产物认可不扩大",
+        "testIds": [
+          "RU-10",
+          "RI-01",
+          "RI-02",
+          "RI-03",
+          "RI-04",
+          "RI-05",
+          "RI-06",
+          "RI-07",
+          "RI-08",
+          "RI-09",
+          "RI-09b",
+          "RI-09c",
+          "RI-09d",
+          "RI-09e",
+          "RI-10",
+          "RI-11",
+          "RI-12",
+          "RI-13",
+          "RI-14",
+          "RB-19",
+          "RB-21",
+          "RB-22",
+          "RB-23",
+          "RB-24",
+          "RB-24b",
+          "RB-24c",
+          "RE-03"
+        ],
+        "verificationKind": "unit+integration+browser-simulated+real-electron-real-model",
+        "status": "通过"
+      }
+    ],
+    "evidence": [
+      "docs/629-revise-current-version-evidence/r7/report.json",
+      "docs/629-revise-current-version-evidence/r4/report.json",
+      "docs/629-revise-current-version-evidence/browser/"
+    ],
+    "notExecuted": [
+      "RE-06 从真实侧栏拖入角色：r7 运行中没有角色；r8 在到达面板前遇到模型服务额度不可用",
+      "Windows"
+    ]
   }
 }

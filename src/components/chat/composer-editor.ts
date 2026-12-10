@@ -8,7 +8,7 @@
  *   用户输入随时经 editorToText 序列化回纯文本；
  * - 纯文本与 DOM 的往返映射（光标偏移 ↔ DOM 位置）都在这里。
  */
-import type { MentionKind } from "./use-mention-candidates"
+import type { MentionGroup, MentionKind } from "./use-mention-candidates"
 
 /** 类型化引用序列：@[组标签/展示名]（名称内不允许出现 ] 或换行，构建候选时已清洗），可带半角括号技术负载 @[组标签/展示名](标识)——负载随草稿与消息发送给模型，但不在芯片上展示。正则与拆分/剥离函数的统一来源在 @/lib/mention-token（服务端可取会话标题）。 */
 export { MENTION_TOKEN_RE, splitMentionToken, stripMentionPayloads } from "@/lib/mention-token"
@@ -407,4 +407,38 @@ export function renderDraftIntoEditor(
     last = m.index + m[0].length
   }
   pushText(draft.slice(last))
+}
+
+/**
+ * 光标前的 @ 提及片段：@ 与光标之间不含空白/@ 即视为正在输入提及 →
+ * 返回 { start: @ 的下标, query: @ 后已输入的过滤词 }，否则 null。
+ * （中文行文不习惯在 @ 前加空格，故不要求前置空白；代价是邮箱等场景会误触发，
+ * 创作对话场景可接受。）主输入框与「告诉 AI 怎么改」输入框共用（docs/629）。
+ */
+export function getMentionAtCaret(
+  text: string,
+  caret: number
+): { start: number; query: string } | null {
+  const before = text.slice(0, caret)
+  const at = before.lastIndexOf("@")
+  if (at < 0) return null
+  const query = before.slice(at + 1)
+  if (/[\s@]/.test(query)) return null
+  return { start: at, query }
+}
+
+/** @ 候选按过滤词筛选（名称/插入序列不区分大小写；场景另按去空白的路径匹配），去掉空组。 */
+export function filterMentionGroups(groups: MentionGroup[], query: string): MentionGroup[] {
+  const q = query.toLowerCase()
+  return groups
+    .map((g) => ({
+      ...g,
+      items: g.items.filter(
+        (it) =>
+          it.name.toLowerCase().includes(q) ||
+          it.insertText.toLowerCase().includes(q) ||
+          (it.kind === "scene" && it.detail?.replace(/\s+/g, "").toLowerCase().includes(q.replace(/\s+/g, "")))
+      ),
+    }))
+    .filter((g) => g.items.length > 0)
 }

@@ -819,7 +819,7 @@ function registerIpc() {
   })
   businessHandle("desktop:settings", async (event, input: SettingsAction) => {
     trusted(event)
-    const envelope = z.object({ type: z.enum(["update", "save-profile", "save-model", "remove-model"]), revision: z.number().int().nonnegative() }).passthrough().parse(input)
+    const envelope = z.object({ type: z.enum(["update", "save-profile", "save-model", "remove-model", "save-creation-tags"]), revision: z.number().int().nonnegative() }).passthrough().parse(input)
     let state: Awaited<ReturnType<ModelRepository["read"]>>
     if (envelope.type === "save-profile") {
       const profile = z.object({ type:z.literal("save-profile"), revision:z.number().int().nonnegative(), sessionId:z.uuid(), user:settingsSchema.shape.user, avatarDraftId:z.uuid().optional() }).strict().parse(input)
@@ -838,6 +838,12 @@ function registerIpc() {
       const before = await repository.read()
       if (JSON.stringify(settings.user) !== JSON.stringify(before.settings.user)) throw new Error("用户资料需要在编辑用户对话框中保存")
       state = await repository.updateSettings(envelope.revision,settings)
+    } else if (envelope.type === "save-creation-tags") {
+      // docs/628：自定义标签只合并 creationWizard 分组，其余设置以主进程读到的为准，避免渲染层整份覆盖。
+      const payload = z.object({ type: z.literal("save-creation-tags"), revision: z.number().int().nonnegative(), customTags: z.unknown() }).strict().parse(input)
+      const before = await repository.read()
+      const creationWizard = settingsSchema.shape.creationWizard.parse({ customTags: payload.customTags })
+      state = await repository.updateSettings(payload.revision, { ...before.settings, creationWizard })
     } else if (envelope.type === "save-model") state = await repository.saveModel(envelope.revision,(input as Extract<SettingsAction,{type:"save-model"}>).model)
     else state = await repository.removeModel(envelope.revision,z.uuid().parse((input as Extract<SettingsAction,{type:"remove-model"}>).id))
     window?.webContents.setZoomFactor(state.settings.appearance.zoom)

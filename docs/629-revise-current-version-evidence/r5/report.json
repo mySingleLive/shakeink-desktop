@@ -1,0 +1,98 @@
+{
+  "label": "r5",
+  "startedAt": "2026-12-10T18:54:26.853Z",
+  "checks": [
+    {
+      "id": "RE-01",
+      "name": "entry visible under the recommended tasks",
+      "pass": true
+    },
+    {
+      "id": "RE-02",
+      "name": "click expands and focuses the editor",
+      "pass": true
+    },
+    {
+      "id": "RE-02",
+      "name": "Esc closes the mention popup only",
+      "pass": true,
+      "popupOpen": true
+    },
+    {
+      "id": "RE-02",
+      "name": "Esc collapses the box, keeps the draft, focus back on the entry",
+      "pass": true
+    },
+    {
+      "id": "RE-05",
+      "name": "Cmd+L expands and focuses the revision box",
+      "pass": true
+    },
+    {
+      "id": "RE-05",
+      "name": "Cmd+L again keeps focus in the box",
+      "pass": true
+    },
+    {
+      "id": "RE-04",
+      "name": "Shift+Enter inserts a line break without submitting",
+      "pass": true
+    },
+    {
+      "id": "RE-04",
+      "name": "Cmd+Shift+M opens the model picker",
+      "pass": true
+    },
+    {
+      "id": "RE-04",
+      "name": "copy/cut/paste keep the chip whole; undo works",
+      "pass": true,
+      "chipIn": 1,
+      "copied": "@[设定·社会环境/顺律] ",
+      "afterCut": "",
+      "afterPaste": 1,
+      "afterUndo": 0
+    }
+  ],
+  "notExecuted": [],
+  "turns": [
+    {
+      "turn": 0,
+      "state": "nav",
+      "title": "玄梁旧事",
+      "chips": []
+    },
+    {
+      "turn": 1,
+      "state": "nav",
+      "title": "玄梁、顺律、律司",
+      "chips": [
+        "玄梁",
+        "顺律",
+        "律司"
+      ]
+    }
+  ],
+  "simulated": [
+    "dialog.showOpenDialog replaced to pick the work folder",
+    "window focus emulated (BrowserWindow.isFocused + CDP Emulation.setFocusEmulationEnabled); keys are real sendInputEvent"
+  ],
+  "novelId": "cmxhx21u1000v2w6ve14v5qrj",
+  "target": {
+    "titles": [
+      "玄梁",
+      "顺律",
+      "律司"
+    ],
+    "kinds": [
+      "world",
+      "setting",
+      "setting"
+    ],
+    "named": "顺律"
+  },
+  "error": "locator.evaluate: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('textbox', { name: '修改意见' })\u001b[22m\n\n    at editorText (/Users/dt_flys/Projects/shakeink-desktop/scripts/verify-revise-629.mjs:49:38)\n    at /Users/dt_flys/Projects/shakeink-desktop/scripts/verify-revise-629.mjs:210:100",
+  "finishedAt": "2026-12-10T18:56:55.178Z",
+  "passed": 9,
+  "failed": 0
+}

@@ -12,6 +12,7 @@
  * 本对话框是 portal 浮层，DialogContent 自带 chatpane 类补作用域，否则令牌解析失败回退 currentColor。
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react"
+import { createPortal } from "react-dom"
 import {
   Check,
   Globe,
@@ -32,6 +33,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { POSITION_TAG_LIMIT, positionFromFilters } from "@/lib/creation-wizard/position"
+import { CUSTOM_TAG_LIMITS, addCustomTag, customTagError, customTagsFor, removeCustomTag, type CustomTagGroup } from "@/lib/creation-wizard/custom-tags"
+import { applyCreationTags, useCreationTagsStore } from "@/stores/creation-tags"
 import { composeWizardDraft } from "@/lib/creation-wizard/compose"
 import { fallbackTitle } from "@/lib/creation-wizard/fallback-title"
 import {
@@ -73,6 +76,9 @@ const CATEGORY_META: Record<WizardCategory, { name: string; icon: LucideIcon }> 
 
 const BLANK_PICKS: WizardPicks = { theme: "blank", world: "blank", character: "blank", plot: "blank" }
 
+/** docs/628：五类自定义标签的显示名 */
+const CUSTOM_GROUP_LABELS: Record<CustomTagGroup, string> = { genre: "题材", sub: "题材子类", bg: "背景", style: "风格", flow: "情节" }
+
 /** 详情层元数据 chip（与预览稿同序：频道/题材/篇幅/主角类型/标签；空数组项省略） */
 function detailMeta(t: WizardTemplate): string[] {
   const meta: string[] = []
@@ -86,19 +92,100 @@ function detailMeta(t: WizardTemplate): string[] {
 
 const BLANK_DETAIL_TEXT = "空白模板：此环节不预填内容，确定后由你在输入框自由书写，或由参谋通过提问帮你理清。"
 
+function chipClass(selected: boolean) {
+  return cn(
+    "shrink-0 rounded-full border border-(--chat-line) px-3 py-[3px] text-[12.5px] leading-[1.6] text-muted-foreground transition-colors hover:bg-hover-wash hover:text-foreground",
+    selected && "border-primary bg-selected-surface font-medium text-primary hover:bg-selected-surface hover:text-primary"
+  )
+}
+
 function Chip({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
+  return (
+    <button type="button" aria-pressed={selected} onClick={onClick} className={chipClass(selected)}>
+      {label}
+    </button>
+  )
+}
+
+/** docs/628：自定义标签。外观与内置标签完全一致，只多一个悬停时出现的删除按钮。 */
+function CustomChip({ label, selected, onToggle, onRemove }: { label: string; selected: boolean; onToggle: () => void; onRemove: () => void }) {
+  return (
+    <span className="group relative inline-flex">
+      <button type="button" aria-pressed={selected} onClick={onToggle} className={chipClass(selected)}>
+        {label}
+      </button>
+      <button
+        type="button"
+        aria-label={`删除自定义标签「${label}」`}
+        onClick={onRemove}
+        className="absolute -top-[7px] -right-[6px] grid size-4 place-items-center rounded-full border border-(--chat-line-strong) bg-popover text-muted-foreground opacity-0 transition-opacity hover:border-primary hover:text-primary focus-visible:opacity-100 group-hover:opacity-100"
+      >
+        <X className="size-[9px]" strokeWidth={2.5} aria-hidden="true" />
+      </button>
+    </span>
+  )
+}
+
+/** docs/628：行末的 [+] 按钮——与标签同形的胶囊、虚线边框、更暗一档的灰色、加号居中。 */
+function AddTagButton({ label, onClick }: { label: string; onClick: (button: HTMLButtonElement) => void }) {
   return (
     <button
       type="button"
-      aria-pressed={selected}
-      onClick={onClick}
-      className={cn(
-        "shrink-0 rounded-full border border-(--chat-line) px-3 py-[3px] text-[12.5px] leading-[1.6] text-muted-foreground transition-colors hover:bg-hover-wash hover:text-foreground",
-        selected && "border-primary bg-selected-surface font-medium text-primary hover:bg-selected-surface hover:text-primary"
-      )}
+      aria-label={`添加自定义${label}`}
+      title={`添加自定义${label}`}
+      onClick={event => onClick(event.currentTarget)}
+      className="inline-flex shrink-0 items-center justify-center rounded-full border border-dashed border-(--chat-line-strong) px-[18px] py-[3px] text-muted-foreground/60 transition-colors hover:border-primary hover:bg-hover-wash hover:text-primary"
     >
-      {label}
+      <span className="flex h-5 items-center justify-center">
+        <Plus className="size-[13px]" strokeWidth={1.6} aria-hidden="true" />
+      </span>
     </button>
+  )
+}
+
+/** docs/628：添加自定义标签的浮框（挂到对话框 popup 内，避免被筛选区滚动容器裁切）。 */
+function TagPopup({
+  title, max, value, error, style, popupRef, onChange, onSubmit, onCancel,
+}: {
+  title: string
+  max: number
+  value: string
+  error: string
+  style: { left: number; top: number }
+  popupRef: (node: HTMLDivElement | null) => void
+  onChange: (value: string) => void
+  onSubmit: () => void
+  onCancel: () => void
+}) {
+  return (
+    <div
+      ref={popupRef}
+      role="dialog"
+      aria-label={`添加自定义${title}`}
+      style={style}
+      className="absolute z-20 w-[252px] rounded-lg border border-border bg-popover p-3 shadow-lg"
+    >
+      <p className="mb-2 text-[13px] font-medium">添加自定义{title}</p>
+      <input
+        autoFocus
+        value={value}
+        maxLength={max + 10}
+        placeholder={`${title}名称`}
+        onChange={event => onChange(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === "Enter") { event.preventDefault(); onSubmit() }
+        }}
+        className="w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-[13px] text-foreground outline-none focus:border-primary"
+      />
+      <div className="mt-1 flex min-h-[18px] items-start justify-between gap-2 text-[11.5px] text-muted-foreground">
+        <span role="alert" className="text-destructive">{error}</span>
+        <span>{value.trim().length}/{max}</span>
+      </div>
+      <div className="mt-2 flex justify-end gap-1.5">
+        <Button variant="ghost" size="sm" onClick={onCancel}>取消</Button>
+        <Button size="sm" onClick={onSubmit}>添加</Button>
+      </div>
+    </div>
   )
 }
 
@@ -187,8 +274,23 @@ export function CreateNovelDialog({
 }) {
   const { templates, loading: templatesLoading, error: templatesError, reload: reloadTemplates } = useWizardTemplates(open)
   const templateById = useMemo(() => new Map(templates.map(template => [template.id, template])), [templates])
-  const [filters, setFilters] = useState<WizardFilters>(() => freshWizardFilters(initialPreset))
+  const custom = useCreationTagsStore(state => state.custom)
+  const [rawFilters, setFilters] = useState<WizardFilters>(() => freshWizardFilters(initialPreset, custom))
+  /** docs/628：筛选始终带上 store 里的自定义标签；自定义值只用于判定「不参与筛选」，不改变其余语义 */
+  const filters = useMemo(() => ({ ...rawFilters, custom }), [rawFilters, custom])
   const [tagError, setTagError] = useState("")
+  const [tagPopup, setTagPopup] = useState<{ group: CustomTagGroup; genre?: string; anchor: HTMLButtonElement } | null>(null)
+  const [popupValue, setPopupValue] = useState("")
+  const [popupError, setPopupError] = useState("")
+  const [popupHost, setPopupHost] = useState<HTMLElement | null>(null)
+  const [popupStyle, setPopupStyle] = useState<{ left: number; top: number } | null>(null)
+  const [popupTick, setPopupTick] = useState(0)
+  const tagPopupRef = useRef<typeof tagPopup>(null)
+  useEffect(() => { tagPopupRef.current = tagPopup }, [tagPopup])
+  const latestFiltersRef = useRef(filters)
+  useEffect(() => { latestFiltersRef.current = filters }, [filters])
+  const filtersRef = useRef<HTMLDivElement | null>(null)
+  const popupRef = useRef<HTMLDivElement | null>(null)
   const [cat, setCat] = useState<WizardCategory>("theme")
   const [picks, setPicks] = useState<WizardPicks>(() => ({ ...BLANK_PICKS }))
   const [detail, setDetail] = useState<WizardTemplate | "blank" | null>(null)
@@ -205,8 +307,8 @@ export function CreateNovelDialog({
     lastEntry.current = entry ?? null
     if (open && !wasOpen.current) {
       prepared.current = false
-      setFilters(freshWizardFilters(initialPreset))
-      setTagError(""); setCat("theme"); setPicks({...BLANK_PICKS}); setDetail(null); setConfirmReplace(false)
+      setFilters(freshWizardFilters(initialPreset, useCreationTagsStore.getState().custom))
+      setTagError(""); setCat("theme"); setPicks({...BLANK_PICKS}); setDetail(null); setConfirmReplace(false); setTagPopup(null)
     }
     wasOpen.current = open
   }, [open, initialPreset, entry])
@@ -260,6 +362,98 @@ export function CreateNovelDialog({
     updateFilters({ ...filters, tags: { ...filters.tags, [group]: sel } })
   }
 
+  /** docs/628：重名校验用内置词表。题材与风格取全频道并集，避免切频道后同一行出现同名胶囊 */
+  const builtinsForGroup = (group: CustomTagGroup, genre?: string): readonly string[] => {
+    if (group === "genre") return ["全部", ...genresForChannel("不限")]
+    if (group === "sub") return genre ? (WIZARD_SUBGENRES[genre] ?? []) : []
+    if (group === "bg") return WIZARD_BACKGROUNDS
+    if (group === "style") return stylesForChannel("不限")
+    return WIZARD_FLOWS
+  }
+
+  const openTagPopup = (group: CustomTagGroup, anchor: HTMLButtonElement, genre?: string) => {
+    // 宿主在点击时解析：对话框 popup 可能晚于首帧挂载，effect 里取到的 ref 可能还是 null
+    setPopupHost((filtersRef.current?.closest('[data-slot="dialog-content"]') as HTMLElement | null) ?? (document.querySelector('[data-slot="dialog-content"]') as HTMLElement | null))
+    setTagPopup({ group, genre, anchor })
+    setPopupValue("")
+    setPopupError("")
+  }
+
+  /** 添加自定义标签：先落盘，成功后自动选中；失败时浮框内提示且不选中 */
+  const submitTagPopup = async () => {
+    const popup = tagPopupRef.current
+    if (!popup) return
+    const name = popupValue.trim()
+    const error = customTagError({ group: popup.group, name, custom, builtins: builtinsForGroup(popup.group, popup.genre), genre: popup.genre })
+    if (error) { setPopupError(error); return }
+    if (popup.group !== "genre" && positionFromFilters(filters).tags.length >= POSITION_TAG_LIMIT) { setPopupError(`最多选择 ${POSITION_TAG_LIMIT} 个标签`); return }
+    try {
+      await applyCreationTags(current => addCustomTag(current, popup.group, name, popup.genre, builtinsForGroup(popup.group, popup.genre)))
+    } catch (cause) {
+      setPopupError(cause instanceof Error ? cause.message : "自定义标签保存失败")
+      return
+    }
+    // 落盘期间用户可能改了筛选：用最新筛选 + store 里已确认的自定义标签重建，避免旧闭包覆盖
+    const base = { ...latestFiltersRef.current, custom: useCreationTagsStore.getState().custom }
+    if (popup.group === "genre") updateFilters(onGenreChange(base, name))
+    else updateFilters({ ...base, tags: { ...base.tags, [popup.group]: new Set([...base.tags[popup.group], name]) } })
+    setTagPopup(null)
+  }
+
+  /** 删除自定义标签；删除当前选中的自定义题材时复位题材并清空已选子类 */
+  const removeCustom = async (group: CustomTagGroup, name: string, genre?: string) => {
+    try {
+      await applyCreationTags(current => removeCustomTag(current, group, name, genre))
+    } catch (cause) {
+      setTagError(cause instanceof Error ? cause.message : "自定义标签保存失败")
+      return
+    }
+    const base = { ...latestFiltersRef.current, custom: useCreationTagsStore.getState().custom }
+    if (group === "genre") {
+      if (base.genre === name) updateFilters({ ...base, genre: "全部", tags: { ...base.tags, sub: new Set<string>() } })
+      return
+    }
+    const selected = new Set(base.tags[group])
+    if (selected.delete(name)) updateFilters({ ...base, tags: { ...base.tags, [group]: selected } })
+  }
+
+  // docs/628：浮框挂到对话框 popup 内——筛选区是滚动容器，直接放进去会被裁切
+  useEffect(() => {
+    if (!open) return
+    setPopupHost((filtersRef.current?.closest('[data-slot="dialog-content"]') as HTMLElement | null) ?? null)
+  }, [open])
+
+  useLayoutEffect(() => {
+    if (!tagPopup || !popupHost || !popupRef.current) return
+    const host = popupHost.getBoundingClientRect()
+    const anchor = tagPopup.anchor.getBoundingClientRect()
+    const pop = popupRef.current.getBoundingClientRect()
+    const below = anchor.bottom - host.top + 8
+    const top = below + pop.height > host.height - 8 ? Math.max(8, anchor.top - host.top - pop.height - 8) : below
+    const left = Math.min(Math.max(8, anchor.left - host.left), Math.max(8, host.width - pop.width - 8))
+    setPopupStyle({ left, top })
+  }, [tagPopup, popupHost, popupValue, popupError, popupTick])
+
+  useEffect(() => {
+    if (!tagPopup) return
+    const bump = () => setPopupTick(tick => tick + 1)
+    const scroller = filtersRef.current
+    window.addEventListener("resize", bump)
+    scroller?.addEventListener("scroll", bump)
+    return () => { window.removeEventListener("resize", bump); scroller?.removeEventListener("scroll", bump) }
+  }, [tagPopup])
+
+  useEffect(() => {
+    if (!tagPopup) return
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null
+      if (!target || popupRef.current?.contains(target) || tagPopup.anchor.contains(target)) return
+      setTagPopup(null)
+    }
+    document.addEventListener("pointerdown", onPointerDown, true)
+    return () => document.removeEventListener("pointerdown", onPointerDown, true)
+  }, [tagPopup])
+
   const pickTemplate = (id: string) => {
     setPicks((p) => (p[cat] === id ? p : { ...p, [cat]: id }))
     setConfirmReplace(false)
@@ -293,11 +487,12 @@ export function CreateNovelDialog({
 
   const reset = () => {
     setTagError("")
-    setFilters(freshWizardFilters())
+    setFilters(freshWizardFilters(undefined, useCreationTagsStore.getState().custom))
     setCat("theme")
     setPicks({ ...BLANK_PICKS })
     setDetail(null)
     setConfirmReplace(false)
+    setTagPopup(null)
   }
 
   const closeWizard = () => {
@@ -308,9 +503,11 @@ export function CreateNovelDialog({
   // Esc 分层（技术设计 §5.3 修订 B-1）：Base UI 的 Esc 关闭走 document 监听，容器 onKeyDown 拦不住；
   // 详情层打开时用官方取消机制拦下本次关闭，只关详情层。
   const handleDialogOpenChange: NonNullable<ComponentProps<typeof Dialog>["onOpenChange"]> = (next, details) => {
-    if (!next && details.reason === "escape-key" && detail) {
+    const popup = tagPopupRef.current
+    if (!next && (details.reason === "escape-key" || details.reason === "outside-press") && (detail || popup)) {
       details.cancel()
-      setDetail(null)
+      if (popup) setTagPopup(null)
+      else setDetail(null)
       return
     }
     if (!next) reset()
@@ -353,7 +550,7 @@ export function CreateNovelDialog({
         </DialogHeader>
 
         {/* 定位条件区：频道/篇幅/题材/子类(仅选中具体题材时出现)/背景/风格/情节，超高独立滚动 */}
-        <div className="flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto border-b border-border px-[22px] pb-3">
+        <div ref={filtersRef} data-testid="wizard-filters" className="flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto border-b border-border px-[22px] pb-3">
           {tagError && <p role="alert" className="text-xs text-destructive">{tagError}</p>}
           <FilterRow label="频道">
             {["不限", ...WIZARD_CHANNELS].map((x) => (
@@ -376,28 +573,48 @@ export function CreateNovelDialog({
             {["全部", ...genres].map((x) => (
               <Chip key={x} label={x} selected={filters.genre === x} onClick={() => updateFilters(onGenreChange(filters, x))} />
             ))}
+            {customTagsFor(custom, "genre").map((x) => (
+              <CustomChip key={x} label={x} selected={filters.genre === x} onToggle={() => updateFilters(onGenreChange(filters, x))} onRemove={() => void removeCustom("genre", x)} />
+            ))}
+            <AddTagButton label="题材" onClick={button => openTagPopup("genre", button)} />
           </FilterRow>
-          {filters.genre !== "全部" && (WIZARD_SUBGENRES[filters.genre]?.length ?? 0) > 0 && (
+          {filters.genre !== "全部" && (
             <FilterRow label="子类">
-              {WIZARD_SUBGENRES[filters.genre].map((x) => (
+              {(WIZARD_SUBGENRES[filters.genre] ?? []).map((x) => (
                 <Chip key={x} label={x} selected={filters.tags.sub.has(x)} onClick={() => toggleTag("sub", x)} />
               ))}
+              {customTagsFor(custom, "sub", filters.genre).map((x) => (
+                <CustomChip key={x} label={x} selected={filters.tags.sub.has(x)} onToggle={() => toggleTag("sub", x)} onRemove={() => void removeCustom("sub", x, filters.genre)} />
+              ))}
+              <AddTagButton label="题材子类" onClick={button => openTagPopup("sub", button, filters.genre)} />
             </FilterRow>
           )}
           <FilterRow label="背景">
             {WIZARD_BACKGROUNDS.map((x) => (
               <Chip key={x} label={x} selected={filters.tags.bg.has(x)} onClick={() => toggleTag("bg", x)} />
             ))}
+            {customTagsFor(custom, "bg").map((x) => (
+              <CustomChip key={x} label={x} selected={filters.tags.bg.has(x)} onToggle={() => toggleTag("bg", x)} onRemove={() => void removeCustom("bg", x)} />
+            ))}
+            <AddTagButton label="背景" onClick={button => openTagPopup("bg", button)} />
           </FilterRow>
           <FilterRow label="风格">
             {styles.map((x) => (
               <Chip key={x} label={x} selected={filters.tags.style.has(x)} onClick={() => toggleTag("style", x)} />
             ))}
+            {customTagsFor(custom, "style").map((x) => (
+              <CustomChip key={x} label={x} selected={filters.tags.style.has(x)} onToggle={() => toggleTag("style", x)} onRemove={() => void removeCustom("style", x)} />
+            ))}
+            <AddTagButton label="风格" onClick={button => openTagPopup("style", button)} />
           </FilterRow>
           <FilterRow label="情节">
             {WIZARD_FLOWS.map((x) => (
               <Chip key={x} label={x} selected={filters.tags.flow.has(x)} onClick={() => toggleTag("flow", x)} />
             ))}
+            {customTagsFor(custom, "flow").map((x) => (
+              <CustomChip key={x} label={x} selected={filters.tags.flow.has(x)} onToggle={() => toggleTag("flow", x)} onRemove={() => void removeCustom("flow", x)} />
+            ))}
+            <AddTagButton label="情节" onClick={button => openTagPopup("flow", button)} />
           </FilterRow>
         </div>
 
@@ -429,6 +646,7 @@ export function CreateNovelDialog({
           </nav>
           <div
             ref={gridRef}
+            data-testid="wizard-templates"
             className="grid min-w-0 flex-1 content-start grid-cols-[repeat(auto-fill,minmax(218px,1fr))] gap-2.5 overflow-y-auto px-[18px] py-4"
           >
             <TemplateCard
@@ -539,6 +757,21 @@ export function CreateNovelDialog({
               </div>
             </div>
           </div>
+        )}
+        {/* docs/628：添加自定义标签浮框，portal 到 popup 内以免被筛选区裁切 */}
+        {tagPopup && popupHost && createPortal(
+          <TagPopup
+            title={CUSTOM_GROUP_LABELS[tagPopup.group]}
+            max={tagPopup.group === "genre" ? CUSTOM_TAG_LIMITS.genre : CUSTOM_TAG_LIMITS.tag}
+            value={popupValue}
+            error={popupError}
+            style={popupStyle ?? { left: 8, top: 8 }}
+            popupRef={node => { popupRef.current = node }}
+            onChange={value => { setPopupValue(value); setPopupError("") }}
+            onSubmit={() => void submitTagPopup()}
+            onCancel={() => setTagPopup(null)}
+          />,
+          popupHost
         )}
       </DialogContent>
     </Dialog>

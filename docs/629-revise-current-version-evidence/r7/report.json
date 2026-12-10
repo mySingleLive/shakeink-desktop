@@ -1,0 +1,158 @@
+{
+  "label": "r7",
+  "startedAt": "2026-12-10T19:05:11.781Z",
+  "checks": [
+    {
+      "id": "RE-01",
+      "name": "entry visible under the recommended tasks",
+      "pass": true
+    },
+    {
+      "id": "RE-02",
+      "name": "click expands and focuses the editor",
+      "pass": true
+    },
+    {
+      "id": "RE-02",
+      "name": "Esc closes the mention popup only",
+      "pass": true,
+      "popupOpen": true
+    },
+    {
+      "id": "RE-02",
+      "name": "Esc collapses the box, keeps the draft, focus back on the entry",
+      "pass": true
+    },
+    {
+      "id": "RE-05",
+      "name": "Cmd+L expands and focuses the revision box",
+      "pass": true
+    },
+    {
+      "id": "RE-05",
+      "name": "Cmd+L again keeps focus in the box",
+      "pass": true
+    },
+    {
+      "id": "RE-04",
+      "name": "Shift+Enter inserts a line break without submitting",
+      "pass": true
+    },
+    {
+      "id": "RE-04",
+      "name": "Cmd+Shift+M opens the model picker",
+      "pass": true
+    },
+    {
+      "id": "RE-04",
+      "name": "copy/cut/paste keep the chip whole; undo works",
+      "pass": true,
+      "chipIn": 1,
+      "copied": "@[设定·等级体系/顺律] ",
+      "afterCut": "",
+      "afterPaste": 1,
+      "afterUndo": 0
+    },
+    {
+      "id": "RE-03",
+      "name": "every scoped product is readable before the revision",
+      "pass": true,
+      "unreadable": []
+    },
+    {
+      "id": "RE-03",
+      "name": "the wrapped user message is sent",
+      "pass": true
+    },
+    {
+      "id": "RE-03",
+      "name": "named product contains「赤霄律」",
+      "pass": true,
+      "state": "nav"
+    },
+    {
+      "id": "RE-03",
+      "name": "other products unchanged",
+      "pass": true,
+      "changed": []
+    },
+    {
+      "id": "RE-03",
+      "name": "no product approved by the revision",
+      "pass": true,
+      "approved": []
+    },
+    {
+      "id": "RE-03",
+      "name": "the next panel still lists the whole scope",
+      "pass": true,
+      "next": [
+        "玄梁",
+        "顺律",
+        "律司"
+      ]
+    },
+    {
+      "id": "RE-04",
+      "name": "Alt+↑ recalls the last requirement text",
+      "pass": true,
+      "got": "只修改「顺律」：在其中加入一条名为「赤霄律」的新条目并说明来历；其他内容和其他对象都保持不变。"
+    },
+    {
+      "id": "RE-02",
+      "name": "Esc on the collapsed entry closes the panel",
+      "pass": true
+    },
+    {
+      "id": "console",
+      "name": "no page errors",
+      "pass": true,
+      "errors": []
+    }
+  ],
+  "notExecuted": [
+    {
+      "id": "RE-06",
+      "reason": "this run created no characters before the target panel"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 0,
+      "state": "nav",
+      "title": "玄梁旧事",
+      "chips": []
+    },
+    {
+      "turn": 1,
+      "state": "nav",
+      "title": "玄梁、顺律、律司",
+      "chips": [
+        "玄梁",
+        "顺律",
+        "律司"
+      ]
+    }
+  ],
+  "simulated": [
+    "dialog.showOpenDialog replaced to pick the work folder",
+    "window focus emulated (BrowserWindow.isFocused + CDP Emulation.setFocusEmulationEnabled); keys are real sendInputEvent"
+  ],
+  "novelId": "cmxhxfuu4000vjo6vn068rwph",
+  "target": {
+    "titles": [
+      "玄梁",
+      "顺律",
+      "律司"
+    ],
+    "kinds": [
+      "world",
+      "setting",
+      "setting"
+    ],
+    "named": "顺律"
+  },
+  "finishedAt": "2026-12-10T19:07:24.565Z",
+  "passed": 18,
+  "failed": 0
+}

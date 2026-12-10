@@ -1191,6 +1191,16 @@
       "platform": null
     },
     {
+      "id": "storyNavigation.escape",
+      "label": "收起修改框 / 关闭创作面板",
+      "group": "AI 输入框",
+      "scope": "global",
+      "mac": "Escape",
+      "win": "Escape",
+      "locked": false,
+      "platform": null
+    },
+    {
       "id": "selectionAi.run",
       "label": "执行当前修改功能",
       "group": "AI 修改要求",

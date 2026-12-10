@@ -6,8 +6,8 @@
     "src/lib/desktop/markdown-actions.ts": "3684edbc677f7566efe527ec0ae22f1ccbd2e4ebbf8cd37f45d4b0fa46d39912",
     "src/lib/desktop/command-runtime.ts": "21e3f8a0fd46e3a132dbfbbe0ef53f446b17c262268afd9b21501110324add88",
     "src/lib/desktop/command-scope.ts": "2436c3352532393863cba91dd73e38e99c7d6700354273f5a236838f1746a17b",
-    "desktop/shared/command-registry.ts": "9fb79bf913986633a7862018a7da7c26b936b2768530c754fa89d24a75784245",
-    "desktop/shared/commands.json": "eb483feb3a18f69c8ae5b8bf702e6f68b6d6a5d8307f20ea496a6a738141a57d",
+    "desktop/shared/command-registry.ts": "663c0f51ab1bdab69c6f41936b30e578d414724f62144bd0bec6155be029dcc7",
+    "desktop/shared/commands.json": "e661eb8a6a9222bd74c89a8e00c855e70065512b5d978d7cc141b96b9a868891",
     "src/components/editor/monaco-setup.ts": "8361a4c9c2d9e705715782dd7019b5731912f0605c3a49db3b3d438ca0ad4191",
     "desktop/core/shortcuts.ts": "d21f1f9df42112169f5ed50ba9e31991482d4bc3b33585adea8c0337999d9d45",
     "desktop/core/shortcut-context.ts": "61b18c806ddceaffdbd4f1f270a67862ea873eda529e4430e55b4d43d17f0be2",
@@ -1419,7 +1419,8 @@
           "contexts": {
             "mention": false,
             "worldlineEdit": false,
-            "selectionAi": false
+            "selectionAi": false,
+            "storyNavigation": false
           }
         },
         {
@@ -1524,6 +1525,22 @@
             "Alt+ArrowDown"
           ],
           "contexts": {
+            "selectionAi": false
+          }
+        },
+        {
+          "id": "storyNavigation.escape",
+          "label": "收起修改框 / 关闭创作面板",
+          "group": "AI 输入框",
+          "scope": "global",
+          "locked": false,
+          "defaults": [
+            "Escape"
+          ],
+          "contexts": {
+            "storyNavigation": true,
+            "mention": false,
+            "worldlineEdit": false,
             "selectionAi": false
           }
         },
@@ -7489,7 +7506,7 @@
           ]
         }
       ],
-      "sha256": "3497709c961b111f131d63f7581c8582cd42745a837776b249ecf09d75d6d68d"
+      "sha256": "15209614043cb4201fab68763fbdc760c04e56b15bc1edb412e280ac8bfafb82"
     },
     "win32": {
       "resolved": true,
@@ -8842,7 +8859,8 @@
           "contexts": {
             "mention": false,
             "worldlineEdit": false,
-            "selectionAi": false
+            "selectionAi": false,
+            "storyNavigation": false
           }
         },
         {
@@ -8947,6 +8965,22 @@
             "Alt+ArrowDown"
           ],
           "contexts": {
+            "selectionAi": false
+          }
+        },
+        {
+          "id": "storyNavigation.escape",
+          "label": "收起修改框 / 关闭创作面板",
+          "group": "AI 输入框",
+          "scope": "global",
+          "locked": false,
+          "defaults": [
+            "Escape"
+          ],
+          "contexts": {
+            "storyNavigation": true,
+            "mention": false,
+            "worldlineEdit": false,
             "selectionAi": false
           }
         },
@@ -14318,7 +14352,7 @@
           ]
         }
       ],
-      "sha256": "4d7e576c89225862c4b758f7f65e68e2cbe7f05404e027b9b865b9129d172eb2"
+      "sha256": "220613ae50a9e3c49ca3a933bc6e5783aaf5ba366380cf32840bdc25153f44af"
     }
   }
 }

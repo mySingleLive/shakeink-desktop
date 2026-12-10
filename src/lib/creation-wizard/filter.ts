@@ -8,12 +8,23 @@ import {
   type WizardTemplate,
 } from "./taxonomy"
 import { WIZARD_TEMPLATES } from "./templates"
+import { customTagsFor, emptyCustomTags, type CustomTags } from "./custom-tags"
 
 export interface WizardFilters {
   channel: string
   length: string
   genre: string
   tags: Record<WizardTagGroup, ReadonlySet<string>>
+  /** docs/628：自定义标签；不参与模板筛选，只用于判断某个已选值是否自定义 */
+  custom?: CustomTags
+}
+
+/** 已选题材是否登记为自定义题材（自定义题材不参与题材过滤） */
+const isCustomGenre = (f: WizardFilters) => !!f.custom?.genres.includes(f.genre)
+/** 某组已选中的内置标签：自定义标签不参与筛选 */
+const selectedBuiltins = (f: WizardFilters, group: WizardTagGroup) => {
+  const custom = customTagsFor(f.custom ?? emptyCustomTags(), group, f.genre)
+  return [...f.tags[group]].filter(tag => !custom.includes(tag))
 }
 
 /** 已选模板 id（"blank" = 空白模板） */
@@ -50,12 +61,12 @@ export function tagGroupOf(tag: string): WizardTagGroup | null {
 export function isTemplateVisible(t: WizardTemplate, f: WizardFilters): boolean {
   if (f.channel !== "不限" && t.channels.length > 0 && !t.channels.includes(f.channel)) return false
   if (f.length !== "不限" && t.lengths != null && t.lengths.length > 0 && !t.lengths.includes(f.length)) return false
-  if (f.genre !== "全部" && t.genres.length > 0 && !t.genres.includes(f.genre)) return false
+  if (f.genre !== "全部" && !isCustomGenre(f) && t.genres.length > 0 && !t.genres.includes(f.genre)) return false
   for (const group of ["sub", "bg", "style", "flow"] as const) {
-    const sel = f.tags[group]
-    if (sel.size === 0) continue
+    const sel = selectedBuiltins(f, group)
+    if (sel.length === 0) continue
     const mine = t.tags.filter((x) => WIZARD_TAG_GROUP_VOCABS[group].includes(x))
-    if (mine.length > 0 && !mine.some((x) => sel.has(x))) return false
+    if (mine.length > 0 && !mine.some((x) => sel.includes(x))) return false
   }
   return true
 }
@@ -83,16 +94,17 @@ export function visibleTemplates(
 /** 频道切换：题材不在新频道列表 → 回「全部」且清空 sub；风格已选项裁剪到新频道词表 */
 export function onChannelChange(f: WizardFilters, next: string): WizardFilters {
   if (next === f.channel) return f
-  const genreValid = f.genre === "全部" || genresForChannel(next).includes(f.genre)
+  const genreValid = f.genre === "全部" || genresForChannel(next).includes(f.genre) || isCustomGenre(f)
   const styles = stylesForChannel(next)
+  const customStyles = f.custom?.style ?? []
   return {
     ...f,
     channel: next,
     genre: genreValid ? f.genre : "全部",
     tags: {
       ...f.tags,
-      sub: genreValid ? f.tags.sub : new Set(),
-      style: new Set([...f.tags.style].filter((x) => styles.includes(x))),
+      sub: genreValid ? f.tags.sub : new Set<string>(),
+      style: new Set([...f.tags.style].filter((x) => customStyles.includes(x) || styles.includes(x))),
     },
   }
 }

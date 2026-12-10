@@ -26,6 +26,8 @@ interface AskUserPanelProps {
   onSubmit: (text: string, selection?: StorySelection) => void | Promise<void>
   /** 取消问答：面板消失、恢复输入框，不向参谋发送任何消息 */
   onCancel: () => void
+  /** 当前作品（「告诉 AI 怎么改」的 @ 引用候选，docs/629） */
+  novelId?: string | null
 }
 
 /**

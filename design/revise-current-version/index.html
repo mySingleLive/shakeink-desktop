@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>629 · 这一版不满意 → 按意见修改 审核稿 v4</title>
+<style>
+/* 令牌取自 src/app/globals.css 宣纸 / 玄墨；面板还原 StoryTaskNavigationPanel.tsx */
+:root { --background:#f4edda; --foreground:#2b251b; --surface:#f7f1e2; --primary:#b03524; --primary-fg:#faf3e3; --muted:#eae1c8; --muted-fg:#7d7157;
+  --border:#d8cba6; --input:#cfc29b; --hover:rgba(96,74,38,.06); --line:rgba(96,74,38,.12); --line-strong:rgba(96,74,38,.2);
+  --font-ui:"Noto Sans SC",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif }
+:root[data-theme="dark"] { --background:#0d0b0a; --foreground:#ece7e1; --surface:#151110; --primary:#e07a5f; --primary-fg:#1d110b; --muted:#181413; --muted-fg:#9a918a;
+  --border:rgba(255,248,240,.09); --input:rgba(255,248,240,.13); --hover:rgba(255,248,240,.05); --line:rgba(255,248,240,.09); --line-strong:rgba(255,248,240,.16); color-scheme:dark }
+* { box-sizing:border-box } [hidden] { display:none !important }
+body { margin:0; background:var(--background); color:var(--foreground); font-family:var(--font-ui); font-size:14px; line-height:1.6; padding:24px 16px 64px }
+.page { max-width:1160px; margin:0 auto; display:flex; flex-direction:column; gap:18px }
+h1 { margin:0; font-size:20px; font-weight:600 } .sub { margin:0; color:var(--muted-fg); font-size:12.5px }
+.bar { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center } .bar > span { font-size:12px; color:var(--muted-fg) }
+.seg { display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden }
+.seg button { all:unset; cursor:pointer; padding:4px 12px; font-size:12.5px; color:var(--muted-fg) }
+.seg button[aria-pressed="true"] { background:var(--muted); color:var(--foreground) }
+.grid { display:grid; grid-template-columns:minmax(0,600px) minmax(0,1fr); gap:24px; align-items:start } @media (max-width:960px) { .grid { grid-template-columns:1fr } }
+.notes { font-size:13px; color:var(--muted-fg) } .notes h2 { font-size:14px; color:var(--foreground); margin:0 0 6px } .notes ol { padding-left:18px; margin:0 0 14px } .notes b { color:var(--foreground); font-weight:600 }
+/* 面板 */
+.panel { border:1px solid var(--line-strong); border-radius:18px; background:var(--surface); font-size:12px; overflow:hidden }
+.hd { display:flex; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid var(--border) } .hd b { flex:1; font-size:12.5px; font-weight:500 } .hd .model { color:var(--muted-fg) }
+.cur { padding:14px; border-bottom:1px solid var(--border) } .cur small { display:block; font-size:11px; color:var(--muted-fg) } .cur p { margin:2px 0 0; color:var(--muted-fg) } .cur .st { margin-left:8px; color:var(--muted-fg) }
+.list { padding:8px } button.row { all:unset; box-sizing:border-box; cursor:pointer; display:flex; gap:8px; width:100%; min-height:56px; padding:8px; border-radius:6px; align-items:flex-start }
+button.row:hover { background:var(--hover) } .row.first { background:color-mix(in srgb, var(--muted) 40%, transparent) }
+.mk { margin-top:2px; flex:none; width:20px; height:20px; border:1px solid var(--line-strong); border-radius:50%; display:grid; place-items:center; font-size:11px; color:var(--muted-fg) }
+.row .t { flex:1; min-width:0 } .row .t b { display:block; font-size:13px; font-weight:500 } .row .t small { display:block; margin-top:2px; font-size:12px; color:var(--muted-fg) } .chev { color:var(--muted-fg); margin-top:3px }
+.row.fix .mk { border-color:var(--primary); color:var(--primary) } .row.fix .t b { color:var(--primary) }
+.fixbox { margin:4px 0 2px; padding:10px; border:1px solid var(--primary); border-radius:8px; background:var(--background) }
+.fixbox .lbl { font-size:12px; font-weight:500; margin-bottom:6px; display:flex; align-items:center; gap:6px } .fixbox .lbl .mk { margin:0; border-color:var(--primary); color:var(--primary) }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 8px } .chips > span { font-size:11px; color:var(--muted-fg); align-self:center }
+.chip { all:unset; cursor:pointer; padding:1px 10px; border:1px solid var(--line-strong); border-radius:999px; font-size:12px; color:var(--muted-fg) }
+.chip[aria-pressed="true"] { border-color:var(--primary); color:var(--primary) } .chip[aria-pressed="true"]::before { content:"✓ " }
+textarea { width:100%; min-height:88px; resize:vertical; border:1px solid var(--input); border-radius:6px; background:var(--surface); color:var(--foreground); font:inherit; font-size:13px; padding:8px 10px; outline:none }
+textarea:focus { border-color:var(--primary) } textarea::placeholder { color:var(--muted-fg) }
+.act { display:flex; align-items:center; gap:10px; margin-top:8px } .act .hint { flex:1; font-size:11px; color:var(--muted-fg) }
+.btn { all:unset; cursor:pointer; padding:4px 12px; border-radius:6px; font-size:12px } .btn.p { background:var(--primary); color:var(--primary-fg) } .btn.p[aria-disabled="true"] { opacity:.45; cursor:default } .btn.g { color:var(--muted-fg) }
+.err { margin:6px 0 0; font-size:11.5px; color:var(--primary) }
+.bar2 { display:flex; gap:16px; padding:8px 14px; border-top:1px solid var(--border) } .bar2 .r { margin-left:auto; color:var(--muted-fg) }
+.ft { display:flex; gap:16px; padding:12px 14px; border-top:1px solid var(--border) } .ft .p { color:var(--primary) }
+.lnk { all:unset; cursor:pointer } .del { text-decoration:line-through; color:var(--muted-fg); opacity:.7 }
+details { padding:0 14px 12px; color:var(--muted-fg) }
+.cmp { position:relative; border:1px solid var(--line-strong); border-radius:14px; background:var(--surface) }
+.cmp.coll { cursor:text; display:flex; align-items:center; gap:8px; padding:10px 12px; color:var(--muted-fg); font-size:13px; margin-top:4px }
+.cmp.coll:hover { border-color:var(--primary) } .cmp.coll .mk { margin:0 }
+.cmp.open { margin-top:4px; border-color:var(--primary) }
+.cmp .head { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px 12px 0 } .cmp .head b { font-size:12px; font-weight:500; margin-right:4px } .cmp .head span { font-size:11px; color:var(--muted-fg) }
+.ed { min-height:64px; max-height:240px; overflow:auto; padding:8px 14px 4px; font-size:13.5px; line-height:1.6; outline:none; white-space:pre-wrap; word-break:break-word }
+.ed:empty::before { content:attr(data-placeholder); color:var(--muted-fg) }
+.ref { display:inline; color:var(--primary); font-weight:500; user-select:all } .ref::before { content:"◈ "; font-size:11px }
+.tools { display:flex; align-items:center; gap:6px; padding:4px 8px 8px } .tools .hint { flex:1; font-size:11px; color:var(--muted-fg) }
+.ib { all:unset; cursor:pointer; width:28px; height:28px; display:grid; place-items:center; border-radius:8px; color:var(--muted-fg); font-size:15px } .ib:hover { background:var(--hover); color:var(--foreground) }
+.send { all:unset; cursor:pointer; height:28px; padding:0 12px; border-radius:999px; background:var(--primary); color:var(--primary-fg); font-size:12px; display:flex; align-items:center; gap:4px } .send[aria-disabled="true"] { opacity:.4; cursor:default }
+.pop { position:absolute; left:8px; bottom:calc(100% + 6px); z-index:5; width:280px; padding:4px; border-radius:10px; background:var(--surface); box-shadow:0 0 0 1px var(--line-strong), 0 10px 28px rgba(0,0,0,.18) }
+.pop p { margin:4px 8px 2px; font-size:11px; color:var(--muted-fg) } .pop button { all:unset; cursor:pointer; display:flex; gap:8px; width:100%; box-sizing:border-box; padding:5px 8px; border-radius:6px; font-size:12.5px } .pop button[aria-selected="true"], .pop button:hover { background:var(--muted) }
+.keys { display:grid; grid-template-columns:auto 1fr; gap:2px 12px; margin:0 0 14px; font-size:12.5px } .keys kbd { font-family:inherit; color:var(--foreground); white-space:nowrap }
+.strip { padding:10px 14px; border-bottom:1px solid var(--border) } .strip .in { display:flex; gap:8px; align-items:center; border:1px solid var(--input); border-radius:8px; padding:6px 8px; background:var(--background); color:var(--muted-fg); cursor:text }
+</style>
+<div class="page">
+  <div><h1>629 · 这一版不满意 → 按意见修改（第 4 版）</h1><p class="sub">还原「这一版如何继续？」面板（Web 真实组件 StoryTaskNavigationPanel）。产物与选项为截图中的真实状态，引用候选为演示。按反馈：入口在列表末行，直接呈现为输入框；输入框与 AI 对话输入框同一套编辑器、@ 引用和快捷键。</p></div>
+  <div class="bar">
+    <span>状态</span><div class="seg" id="s"><button aria-pressed="true" data-s="pending">待认可 · 三个产物</button><button aria-pressed="false" data-s="single">单个产物</button><button aria-pressed="false" data-s="accepted">已认可</button></div>
+    <span>主题</span><div class="seg" id="th"><button aria-pressed="true" data-t="light">宣纸</button><button aria-pressed="false" data-t="dark">玄墨</button></div>
+    <span>试试：点击末行输入框，输入 @ 选择引用，Enter 提交，Esc 收起</span>
+  </div>
+  <div class="grid">
+    <section class="panel" aria-label="创作下一步">
+      <div class="hd"><span style="color:var(--primary)">?</span><b id="title">这一版如何继续？</b><span class="model">DeepSeek-V4.1-Flash</span></div>
+      <div class="cur"><small>当前内容</small><b id="ctitle"></b><span class="st" id="cst"></span><p id="cnote"></p></div>
+      <div class="list"><div id="rows"></div><div id="fix"></div></div>
+      <details><summary>已核对进度 · 0 项依据</summary></details>
+      <div class="bar2"><button class="lnk del" title="此入口删除，并入上方输入框">修改要求</button><button class="lnk">其他任务 +</button><button class="lnk r">重新核对</button></div>
+      <div class="ft" id="ft"></div>
+    </section>
+    <div class="notes">
+      <h2>改动</h2>
+      <ol>
+        <li>推荐任务 A–E 下方常驻一条<b>输入框样式</b>的入口：「告诉 AI 怎么改…」（已认可时相同），外观同 AI 对话输入框的收起态。</li>
+        <li>点击或聚焦后<b>原地展开</b>为完整输入框；<b>没有填写任何内容时，点击输入框以外的任何地方即收起</b>，已有内容时保持展开。入口笔形图标与 A–E 序号同为灰色。展开后：上方「修改范围」勾选标签（多产物时显示，默认全选，至少留一个），下方工具条有「+」（插入角色·场景·大纲）与提交按钮。</li>
+        <li>编辑器复用 AI 对话输入框的同一套实现（contenteditable + 引用芯片），草稿里 @ 引用以 <code>@[类型/名称](标识)</code> 原样交给 AI。</li>
+        <li>提交走现有「修改已有内容」任务，<b>不认可当前版</b>；AI 改完再弹出本面板。</li>
+        <li>次级行原「修改要求」删除（左图划线示意）。</li>
+      </ol>
+      <h2>快捷键（与 AI 对话输入框一致，跟随设置里的自定义绑定）</h2>
+      <div class="keys">
+        <kbd>Enter</kbd><span>提交修改（ai.send）</span>
+        <kbd>Shift+Enter</kbd><span>换行（ai.newline）</span>
+        <kbd>@</kbd><span>打开引用候选；↑/↓ 选择，Tab/Enter 确认，Esc 关闭（ai.mention*）</span>
+        <kbd>Alt+↑ / Alt+↓</kbd><span>上一条 / 下一条输入（ai.historyPrev/Next）</span>
+        <kbd>清空草稿</kbd><span>ai.clear（默认未绑定，可在设置中绑定）</span>
+        <kbd>⌘⇧M</kbd><span>选择对话模型（ai.models，作用于面板右上角模型）</span>
+        <kbd>⌘C / ⌘X / ⌘V / ⌘Z</kbd><span>复制、剪切、粘贴、撤销，引用芯片整体处理</span>
+        <kbd>文本编辑键</kbd><span>按词移动、行首行尾、扩选、按词删除等「普通文本输入框」绑定</span>
+        <kbd>Esc</kbd><span>先关引用候选，再收起输入框（草稿保留），再按一次关闭面板（同现状）</span>
+      </div>
+      <p>另外支持把侧栏实体卡片拖入输入框插入引用，与 AI 对话输入框相同。</p>
+      <h2>请确认</h2>
+      <ol><li>多产物默认全选是否合适。</li></ol>
+    </div>
+  </div>
+</div>
+<script>
+const CHOICES = [["认可并创建核心角色","尚无角色档案：按已确认故事建立主角及剧情需要的人物，先核对姓名与身份。"],["认可并搭建世界线","尚无世界线：先把客观发生的事件与时间落到世界线，再编排叙事线。"],["补齐文风","尚无可用文风：结合当前题材简短确定语言、叙述节奏与参考风格。"],["生成伏笔","尚无可用伏笔：只登记当前目标需要的线索，并关联首次埋入的世界事件和叙事卡；后续回收可暂留。"],["生成物品","尚无可用物品：只补当前章节或剧情实际会用到的物品，已有档案先复用。"]]
+const REFS = [["世界观","玄梁"],["设定·社会","玄梁社会制度与顺律"],["设定·历史","顺律之变（演示）"]]
+const st = { s:"pending", open:false, picked:null, pop:null, idx:0 }
+const targets = () => st.s === "single" ? ["玄梁社会制度与顺律"] : ["未命名作品 6","玄梁","玄梁社会制度与顺律"]
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]))
+const $ = id => document.getElementById(id)
+const acc = () => st.s === "accepted"
+function renderStatic() {
+  $("title").textContent = acc() ? "接下来做什么？" : "这一版如何继续？"
+  $("ctitle").textContent = targets().join("、")
+  $("cst").textContent = acc() ? "已认可当前版" : "当前版本待核对"
+  $("cnote").textContent = acc() ? "选择一项继续，当前版无需重复认可。" : "“认可并…”仅接受此处当前版本，并开始所写任务。"
+  $("rows").innerHTML = CHOICES.map(([l, d], i) => `<button class="row${i ? "" : " first"}"><span class="mk">${"ABCDE"[i]}</span><span class="t"><b>${acc() ? l.replace("认可并", "") : l}</b><small>${d}</small></span><span class="chev">›</span></button>`).join("")
+  $("ft").innerHTML = (acc() ? "" : `<button class="lnk p">只认可，稍后继续</button>`) + `<button class="lnk">暂存并换任务</button><button class="lnk">暂停</button>`
+}
+const placeholder = () => "告诉 AI 怎么改…（@ 引用角色 / 设定；Enter 提交，Shift+Enter 换行）"
+function renderFix() {
+  if (!st.open) { $("fix").innerHTML = `<div class="cmp coll" data-open tabindex="0"><span class="mk">✎</span><span>${esc(placeholder())}</span></div>`; return }
+  const t = targets(), picked = st.picked ?? t
+  $("fix").innerHTML = `<div class="cmp open">
+    ${t.length > 1 ? `<div class="head"><b>修改范围</b>${t.map(n => `<button class="chip" data-pick="${esc(n)}" aria-pressed="${picked.includes(n)}">${esc(n)}</button>`).join("")}</div>` : `<div class="head"><b>修改</b><span>${esc(t[0])}</span></div>`}
+    <div class="ed" id="ed" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="${esc(placeholder())}"></div>
+    <div class="tools"><button class="ib" title="插入角色·场景·大纲" data-at>＋</button><span class="hint"></span><button class="send" data-go aria-disabled="true">按意见修改 ↑</button></div>
+    <div id="popSlot"></div></div>`
+  const ed = $("ed"); ed.innerHTML = st.html ?? ""; ed.focus(); placeCaretEnd(ed); updateSend()
+}
+function placeCaretEnd(el) { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r) }
+const text = () => ($("ed")?.innerText ?? "").trim()
+function updateSend() { const b = document.querySelector("[data-go]"); if (b) b.setAttribute("aria-disabled", !text()) }
+function renderPop() {
+  const slot = $("popSlot"); if (!slot) return
+  if (!st.pop) { slot.innerHTML = ""; return }
+  const list = REFS.filter(([, n]) => n.includes(st.pop.q))
+  st.idx = Math.min(st.idx, Math.max(list.length - 1, 0))
+  slot.innerHTML = `<div class="pop" role="listbox">${list.length ? `<p>世界观与设定</p>` + list.map(([g, n], i) => `<button data-ref="${esc(n)}" data-g="${esc(g)}" aria-selected="${i === st.idx}">◈ ${esc(n)}<span style="margin-left:auto;color:var(--muted-fg);font-size:11px">${esc(g)}</span></button>`).join("") : `<p>没有匹配的引用</p>`}</div>`
+}
+function mentionQuery() {
+  const s = getSelection(); if (!s.rangeCount) return null
+  const n = s.anchorNode; if (!n || n.nodeType !== 3) return null
+  const before = n.textContent.slice(0, s.anchorOffset), m = before.match(/@([^\s@]*)$/)
+  return m ? { q: m[1], node: n, start: s.anchorOffset - m[0].length, end: s.anchorOffset } : null
+}
+function insertRef(name, group) {
+  const m = st.pop; if (!m) return
+  const r = document.createRange(); r.setStart(m.node, m.start); r.setEnd(m.node, m.end); r.deleteContents()
+  const chip = document.createElement("span"); chip.className = "ref"; chip.contentEditable = "false"; chip.title = `@[${group}/${name}]`; chip.textContent = name
+  r.insertNode(chip); const sp = document.createTextNode(" "); chip.after(sp)
+  const c = document.createRange(); c.setStart(sp, 1); c.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(c)
+  st.pop = null; renderPop(); updateSend()
+}
+function submit() {
+  if (!text()) return
+  alert(`演示：提交「修改已有内容」\n范围：${(st.picked ?? targets()).join("、")}\n意见：${text()}`)
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("button, [data-open]"); if (!b) return
+  if (b.dataset.s) { st.s = b.dataset.s; st.picked = null; st.open = false; st.html = "" }
+  else if (b.dataset.t) document.documentElement.dataset.theme = b.dataset.t
+  else if (b.dataset.open !== undefined) st.open = true
+  else if (b.dataset.pick) { st.html = $("ed").innerHTML; const p = new Set(st.picked ?? targets()); p.has(b.dataset.pick) ? p.size > 1 && p.delete(b.dataset.pick) : p.add(b.dataset.pick); st.picked = targets().filter(n => p.has(n)) }
+  else if (b.dataset.ref) { insertRef(b.dataset.ref, b.dataset.g); return }
+  else if (b.dataset.at !== undefined) { const ed = $("ed"); ed.focus(); document.execCommand("insertText", false, "@"); st.pop = mentionQuery(); renderPop(); return }
+  else if (b.dataset.go !== undefined) { submit(); return }
+  else return
+  for (const seg of b.closest(".seg")?.children ?? []) seg.setAttribute("aria-pressed", seg === b)
+  if (b.dataset.s || b.dataset.t) renderStatic()
+  renderFix()
+})
+// 展开后点击输入框以外的地方：没有填写任何内容时收起；已有内容时保持展开
+document.addEventListener("mousedown", e => { if (st.open && !e.target.closest("#fix") && !text()) { st.open = false; st.pop = null; st.html = ""; renderFix() } })
+document.addEventListener("input", e => { if (e.target.id !== "ed") return; st.pop = mentionQuery(); renderPop(); updateSend() })
+document.addEventListener("keydown", e => {
+  if (e.target.dataset?.open !== undefined && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); st.open = true; renderFix(); return }
+  if (e.target.id !== "ed" || e.isComposing) return
+  if (st.pop) {
+    const items = [...document.querySelectorAll("[data-ref]")]
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); st.idx = (st.idx + (e.key === "ArrowDown" ? 1 : -1) + items.length) % Math.max(items.length, 1); renderPop(); return }
+    if ((e.key === "Enter" || e.key === "Tab") && items.length) { e.preventDefault(); const it = items[st.idx]; insertRef(it.dataset.ref, it.dataset.g); return }
+    if (e.key === "Escape") { e.preventDefault(); st.pop = null; renderPop(); return }
+  }
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit() }
+  else if (e.key === "Enter") { e.preventDefault(); document.execCommand("insertLineBreak") }
+  else if (e.key === "Escape") { e.preventDefault(); st.html = $("ed").innerHTML; st.open = false; renderFix() }
+})
+renderStatic(); renderFix()
+</script>

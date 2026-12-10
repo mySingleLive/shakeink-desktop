@@ -16,6 +16,29 @@ export async function flushDesktopSettings():Promise<void>{
 export function updateDesktopSettings(update: (current: Settings) => Settings): Promise<StateSnapshot> {
   return mutateDesktopState(before => ({ type: "update", revision: before.revision, settings: update(structuredClone(before.settings)) }))
 }
+/**
+ * docs/628：创作向导自定义标签的专用写入。
+ * 与 updateDesktopSettings 共用串行链与 CAS，但失败时不写全局 error——
+ * 否则 flushDesktopSettings 会抛错，连带阻断关窗与配置导入导出。错误交给调用方处理。
+ */
+export function saveDesktopCreationTags(customTags: import("@/lib/creation-wizard/custom-tags").CustomTags): Promise<StateSnapshot> {
+  const pending = writes.then(async () => {
+    const before = useDesktopStore.getState().bootstrap
+    if (!before || typeof window === "undefined" || !window.desktop || typeof window.desktop.settings !== "function") throw new Error("本地设置尚未就绪")
+    try {
+      const next = await window.desktop.settings({ type: "save-creation-tags", revision: before.revision, customTags })
+      receiveDesktopState(next)
+      return next
+    } catch (error) {
+      // 失败后重读主进程快照，避免 revision 永久陈旧导致后续写入持续冲突
+      const actual = await (typeof window !== "undefined" ? window.desktop?.bootstrap?.() : undefined)?.catch(() => null)
+      if (actual) receiveDesktopState(actual)
+      throw error
+    }
+  })
+  writes = pending.catch(() => undefined)
+  return pending
+}
 export function saveDesktopModel(draft: ModelDraft): Promise<StateSnapshot> {
   const model = structuredClone(draft)
   return mutateDesktopState(before => ({ type: "save-model", revision: before.revision, model }))

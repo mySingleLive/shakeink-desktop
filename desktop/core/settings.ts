@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { customTagsSchema, emptyCustomTags } from "../../src/lib/creation-wizard/custom-tags"
 
 export const appearanceSchema = z.object({
   theme: z.enum(["paper", "ink", "system"]),
@@ -34,6 +35,9 @@ export const settingsSchema = z.object({
     // namespace to {} instead of letting quarantineInvalidStore fail closed).
     linux: z.record(z.string(), z.array(z.string()).max(12)).default({}),
   }).strict(),
+  // docs/628：创作向导自定义标签。必须带默认值——旧 state.json 缺该键时仍要能解析，
+  // 否则 versioned-store 的 quarantineInvalidStore 会把用户配置整体改名移走。
+  creationWizard: z.object({ customTags: customTagsSchema }).strict().default({ customTags: emptyCustomTags() }),
 }).strict()
 export const onboardingProgressSchema = z.object({
   version: z.literal(1), completed: z.boolean(),
@@ -54,6 +58,7 @@ export const defaultState: AppState = {
     agent: { textModelId: null, mode: "standard", thinking: "default", reviewModelId: null, imageModelId: null },
     appearance: { theme: "paper", uiFont: "system", uiFontSize: 14, zoom: 1, bodyFont: "serif", bodyFontSize: 16, lineHeight: 1.8, lineNumbers: false, wordWrap: false },
     shortcuts: { darwin: {}, win32: {}, linux: {} },
+    creationWizard: { customTags: emptyCustomTags() },
   },
   models: [],
   onboarding: null,

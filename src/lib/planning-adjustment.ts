@@ -58,9 +58,16 @@ export function bindPlanningAdjustment(input: {
   if (!asked && !String(question?.question).includes(`本次确认提案 ${input.proposal.id}（`)) return null
   const source = object(input.origin.action)
   const priorContext = planningAdjustmentOf(input.origin.action)
-  const focusKeys = source?.kind === "storyTask" && typeof source.targetKey === "string" ? [source.targetKey] : priorContext?.focusKeys ?? [`planning:${input.proposal.id}`]
+  const focusKeys = storyTaskFocusKeys(source) ?? priorContext?.focusKeys ?? [`planning:${input.proposal.id}`]
   return { proposalId: input.proposal.id, expectedVersion: input.proposal.expectedVersion, originTurnId: input.origin.id,
     originInteractionId: interaction.id, focusKeys, phase: otherFeedback ? "refine" : "clarify", ...(otherFeedback && answer ? { answer } : {}) }
+}
+/** 子任务的焦点对象：多对象修改（docs/629 revise）取整个范围，其余（含 improve）仍取单一目标。 */
+export function storyTaskFocusKeys(source: Record<string, unknown> | null | undefined): string[] | undefined {
+  if (source?.kind !== "storyTask") return undefined
+  const scoped = (source.scope as { targetKeys?: unknown } | undefined)?.targetKeys
+  if (source.task === "revise" && Array.isArray(scoped) && scoped.length && scoped.every(key => typeof key === "string" && key)) return (scoped as string[]).slice(0, 20)
+  return typeof source.targetKey === "string" ? [source.targetKey] : undefined
 }
 export function planningAdjustmentQuestion(context: PlanningAdjustment) {
   return { planningAdjustment: { proposalId: context.proposalId, originTurnId: context.originTurnId, originInteractionId: context.originInteractionId, expectedVersion: context.expectedVersion, focusKeys: context.focusKeys, phase: "clarify" as const }, markerStyle: "letters" as const,

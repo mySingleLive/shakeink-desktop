@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>创作向导 · 自定义标签 设计审核稿</title>
+<style>
+/* 审核稿：左侧为可交互的创作向导还原（真实词表 + 示例自定义标签），右侧为行为说明与待确认问题。
+   令牌取自 src/app/globals.css 宣纸 / 玄墨；示例数据只存在于本审核稿，不进入产品。 */
+:root {
+  --background:#f4edda; --foreground:#2b251b; --popover:#fcf8ee; --primary:#b03524; --primary-fg:#faf3e3;
+  --muted:#eae1c8; --muted-fg:#7d7157; --border:#d8cba6; --input:#cfc29b; --warning:#8f6b23;
+  --hover:rgba(96,74,38,.06); --chat-bg:#f0e7d1; --line:rgba(96,74,38,.12); --line-strong:rgba(96,74,38,.2);
+  --selected:rgba(176,53,36,.10); --overlay:rgba(43,37,27,.28);
+  --font-ui:"Noto Sans SC",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  --font-mono:"JetBrains Mono","SF Mono",Menlo,monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --background:#0d0b0a; --foreground:#ece7e1; --popover:#171312; --primary:#e07a5f; --primary-fg:#1d110b;
+  --muted:#181413; --muted-fg:#9a918a; --border:rgba(255,248,240,.09); --input:rgba(255,248,240,.13); --warning:#d9a45b;
+  --hover:rgba(255,248,240,.05); --chat-bg:#0d0b0a; --line:rgba(255,248,240,.09); --line-strong:rgba(255,248,240,.16);
+  --selected:rgba(224,122,95,.14); --overlay:rgba(0,0,0,.5); color-scheme:dark } }
+:root[data-theme="dark"] {
+  --background:#0d0b0a; --foreground:#ece7e1; --popover:#171312; --primary:#e07a5f; --primary-fg:#1d110b;
+  --muted:#181413; --muted-fg:#9a918a; --border:rgba(255,248,240,.09); --input:rgba(255,248,240,.13); --warning:#d9a45b;
+  --hover:rgba(255,248,240,.05); --chat-bg:#0d0b0a; --line:rgba(255,248,240,.09); --line-strong:rgba(255,248,240,.16);
+  --selected:rgba(224,122,95,.14); --overlay:rgba(0,0,0,.5); color-scheme:dark }
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body { background:var(--background); color:var(--foreground); font-family:var(--font-ui); font-size:14px; line-height:1.6;
+  padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)); padding-block:24px 64px }
+.page { max-width:1280px; margin:0 auto; display:flex; flex-direction:column; gap:16px }
+.top { display:flex; flex-wrap:wrap; gap:10px 18px; align-items:flex-end }
+.top h1 { margin:0; font-size:20px; font-weight:600 }
+.top p { margin:0; color:var(--muted-fg); font-size:12.5px }
+.spacer { flex:1 }
+.seg { display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden }
+.seg button { all:unset; cursor:pointer; padding:5px 12px; font-size:12.5px; color:var(--muted-fg) }
+.seg button[aria-pressed="true"] { background:var(--muted); color:var(--foreground) }
+.seg button:focus-visible, .chip:focus-visible, .add:focus-visible, .btn:focus-visible, .card:focus-visible, .nav button:focus-visible { outline:2px solid var(--primary); outline-offset:1px }
+.btn { all:unset; cursor:pointer; border:1px solid var(--border); border-radius:8px; padding:6px 14px; font-size:13px; color:var(--foreground) }
+.btn:hover { background:var(--hover) }
+.btn.primary { background:var(--primary); border-color:var(--primary); color:var(--primary-fg) }
+.btn.primary:hover { filter:brightness(1.06) }
+.btn.ghost { border-color:transparent; color:var(--muted-fg) }
+.note { padding:10px 14px; border:1px dashed var(--line-strong); border-radius:10px; color:var(--muted-fg); font-size:12.5px }
+.note b { color:var(--foreground); font-weight:600 }
+.cases { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+.cases > span { font-size:12px; color:var(--muted-fg); margin-right:4px }
+.grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,360px); gap:18px; align-items:start }
+@media (max-width:1100px) { .grid { grid-template-columns:1fr } }
+
+/* ── 创作向导还原 ── */
+.stage { position:relative; background:var(--chat-bg); border:1px solid var(--line); border-radius:12px; padding:18px; min-width:0 }
+.stage::before { content:""; position:absolute; inset:0; background:var(--overlay); border-radius:inherit }
+.wiz { position:relative; display:flex; flex-direction:column; background:var(--popover); border-radius:14px; overflow:hidden;
+  box-shadow:0 0 0 1px var(--line-strong), 0 16px 40px rgba(0,0,0,.18); height:760px }
+.wiz-head { padding:18px 22px 12px; position:relative }
+.wiz-head h2 { margin:0; font-size:17px; font-weight:600 }
+.wiz-head p { margin:2px 0 0; font-size:12.5px; color:var(--muted-fg) }
+.x { all:unset; position:absolute; top:14px; right:14px; width:28px; height:28px; display:grid; place-items:center; border-radius:6px; color:var(--muted-fg); cursor:pointer }
+.x:hover { background:var(--hover); color:var(--foreground) }
+.filters { display:flex; flex-direction:column; gap:8px; padding:0 22px 12px; border-bottom:1px solid var(--border); max-height:46%; overflow-y:auto }
+.tagger { font-size:12px; color:var(--primary); margin:0 }
+.row { display:flex; align-items:flex-start; gap:10px }
+.row-label { width:34px; flex:none; padding-top:5px; font-size:12px; font-weight:500; color:var(--muted-fg) }
+.chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; min-width:0 }
+.chip, .chip-main { border:1px solid var(--line-strong); border-radius:999px; padding:3px 12px; font-size:12.5px; line-height:1.6;
+  color:var(--muted-fg); background:transparent; cursor:pointer; font-family:inherit; transition:background-color .12s, color .12s, border-color .12s }
+.chip:hover, .chip-main:hover { background:var(--hover); color:var(--foreground) }
+.chip[aria-pressed="true"], .chip-main[aria-pressed="true"] { border-color:var(--primary); background:var(--selected); color:var(--primary); font-weight:500 }
+/* 自定义标签只有一层边框：外层容器只负责定位（悬停 ×），不画边框、不加内边距 */
+.chip.custom { position:relative; display:inline-flex; border:0; padding:0; background:transparent; color:inherit; cursor:default }
+.chip.custom:hover { background:transparent; color:inherit }
+/* 自定义标签与内置标签外观完全一致（用户 2026-12-10 确认），只靠悬停右上角 × 区分 */
+.chip-x { position:absolute; top:-7px; right:-6px; width:16px; height:16px; border-radius:50%; border:1px solid var(--line-strong);
+  background:var(--popover); color:var(--muted-fg); font-size:11px; line-height:1; display:grid; place-items:center; cursor:pointer;
+  opacity:0; transition:opacity .12s; padding:0 }
+.chip.custom:hover .chip-x, .chip-x:focus-visible, .chip.custom[data-demo="hover"] .chip-x { opacity:1 }
+.chip-x:hover { border-color:var(--primary); color:var(--primary) }
+/* [+] 与标签同形：同样的胶囊轮廓与高度（内框 20px = 标签行高）；边框沿用虚线，颜色比其他标签更暗一档 */
+.add { display:inline-flex; align-items:center; justify-content:center; padding:3px 18px; border:1px dashed var(--line-strong);
+  border-radius:999px; background:transparent; color:color-mix(in oklch, var(--muted-fg), transparent 40%); cursor:pointer; flex:none;
+  transition:background-color .12s, color .12s, border-color .12s }
+.add .ico { display:flex; align-items:center; justify-content:center; height:20px }
+.add svg { display:block; width:13px; height:13px }
+.add:hover { border-color:var(--primary); color:var(--primary); background:var(--hover) }
+.main { display:flex; min-height:0; flex:1 }
+.nav { width:138px; flex:none; border-right:1px solid var(--border); padding:14px 10px; display:flex; flex-direction:column; gap:4px }
+.nav button { all:unset; cursor:pointer; display:flex; align-items:center; gap:8px; padding:8px 12px; border-radius:8px; font-size:13.5px; color:var(--foreground) }
+.nav button:hover { background:var(--hover) }
+.nav button[aria-current="true"] { background:var(--selected); color:var(--primary); font-weight:500 }
+.nav .count { margin-left:auto; font-size:11px; color:var(--muted-fg) }
+.nav .dot { width:6px; height:6px; border-radius:50%; background:var(--primary) }
+.cards { flex:1; min-width:0; overflow-y:auto; padding:16px 18px; display:grid; grid-template-columns:repeat(auto-fill,minmax(218px,1fr)); gap:10px; align-content:start }
+.card { all:unset; cursor:pointer; position:relative; display:flex; gap:10px; align-items:flex-start; min-height:76px; padding:12px; border:1px solid var(--line-strong);
+  border-radius:12px; background:var(--popover); text-align:left }
+.card:hover { border-color:color-mix(in oklch, var(--primary), transparent 60%); background:var(--hover) }
+.card[aria-pressed="true"] { border-color:var(--primary); box-shadow:0 0 0 1px var(--primary) }
+.card.blank { border-style:dashed; background:transparent }
+.card .ico { width:40px; height:40px; flex:none; border-radius:8px; background:var(--selected); color:var(--primary); display:grid; place-items:center; font-size:15px }
+.card.blank .ico { background:transparent; border:1px dashed var(--line-strong); color:var(--muted-fg) }
+.card .txt { min-width:0; margin-top:0; font-size:13px; color:var(--foreground) }
+.card .txt b { display:block; font-size:13px; font-weight:500; color:var(--foreground) }
+.card .txt span { display:block; margin-top:2px; font-size:11.5px; line-height:1.45; color:var(--muted-fg) }
+.card .tick { position:absolute; top:8px; right:8px; width:17px; height:17px; border-radius:50%; background:var(--primary); color:var(--primary-fg); display:grid; place-items:center; font-size:11px }
+.hint { grid-column:1/-1; font-size:12.5px; color:var(--muted-fg); padding:2px 2px 0 }
+.hint.warn { color:var(--warning) }
+.foot { display:flex; align-items:center; gap:14px; border-top:1px solid var(--border); padding:12px 22px }
+.foot .sum { flex:1; min-width:0; font-size:12px; color:var(--muted-fg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.foot .sum b { color:var(--foreground); font-weight:500 }
+
+/* ── 添加浮框 ── */
+.pop { position:fixed; z-index:60; width:252px; background:var(--popover); border:1px solid var(--line-strong); border-radius:10px;
+  box-shadow:0 12px 32px rgba(0,0,0,.24); padding:12px 12px 10px }
+.pop h4 { margin:0 0 8px; font-size:13px; font-weight:600 }
+.pop input { width:100%; border:1px solid var(--input); border-radius:8px; background:transparent; color:var(--foreground); font:inherit; font-size:13px; padding:7px 10px }
+.pop input:focus { outline:none; border-color:var(--primary); box-shadow:0 0 0 3px color-mix(in oklch, var(--primary), transparent 82%) }
+.pop .meta { display:flex; justify-content:space-between; gap:8px; min-height:18px; margin-top:5px; font-size:11.5px; color:var(--muted-fg) }
+.pop .meta .err { color:var(--primary) }
+.pop .acts { display:flex; justify-content:flex-end; gap:6px; margin-top:8px }
+.pop .acts .btn { padding:5px 12px; font-size:12.5px }
+
+/* ── 右侧说明 ── */
+.side { display:flex; flex-direction:column; gap:14px; min-width:0 }
+.panel { border:1px solid var(--line); border-radius:12px; background:var(--popover); padding:14px 16px }
+.panel h3 { margin:0 0 8px; font-size:14px; font-weight:600 }
+.panel ul { margin:0; padding-left:18px; font-size:12.5px; color:var(--muted-fg) }
+.panel li { margin:3px 0 }
+.panel b { color:var(--foreground); font-weight:600 }
+.q { border-top:1px dashed var(--line-strong); padding-top:10px; margin-top:10px }
+.q:first-of-type { border-top:0; padding-top:0; margin-top:0 }
+.q h4 { margin:0 0 4px; font-size:13px; font-weight:600 }
+.opt { display:flex; gap:8px; align-items:flex-start; font-size:12.5px; color:var(--muted-fg); padding:3px 0; cursor:pointer }
+.opt input { margin:3px 0 0; accent-color:var(--primary) }
+.rec { font-size:11px; border:1px solid var(--primary); color:var(--primary); border-radius:999px; padding:0 6px; margin-left:4px }
+.log { font-family:var(--font-mono); font-size:11.5px; color:var(--muted-fg); max-height:150px; overflow-y:auto; display:flex; flex-direction:column; gap:2px }
+.log div:first-child { color:var(--foreground) }
+</style>
+
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>创作向导 · 自定义标签 · 设计审核稿</h1>
+      <p>docs/628 · 为题材 / 题材子类 / 背景 / 风格 / 情节增加可添加、可删除、可持久化的自定义标签</p>
+    </div>
+    <div class="spacer"></div>
+    <div class="seg" role="group" aria-label="主题">
+      <button type="button" data-theme-btn="light" aria-pressed="true">宣纸</button>
+      <button type="button" data-theme-btn="dark" aria-pressed="false">玄墨</button>
+    </div>
+    <button type="button" class="btn" id="reset">清空自定义标签</button>
+  </header>
+
+  <div class="note">
+    <b>审核说明：</b>左侧是可交互的创作向导还原（词表取自 <b>src/lib/creation-wizard/taxonomy.ts</b>，自定义标签为示例）。
+    刷新页面后自定义标签仍在——审核稿用浏览器本地存储<b>模拟</b>「持久化在用户本地配置」，产品实现写入应用本地配置 <b>state.json</b>。
+    示例数据、场景切换与本说明只存在于审核稿，不进入产品。
+  </div>
+
+  <div class="cases" role="group" aria-label="场景">
+    <span>场景</span>
+    <button type="button" class="chip" data-case="empty">初始（无自定义标签）</button>
+    <button type="button" class="chip" data-case="tags">已添加自定义标签</button>
+    <button type="button" class="chip" data-case="sub">自定义题材 + 自定义子类</button>
+    <button type="button" class="chip" data-case="hover">删除态示意（× 常显）</button>
+    <button type="button" class="chip" data-case="pop">添加浮框（题材）</button>
+  </div>
+
+  <div class="grid">
+    <div class="stage">
+      <section class="wiz" role="dialog" aria-label="创作向导">
+        <div class="wiz-head">
+          <h2>创作向导</h2>
+          <p>先定位作品方向，再为每个环节挑一个起手模板；确定后拼进输入框，由你修改后再发送。</p>
+          <button type="button" class="x" aria-label="关闭向导">✕</button>
+        </div>
+        <div class="filters" id="filters"></div>
+        <div class="main">
+          <nav class="nav" id="nav" aria-label="向导环节"></nav>
+          <div class="cards" id="cards"></div>
+        </div>
+        <div class="foot">
+          <span class="sum" id="sum"></span>
+          <button type="button" class="btn">取消</button>
+          <button type="button" class="btn primary">确定</button>
+        </div>
+      </section>
+    </div>
+
+    <aside class="side">
+      <section class="panel">
+        <h3>行为</h3>
+        <ul>
+          <li><b>添加：</b>题材 / 子类 / 背景 / 风格 / 情节每行末尾有 <b>[+]</b>，点击弹出浮框填写名称；↩ 确认、Esc 只关浮框不关向导、点击浮框外关闭。</li>
+          <li><b>持久化：</b>添加或删除立即写入本地配置；重开应用、重开向导都还在。</li>
+          <li><b>删除：</b>鼠标悬停自定义标签，右上角出现 <b>[×]</b>，点击删除；该标签若已选中则同时取消选中。</li>
+          <li><b>自定义题材的子类：</b>选中自定义题材后出现「子类」行，可为该题材添加自定义子类；删除该题材时其子类一并删除。</li>
+          <li><b>校验：</b>空值、与内置或已有自定义重名、超长（题材 50 字、标签 30 字）、每类超过 100 个，都在浮框内提示，不新增。</li>
+          <li><b>不改动：</b>频道、篇幅不加自定义；已选标签总量仍最多 20 个；向导仍不自动发送。</li>
+        </ul>
+      </section>
+
+      <section class="panel">
+        <h3>待确认问题（未回答按推荐项执行）</h3>
+        <div class="q">
+          <h4>1. 自定义题材 / 标签是否参与模板筛选？（已确认）</h4>
+          <label class="opt"><input type="radio" name="q1" checked><span>不参与：模板只按选中的内置条件（频道、篇幅、题材、内置标签）筛选<span class="rec">已选</span></span></label>
+          <label class="opt"><input type="radio" name="q1"><span>参与：没有模板带这些标签，网格基本为空</span></label>
+        </div>
+        <div class="q">
+          <h4>2. 内置题材是否也允许添加自定义子类？</h4>
+          <label class="opt"><input type="radio" name="q2" checked><span>允许：选中任意具体题材都显示子类行与 [+]<span class="rec">推荐</span></span></label>
+          <label class="opt"><input type="radio" name="q2"><span>只允许自定义题材添加子类</span></label>
+        </div>
+        <div class="q">
+          <h4>3. 删除自定义题材时，它的自定义子类？</h4>
+          <label class="opt"><input type="radio" name="q3" checked><span>一并删除，不二次确认<span class="rec">推荐</span></span></label>
+          <label class="opt"><input type="radio" name="q3"><span>保留子类（成为无归属标签）</span></label>
+          <label class="opt"><input type="radio" name="q3"><span>删除前二次确认</span></label>
+        </div>
+        <div class="q">
+          <h4>4. 自定义标签的外观？（已确认）</h4>
+          <label class="opt"><input type="radio" name="q4"><span>虚线描边，与内置实线区分</span></label>
+          <label class="opt"><input type="radio" name="q4" checked><span>与内置完全一致，只靠悬停 × 区分<span class="rec">已选</span></span></label>
+        </div>
+        <div class="q">
+          <h4>5. 添加后是否自动选中？</h4>
+          <label class="opt"><input type="radio" name="q5" checked><span>自动选中（题材会同时切换并清空已选子类）<span class="rec">推荐</span></span></label>
+          <label class="opt"><input type="radio" name="q5"><span>只添加不选中</span></label>
+        </div>
+        <div class="q">
+          <h4>6. 名称与数量上限？</h4>
+          <label class="opt"><input type="radio" name="q6" checked><span>题材 ≤50 字、标签 ≤30 字，每类最多 100 个<span class="rec">推荐</span></span></label>
+          <label class="opt"><input type="radio" name="q6"><span>统一 ≤30 字，每类最多 50 个</span></label>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h3>操作记录</h3>
+        <div class="log" id="log"></div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<div class="pop" id="pop" role="dialog" aria-label="添加自定义标签" hidden>
+  <h4 id="pop-title">添加自定义题材</h4>
+  <input id="pop-input" type="text" autocomplete="off" placeholder="标签名称">
+  <div class="meta"><span id="pop-err" class="err" role="alert"></span><span id="pop-count">0/50</span></div>
+  <div class="acts">
+    <button type="button" class="btn ghost" id="pop-cancel">取消</button>
+    <button type="button" class="btn primary" id="pop-ok">添加</button>
+  </div>
+</div>
+
+<script>
+var LS_KEY = 'xuanxiang-628-custom-tags-review';
+var GROUP_LABEL = { genre: '题材', sub: '题材子类', bg: '背景', style: '风格', flow: '情节' };
+var CATS = [{ key: 'theme', name: '主题' }, { key: 'world', name: '世界观' }, { key: 'character', name: '角色' }, { key: 'plot', name: '剧情' }];
+var LENGTHS = ['微型', '短篇', '中篇', '长篇'];
+
+/* 词表取自 src/lib/creation-wizard/taxonomy.ts（内容不变） */
+var GENRES = {
+  '男频': ['玄幻', '奇幻', '武侠', '仙侠', '都市', '历史', '军事', '游戏', '科幻', '悬疑', '灵异', '现实', '体育', '轻小说'],
+  '女频': ['现代言情', '古风言情', '玄幻言情', '仙侠奇缘', '爱情悬疑', '浪漫青春', '纯爱', '现实', '轻小说']
+};
+var SUBS = {
+  '玄幻': ['东方玄幻', '高武世界', '王朝争霸', '异世大陆', '太古洪荒'],
+  '奇幻': ['西方奇幻', '剑与魔法', '史诗奇幻', '现代魔法', '蒸汽朋克'],
+  '武侠': ['传统武侠', '武侠幻想', '国术无双', '江湖朝堂'],
+  '仙侠': ['古典仙侠', '修真文明', '现代修真', '神话修真', '科技修仙'],
+  '都市': ['都市生活', '都市异能', '商战职场', '娱乐明星', '青春校园'],
+  '历史': ['架空历史', '秦汉三国', '隋唐大宋', '大明风云', '清史民国', '外国历史'],
+  '军事': ['军旅生涯', '战争幻想', '抗战烽火', '谍战特工'],
+  '游戏': ['虚拟网游', '电子竞技', '游戏异界', '游戏系统'],
+  '科幻': ['星际文明', '时空穿梭', '未来世界', '末世危机', '进化变异', '超级科技', '赛博朋克'],
+  '悬疑': ['诡秘悬疑', '侦探推理', '探险生存', '克苏鲁', '神秘幻想'],
+  '灵异': ['恐怖惊悚', '风水秘术', '异闻传说'],
+  '现实': ['时代叙事', '家庭伦理', '人间百态', '行业人生'],
+  '体育': ['体育赛事', '篮球足球', '竞技人生'],
+  '轻小说': ['原生幻想', '青春日常', '搞笑吐槽', '衍生同人'],
+  '现代言情': ['都市情缘', '豪门世家', '婚恋职场', '娱乐星光', '重生逆袭'],
+  '古风言情': ['宫闱宅斗', '女尊王朝', '穿越奇情', '古典架空', '朝堂权谋'],
+  '玄幻言情': ['东方玄幻', '异族恋情', '仙侣奇缘'],
+  '仙侠奇缘': ['古典仙侠', '现代修真', '三生三世'],
+  '爱情悬疑': ['悬疑恋爱', '推理情缘'],
+  '浪漫青春': ['青春校园', '青春疼痛', '青梅竹马'],
+  '纯爱': ['现代纯爱', '古风纯爱', '幻想纯爱']
+};
+var BG = ['现代', '古代', '架空', '年代文', '民国', '未来', '星际', '末世', '异世界', '平行世界', '娱乐圈', '职场', '官场', '校园', '军旅', '三国', '大唐', '宋朝', '大明', '西方', '修仙界', '魔法世界'];
+var STYLE = {
+  '男频': ['爽文', '热血', '正剧', '励志', '轻松', '爆笑', '黑暗', '恐怖', '烧脑', '反套路', '慢热', '高燃', '开放式结局'],
+  '女频': ['甜宠', '虐文', '治愈', '轻松', '正剧', '爆笑', '大女主', '爽文', '酸涩', '慢热', '意难平', '开放式结局'],
+  'default': ['爽文', '正剧', '励志', '热血', '恐怖', '黑暗', '爆笑', '轻松', '治愈', '虐文', '甜宠', '大女主', '反套路', '烧脑', '慢热', '高燃', '酸涩', '意难平', '轻小说', '开放式结局']
+};
+var FLOW = ['升级流', '无敌流', '废柴流', '天才流', '签到流', '直播流', '系统流', '无限流', '诸天流', '快穿', '规则怪谈', '诡异复苏', '灵气复苏', '扮猪吃虎', '打脸', '逆袭', '复仇', '权谋', '宫斗', '基建', '经营', '探案', '马甲文', '追妻火葬场', '种田文', '退婚流', '重生', '穿越', '穿书', '囤货流'];
+
+/* 模板卡片为审核稿示例，仅用于演示筛选不受自定义标签影响 */
+var CARDS = [
+  { id: 't1', cat: 'theme', title: '异能觉醒大时代', summary: '红月之后异能觉醒，秩序崩坏，少年带领幸存者重建文明。', channels: ['男频'], genres: ['都市', '科幻'], lengths: ['中篇', '长篇'], tags: ['都市异能', '末世', '热血', '升级流'] },
+  { id: 't2', cat: 'theme', title: '我给AI当保姆', summary: '天才程序员奉命看管的实验 AI，一夜之间学会了撒谎。', channels: ['男频'], genres: ['科幻'], lengths: ['中篇'], tags: ['未来世界', '烧脑', '系统流'] },
+  { id: 't3', cat: 'theme', title: '老祖出山即无敌', summary: '闭关万年的老祖出关，发现自家宗门只剩三个弟子被欺上门。', channels: ['男频'], genres: ['仙侠', '玄幻'], lengths: ['长篇'], tags: ['古典仙侠', '修仙界', '爽文', '无敌流'] },
+  { id: 't4', cat: 'theme', title: '末世直播第一人', summary: '丧尸围城，他却架起手机直播，成了全人类最后的眼睛。', channels: ['男频'], genres: ['科幻', '都市'], lengths: ['中篇', '长篇'], tags: ['末世危机', '直播流', '热血'] },
+  { id: 't5', cat: 'theme', title: '灵气复苏我先行', summary: '灵气复苏降临都市，重生者抢占先机，领跑全民修行时代。', channels: ['男频'], genres: ['都市', '玄幻'], lengths: ['长篇'], tags: ['灵气复苏', '重生', '升级流'] },
+  { id: 't6', cat: 'theme', title: '重生之篮坛神话', summary: '重回十八岁，他带着未来二十年的记忆横扫篮坛。', channels: ['男频'], genres: ['体育'], lengths: ['中篇'], tags: ['体育赛事', '重生', '爽文'] },
+  { id: 'w1', cat: 'world', title: '末世前夜囤一座城', summary: '重生回末世爆发前七天，他抵押一切囤物资，打造末日堡垒。', channels: ['男频'], genres: ['科幻'], lengths: ['中篇', '长篇'], tags: ['末世危机', '囤货流', '重生'] },
+  { id: 'w2', cat: 'world', title: '穿越成崇祯', summary: '醒来已是煤山前夜的崇祯，这一次，他要为大明续命三百年。', channels: ['男频'], genres: ['历史'], lengths: ['长篇'], tags: ['架空历史', '古代', '权谋', '经营'] },
+  { id: 'w3', cat: 'world', title: '穿越古代搞基建', summary: '穿越成穷县令，他带着全县修路烧水泥，三年干成天下第一县。', channels: ['男频'], genres: ['历史'], lengths: ['长篇'], tags: ['架空历史', '古代', '基建', '经营'] },
+  { id: 'w4', cat: 'world', title: '末世基地从零建', summary: '丧尸围城第三个月，她的庇护所开始收房租了。', channels: ['男频'], genres: ['科幻'], lengths: ['中篇'], tags: ['末世危机', '经营', '种田文'] },
+  { id: 'w5', cat: 'world', title: '西幻领主建设日志', summary: '被发配北境的废物少爷，用土豆和水泥建了座不落之城。', channels: ['男频'], genres: ['奇幻'], lengths: ['长篇'], tags: ['西方奇幻', '魔法世界', '基建', '经营'] },
+  { id: 'c1', cat: 'character', title: '古代饭馆经营记', summary: '穿成负债小饭馆的孤女，一口锅一把铲炒出整条街的繁荣。', channels: ['女频'], genres: ['古风言情'], lengths: ['中篇'], tags: ['穿越奇情', '古代', '经营', '种田文'] },
+  { id: 'c2', cat: 'character', title: '星际直播带货王', summary: '古地球美食直播间空降星际，全星际为她一口红烧肉破防。', channels: ['女频'], genres: ['科幻'], lengths: ['中篇'], tags: ['星际文明', '星际', '直播流', '轻松'] },
+  { id: 'p1', cat: 'plot', title: '离婚后前夫疯了', summary: '签字离婚那天她消失得干脆，前夫翻遍全城红了眼。', channels: ['女频'], genres: ['现代言情'], lengths: ['中篇', '长篇'], tags: ['都市情缘', '现代', '追妻火葬场', '虐文'] },
+  { id: 'p2', cat: 'plot', title: '和离后侯爷跪求复合', summary: '她递上和离书那日云淡风轻，后来侯爷在雪地里跪了整夜。', channels: ['女频'], genres: ['古风言情'], lengths: ['长篇'], tags: ['宫闱宅斗', '古代', '追妻火葬场', '虐文'] }
+];
+
+var state = {
+  channel: '不限', length: '不限', genre: '全部',
+  tags: { sub: [], bg: [], style: [], flow: [] },
+  custom: { genres: [], sub: {}, bg: [], style: [], flow: [] },
+  cat: 'theme',
+  picks: { theme: 'blank', world: 'blank', character: 'blank', plot: 'blank' },
+  demoHover: false,
+  tagError: ''
+};
+var popState = null;
+
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function uniq(list) {
+  var seen = {}, out = [];
+  list.forEach(function (x) { if (!seen[x]) { seen[x] = true; out.push(x); } });
+  return out;
+}
+function genresFor(channel) {
+  if (channel === '男频' || channel === '女频') return GENRES[channel];
+  return uniq(GENRES['男频'].concat(GENRES['女频']));
+}
+function stylesFor(channel) { return (channel === '男频' || channel === '女频') ? STYLE[channel] : STYLE['default']; }
+function vocabOf(group) {
+  if (group === 'sub') { var all = []; Object.keys(SUBS).forEach(function (k) { all = all.concat(SUBS[k]); }); return uniq(all); }
+  if (group === 'bg') return BG;
+  if (group === 'style') return STYLE['default'];
+  return FLOW;
+}
+function builtinsFor(group) {
+  if (group === 'genre') return ['全部'].concat(genresFor(state.channel));
+  if (group === 'sub') return state.genre === '全部' ? [] : (SUBS[state.genre] || []);
+  if (group === 'bg') return BG;
+  if (group === 'style') return stylesFor(state.channel);
+  return FLOW;
+}
+function customFor(group) {
+  if (group === 'genre') return state.custom.genres;
+  if (group === 'sub') return state.custom.sub[state.genre] || [];
+  return state.custom[group];
+}
+function isCustom(group, tag) { return customFor(group).indexOf(tag) >= 0; }
+function isSelected(group, tag) { return group === 'genre' ? state.genre === tag : state.tags[group].indexOf(tag) >= 0; }
+function selectedCount() { return uniq(state.tags.sub.concat(state.tags.bg, state.tags.style, state.tags.flow)).length; }
+function cardById(id) { for (var i = 0; i < CARDS.length; i++) if (CARDS[i].id === id) return CARDS[i]; return null; }
+
+function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(state.custom)); } catch (e) { /* 审核稿：存储不可用时忽略 */ } }
+function load() {
+  try {
+    var raw = localStorage.getItem(LS_KEY);
+    if (!raw) return;
+    var data = JSON.parse(raw) || {};
+    state.custom = {
+      genres: Array.isArray(data.genres) ? data.genres : [],
+      sub: (data.sub && typeof data.sub === 'object') ? data.sub : {},
+      bg: Array.isArray(data.bg) ? data.bg : [],
+      style: Array.isArray(data.style) ? data.style : [],
+      flow: Array.isArray(data.flow) ? data.flow : []
+    };
+  } catch (e) { /* 审核稿：损坏的示例数据按空处理 */ }
+}
+
+function log(msg) {
+  var box = document.getElementById('log');
+  var row = document.createElement('div');
+  var d = new Date();
+  var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  row.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()) + ' ' + msg;
+  box.insertBefore(row, box.firstChild);
+  while (box.childNodes.length > 40) box.removeChild(box.lastChild);
+}
+
+function changeChannel(next) {
+  if (next === state.channel) return;
+  var genreValid = state.genre === '全部' || genresFor(next).indexOf(state.genre) >= 0 || state.custom.genres.indexOf(state.genre) >= 0;
+  state.channel = next;
+  if (!genreValid) { state.genre = '全部'; state.tags.sub = []; }
+  var styles = stylesFor(next);
+  state.tags.style = state.tags.style.filter(function (t) { return state.custom.style.indexOf(t) >= 0 || styles.indexOf(t) >= 0; });
+  state.tagError = '';
+  log('频道切换为「' + next + '」：自定义题材与自定义风格标签保留');
+  render();
+}
+function changeGenre(next) {
+  if (next === state.genre) return;
+  state.genre = next;
+  state.tags.sub = [];
+  state.tagError = '';
+  log('题材切换为「' + next + '」，已清空子类');
+  render();
+}
+function toggle(group, tag) {
+  if (group === 'genre') { changeGenre(tag); return; }
+  var list = state.tags[group], i = list.indexOf(tag);
+  state.tagError = '';
+  if (i >= 0) { list.splice(i, 1); log('取消选中 ' + GROUP_LABEL[group] + '「' + tag + '」'); }
+  else {
+    if (selectedCount() >= 20) { state.tagError = '最多选择 20 个标签'; render(); return; }
+    list.push(tag);
+    log('选中 ' + GROUP_LABEL[group] + '「' + tag + '」');
+  }
+  render();
+}
+
+function validateName(group, name) {
+  if (!name) return '请输入标签名称';
+  var max = group === 'genre' ? 50 : 30;
+  if (name.length > max) return '最多 ' + max + ' 字';
+  if (group === 'genre' && (name === '全部' || name === '不限')) return '「全部」「不限」为保留选项';
+  if (builtinsFor(group).indexOf(name) >= 0 || customFor(group).indexOf(name) >= 0) return '已存在同名标签';
+  if (customFor(group).length >= 100) return '每类最多添加 100 个';
+  return null;
+}
+function addCustom(group, name) {
+  var err = validateName(group, name);
+  if (err) return err;
+  if (group === 'genre') {
+    state.custom.genres.push(name);
+    state.genre = name;
+    state.tags.sub = [];
+  } else if (group === 'sub') {
+    if (!state.custom.sub[state.genre]) state.custom.sub[state.genre] = [];
+    state.custom.sub[state.genre].push(name);
+    state.tags.sub.push(name);
+  } else {
+    state.custom[group].push(name);
+    if (selectedCount() < 20) state.tags[group].push(name);
+    else state.tagError = '最多选择 20 个标签';
+  }
+  state.tagError = state.tagError || '';
+  save();
+  log('添加自定义' + GROUP_LABEL[group] + '「' + name + '」→ 已写入本地配置');
+  return null;
+}
+function removeCustom(group, tag) {
+  if (group === 'genre') {
+    state.custom.genres = state.custom.genres.filter(function (t) { return t !== tag; });
+    delete state.custom.sub[tag];
+    if (state.genre === tag) { state.genre = '全部'; state.tags.sub = []; }
+  } else if (group === 'sub') {
+    state.custom.sub[state.genre] = (state.custom.sub[state.genre] || []).filter(function (t) { return t !== tag; });
+    state.tags.sub = state.tags.sub.filter(function (t) { return t !== tag; });
+  } else {
+    state.custom[group] = state.custom[group].filter(function (t) { return t !== tag; });
+    state.tags[group] = state.tags[group].filter(function (t) { return t !== tag; });
+  }
+  state.tagError = '';
+  save();
+  log('删除自定义' + GROUP_LABEL[group] + '「' + tag + '」→ 已写入本地配置');
+  render();
+}
+
+function cardVisible(c) {
+  if (state.channel !== '不限' && c.channels.length && c.channels.indexOf(state.channel) < 0) return false;
+  if (state.length !== '不限' && c.lengths.length && c.lengths.indexOf(state.length) < 0) return false;
+  /* 自定义题材不参与筛选（待确认问题 1 推荐项） */
+  if (state.genre !== '全部' && state.custom.genres.indexOf(state.genre) < 0 && c.genres.length && c.genres.indexOf(state.genre) < 0) return false;
+  var groups = ['sub', 'bg', 'style', 'flow'];
+  for (var g = 0; g < groups.length; g++) {
+    var group = groups[g];
+    var sel = state.tags[group].filter(function (t) { return !isCustom(group, t); });
+    if (!sel.length) continue;
+    var vocab = vocabOf(group);
+    var mine = c.tags.filter(function (x) { return vocab.indexOf(x) >= 0; });
+    if (mine.length && !mine.some(function (x) { return sel.indexOf(x) >= 0; })) return false;
+  }
+  return true;
+}
+function visibleCards(cat) { return CARDS.filter(function (c) { return c.cat === cat && cardVisible(c); }); }
+
+function chipHtml(group, tag, custom) {
+  var sel = isSelected(group, tag);
+  if (!custom) {
+    return '<button type="button" class="chip" aria-pressed="' + sel + '" data-act="toggle" data-group="' + group + '" data-tag="' + esc(tag) + '">' + esc(tag) + '</button>';
+  }
+  return '<span class="chip custom"' + (state.demoHover ? ' data-demo="hover"' : '') + '>' +
+    '<button type="button" class="chip-main" aria-pressed="' + sel + '" data-act="toggle" data-group="' + group + '" data-tag="' + esc(tag) + '">' + esc(tag) + '</button>' +
+    '<button type="button" class="chip-x" aria-label="删除自定义标签「' + esc(tag) + '」" data-act="del" data-group="' + group + '" data-tag="' + esc(tag) + '">✕</button>' +
+    '</span>';
+}
+function plainRow(label, group, options) {
+  var html = '<div class="row"><span class="row-label">' + label + '</span><div class="chips">';
+  options.forEach(function (t) {
+    var sel = group === 'channel' ? state.channel === t : state.length === t;
+    html += '<button type="button" class="chip" aria-pressed="' + sel + '" data-act="pick" data-group="' + group + '" data-tag="' + esc(t) + '">' + esc(t) + '</button>';
+  });
+  return html + '</div></div>';
+}
+function tagRow(label, group) {
+  var html = '<div class="row"><span class="row-label">' + label + '</span><div class="chips">';
+  builtinsFor(group).forEach(function (t) { html += chipHtml(group, t, false); });
+  customFor(group).forEach(function (t) { html += chipHtml(group, t, true); });
+  html += '<button type="button" class="add" aria-label="添加自定义' + GROUP_LABEL[group] + '" title="添加自定义' + GROUP_LABEL[group] + '" data-act="add" data-group="' + group + '">' +
+    '<span class="ico"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></span></button>';
+  return html + '</div></div>';
+}
+
+function render() {
+  var html = '';
+  if (state.tagError) html += '<p class="tagger" role="alert">' + esc(state.tagError) + '</p>';
+  html += plainRow('频道', 'channel', ['不限', '男频', '女频']);
+  html += plainRow('篇幅', 'length', ['不限'].concat(LENGTHS));
+  html += tagRow('题材', 'genre');
+  if (state.genre !== '全部') html += tagRow('子类', 'sub');
+  html += tagRow('背景', 'bg');
+  html += tagRow('风格', 'style');
+  html += tagRow('情节', 'flow');
+  document.getElementById('filters').innerHTML = html;
+  renderNav();
+  renderCards();
+  renderSum();
+  if (popState && !document.body.contains(popState.anchor)) closePop();
+}
+function renderNav() {
+  var html = '';
+  CATS.forEach(function (c) {
+    var count = visibleCards(c.key).length;
+    html += '<button type="button" data-act="cat" data-cat="' + c.key + '" aria-current="' + (state.cat === c.key) + '">' +
+      '<span>' + c.name + '</span><span class="count">' + count + '</span>' +
+      (state.picks[c.key] !== 'blank' ? '<span class="dot"></span>' : '') + '</button>';
+  });
+  document.getElementById('nav').innerHTML = html;
+}
+function cardHtml(c, cat) {
+  var id = c ? c.id : 'blank';
+  var sel = state.picks[cat] === id;
+  var title = c ? c.title : '空白模板';
+  var summary = c ? c.summary : '从空白开始，此环节不使用预制内容。';
+  return '<button type="button" class="card' + (c ? '' : ' blank') + '" aria-pressed="' + sel + '" data-act="card" data-id="' + id + '">' +
+    (sel ? '<span class="tick">✓</span>' : '') +
+    '<span class="ico">' + (c ? '◈' : '+') + '</span>' +
+    '<span class="txt"><b>' + esc(title) + '</b><span>' + esc(summary) + '</span></span></button>';
+}
+function renderCards() {
+  var cat = state.cat, list = visibleCards(cat), html = '';
+  var customSelected = state.genre !== '全部' && state.custom.genres.indexOf(state.genre) >= 0;
+  ['sub', 'bg', 'style', 'flow'].forEach(function (g) {
+    if (state.tags[g].some(function (t) { return isCustom(g, t); })) customSelected = true;
+  });
+  if (customSelected) html += '<div class="hint warn">自定义题材 / 标签不参与模板筛选：模板只按你选中的内置条件（频道、篇幅、题材、内置标签）过滤。</div>';
+  html += cardHtml(null, cat);
+  if (!list.length) html += '<div class="hint">当前内置条件下暂无预制模板，可从空白开始或放宽条件。' + (customSelected ? '自定义题材 / 标签不参与筛选，不会让模板变少。' : '') + '</div>';
+  list.forEach(function (c) { html += cardHtml(c, cat); });
+  document.getElementById('cards').innerHTML = html;
+}
+function renderSum() {
+  var html = '已选：';
+  CATS.forEach(function (c, i) {
+    var id = state.picks[c.key];
+    var card = cardById(id);
+    var label = id === 'blank' || !card ? '空白' : '《' + card.title + '》';
+    html += (i ? ' · ' : '') + c.name + ' <b>' + esc(label) + '</b>';
+  });
+  document.getElementById('sum').innerHTML = html;
+}
+
+function openPop(group, anchor) {
+  popState = { group: group, anchor: anchor };
+  var max = group === 'genre' ? 50 : 30;
+  var input = document.getElementById('pop-input');
+  document.getElementById('pop-title').textContent = '添加自定义' + GROUP_LABEL[group];
+  input.value = '';
+  input.maxLength = 60;
+  input.placeholder = GROUP_LABEL[group] + '名称';
+  document.getElementById('pop-err').textContent = '';
+  document.getElementById('pop-count').textContent = '0/' + max;
+  document.getElementById('pop').hidden = false;
+  positionPop();
+  input.focus();
+  log('打开添加浮框：' + GROUP_LABEL[group]);
+}
+function positionPop() {
+  if (!popState) return;
+  var pop = document.getElementById('pop');
+  var rect = popState.anchor.getBoundingClientRect();
+  var w = pop.offsetWidth, h = pop.offsetHeight;
+  var left = Math.max(8, Math.min(rect.left, window.innerWidth - w - 8));
+  var top = rect.bottom + 8;
+  if (top + h > window.innerHeight - 8) top = Math.max(8, rect.top - h - 8);
+  pop.style.left = left + 'px';
+  pop.style.top = top + 'px';
+}
+function closePop(reason) {
+  if (!popState) return;
+  popState = null;
+  document.getElementById('pop').hidden = true;
+  if (reason) log(reason);
+}
+function submitPop() {
+  if (!popState) return;
+  var input = document.getElementById('pop-input');
+  var err = addCustom(popState.group, input.value.trim());
+  if (err) { document.getElementById('pop-err').textContent = err; return; }
+  closePop();
+  render();
+}
+
+function applyCase(name) {
+  closePop();
+  state.tagError = '';
+  state.demoHover = false;
+  state.channel = '不限';
+  state.length = '不限';
+  state.genre = '全部';
+  state.cat = 'theme';
+  state.tags = { sub: [], bg: [], style: [], flow: [] };
+  state.custom = { genres: [], sub: {}, bg: [], style: [], flow: [] };
+  state.picks = { theme: 'blank', world: 'blank', character: 'blank', plot: 'blank' };
+  if (name === 'empty') {
+    save();
+    log('场景：初始（无自定义标签）');
+    render();
+    return;
+  }
+  state.custom = {
+    genres: ['赛博修仙'],
+    sub: { '赛博修仙': ['机甲修真', '数据飞升'] },
+    bg: ['废土'],
+    style: ['赛博'],
+    flow: ['第四天灾']
+  };
+  state.genre = '赛博修仙';
+  state.tags = { sub: [], bg: ['废土'], style: [], flow: [] };
+  if (name === 'sub') {
+    state.custom.sub['赛博修仙'] = ['机甲修真', '数据飞升', '意识上传'];
+    state.tags.sub = ['机甲修真'];
+    log('场景：自定义题材「赛博修仙」+ 自定义子类');
+  } else if (name === 'hover') {
+    state.demoHover = true;
+    log('场景：删除态示意（× 常显，实际为悬停时出现）');
+  } else if (name === 'pop') {
+    log('场景：添加浮框（题材）');
+  } else {
+    log('场景：已添加自定义标签');
+  }
+  save();
+  render();
+  if (name === 'pop') {
+    var anchor = document.querySelector('#filters [data-act="add"][data-group="genre"]');
+    if (anchor) openPop('genre', anchor);
+  }
+}
+
+document.getElementById('filters').addEventListener('click', function (e) {
+  var t = e.target.closest('[data-act]');
+  if (!t) return;
+  var act = t.getAttribute('data-act'), group = t.getAttribute('data-group'), tag = t.getAttribute('data-tag');
+  if (act === 'pick') {
+    if (group === 'channel') changeChannel(tag);
+    else { state.length = tag; state.tagError = ''; log('篇幅切换为「' + tag + '」'); render(); }
+  } else if (act === 'toggle') toggle(group, tag);
+  else if (act === 'del') removeCustom(group, tag);
+  else if (act === 'add') openPop(group, t);
+});
+document.getElementById('nav').addEventListener('click', function (e) {
+  var t = e.target.closest('[data-act="cat"]');
+  if (!t) return;
+  state.cat = t.getAttribute('data-cat');
+  render();
+});
+document.getElementById('cards').addEventListener('click', function (e) {
+  var t = e.target.closest('[data-act="card"]');
+  if (!t) return;
+  var id = t.getAttribute('data-id');
+  state.picks[state.cat] = (state.picks[state.cat] === id && id !== 'blank') ? 'blank' : id;
+  render();
+});
+document.getElementById('pop-ok').addEventListener('click', submitPop);
+document.getElementById('pop-cancel').addEventListener('click', function () { closePop('取消添加，浮框已关闭'); });
+document.getElementById('pop-input').addEventListener('input', function () {
+  if (!popState) return;
+  var max = popState.group === 'genre' ? 50 : 30;
+  document.getElementById('pop-count').textContent = this.value.trim().length + '/' + max;
+  document.getElementById('pop-err').textContent = '';
+});
+document.getElementById('pop-input').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') { e.preventDefault(); submitPop(); }
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && popState) { e.preventDefault(); e.stopPropagation(); closePop('Esc 只关闭浮框，向导保持打开'); }
+});
+document.addEventListener('mousedown', function (e) {
+  if (!popState) return;
+  var pop = document.getElementById('pop');
+  if (pop.contains(e.target) || popState.anchor.contains(e.target)) return;
+  closePop('点击浮框外，浮框已关闭');
+});
+window.addEventListener('resize', positionPop);
+window.addEventListener('scroll', positionPop, true);
+document.querySelectorAll('[data-theme-btn]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var mode = btn.getAttribute('data-theme-btn');
+    document.documentElement.setAttribute('data-theme', mode);
+    document.querySelectorAll('[data-theme-btn]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b === btn));
+    });
+  });
+});
+document.querySelectorAll('[data-case]').forEach(function (btn) {
+  btn.addEventListener('click', function () { applyCase(btn.getAttribute('data-case')); });
+});
+document.getElementById('reset').addEventListener('click', function () {
+  try { localStorage.removeItem(LS_KEY); } catch (e) { /* 审核稿 */ }
+  applyCase('empty');
+  log('已清空本地配置中的自定义标签（示例）');
+});
+
+load();
+render();
+log('审核稿就绪：自定义标签读取自本地存储（模拟本地配置）');
+
+</script>
+</html>

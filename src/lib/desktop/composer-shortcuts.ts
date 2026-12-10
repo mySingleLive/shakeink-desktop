@@ -6,8 +6,8 @@ const row=(commands:ShortcutCommand[],id:string)=>{const command=commands.find(c
  * settings.shortcuts[bootstrap.platform], so any host whose platform has no
  * namespace (see the bootstrap normalization in main/index.ts) must degrade
  * to default hints rather than blank the renderer. */
-export function composerBindingHint(commands:ShortcutCommand[],overrides:Overrides|undefined){
+export function composerBindingHint(commands:ShortcutCommand[],overrides:Overrides|undefined,verb="发送"){
  const bindings=overrides??{}
  const send=bindingsFor(row(commands,"ai.send"),bindings),newline=bindingsFor(row(commands,"ai.newline"),bindings)
- return [send.length?`${send.join("、")} 发送`:"点击发送按钮",newline.length?`${newline.join("、")} 换行`:"换行快捷键未设置"].join("，")
+ return [send.length?`${send.join("、")} ${verb}`:`点击${verb}按钮`,newline.length?`${newline.join("、")} 换行`:"换行快捷键未设置"].join("，")
 }

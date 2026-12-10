@@ -1,0 +1,124 @@
+{
+  "label": "r2",
+  "startedAt": "2026-12-10T18:34:44.168Z",
+  "checks": [
+    {
+      "id": "RE-01",
+      "name": "entry visible under the recommended tasks",
+      "pass": true
+    },
+    {
+      "id": "RE-02",
+      "name": "click expands and focuses the editor",
+      "pass": true
+    },
+    {
+      "id": "RE-02",
+      "name": "Esc closes the mention popup only",
+      "pass": true,
+      "popupOpen": true
+    },
+    {
+      "id": "RE-02",
+      "name": "Esc collapses the box, keeps the draft, focus back on the entry",
+      "pass": true
+    },
+    {
+      "id": "RE-05",
+      "name": "Cmd+L expands and focuses the revision box",
+      "pass": true
+    },
+    {
+      "id": "RE-05",
+      "name": "Cmd+L again keeps focus in the box",
+      "pass": true
+    },
+    {
+      "id": "RE-04",
+      "name": "Shift+Enter inserts a line break without submitting",
+      "pass": true
+    },
+    {
+      "id": "RE-04",
+      "name": "Cmd+Shift+M opens the model picker",
+      "pass": true
+    },
+    {
+      "id": "RE-04",
+      "name": "copy/cut/paste keep the chip whole; undo works",
+      "pass": false,
+      "chipIn": 1,
+      "copied": "",
+      "afterCut": "玄梁王朝",
+      "afterPaste": 1,
+      "afterUndo": 1
+    },
+    {
+      "id": "RE-03",
+      "name": "the wrapped user message is sent",
+      "pass": true
+    }
+  ],
+  "notExecuted": [
+    {
+      "id": "RE-06",
+      "reason": "sidebar row「朝堂与宗门 · 势力分布」not visible without expanding the tree"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 0,
+      "state": "ask",
+      "panel": "参谋想请你确认\nDeepSeek-V4.1-Flash\n\n主角与频道怎么定？你写的是「底层少女沈砚」，但频道定的是男频——这两者组合较冷门，先定下来我才好定视角与笔法。\n\n甲\n甲：保留少女沈砚，走「男频权谋 + 女主视角」的冷门组合，靠设定与技术流取胜（忠于你原来的设定）\n乙\n乙：把沈砚改为男性，走标准男频小吏逆袭路线（代入感最强、最稳）\n丙\n丙：沈砚仍为女，另设一名男性同盟做第二视角，给男频读者一个明确的代入位\n丁\n其他\n\n宗门这一块的物理规则怎么定？这决定「顺律」是世界唯一的硬规则，还是和修行力量并行。\n\n甲\n甲：纯权谋——宗门只是握文书、握人才的世俗集团，没有超自然力量，最贴合冷硬写实（推荐）\n乙\n乙：轻修行——宗门有一套「观炁」法门，力量克制、有代价，压不过律法，但能在关键时刻翻盘\n丙\n丙：重修行——完整力量体系，后期武力与律法正面相撞，规模更大但会冲淡纸上破案的味道\n丁\n其他\n\n篇幅规模定哪档？每章字数会影响后面的分卷分章与写作预算。\n\n甲\n甲：24 章 × 约 2800 字，合计约 6.7 万字（推荐，中篇标准体量）\n乙\n乙：18 章 × 约 3000 字，合计约 5.4 万字（紧凑短中篇，节奏更快）\n丙\n丙：32 章 × 约 2500 字，合计约 8 万字（中篇上限，权谋铺得更开）\n丁\n其他\n为每个问题选择答案后提交 · Esc 取消\n提交回答"
+    },
+    {
+      "turn": 1,
+      "state": "nav",
+      "title": "朝堂与宗门 · 势力分布、顺律之下 · 社会与文书、玄梁国史 · 三次旧案、九州与上都 · 地理格局、沈砚、柳澄、高焕、裴攸、苏澹",
+      "chips": [
+        "朝堂与宗门 · 势力分布",
+        "顺律之下 · 社会与文书",
+        "玄梁国史 · 三次旧案",
+        "九州与上都 · 地理格局",
+        "沈砚",
+        "柳澄",
+        "高焕",
+        "裴攸",
+        "苏澹"
+      ]
+    }
+  ],
+  "simulated": [
+    "dialog.showOpenDialog replaced to pick the work folder"
+  ],
+  "novelId": "cmxhwcpip000vox6vo04x2n1s",
+  "target": {
+    "titles": [
+      "朝堂与宗门 · 势力分布",
+      "顺律之下 · 社会与文书",
+      "玄梁国史 · 三次旧案",
+      "九州与上都 · 地理格局",
+      "沈砚",
+      "柳澄",
+      "高焕",
+      "裴攸",
+      "苏澹"
+    ],
+    "kinds": [
+      "setting",
+      "setting",
+      "setting",
+      "setting",
+      "character",
+      "character",
+      "character",
+      "character",
+      "character"
+    ],
+    "named": "朝堂与宗门 · 势力分布"
+  },
+  "error": "TypeError: Cannot read properties of undefined (reading 'includes')\n    at file:///Users/dt_flys/Projects/shakeink-desktop/scripts/verify-revise-629.mjs:209:63",
+  "finishedAt": "2026-12-10T18:40:09.219Z",
+  "passed": 9,
+  "failed": 1
+}

@@ -1,0 +1,116 @@
+{
+  "label": "r1",
+  "startedAt": "2026-12-10T12:06:23.044Z",
+  "checks": [
+    {
+      "id": "CTE-01",
+      "name": "五类自定义标签写入 state.json",
+      "pass": true,
+      "saved": {
+        "genres": [
+          "赛博修仙"
+        ],
+        "sub": {
+          "赛博修仙": [
+            "机甲修真"
+          ]
+        },
+        "bg": [
+          "废土"
+        ],
+        "style": [
+          "赛博"
+        ],
+        "flow": [
+          "第四天灾"
+        ]
+      }
+    },
+    {
+      "id": "CTE-07",
+      "name": "选中自定义题材与标签后模板列表不变",
+      "pass": true,
+      "before": 121,
+      "after": 121
+    },
+    {
+      "id": "CTE-03a",
+      "name": "删除后 state.json 中该标签消失",
+      "pass": true,
+      "afterRemove": {
+        "genres": [
+          "赛博修仙"
+        ],
+        "sub": {
+          "赛博修仙": [
+            "机甲修真"
+          ]
+        },
+        "bg": [],
+        "style": [
+          "赛博"
+        ],
+        "flow": [
+          "第四天灾"
+        ]
+      }
+    },
+    {
+      "id": "CTE-02",
+      "name": "重开应用后自定义题材仍在",
+      "pass": true,
+      "genres": 1
+    },
+    {
+      "id": "CTE-03b",
+      "name": "重开后已删除的标签不再出现",
+      "pass": true,
+      "removed": 0
+    },
+    {
+      "id": "CTE-04",
+      "name": "重开后自定义子类仍在且归属该题材",
+      "pass": true,
+      "sub": 1
+    },
+    {
+      "id": "CTE-05",
+      "name": "建书后 authorPosition.genre 为自定义题材且无题材待确认",
+      "pass": true,
+      "authorPosition": {
+        "tags": [],
+        "genre": "赛博修仙",
+        "length": "",
+        "channel": "不限"
+      }
+    },
+    {
+      "id": "CTE-06a",
+      "name": "真实写入失败时界面提示且标签回滚",
+      "pass": true,
+      "errorText": "Error invoking remote method 'desktop:settings': Error: EACCES: permission denied, open '/Users/dt_flys/shakeink-test-roots/custom-tags-628/.bd313202-0e82-4726-8104-d8d6bacd6d19.tmp'",
+      "rolledBack": true
+    },
+    {
+      "id": "CTE-06b",
+      "name": "失败后配置导出仍可用且不含自定义标签",
+      "pass": true,
+      "exportedOk": true,
+      "bytes": 1032
+    },
+    {
+      "id": "CTE-06c",
+      "name": "失败后窗口仍能真正关闭",
+      "pass": false
+    },
+    {
+      "id": "PAGE",
+      "name": "全程无页面脚本错误",
+      "pass": true,
+      "errors": []
+    }
+  ],
+  "notExecuted": [],
+  "dialogCalls": [],
+  "finishedAt": "2026-12-10T12:08:30.933Z"
+}

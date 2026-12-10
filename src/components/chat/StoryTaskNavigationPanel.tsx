@@ -12,6 +12,16 @@ import type { PendingQuestion } from "./types"
 import { ModelPicker } from "./ModelPicker"
 import { formatCostEstimate } from "./cost-estimate"
 import { TaskReferenceInput } from "./TaskReferenceInput"
+import { RevisionComposer } from "./RevisionComposer"
+import { useQueryClient } from "@tanstack/react-query"
+import { useDesktopStore } from "@/stores/desktop"
+import { registerStoryNavigationEscape, storyNavigationEscapeOwner, storyNavigationEscapeTarget, type StoryNavigationEscapeOwner } from "@/lib/desktop/story-navigation-escape"
+import { desktopCommandCatalog, registerDesktopCommandTarget } from "@/lib/desktop/command-runtime"
+import { composerBindingHint } from "@/lib/desktop/composer-shortcuts"
+import { shortcutNamespace } from "@desktop/core/shortcuts"
+import { CHAT_MESSAGE_MAX } from "@/lib/chat-protocol"
+import { hasSelectedModel } from "@/lib/chat-empty-state"
+import type { ModelsResponse } from "./use-chat-models"
 
 type CatalogTask = Extract<StorySelection, { kind: "catalog" }>["taskId"]
 type Draft = { scope: TaskScope; text: string }
@@ -22,7 +32,9 @@ const inputStyle = "w-full min-w-0 rounded-md border border-input bg-editor px-3
 function EntitySelect({ label, value, options, onChange, required }: { label: string; value?: string; options: { key: string; title: string }[]; onChange: (key: string) => void; required?: boolean }) {
   return <label className="grid min-w-0 gap-2 text-xs font-medium">{label}{required ? "（必选）" : ""}<select className={inputStyle} value={value ?? ""} onChange={event => onChange(event.target.value)}><option value="">{required ? "请选择…" : "由 AI 结合上下文确定"}</option>{value && !options.some(o => o.key === value) && <option value={value}>引用已失效，请重新选择</option>}{options.map(o => <option key={o.key} value={o.key}>{o.title}</option>)}</select></label>
 }
-export function StoryTaskNavigationPanel({ pending, onSubmit, onCancel }: { pending: PendingQuestion; onSubmit: (text: string, selection?: StorySelection) => void | Promise<void>; onCancel: () => void }) {
+/** 「告诉 AI 怎么改」草稿在面板 drafts 中的键（docs/629）。 */
+const REVISE_CURRENT = "revise-current"
+export function StoryTaskNavigationPanel({ pending, onSubmit, onCancel, novelId = null }: { pending: PendingQuestion; onSubmit: (text: string, selection?: StorySelection) => void | Promise<void>; onCancel: () => void; novelId?: string | null }) {
   const navigation = pending.storyNavigation!
   const entities = navigation.entities ?? []
   const catalogEntities = entities.filter(entity => entity.kind !== "chapter-content")
@@ -38,10 +50,49 @@ export function StoryTaskNavigationPanel({ pending, onSubmit, onCancel }: { pend
   const atCatalog = path.at(-1) === "catalog"
   const home = !path.length
   const back = () => { setPath(parentPath); setError("") }
+  // 「告诉 AI 怎么改」：可修改对象为这一版里真实存在、非正文的产物；草稿与范围沿用面板 drafts（docs/629 §3.1）。
+  const revisable = navigation.targets.flatMap(t => { const entity = entities.find(e => e.key === t.key && e.kind !== "chapter-content"); return entity ? [{ key: entity.key, title: entity.title }] : [] })
+  const reviseDraft = drafts[REVISE_CURRENT]
+  const reviseText = reviseDraft?.text ?? ""
+  const reviseKept = (reviseDraft?.scope.targetKeys ?? []).filter(key => revisable.some(t => t.key === key))
+  const revisePicked = reviseKept.length ? reviseKept : revisable.map(t => t.key)
+  const setRevise = (patch: { text?: string; targetKeys?: string[] }) => setDrafts(current => {
+    const prev = current[REVISE_CURRENT]
+    return { ...current, [REVISE_CURRENT]: { text: patch.text ?? prev?.text ?? "", scope: { targetKeys: patch.targetKeys ?? prev?.scope.targetKeys ?? revisePicked, sourceKeys: [] } } }
+  })
+  const [reviseOpen, setReviseOpen] = useState(() => reviseText.trim() !== "")
+  const [reviseError, setReviseError] = useState("")
+  const reviseMention = useRef(false), reviseEntry = useRef<HTMLButtonElement | null>(null), sectionRef = useRef<HTMLElement | null>(null)
+  const queryClient = useQueryClient()
+  const bootstrap = useDesktopStore(s => s.bootstrap)
+  const reviseHint = bootstrap ? composerBindingHint(desktopCommandCatalog(bootstrap.platform), bootstrap.settings.shortcuts[shortcutNamespace(bootstrap.platform)], "提交") : "Enter 提交，Shift+Enter 换行"
+  /** Esc 分层：先收起修改框（焦点回到入口），再返回上一层，最后关闭面板。 */
+  const escape = () => {
+    if (busy) return
+    if (reviseOpen && !path.length) { setReviseOpen(false); requestAnimationFrame(() => reviseEntry.current?.focus()); return }
+    if (path.length) setPath(parentPath)
+    else onCancel()
+  }
+  const escapeRef = useRef(escape); escapeRef.current = escape
+  const busyRef = useRef(busy); busyRef.current = busy
+  // Web（无桌面 bootstrap）：window 级 Esc。桌面端 Escape 是全局绑定，由 storyNavigation.escape 按用户绑定分发，不在这里兜底。
   useEffect(() => {
-    const key = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented && !busy) { event.preventDefault(); if (path.length) setPath(parentPath); else onCancel() } }
+    const key = (event: KeyboardEvent) => { if (event.key === "Escape" && !useDesktopStore.getState().bootstrap && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229 && !busyRef.current) { event.preventDefault(); escapeRef.current() } }
     window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key)
-  }, [path.length, onCancel, busy])
+  }, [])
+  // docs/629 §3.4：面板内焦点（含点在面板里的非焦点文字后落到 body 的情况）由 storyNavigation.escape 接管，与 ai.stop 互斥。
+  const escapeOwner = useRef<StoryNavigationEscapeOwner | null>(null)
+  useEffect(() => {
+    const owner: StoryNavigationEscapeOwner = { root: () => sectionRef.current, wants: target => !busyRef.current && !reviseMention.current && storyNavigationEscapeTarget(target), run: () => escapeRef.current() }
+    escapeOwner.current = owner
+    const offOwner = registerStoryNavigationEscape(owner)
+    const offCommand = registerDesktopCommandTarget({
+      owner: sectionRef,
+      accepts: target => (!!target && !!sectionRef.current?.contains(target)) || storyNavigationEscapeOwner(target)?.owner === owner,
+      commands: { "storyNavigation.escape": { enabled: () => storyNavigationEscapeOwner()?.owner === owner, run: () => { const hit = storyNavigationEscapeOwner(); if (hit?.owner === owner) owner.run(hit.target) } } },
+    })
+    return () => { offOwner(); offCommand(); if (escapeOwner.current === owner) escapeOwner.current = null }
+  }, [])
   const focus = catalogEntities.find(e => e.key === navigation.targets[0].key)
   const narratives = entities.filter(e => e.kind === "narrative")
   const worldlines = entities.filter(e => e.kind === "worldline")
@@ -56,12 +107,27 @@ export function StoryTaskNavigationPanel({ pending, onSubmit, onCancel }: { pend
   const update = (patch: Partial<Draft>) => setDrafts(current => ({ ...current, [task]: { ...(current[task] ?? defaultDraft(task)), ...patch } }))
   const scope = (patch: Partial<TaskScope>) => update({ scope: { ...draft!.scope, ...patch } })
   const openTask = (selected: CatalogTask) => { setPath(p => [...p, selected]); setError("") }
+  const answerText = (label: string) => `【回答问题】「${navigation.title}」接下来做什么？\n我的回答：${label}`
   const send = async (label: string, selection: StorySelection) => {
     if (guard.current) return
     guard.current = true; setBusy(true); setError("")
-    try { await onSubmit(`【回答问题】「${navigation.title}」接下来做什么？\n我的回答：${label}`.slice(0, 4000), selection) }
+    try { await onSubmit(answerText(label).slice(0, CHAT_MESSAGE_MAX), selection) }
     catch (e) { setError(e instanceof Error ? e.message : "提交失败，草稿已保留") }
     finally { guard.current = false; setBusy(false) }
+  }
+  /** 「告诉 AI 怎么改」提交：校验通过才发出并返回 true（计入修改意见历史）。载荷走目录 revise 任务，不认可当前版。 */
+  const submitRevision = (text: string) => {
+    setReviseError("")
+    if (guard.current || busy) return false
+    const requirements = meaningfulRequirements("revise", text)
+    if (!requirements) { setReviseError("请写下要修改的地方"); return false }
+    if (!hasSelectedModel(useChatStore.getState().modelChoice.modelId, queryClient.getQueryData<ModelsResponse>(["chat-models"]))) { setReviseError("请先选择可用模型"); return false }
+    const titles = revisePicked.map(key => revisable.find(t => t.key === key)?.title ?? key)
+    const label = `按意见修改（${titles.join("、")}）\n${requirements}`
+    const overhead = answerText(label).length - requirements.length
+    if (overhead + requirements.length > CHAT_MESSAGE_MAX) { setReviseError(`修改意见过长：当前 ${requirements.length} 字，最多 ${CHAT_MESSAGE_MAX - overhead} 字`); return false }
+    void send(label, { kind: "catalog", taskId: "revise", scope: { targetKeys: revisePicked, sourceKeys: [] }, requirements })
+    return true
   }
   const refresh = async () => {
     const interaction = pending.interaction
@@ -91,14 +157,17 @@ export function StoryTaskNavigationPanel({ pending, onSubmit, onCancel }: { pend
     const names = [...draft.scope.targetKeys, ...draft.scope.sourceKeys].map(key => entities.find(e => e.key === key)?.title).filter(Boolean)
     void send(`${label}${names.length ? `（${names.join("、")}）` : ""}\n${draft.text}`, { kind: "catalog", taskId: task, scope: draft.scope, requirements: draft.text })
   }
-  return <section data-testid="story-task-navigation" aria-label="创作下一步" className="mx-auto max-h-[min(80dvh,820px)] w-full max-w-[960px] overflow-auto rounded-composer border border-(--chat-line-strong) bg-chat-surface text-foreground">
+  return <section ref={sectionRef} data-testid="story-task-navigation" aria-label="创作下一步" className="mx-auto max-h-[min(80dvh,820px)] w-full max-w-[960px] overflow-auto rounded-composer border border-(--chat-line-strong) bg-chat-surface text-foreground">
     <header className="flex items-center gap-2 border-b border-border px-3.5 py-2.5"><MessageCircleQuestion className="size-4 shrink-0 text-primary" /><span className="flex-1 text-[12.5px] font-medium">{navigation.accepted ? "接下来做什么？" : "这一版如何继续？"}</span><ModelPicker /></header>
     <div className="space-y-1 border-b border-border p-3.5 text-xs"><div className="text-[11px] text-muted-foreground">当前内容</div><strong>{navigation.title}</strong><span className="ml-2 text-muted-foreground">{navigation.accepted ? "已认可当前版" : navigation.score !== null ? `${navigation.score} 分 · 合格线 ${navigation.threshold} 分` : navigation.structureChecked ? "结构检查通过 · 未做 AI 质量评分" : "当前版本待核对"}</span><p className="text-muted-foreground">{navigation.accepted ? "选择一项继续，当前版无需重复认可。" : "“认可并…”仅接受此处当前版本，并开始所写任务。"}</p></div>
     {pending.costEstimate && <p className="border-b border-border px-3.5 py-2 text-xs text-muted-foreground">本章正文预计消耗 {formatCostEstimate(pending.costEstimate)} 墨滴</p>}
     {home ? <>
       <div className="p-2" aria-label="推荐任务">{navigation.choices.map((choice, index) => <button key={choice.id} disabled={busy} type="button" className={`flex min-h-14 w-full items-start gap-2 rounded-md p-2 text-left hover:bg-accent disabled:opacity-50 ${index === 0 ? "bg-muted/40" : ""}`} onClick={() => void send(choice.label, { kind: "choice", choiceId: choice.id! })}><span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] text-muted-foreground">{String.fromCharCode(65 + index)}</span><span className="min-w-0 flex-1"><span className="text-[13px] font-medium">{choice.label}</span><small className="mt-1 block text-xs text-muted-foreground">{choice.description}</small></span><ChevronRight className="mt-1 size-3 shrink-0" /></button>)}{!navigation.choices.length && <p className="p-2 text-xs text-muted-foreground">当前没有已确认的待办，可选择其他任务。</p>}</div>
+      {revisable.length > 0 && <div className="px-2 pb-2"><RevisionComposer novelId={novelId} targets={revisable} picked={revisePicked} onPick={targetKeys => setRevise({ targetKeys })}
+        text={reviseText} onText={text => { setRevise({ text }); if (reviseError) setReviseError("") }} open={reviseOpen} onOpenChange={setReviseOpen} busy={busy} error={reviseError}
+        onSubmit={submitRevision} hint={reviseHint} mentionOpenRef={reviseMention} entryRef={reviseEntry} /></div>}
       <details className="px-3.5 pb-3 text-xs text-muted-foreground"><summary className="cursor-pointer">已核对进度 · {navigation.verifiedProgress?.length ?? 0} 项依据</summary><ul className="mt-2 space-y-1">{navigation.verifiedProgress?.map((line, i) => <li key={i}>{line}</li>)}</ul></details>
-      <div className="flex gap-4 border-t border-border px-3.5 py-2 text-xs"><button disabled={busy} onClick={() => openTask("revise")}>修改要求</button><button disabled={busy} onClick={() => setPath(["catalog"])}>其他任务 +</button><button disabled={busy} className="ml-auto text-muted-foreground" onClick={refresh}>重新核对</button></div>
+      <div className="flex gap-4 border-t border-border px-3.5 py-2 text-xs"><button disabled={busy} onClick={() => setPath(["catalog"])}>其他任务 +</button><button disabled={busy} className="ml-auto text-muted-foreground" onClick={refresh}>重新核对</button></div>
     </> : <div className="border-b border-border px-3.5 py-2"><button disabled={busy} className="flex items-center gap-1 text-xs" onClick={back}><ArrowLeft className="size-3.5" />返回</button></div>}
     {atCatalog && <div className="max-h-[340px] overflow-auto p-2" aria-label="其他任务目录"><h3 className="px-2 py-1 text-xs font-medium">选择其他方向</h3><p className="px-2 py-1 text-[11px] text-muted-foreground">可主动拓展新的内容，选择后填写具体范围。</p>{catalog.map((entry, index) => <div key={entry.task}>{index === 0 || catalog[index - 1].group !== entry.group ? <p className="mb-1 mt-3 pl-9 text-[11px] text-muted-foreground">{entry.group}</p> : null}<button disabled={busy} className="flex min-h-12 w-full items-center gap-2 rounded-md p-2 text-left text-[13px] hover:bg-accent" onClick={() => openTask(entry.task)}><span className="flex size-5 items-center justify-center rounded-full border text-[11px] text-muted-foreground">{String.fromCharCode(68 + index)}</span><span className="flex-1">{entry.label}</span><ChevronRight className="size-3" /></button></div>)}</div>}
     {task && draft && <div className="space-y-4 p-3.5" aria-label={TASK_CATALOG.find(t => t.task === task)?.label}>

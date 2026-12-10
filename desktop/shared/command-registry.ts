@@ -12,7 +12,9 @@ export function platformCommands(platform: DesktopPlatform): DesktopCommand[] {
     // docs/599 §12.3: worldline.escape and ai.stop share Escape; enabled() keeps them apart at run time (worldline-escape.ts).
     // docs/612 §4.7: the selection AI request box and the chat composer share the composer scope; contexts keep their keys apart.
     const contexts:Record<string,boolean>|undefined=command.id.startsWith("ai.mention")&&command.id!=="ai.mention" ? {mention:true}
-      : command.id==="ai.stop" ? {mention:false,worldlineEdit:false,selectionAi:false} : command.id==="worldline.escape" ? {worldlineEdit:true}
+      : command.id==="ai.stop" ? {mention:false,worldlineEdit:false,selectionAi:false,storyNavigation:false} : command.id==="worldline.escape" ? {worldlineEdit:true}
+      // docs/629 §3.4: the story navigation panel owns Escape while focus is inside it (story-navigation-escape.ts).
+      : command.id==="storyNavigation.escape" ? {storyNavigation:true,mention:false,worldlineEdit:false,selectionAi:false}
       : ["ai.send","ai.newline"].includes(command.id) ? {mention:false,selectionAi:false} : ["ai.historyPrev","ai.historyNext"].includes(command.id) ? {selectionAi:false}
       : ["selectionAi.run","selectionAi.pickPrev","selectionAi.pickNext"].includes(command.id) ? {selectionAi:true,mention:false}
       : command.id==="selectionAi.escape" ? {selectionAi:true,worldlineEdit:false}

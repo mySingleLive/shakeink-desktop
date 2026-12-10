@@ -1,0 +1,47 @@
+{
+  "format": "shakeink-settings",
+  "version": 1,
+  "exportedAt": "2026-12-10T12:11:59.206Z",
+  "settings": {
+    "general": {
+      "restoreSession": false
+    },
+    "user": {
+      "penName": "作者",
+      "email": ""
+    },
+    "agent": {
+      "textModelId": "0497069d-54a2-40f1-9340-33c4b399eb46",
+      "mode": "standard",
+      "thinking": "default",
+      "reviewModelId": "0497069d-54a2-40f1-9340-33c4b399eb46",
+      "imageModelId": null
+    },
+    "appearance": {
+      "theme": "ink",
+      "uiFont": "system",
+      "uiFontSize": 14,
+      "zoom": 1,
+      "bodyFont": "serif",
+      "bodyFontSize": 16,
+      "lineHeight": 1.8,
+      "lineNumbers": false,
+      "wordWrap": false
+    },
+    "shortcuts": {
+      "darwin": {},
+      "win32": {},
+      "linux": {}
+    }
+  },
+  "modelReferences": [
+    {
+      "id": "0497069d-54a2-40f1-9340-33c4b399eb46",
+      "name": "DeepSeek-V4.1-Flash",
+      "provider": "deepseek",
+      "protocol": "openai",
+      "modelId": "deepseek-flash",
+      "kind": "TEXT"
+    }
+  ]
+}

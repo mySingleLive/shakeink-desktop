@@ -44,9 +44,11 @@ export async function prepareStoryTask(scope: StoryScope, keys: string[], review
   let graph = await readStoryArtifacts(scope)
   const execution = currentChatExecution()
   const receipts = execution && review ? await prisma.chatToolExecution.findMany({ where: { turnId: execution.turnId, status: "succeeded" }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }) : []
+  let reviseScope: string[] | undefined
   if (execution && review) {
     const turn = await prisma.chatTurn.findUniqueOrThrow({ where: { id: execution.turnId } })
     const action = turn.action as ChatAction | null
+    if (action?.kind === "storyTask" && action.task === "revise" && action.scope?.targetKeys.length) reviseScope = action.scope.targetKeys
     if (action?.kind === "storyTask" && !["discuss", "choose"].includes(action.task)) {
       const materials = materialTaskReadiness(action, receipts, graph.volumes.flatMap(volume => volume.chapters))
       if (materials?.missing.length) throw new ContentError("STORY_TASK_INCOMPLETE", materialTaskReadinessMessage(materials.missing), 409)
@@ -65,7 +67,17 @@ export async function prepareStoryTask(scope: StoryScope, keys: string[], review
   // 所有目标先校验，防止先写入第一个检查点、再因后续非法key留下未知部分提交。
   let workflow = await getStoryWorkflow(scope)
   if (!workflow) workflow = await updateStoryWorkflow(scope, { expectedVersion: 0 })
-  if (review) for (const key of unique) {
+  // docs/629：修改范围内未改的对象仍属于「这一版」，留在面板里继续可认可（按作者圈定的顺序）。
+  // 只在收尾路径合并：显式单产物认可（useReceiptTargets=false）不得扩大为整批。
+  // 未改对象的检查点仍有效就沿用；缺失或因关联变化而过期的一并重检，否则整版无法认可/继续改进。
+  let reviewKeys = unique
+  if (reviseScope && useReceiptTargets) {
+    const scoped = reviseScope.filter(key => graph.artifacts.some(a => a.key === key))
+    const stale = scoped.filter(key => !unique.includes(key) && workflow!.checkpoints[key]?.hash !== storyEvidenceHash(key, graph))
+    reviewKeys = [...unique, ...stale]
+    unique = [...new Set([...scoped, ...unique])].slice(0, 20)
+  }
+  if (review) for (const key of reviewKeys) {
     if (FAST_MATERIAL_KINDS.has(graph.artifacts.find(a => a.key === key)?.kind ?? "")) await checkStoryMaterialStructure(scope, key)
     else await reviewStoryCheckpoint(scope, key)
   }
@@ -213,7 +225,8 @@ export function validateTaskScope(task: string, scope: TaskScope, entities: Navi
   const find = (key: string) => entities.find(e => e.key === key)
   const invalid = () => { throw new ContentError("STORY_SCOPE_INVALID", "任务范围无效或对象已不属于当前作品", 400) }
   for (const key of [...scope.targetKeys, ...scope.sourceKeys, ...[scope.worldKey, scope.volumeKey].filter((x): x is string => !!x)]) if (!find(key)) invalid()
-  if (scope.targetKeys.length > 1) invalid()
+  // docs/629：「告诉 AI 怎么改」可一次圈定这一版的多个产物，其余任务仍只允许一个目标。
+  if (task !== "revise" && scope.targetKeys.length > 1) invalid()
   if (scope.worldKey && find(scope.worldKey)?.kind !== "world") invalid()
   if (scope.volumeKey && find(scope.volumeKey)?.kind !== "volume") invalid()
   if (scope.category && !(WORLD_SETTING_TYPES as readonly string[]).includes(scope.category)) invalid()
@@ -229,7 +242,7 @@ export function validateTaskScope(task: string, scope: TaskScope, entities: Navi
     } else if (scope.stageIds?.length) invalid()
     if (target?.stages?.length && scope.arcMode !== "append" && scope.arcMode !== "replace") invalid()
   } else if (scope.stageIds || scope.arcMode) invalid()
-  if (task === "revise" && scope.targetKeys.length !== 1) invalid()
+  if (task === "revise" && (scope.targetKeys.length < 1 || scope.targetKeys.length > 20 || new Set(scope.targetKeys).size !== scope.targetKeys.length)) invalid()
   if (!["arc", "revise", "custom"].includes(task) && scope.targetKeys.length) invalid()
   if (scope.boardType) invalid() // 故事板退役后不再接受 boardType 范围
   // 卷章大纲 = 为主叙事线分配卷章与字数：须已有主叙事线的实际讲述卡片

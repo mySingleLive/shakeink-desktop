@@ -200,7 +200,8 @@ const KNOWN_GENRES = new Set(genresForChannel("不限"))
  * 可识别的值直接采用；作者写了但无法识别、或缺失的频道/篇幅/题材记入 pending，交给 AI 分析或询问作者。
  * 段外的字段行属于模板正文，不参与定位。
  */
-export function positionFromDraft(draft: string): NovelPosition {
+/** known.genres：本地自定义题材，命中时按已知题材处理，不记待确认。每次调用新建集合，不改模块级常量。 */
+export function positionFromDraft(draft: string, known?: { genres?: readonly string[] }): NovelPosition {
   const lines = draft.replaceAll("\r\n", "\n").split("\n")
   const start = lines.findIndex(isHeader)
   const pending = new Map<PositionPendingField, string>()
@@ -226,10 +227,11 @@ export function positionFromDraft(draft: string): NovelPosition {
   const lengthRaw = fields.get("篇幅")
   const length = lengthRaw === undefined ? null : normalizeLength(lengthRaw)
   if (length !== null) p.length = length; else pending.set("length", clip(lengthRaw ?? inline))
+  const knownGenres = known?.genres?.length ? new Set([...KNOWN_GENRES, ...known.genres]) : KNOWN_GENRES
   const genreRaw = fields.get("题材")
   if (genreRaw === undefined) pending.set("genre", clip(inline))
   else if (GENRE_ANY.has(stripNote(genreRaw))) p.genre = "全部"
-  else if (KNOWN_GENRES.has(stripNote(genreRaw))) p.genre = stripNote(genreRaw)
+  else if (knownGenres.has(stripNote(genreRaw))) p.genre = stripNote(genreRaw)
   else { if (genreRaw.length <= 50) p.genre = genreRaw; pending.set("genre", clip(genreRaw)) }
   const dropped: string[] = []
   for (const group of POSITION_TAG_GROUPS) for (const raw of tagRaw[group]) for (const tag of raw.split(/[、,，/／]/).map(t => t.trim()).filter(Boolean)) {
@@ -247,6 +249,6 @@ function withPending(p: NovelPosition, pending: Map<PositionPendingField, string
 }
 
 /** 普通延迟建书不额外锁定默认值；向导删除定位段则三项交给 AI 分析。 */
-export function positionForCreation(draft: string, fromWizard: boolean): NovelPosition | undefined {
-  return fromWizard || draft.split(/\r?\n/).some(line => WIZARD_HEADER.test(line.trim())) ? positionFromDraft(draft) : undefined
+export function positionForCreation(draft: string, fromWizard: boolean, known?: { genres?: readonly string[] }): NovelPosition | undefined {
+  return fromWizard || draft.split(/\r?\n/).some(line => WIZARD_HEADER.test(line.trim())) ? positionFromDraft(draft, known) : undefined
 }

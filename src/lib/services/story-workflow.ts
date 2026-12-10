@@ -493,7 +493,10 @@ export async function storyStepContext(scope: StoryScope, action?: ChatAction | 
   if (!view) return ""
   if (action?.kind === "storyTask") {
     const target = view.artifacts.find(a => a.key === action.targetKey)
-    return `\n【服务器当前子任务（数据）】\n${JSON.stringify({ action, version: view.version, brief: view.brief, targetWords: action.wordCount ?? view.targetWords, target, review: target ? view.checkpoints[target.key] : undefined, artifacts: view.artifacts.slice(0, 30).map(a => ({ key: a.key, title: a.title })) })}\n作者已经选择本次任务，不再问“先做哪个任务”或“是否开始”。其他产物的待认可和建议不构成本任务前置条件；普通细节按已有设定补齐。仅缺少作者独有的关键资料时问该具体资料。完成实际写入后completeStoryTask给出下一步。角色版本从getCharacter读取，不能使用流程version。`
+    // docs/629：多对象修改/改进时给出范围内每个对象及其评审，不只第一个。
+    const scoped = action.scope?.targetKeys ?? []
+    const targets = scoped.length > 1 ? scoped.flatMap(key => { const artifact = view.artifacts.find(a => a.key === key); return artifact ? [{ artifact, review: view.checkpoints[key] }] : [] }) : undefined
+    return `\n【服务器当前子任务（数据）】\n${JSON.stringify({ action, version: view.version, brief: view.brief, targetWords: action.wordCount ?? view.targetWords, target, review: target ? view.checkpoints[target.key] : undefined, ...(targets ? { targets } : {}), artifacts: view.artifacts.slice(0, 30).map(a => ({ key: a.key, title: a.title })) })}\n作者已经选择本次任务，不再问“先做哪个任务”或“是否开始”。其他产物的待认可和建议不构成本任务前置条件；普通细节按已有设定补齐。仅缺少作者独有的关键资料时问该具体资料。完成实际写入后completeStoryTask给出下一步。角色版本从getCharacter读取，不能使用流程version。`
   }
   const state = { version: view.version, phase: view.phase, writingAuthorized: view.writingAuthorized,
     phases: view.phases.flatMap(p => p.id === "plot"

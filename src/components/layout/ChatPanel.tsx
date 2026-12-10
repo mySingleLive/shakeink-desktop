@@ -4,12 +4,14 @@ import { useSceneUiStore } from "@/stores/scene-ui"
 import { parseSceneIdentity } from "@/lib/scene-context"
 import { splitMentionToken } from "@/lib/mention-token"
 import { positionForCreation } from "@/lib/creation-wizard/position"
+import { useCreationTagsStore } from "@/stores/creation-tags"
 import { useDesktopCommands } from "@/lib/desktop/use-command-target"
 import { worldlineEscapeOwner } from "@/lib/desktop/worldline-escape"
 import { selectionAiEscapeOwner } from "@/lib/desktop/selection-ai-escape"
 import { useDesktopStore } from "@/stores/desktop"
 import { ComposerHistory } from "@/lib/desktop/composer-history"
 import {composerBindingHint} from "@/lib/desktop/composer-shortcuts"
+import {storyNavigationEscapeOwner} from "@/lib/desktop/story-navigation-escape"
 import {shortcutNamespace} from "@desktop/core/shortcuts"
 import {desktopCommandCatalog} from "@/lib/desktop/command-runtime"
 import {consumeDesktopComposerPaste} from "@/lib/desktop/native-text-edits"
@@ -143,6 +145,8 @@ import {
   deleteDraftSelection,
   insertTextAtCaret,
   renderDraftIntoEditor,
+  getMentionAtCaret,
+  filterMentionGroups,
   type ChipData,
 } from "@/components/chat/composer-editor"
 import { hasChipDrag, readChipDrag } from "@/components/chat/chip-drag"
@@ -205,24 +209,6 @@ function usePreserveAnchor() {
     anchorRef.current = { el, top: el.getBoundingClientRect().top }
     toggle()
   }
-}
-
-/**
- * 光标前的 @ 提及片段：@ 与光标之间不含空白/@ 即视为正在输入提及 →
- * 返回 { start: @ 的下标, query: @ 后已输入的过滤词 }，否则 null。
- * （中文行文不习惯在 @ 前加空格，故不要求前置空白；代价是邮箱等场景会误触发，
- * 创作对话场景可接受。）
- */
-function getMentionAtCaret(
-  text: string,
-  caret: number
-): { start: number; query: string } | null {
-  const before = text.slice(0, caret)
-  const at = before.lastIndexOf("@")
-  if (at < 0) return null
-  const query = before.slice(at + 1)
-  if (/[\s@]/.test(query)) return null
-  return { start: at, query }
 }
 
 /** 用户消息：列内右侧胶囊气泡（实体名同样渲染为可点芯片；先转义再芯片化）。
@@ -1091,21 +1077,7 @@ export function ChatPanel({
   const mentionDismissedRef = useRef<{ start: number; query: string } | null>(null)
 
   /** 按 @ 后已输入字符过滤候选（分组内无命中则整组隐藏） */
-  const filteredMentionGroups = useMemo(() => {
-    if (!mention) return []
-    const q = mention.query.toLowerCase()
-    return mentionGroups
-      .map((g) => ({
-        ...g,
-        items: g.items.filter(
-          (it) =>
-            it.name.toLowerCase().includes(q) ||
-            it.insertText.toLowerCase().includes(q) ||
-            (it.kind === "scene" && it.detail?.replace(/\s+/g, "").toLowerCase().includes(q.replace(/\s+/g, "")))
-        ),
-      }))
-      .filter((g) => g.items.length > 0)
-  }, [mention, mentionGroups])
+  const filteredMentionGroups = useMemo(() => mention ? filterMentionGroups(mentionGroups, mention.query) : [], [mention, mentionGroups])
   /** 跨组扁平化的候选列表（键盘导航的下标空间） */
   const flatMentionItems = useMemo(
     () => filteredMentionGroups.flatMap((g) => g.items),
@@ -1300,7 +1272,8 @@ export function ChatPanel({
     try {
       if (before.pendingNovelTitle && !novelId) {
         // 发送前解析最终可见草稿，避免编辑或删除定位后使用向导旧快照。
-        const position = positionForCreation(text, !!before.pendingNovelPosition)
+        // docs/628：本地自定义题材按已知题材处理（含在途添加），不记待确认。
+        const position = positionForCreation(text, !!before.pendingNovelPosition, { genres: useCreationTagsStore.getState().custom.genres })
         const requestId = before.novelCreationRequestId ?? crypto.randomUUID()
         const title = creationTitle(before.pendingNovelTitle, before.pendingNovelTitleResolved, queryClient.getQueryData<NovelList<NovelSummaryItem>>(["novels"])?.novels ?? novels ?? [])
         useChatStore.setState({ creatingNovel: true, pendingNovelPosition: position ?? null, novelCreationRequestId: requestId, draft: text, pendingNovelTitle: title, pendingNovelTitleResolved: true })
@@ -1710,11 +1683,12 @@ export function ChatPanel({
     const selection=window.getSelection(),range=document.createRange();range.selectNodeContents(element);range.collapse(false);selection?.removeAllRanges();selection?.addRange(range)
   }
   useDesktopCommands({
-    "composer.focus":()=>{useChatStore.getState().requestChatFocus();textareaRef.current?.scrollIntoView({block:"nearest"});textareaRef.current?.focus()},
+    "composer.focus":()=>{useChatStore.getState().requestChatFocus();if(!textareaRef.current){document.querySelector<HTMLElement>("[data-revision-entry]")?.click();document.querySelector<HTMLElement>('[aria-label="修改意见"]')?.focus();return}textareaRef.current.scrollIntoView({block:"nearest"});textareaRef.current.focus()},
     "chat.search":()=>setSearchOpen(value=>!value),
     // docs/599 §12.3: an editing worldline panel owns Escape (worldline.escape); stop yields so one command runs.
     // docs/612 §4.7: an open selection AI toolbar/request box owns Escape (selectionAi.escape) the same way.
-    "ai.stop":{enabled:()=>isGenerating&&!mention&&!worldlineEscapeOwner()&&!selectionAiEscapeOwner(),run:stop},
+    // docs/629 §3.4: the story navigation panel owns Escape (storyNavigation.escape) while focus is inside it.
+    "ai.stop":{enabled:()=>isGenerating&&!mention&&!worldlineEscapeOwner()&&!selectionAiEscapeOwner()&&!storyNavigationEscapeOwner(),run:stop},
   })
   useDesktopCommands({
     "ai.send":{enabled:()=>canSend&&!mention&&hasLiveModel(),run:handleSend},
@@ -2109,6 +2083,7 @@ export function ChatPanel({
         {showAskPanel && pendingQuestion ? (
           <AskUserPanel
             pending={pendingQuestion}
+            novelId={entityNovelId}
             onSubmit={handleAnswerQuestion}
             onCancel={() => void skipQuestion()}
           />
