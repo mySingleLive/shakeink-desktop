@@ -159,7 +159,11 @@ test("RB-01/02/03: 入口、灰色图标、展开与全选", () => scenario({}, 
     return { icon: style(document.querySelector("[data-revision-entry] [data-revision-icon]")), marker: style(document.querySelector('[aria-label="推荐任务"] button span')) }
   })
   assert.deepEqual(colors.icon, colors.marker)
+  // 鼠标悬停在收起态入口（含占位文字、图标）上时为文本输入光标
+  const cursors = () => page.evaluate(() => ["[data-revision-entry]", "[data-revision-entry] span"].map(sel => getComputedStyle(document.querySelector(sel)!).cursor))
+  assert.deepEqual(await cursors(), ["text", "text"])
   await open(page)
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[aria-label="修改意见"]')!).cursor), "text")
   assert.equal(await entry(page).count(), 0)
   assert.equal(await page.locator('[data-revision-composer][data-open="true"]').count(), 1)
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "修改意见")

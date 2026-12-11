@@ -203,7 +203,7 @@ export function RevisionComposer({ novelId, targets, picked, onPick, text, onTex
   if (!open) {
     const preview = previewLine(text)
     return <button ref={entryRef} type="button" data-revision-entry aria-expanded={false} aria-controls="revision-composer" disabled={busy}
-      className="mt-1 flex w-full items-center gap-2 rounded-composer border border-(--chat-line-strong) bg-chat-surface px-3 py-2.5 text-left text-[13px] text-muted-foreground transition-colors hover:border-ring disabled:opacity-50"
+      className="mt-1 flex w-full items-center gap-2 rounded-composer border border-(--chat-line-strong) bg-chat-surface px-3 py-2.5 text-left text-[13px] text-muted-foreground transition-colors cursor-text hover:border-ring disabled:cursor-default disabled:opacity-50"
       onClick={requestOpen} onKeyDown={event => { if (event.key === " ") event.preventDefault() }} onKeyUp={event => { if (event.key === " ") requestOpen() }}>
       {icon}<span className={cn("min-w-0 flex-1 truncate", preview && "text-foreground")}>{preview || placeholder}</span>
     </button>
@@ -229,7 +229,7 @@ export function RevisionComposer({ novelId, targets, picked, onPick, text, onTex
     </div>
     <div ref={editorRef} contentEditable suppressContentEditableWarning data-text-input role="textbox" aria-multiline="true" aria-label="修改意见" aria-readonly={busy}
       aria-describedby={error ? errorId : undefined} data-placeholder={placeholder}
-      className="chat-composer-editable max-h-[240px] min-h-[64px] w-full overflow-y-auto bg-transparent px-3.5 pt-2 pb-1 text-[13.5px] leading-[1.6] wrap-break-word whitespace-pre-wrap text-foreground outline-none"
+      className="chat-composer-editable cursor-text max-h-[240px] min-h-[64px] w-full overflow-y-auto bg-transparent px-3.5 pt-2 pb-1 text-[13.5px] leading-[1.6] wrap-break-word whitespace-pre-wrap text-foreground outline-none"
       onCompositionStart={() => setComposing(true)} onCompositionEnd={() => { setComposing(false); sync() }}
       onInput={sync} onKeyUp={updateMention} onClick={updateMention}
       onCopy={event => { const value = selectedEditorText(event.currentTarget); if (value === null) return; event.clipboardData.setData("text/plain", value); event.preventDefault() }}
