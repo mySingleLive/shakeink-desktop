@@ -13,3 +13,8 @@ test("code review 625 #1: only known codes are codes; English and paths never re
   assert.deepEqual(readableDesktopError(remote("请等待工作台就绪，或完成当前关闭与维护操作")), { code: null, message: "请等待工作台就绪，或完成当前关闭与维护操作" })
   assert.deepEqual(readableDesktopError(new Error("TypeError: x is undefined")), { code: null, message: "操作未完成，请重试。" })
 })
+
+test("WD-42 the source codes of docs/631 reach the dialog with their own message", () => {
+  assert.deepEqual(readableDesktopError(remote("MIXED:一次只能拖入一个文件夹，或只拖入文件。")), { code: "MIXED", message: "一次只能拖入一个文件夹，或只拖入文件。" })
+  assert.deepEqual(readableDesktopError(remote("NOT_FILE:不是普通文件或文件夹。")), { code: "NOT_FILE", message: "不是普通文件或文件夹。" })
+})

@@ -2,32 +2,51 @@
 /**
  * docs/612 §4.5: wires the selection AI state machine into the chapter editor — toolbar/request box placement,
  * the bottom panel, replace / undo commits, Escape ownership, Cmd/Ctrl+Z undo in Monaco, comment hand-off.
+ * docs/630 §4.6: a second host type for Markdown text editors (`TextSelectionHost`, wired by LiveEditorChrome):
+ * requests go to `/api/novels/[id]/selection-ai` with `kind` and `shape`; 替换 is a source-level edit in the editable
+ * editor (no server commit, no version history); the undo bar and ⌘Z share one decision (`undoNeedsTakeover` /
+ * `undoReplacement`); the two-row card (`SelectionToolbar` with `formatRow`), the table card's AI row (`aiRowFor`),
+ * the panel in `panelHost`, and the live Escape stack. The chapter host behaves as before (`ChapterSelectionHost`).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import { toast } from "sonner"
 import type { editor as MonacoEditor } from "monaco-editor"
 import { useChatStore } from "@/stores/chat"
 import { useChatModels } from "@/components/chat/use-chat-models"
 import { useDesktopCommands } from "@/lib/desktop/use-command-target"
 import { registerSelectionAiEscape } from "@/lib/desktop/selection-ai-escape"
+import { liveSelectionAiEscapeAllowed, registerLiveLayer } from "@/lib/desktop/live-escape"
 import { setMonacoUndoOverride } from "@/lib/desktop/monaco-commands"
 import { useDesktopStore } from "@/stores/desktop"
 import { desktopCommandCatalog } from "@/lib/desktop/command-runtime"
 import { bindingsFor } from "@desktop/core/shortcuts"
 import { browserTextHash } from "@/lib/text-baseline"
-import { actionInfo, applyReplacement, overLimit, toolbarPlacement, type SelectionAiAction } from "@/lib/selection-ai"
+import { actionInfo, applyReplacement, DEFAULT_PICK, overLimit, selectionContext, toolbarPlacement, type Box, type SelectionAiAction, type TextKind } from "@/lib/selection-ai"
+import { registerFloatingLayer } from "@/lib/desktop/floating-layers"
 import type { SelectionActions, SelectionAnchor } from "@/components/editor/MarkdownEditor"
 import type { SelectionCommentBridge } from "@/components/comments/selection-comment-bridge"
 import type { ContentReceipt } from "@/lib/services/content-commit"
+import { textReplacement } from "./text-replacement"
 import { SelectionToolbar } from "./SelectionToolbar"
+import type { SelectionAiRowProps } from "./SelectionAiRow"
 import { SelectionRequestBox, type RequestModel } from "./SelectionRequestBox"
 import { SelectionAiPanel, SelectionUndoBar } from "./SelectionAiPanel"
-import { postSelection, useSelectionAi, type CommitResult } from "./use-selection-ai"
+import { chapterRequest, postSelection, textRequestBody, useSelectionAi, type CommitResult } from "./use-selection-ai"
 
 const NO_MODEL = "请先在 设置 → 模型 中添加模型"
 const TOO_LONG = "选中文字超过 1 万字，请缩小范围"
+const CHANGED = "选中原文已改动，无法直接替换"
+const MISMATCH = "结果的行列与所选单元格不一致，无法替换"
+const TABLE_MISMATCH = "结果不是与原表同列数的完整表格，无法替换"
+const EDITED = "替换后内容已改动，请用撤销键逐步撤销"
+const BUSY = "正在处理当前 AI 修改，请先完成或放弃"
+/** docs/641: the app's own bounds (the renderer viewport) — the only thing that clamps a toolbar wider than its pane. */
+const appBounds = (): Box => ({ left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight })
 
-export interface SelectionAiHost {
+/** The chapter content panel (docs/612): server commits, version history. */
+export interface ChapterSelectionHost {
+  kind?: "chapter"
   novelId: string
   chapterId: string
   /** Whole-chapter generation or another blocking state. */
@@ -45,8 +64,43 @@ export interface SelectionAiHost {
   onHistory(versions: number[]): void
 }
 
-export function useSelectionAiLayer(host: SelectionAiHost) {
+/** docs/630 §4.6: a Markdown text editor (world description, settings, foreshadows, planning, prose). */
+export interface TextSelectionHost {
+  kind: "text"
+  novelId: string
+  textKind: TextKind
+  disabled: boolean
+  /** Current source of the editable editor (CRLF kept). */
+  liveText(): string
+  /** Changes on every edit (the text itself serves). */
+  revision(): string | number
+  /** Source-level replacement in the editable editor as one undoable edit; false when no editor can take it. */
+  applyReplacement(range: { start: number; end: number }, text: string): boolean
+  /** Whether an undo arriving at `receiver` must be taken over (it is not the edit's own editor, or not its top). */
+  undoNeedsTakeover(receiver: "live" | "monaco"): boolean
+  /** Undoes the last replacement (native undo when still on top, else the source-level reverse). */
+  undoReplacement(): "ok" | "changed"
+}
+
+export type SelectionHost = ChapterSelectionHost | TextSelectionHost
+
+export interface SelectionLayerOptions {
+  /** The editor root (`.desktop-markdown-editor`); the classic chrome infers it from the layer's own position. */
+  root(): HTMLElement | null
+  /** Where the processing panel and the undo bar mount (inside the root, or the slot below small editors). */
+  panelHost?(): HTMLElement | null
+  /** The editor's comment bridge (openers for 添加评论); the layer receives its composer state via `onComposerChange`. */
+  bridge?: SelectionCommentBridge
+}
+
+const isText = (host: SelectionHost): host is TextSelectionHost => host.kind === "text"
+
+export { textReplacement } from "./text-replacement"
+
+export function useSelectionAiLayer(host: SelectionHost, options?: SelectionLayerOptions) {
   const hostRef = useRef(host); hostRef.current = host
+  const optionsRef = useRef(options); optionsRef.current = options
+  const text = isText(host)
   const monacoRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null)
   const decorations = useRef<MonacoEditor.IEditorDecorationsCollection | null>(null)
   /* preview-only offset tracking: shift the task range by edits outside it (Monaco decorations do this themselves) */
@@ -54,21 +108,30 @@ export function useSelectionAiLayer(host: SelectionAiHost) {
   const lastText = useRef<string | null>(null)
   const [editorEpoch, setEditorEpoch] = useState(0)
   const ai = useSelectionAi({
-    novelId: host.novelId, chapterId: host.chapterId,
-    flush: () => hostRef.current.flush(),
+    buildRequest: (task, continuation) => {
+      const h = hostRef.current
+      if (!isText(h)) return chapterRequest(h.novelId, h.chapterId, task, continuation)
+      const source = h.liveText(), r = trackedRange() ?? { start: task.start, end: task.end }, context = selectionContext(source, r.start, r.end), t = task.target
+      return { url: `/api/novels/${h.novelId}/selection-ai`, body: textRequestBody({ kind: h.textKind, shape: t?.type ?? "text", action: task.action,
+        quote: t?.type === "cells" ? t.rows : task.quote, before: context.before, after: context.after, requirement: task.requirement, modelId: task.modelId, effort: task.effort }, continuation) }
+    },
+    flush: () => { const h = hostRef.current; return isText(h) ? Promise.resolve({ version: 0, content: h.liveText() }) : h.flush() },
     liveText: () => hostRef.current.liveText(),
     trackedRange: () => trackedRange(),
-    hash: browserTextHash,
+    hash: content => isText(hostRef.current) ? Promise.resolve("") : browserTextHash(content),
   })
   const { state } = ai
-  const [composers, setComposers] = useState({ edit: false, preview: false })
-  const composerOpen = composers.edit || composers.preview
+  const [composers, setComposers] = useState({ edit: false, preview: false, live: false })
+  const composerOpen = composers.edit || composers.preview || composers.live
   const [replacing, setReplacing] = useState(false)
-  const [undoable, setUndoable] = useState<{ operationId: string; version: number; action: SelectionAiAction; revision: number } | null>(null)
+  const [undoable, setUndoable] = useState<{ operationId: string; version: number; action: SelectionAiAction; revision: number | string } | null>(null)
   const [tick, setTick] = useState(0)
   const toolbarRef = useRef<HTMLDivElement>(null), requestRef = useRef<HTMLDivElement>(null), panelRef = useRef<HTMLDivElement>(null)
+  const toolbarSize = useRef({ width: 0, height: 0 })
   const mentionOpen = useRef(false)
   const rootRef = useRef<HTMLElement | null>(null)
+  // docs/630: the text host's chrome names its root (the classic chrome infers it from the layer's position).
+  if (options) rootRef.current = options.root()
 
   /* model: default to the chat's current choice; this request only */
   const chatChoice = useChatStore(s => s.modelChoice)
@@ -136,49 +199,70 @@ export function useSelectionAiLayer(host: SelectionAiHost) {
     const keys = command ? bindingsFor(command, boot.settings.shortcuts[boot.platform] ?? {}) : []
     return keys.some(k => /^(Cmd|Ctrl)\+Z$/i.test(k))
   }
-  useEffect(() => { undoContext.current?.set(!!undoable && defaultUndoBound()) }, [undoable])
+  /* docs/630: in a text editor Monaco's ⌘Z is taken over only when the replacement is not its own top edit. */
+  const monacoTakeover = () => { const h = hostRef.current; return !isText(h) || h.undoNeedsTakeover("monaco") }
+  useEffect(() => { undoContext.current?.set(!!undoable && defaultUndoBound() && monacoTakeover()) }, [undoable, editorEpoch]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const bridge = useMemo<SelectionCommentBridge>(() => ({ openers: {}, hideSelectionButton: true,
-    onComposerChange: (view, open) => setComposers(c => c[view] === open ? c : { ...c, [view]: open }) }), [])
+  const onComposerChange = useCallback((view: "edit" | "preview" | "live", open: boolean) => setComposers(c => c[view] === open ? c : { ...c, [view]: open }), [])
+  const ownBridge = useMemo<SelectionCommentBridge>(() => ({ openers: {}, hideSelectionButton: true, onComposerChange }), [onComposerChange])
+  const bridge = options?.bridge ?? ownBridge
 
   /* ---- actions ---- */
-  const run = useCallback((action: SelectionAiAction, requirement = "") => {
-    if (blockedReason) { toast.error(blockedReason); return }
+  const run = useCallback((action: SelectionAiAction, requirement = "", anchor?: SelectionAnchor) => {
+    const blocked = anchor ? (!hasModel || !usableModel ? NO_MODEL : overLimit(anchor.snapshot.quote) ? TOO_LONG : null) : blockedReason
+    if (blocked) { toast.error(blocked); return }
     setUndoable(null)
-    void ai.start(action, { modelId: model.modelId!, effort: model.effort }, requirement).catch(error => toast.error(error instanceof Error ? error.message : "无法开始 AI 修改"))
-  }, [ai, blockedReason, model])
+    void ai.start(action, { modelId: model.modelId!, effort: model.effort }, requirement, anchor).catch(error => toast.error(error instanceof Error ? error.message : "无法开始 AI 修改"))
+  }, [ai, blockedReason, model, hasModel, usableModel])
 
   const replacingRef = useRef(false)
   const replace = useCallback(async () => {
     const task = ai.state.task
     if (!task || replacingRef.current) return
     replacingRef.current = true; setReplacing(true)
+    const h = hostRef.current
+    if (isText(h)) {
+      // docs/630 §4.6: checked against the tracked range, then one source-level edit in the editable editor.
+      try {
+        const source = h.liveText(), range = trackedRange() ?? { start: task.start, end: task.end }
+        if (source.slice(range.start, range.end) !== task.quote) { ai.update({ phase: "conflict" }); return }
+        const replacement = textReplacement(task, ai.state.output, source)
+        if (replacement === null) return
+        // The result stays in the panel when no editor can take it (code review phase 7 suggestion 4).
+        if (!h.applyReplacement(range, replacement)) { toast.error("替换失败，请重试"); return }
+        ai.close()
+        flash(range.start, range.start + replacement.length)
+        setUndoable({ operationId: "", version: 0, action: task.action, revision: h.revision() })
+      } finally { replacingRef.current = false; setReplacing(false) }
+      return
+    }
     try {
-      await hostRef.current.flush()
+      await (hostRef.current as ChapterSelectionHost).flush()
       const text = hostRef.current.liveText()
       const range = trackedRange() ?? { start: task.start, end: task.end }
       if (text.slice(range.start, range.end) !== task.quote) { ai.update({ phase: "conflict" }); return }
-      const boundary = hostRef.current.beforeCommit()
+      const chapter = hostRef.current as ChapterSelectionHost
+      const boundary = chapter.beforeCommit()
       const replacement = ai.replacementText()
       const operationId = crypto.randomUUID()
       let result: CommitResult
       try {
-        result = await postSelection<CommitResult>(`/api/novels/${task && hostRef.current.novelId}/chapters/${hostRef.current.chapterId}/selection-ai/commit`, {
+        result = await postSelection<CommitResult>(`/api/novels/${task && chapter.novelId}/chapters/${chapter.chapterId}/selection-ai/commit`, {
           action: task.action, start: range.start, end: range.end, quote: task.quote, replacement,
           expectedVersion: boundary.expectedVersion, expectedContentHash: await browserTextHash(text), operationId })
       } catch (error) {
         const code = (error as { code?: string }).code
-        if (code === "SELECTION_CHANGED" || code === "VERSION_CONFLICT" || code === "CONTENT_HASH_CONFLICT") { if (ai.state.task) ai.update({ phase: "conflict" }); hostRef.current.commitFailed(); return }
-        hostRef.current.commitFailed(); throw error
+        if (code === "SELECTION_CHANGED" || code === "VERSION_CONFLICT" || code === "CONTENT_HASH_CONFLICT") { if (ai.state.task) ai.update({ phase: "conflict" }); chapter.commitFailed(); return }
+        chapter.commitFailed(); throw error
       }
-      hostRef.current.applyCommit(result.receipt, result.content, boundary)
-      hostRef.current.onHistory([result.receipt.version - 1, result.receipt.version])
+      chapter.applyCommit(result.receipt, result.content, boundary)
+      chapter.onHistory([result.receipt.version - 1, result.receipt.version])
       const at = range.start, len = replacement.length
       ai.close()
       // flash the new text once and bring it into view; arm undo after the receipt is applied (review N5)
       requestAnimationFrame(() => {
         flash(at, at + len)
-        setUndoable({ operationId, version: result.receipt.version, action: task.action, revision: hostRef.current.revision() })
+        setUndoable({ operationId, version: result.receipt.version, action: task.action, revision: chapter.revision() })
       })
     } catch (error) { toast.error(error instanceof Error ? error.message : "替换失败，请重试") }
     finally { replacingRef.current = false; setReplacing(false) }
@@ -188,18 +272,25 @@ export function useSelectionAiLayer(host: SelectionAiHost) {
     const target = undoable
     if (!target) return
     setUndoable(null)
+    const h = hostRef.current
+    if (isText(h)) {
+      // docs/630 §4.6 撤销: one decision for the bar, ⌘Z and the menu (TextSelectionHost.undoReplacement).
+      if (h.undoReplacement() === "changed") toast.error(EDITED)
+      return
+    }
+    const chapter = () => hostRef.current as ChapterSelectionHost
     let paused = false
     try {
-      await hostRef.current.flush()
-      const boundary = hostRef.current.beforeCommit(); paused = true
-      const result = await postSelection<CommitResult>(`/api/novels/${hostRef.current.novelId}/chapters/${hostRef.current.chapterId}/selection-ai/undo`, { replacementOperationId: target.operationId, expectedVersion: boundary.expectedVersion, operationId: crypto.randomUUID() })
+      await chapter().flush()
+      const boundary = chapter().beforeCommit(); paused = true
+      const result = await postSelection<CommitResult>(`/api/novels/${chapter().novelId}/chapters/${chapter().chapterId}/selection-ai/undo`, { replacementOperationId: target.operationId, expectedVersion: boundary.expectedVersion, operationId: crypto.randomUUID() })
       paused = false
-      hostRef.current.applyCommit(result.receipt, result.content, boundary)
-      hostRef.current.onHistory([result.receipt.version])
+      chapter().applyCommit(result.receipt, result.content, boundary)
+      chapter().onHistory([result.receipt.version])
       toast.success("已撤销")
     } catch (error) {
       // Resume only the pause this undo took; a pause owned by a conflict or comparison stays (code review 2).
-      if (paused) hostRef.current.commitFailed()
+      if (paused) chapter().commitFailed()
       toast.error(error instanceof Error ? error.message : "撤销失败")
     }
   }, [undoable])
@@ -248,10 +339,17 @@ export function useSelectionAiLayer(host: SelectionAiHost) {
   /* ---- Escape owner (plan §4.7) ---- */
   const escapeLayer = useCallback(() => {
     const s = ai.state
-    if (s.phase === "ask") { const anchor = s.anchor; ai.update({ phase: "toolbar" }); anchor?.reselect(); return }
+    if (s.phase === "ask") {
+      const anchor = s.anchor
+      // docs/630: a request box opened from the table card goes back to the table, not to a text card.
+      if (anchor?.target && anchor.target.type !== "text") { ai.close(); anchor.reselect(); return }
+      ai.update({ phase: "toolbar" }); anchor?.reselect(); return
+    }
     if (s.phase === "toolbar") {
       ai.close()
       if (s.anchor?.view === "edit") { const editor = monacoRef.current, sel = editor?.getSelection(); if (editor && sel) editor.setPosition(sel.getEndPosition()) }
+      // docs/630 §4.6: the live preview collapses its own selection to the end; the DOM selection is not removed.
+      else if (s.anchor?.view === "live") s.anchor.collapse?.()
       else window.getSelection()?.removeAllRanges()
     }
   }, [ai])
@@ -263,7 +361,13 @@ export function useSelectionAiLayer(host: SelectionAiHost) {
       run: () => escapeLayer(),
     })
   }, [state.phase, escapeLayer])
-  useDesktopCommands({ "selectionAi.escape": { enabled: () => (ai.state.phase === "toolbar" || ai.state.phase === "ask") && !mentionOpen.current, run: escapeLayer } }, rootRef as React.RefObject<HTMLElement | null>)
+  /* docs/630 §4.9: in a live editor the card is a layer of the live Escape stack, below the link row and the menus;
+     selectionAi.escape runs only while it is the top layer (liveEditor.escape owns the press otherwise). */
+  useEffect(() => {
+    if (!text || (state.phase !== "toolbar" && state.phase !== "ask")) return
+    return registerLiveLayer({ kind: "selection-ai", element: () => rootRef.current, active: () => true, close: () => escapeLayer() })
+  }, [text, state.phase, escapeLayer])
+  useDesktopCommands({ "selectionAi.escape": { enabled: () => (ai.state.phase === "toolbar" || ai.state.phase === "ask") && !mentionOpen.current && liveSelectionAiEscapeAllowed(), run: escapeLayer } }, rootRef as React.RefObject<HTMLElement | null>)
 
   /* ---- Monaco: undo right after a replacement undoes it on the server (plan §4.5, review N4) ----
    * - text.undo (any binding the author chose) and the native 编辑 → 撤销 menu go through the desktop Monaco command
@@ -279,9 +383,9 @@ export function useSelectionAiLayer(host: SelectionAiHost) {
     monacoRef.current = instance
     if (previous !== instance) setEditorEpoch(n => n + 1) // decorations follow the live editor (view switches)
     if (!instance) { undoContext.current = null; return }
-    setMonacoUndoOverride(instance, () => undoArmed.current ? () => { void undoRef.current() } : null)
+    setMonacoUndoOverride(instance, () => undoArmed.current && monacoTakeover() ? () => { void undoRef.current() } : null)
     const cached = contextKeys.current.get(instance)
-    if (cached) { undoContext.current = cached; cached.set(undoArmed.current && defaultUndoBound()); return } // code review 5
+    if (cached) { undoContext.current = cached; cached.set(undoArmed.current && defaultUndoBound() && monacoTakeover()); return } // code review 5
     const key = instance.createContextKey("selectionAiUndoable", false)
     contextKeys.current.set(instance, key); undoContext.current = key
     void import("monaco-editor").then(monaco => {
@@ -293,44 +397,93 @@ export function useSelectionAiLayer(host: SelectionAiHost) {
   /* ---- placement ---- */
   const [, force] = useState(0)
   const onViewportChange = useCallback(() => force(n => n + 1), [])
-  const panelHost = (el: HTMLElement | null) => { rootRef.current = el?.closest(".desktop-markdown-editor") as HTMLElement | null }
-  const place = (anchor: SelectionAnchor, size: { width: number; height: number }, allowScroll = false) => {
+  const panelHost = (el: HTMLElement | null) => { rootRef.current = optionsRef.current ? optionsRef.current.root() : el?.closest(".desktop-markdown-editor") as HTMLElement | null }
+  /** docs/630 v13: the card under text selected in a table cell is left-aligned with the text. */
+  const cellLeft = (anchor: SelectionAnchor) => anchor.target?.type === "text" && anchor.target.cell ? anchor.rects()[0]?.left : undefined
+  /** The request box stays inside the editor root (root-relative coordinates; unchanged by docs/641). */
+  const placeInRoot = (anchor: SelectionAnchor, size: { width: number; height: number }, allowScroll = false) => {
     const root = rootRef.current?.getBoundingClientRect(), view = anchor.viewport()
     if (!root || !view) return { display: "none" } as React.CSSProperties
     const once = allowScroll && scrolledFor.current !== anchor
-    const p = toolbarPlacement(anchor.rects(), view, size, { allowScroll: once })
+    const p = toolbarPlacement(anchor.rects(), view, size, { allowScroll: once, align: cellLeft(anchor) })
     if (once && requestRef.current) scrolledFor.current = anchor
     if (p.scrollBy) { anchor.scrollBy(p.scrollBy); requestAnimationFrame(onViewportChange) }
     return { top: p.top - root.top, left: p.left - root.left, visibility: p.hidden ? "hidden" : "visible" } as React.CSSProperties
   }
+  /**
+   * docs/641: the toolbar is a floating layer (viewport coordinates). It keeps its natural width; when the pane is
+   * narrower than the toolbar only the app bounds clamp it, so it leaves the editor instead of being squeezed. An
+   * editor that is not shown (an inactive content tab) gets no toolbar at all.
+   */
+  const placeFloat = (anchor: SelectionAnchor, size: { width: number; height: number }) => {
+    const root = rootRef.current, view = anchor.viewport()
+    if (!root || !view || !root.getClientRects().length || root.closest("[hidden],[inert]") || view.right <= view.left || view.bottom <= view.top) return { display: "none" } as React.CSSProperties
+    const p = toolbarPlacement(anchor.rects(), view, size, { bounds: appBounds(), align: cellLeft(anchor) })
+    return { position: "fixed", top: p.top, left: p.left, zIndex: "var(--z-selection-float, 45)", visibility: p.hidden ? "hidden" : "visible" } as React.CSSProperties
+  }
+  /** docs/641: the floating layer's owner editor — Escape layers, command targets and the command scope resolve through it. */
+  const floatOff = useRef<(() => void) | null>(null)
+  const floatRef = useCallback((el: HTMLSpanElement | null) => {
+    floatOff.current?.(); floatOff.current = null
+    if (el) floatOff.current = registerFloatingLayer(el, () => rootRef.current)
+  }, [])
+  /* docs/641: place the toolbar from its real width (measured before the first paint) and keep it on its selection. */
+  useLayoutEffect(() => { if (state.phase === "toolbar") force(n => n + 1) }, [state.phase, state.anchor])
+  useEffect(() => {
+    if (state.phase !== "toolbar") return
+    const on = () => onViewportChange()
+    window.addEventListener("scroll", on, true); window.addEventListener("resize", on)
+    const root = rootRef.current, observer = root && typeof ResizeObserver !== "undefined" ? new ResizeObserver(on) : null
+    if (root && observer) observer.observe(root)
+    // An inactive content tab hides its panel with the `hidden` attribute: follow it without waiting for a resize.
+    const mutations = typeof MutationObserver === "undefined" ? null : new MutationObserver(on)
+    for (let el = root; mutations && el; el = el.parentElement) mutations.observe(el, { attributes: true, attributeFilter: ["hidden", "inert"] })
+    return () => { window.removeEventListener("scroll", on, true); window.removeEventListener("resize", on); observer?.disconnect(); mutations?.disconnect() }
+  }, [state.phase, onViewportChange])
   const rootWidth = rootRef.current?.getBoundingClientRect().width ?? 1200
-  const compact = rootWidth < 480
   const requestWidth = Math.min(560, rootWidth - 32)
   const requestHeight = requestRef.current?.offsetHeight ?? 380
-  const toolbarWidth = toolbarRef.current?.offsetWidth ?? (compact ? 300 : 430)
+  const format = text ? state.anchor?.format : undefined
+  /* docs/641 (code review M1): a toolbar hidden by the guard above measures 0; keep the last real measurement so the
+     card is not placed from a zero width when the editor becomes visible again without a resize. */
+  const measured = { width: toolbarRef.current?.offsetWidth ?? 0, height: toolbarRef.current?.offsetHeight ?? 0 }
+  if (measured.width && measured.height) toolbarSize.current = measured
+  const toolbarWidth = toolbarSize.current.width || 430
+  const toolbarHeight = toolbarSize.current.height || (format ? 69 : 34)
+  /* docs/630: the table card's targets (whole table, cells) have no text card; their row lives in the table card. */
+  const textAnchor = !state.anchor?.target || state.anchor.target.type === "text"
+  const replaceBlocked = text && state.task && (state.phase === "done" || state.phase === "running" || state.phase === "queued")
+    ? state.changed ? CHANGED : state.phase === "done" && textReplacement(state.task, state.output, host.liveText()) === null ? (state.task.target?.type === "table" ? TABLE_MISMATCH : MISMATCH) : null : null
+  /** Text editors: 添加评论 shows when the editor has a comment target (an opener in either view); it is enabled only
+   * where the selection's own view can open a composer (not the read-only split pane, code review phase 7 S1). */
+  const hasCommentTarget = !!(bridge.openers.live || bridge.openers.edit)
+  const portal = (node: React.ReactNode) => { const target = options?.panelHost?.(); return target ? createPortal(node, target) : node }
 
   const layer = (
     <span ref={panelHost} className="contents">
-      {state.phase === "toolbar" && state.anchor && !host.disabled && !composerOpen && (
-        <SelectionToolbar toolbarRef={toolbarRef} style={place(state.anchor, { width: toolbarWidth, height: 34 })} compact={compact} blockedReason={blockedReason}
-          canComment={!!bridge.openers[state.anchor.view]}
-          onComment={() => { const anchor = state.anchor; if (anchor && bridge.openers[anchor.view]?.(anchor.snapshot)) ai.close() }}
-          onAsk={() => ai.update({ phase: "ask" })}
-          onRun={action => run(action)} />
-      )}
+      {state.phase === "toolbar" && state.anchor && textAnchor && !host.disabled && !composerOpen && typeof document !== "undefined" && createPortal(
+        <span ref={floatRef} className="contents" data-floating-owner="">
+          <SelectionToolbar toolbarRef={toolbarRef} style={placeFloat(state.anchor, { width: toolbarWidth, height: toolbarHeight })} blockedReason={blockedReason}
+            formatRow={format} hideComment={text && !hasCommentTarget}
+            canComment={!!bridge.openers[state.anchor.view]}
+            onComment={() => { const anchor = state.anchor; if (anchor && bridge.openers[anchor.view]?.(anchor.snapshot)) ai.close() }}
+            onAsk={() => ai.update({ phase: "ask" })}
+            onRun={action => run(action)} />
+        </span>, document.body)}
       {state.phase === "ask" && state.anchor && (
         <SelectionRequestBox boxRef={requestRef} novelId={host.novelId} quote={quote} draft={state.draft} onDraft={draft => ai.update({ draft })}
           pick={state.pick} onPick={pick => ai.update({ pick })} model={model} onModel={setModel} hasModel={hasModel}
           blockedReason={blockedReason} mentionOpenRef={mentionOpen}
-          style={{ ...place(state.anchor, { width: requestWidth, height: requestHeight }, true), width: requestWidth }}
+          style={{ ...placeInRoot(state.anchor, { width: requestWidth, height: requestHeight }, true), width: requestWidth }}
           onRun={(action, requirement) => run(action, requirement)} onClose={() => ai.close()} />
       )}
-      {processing && state.task && (
-        <SelectionAiPanel panelRef={panelRef} state={state} replacing={replacing}
+      {processing && state.task && portal(
+        <SelectionAiPanel panelRef={panelRef} state={state} replacing={replacing} replaceBlocked={text ? replaceBlocked : undefined}
+          whole={text && !!state.task.target && state.task.target.type !== "text" ? { original: state.task.target.type === "cells" ? state.task.target.rows : state.task.quote } : undefined}
           onStop={ai.stop} onResume={ai.resume} onRetry={ai.retry} onDiscard={() => ai.close()} onReplace={() => void replace()}
-          onCopy={() => { const text = ai.replacementText(); void (window.desktop ? window.desktop.writeClipboardText(text) : navigator.clipboard.writeText(text)).then(() => toast.success("已复制结果"), () => toast.error("复制失败")) }} />
+          onCopy={() => { const result = ai.replacementText(); void (window.desktop ? window.desktop.writeClipboardText(result) : navigator.clipboard.writeText(result)).then(() => toast.success("已复制结果"), () => toast.error("复制失败")) }} />
       )}
-      {undoable && !processing && <SelectionUndoBar action={actionInfo(undoable.action).name} onUndo={() => void undo()} onClose={() => setUndoable(null)} />}
+      {undoable && !processing && portal(<SelectionUndoBar action={actionInfo(undoable.action).name} onUndo={() => void undo()} onClose={() => setUndoable(null)} />)}
     </span>
   )
 
@@ -347,5 +500,23 @@ export function useSelectionAiLayer(host: SelectionAiHost) {
     layer, bridge, marks, onViewportChange, onEditor,
   }
   const panelOffset = processing ? (state.phase === "done" || state.phase === "conflict" ? 314 : 214) : undoable ? 92 : 0
-  return { selectionActions, onEdited, busy: processing, panelOffset, flashRange, replaceText: applyReplacement }
+
+  /* docs/630 §4.6 / §4.7: the AI row of a table card. `anchor()` gives the table control's current target (text in a
+     cell, a cell range, the whole table) as an anchor at click time. */
+  /* While a task is processing or finished, the row can start nothing (code review phase 7 must-fix 2): the panel
+     holds that task and its result, as the text card is hidden meanwhile. */
+  const busyRef = useRef(processing); busyRef.current = processing
+  const aiRowFor = (anchor: () => SelectionAnchor | null): SelectionAiRowProps => ({
+    blockedReason: processing ? BUSY : !hasModel || !usableModel ? NO_MODEL : null, busy: processing ? BUSY : null,
+    canComment: !processing && !!bridge.openers.live, hideComment: !hasCommentTarget,
+    onComment: () => { const a = anchor(); if (a && !busyRef.current && bridge.openers.live?.(a.snapshot)) ai.close() },
+    onAsk: () => { const a = anchor(); if (a && !busyRef.current && !hostRef.current.disabled) ai.update({ phase: "ask", anchor: a, draft: "", pick: DEFAULT_PICK }) },
+    onRun: action => { const a = anchor(); if (a && !busyRef.current && !hostRef.current.disabled) run(action, "", a) },
+  })
+  /* ⌘Z / 撤销 in the live preview (setLiveUndoOverride): taken over when the replacement is not its own top edit. */
+  const liveUndoOverride = useCallback(() => {
+    const h = hostRef.current
+    return undoArmed.current && isText(h) && h.undoNeedsTakeover("live") ? () => { void undoRef.current() } : null
+  }, [])
+  return { selectionActions, onEdited, busy: processing, panelOffset, flashRange, replaceText: applyReplacement, aiRowFor, liveUndoOverride, onComposerChange }
 }

@@ -8,7 +8,7 @@ import {importChapters,importHash,importScopeHash,importSessionChapters,safeImpo
 const title=z.string().min(1).max(300).refine(value=>value===value.trim()&&value.isWellFormed()&&!/[\r\n\u0000-\u001f]/u.test(value))
 const volumeContextSchema=z.object({unitId:z.string().min(1),start:z.number().int().nonnegative(),end:z.number().int().nonnegative(),text:z.string().min(1).max(2000),candidates:z.array(title).max(16),unitIds:z.array(z.string().min(1)).max(2000).optional()}).strict().superRefine((value,ctx)=>{if(value.unitIds&&(value.unitIds.length<2||new Set(value.unitIds).size!==value.unitIds.length||value.unitIds[0]!==value.unitId))ctx.addIssue({code:'custom',message:'卷名证据来源单元无效'})})
 const metadataSchema=z.object({
- version:z.literal(1),title,headingTitle:title,relativePath:z.string().min(1).max(2000),format:z.enum(['txt','md','doc','docx','pdf','html','htm']),
+ version:z.literal(1),title,headingTitle:title,relativePath:z.string().min(1).max(2000),format:z.enum(['txt','md','doc','docx','pdf','html','htm','epub']),
  source:z.enum(['heading','filename','directory']),fileStart:z.number().int().nonnegative(),fileEnd:z.number().int().nonnegative(),fileOffset:z.number().int().nonnegative(),
  blankBefore:z.boolean(),blankAfter:z.boolean(),headingLevel:z.number().int().min(1).max(6).optional(),folderDepth:z.number().int().min(1).max(100).optional(),page:z.number().int().min(1).max(5000).optional(),forced:z.boolean(),volume:title.optional(),chapterTitle:title.optional(),volumeContext:volumeContextSchema.optional(),
 }).strict()

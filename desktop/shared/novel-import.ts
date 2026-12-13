@@ -12,7 +12,7 @@ export type ImportKind = typeof IMPORT_KINDS[number]
 export type ImportTarget = Exclude<ImportKind,'body'>
 export const IMPORT_TARGETS = IMPORT_KINDS.filter((kind):kind is ImportTarget=>kind!=='body')
 export const IMPORT_LABELS:Record<ImportKind,string>={body:'正文',outline:'大纲',theme:'主题',style:'文风',world:'世界观',character:'角色',scene:'场景',item:'物品',foreshadow:'伏笔',goldenFinger:'金手指',trope:'爽点/泪点',worldline:'世界线',narrative:'叙事线'}
-export const IMPORT_FORMATS=['txt','md','doc','docx','pdf','html','htm'] as const
+export const IMPORT_FORMATS=['txt','md','doc','docx','pdf','html','htm','epub'] as const
 export type ImportFormat=typeof IMPORT_FORMATS[number]
 export type UnitKind=ImportKind|'unknown'|'excluded'
 export const importKindSchema=z.enum(IMPORT_KINDS)

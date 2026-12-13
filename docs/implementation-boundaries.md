@@ -1,8 +1,24 @@
 # UI 批准与实施边界
 
+<!-- USER-2026-12-14-SELECTION-TOOLBAR-WIDTH BEGIN -->
+> **2026-12-14 用户指令（附截图）：Markdown 编辑器里框选文字弹出的工具栏，不得因编辑器过窄被挤压，必须始终维持固定宽度；编辑器宽度小于工具栏宽度时，工具栏作为弹出浮层超出编辑器左侧或右侧；若某一侧已是 App 应用边界之外，则向另一侧仍在 App 界面内的一侧突出，使工具栏宽度始终恒定。** 同轮确认（ask_user）：① 覆盖全部选区工具栏——文本类双层卡片（格式 + AI）、作品正文单行工具栏、表格单元格文字卡片；② 「固定宽度」= 全部格式工具常显（不再折叠进「更多格式」），「输入修改要求」保持文字，宽度恒定。本条覆盖 docs/630 已批准的「窄编辑器折叠 / 紧凑」行为（同一要求以后者为准）。方案 `docs/641-selection-toolbar-fixed-width-plan.md`（独立审核 `docs/641-selection-toolbar-fixed-width-plan-review.md`），用例 `docs/641-selection-toolbar-fixed-width-test-cases.md`（独立审核 `docs/641-selection-toolbar-fixed-width-test-cases-review.md`）。已知限制：界面缩放 200% + 最小窗口时卡片比视口宽，左缘贴 App 左边界、右端超出视口不可点击（宽度恒定优先，不做 max-width）。本条不代表实现或验收已完成。
+<!-- USER-2026-12-14-SELECTION-TOOLBAR-WIDTH END -->
+
+<!-- USER-2026-12-11-MARKDOWN-WYSIWYG BEGIN -->
+> **2026-12-11 用户「UI 审核通过,继续」，批准 Markdown 编辑器所见即所得（docs/630）设计稿 v23。** 来源为 `docs/630-markdown-wysiwyg-research.md` 与 `design/markdown-wysiwyg/index.html`（README 修订记录 v1–v23，均为用户同日逐轮修改）。范围：除作品正文（`ChapterContentPanel`）外的全部 `MarkdownEditor` 调用点；调研 Q1 按推荐排除章节候选稿与历史版本，Q2「创作要求」纳入所见即所得但不加框选工具栏、Enter 仍开始任务，Q4 非正文替换不写版本历史。批准配置（以 README v23 为准）：预览为 CodeMirror 6 可编辑实时预览（标记始终隐藏、块标记空格后渲染、格式提示与行左标注、表格渲染态逐格编辑）；框选弹出「文本格式 + AI」双层工具栏；表格「表格工具 + AI」双层卡片、单元格框选与整表框选、复制粘贴为独立表格、格内文字工具栏、远离表头时贴在所选单元格旁；Mermaid 图表渲染与「插入图表」；分屏按源码位置双向同步滚动；去掉顶部工具栏、底部状态栏、字数与评论数；「插入图表 | 代码 / 分屏 / 预览」图标按钮悬浮于编辑器内右上角，仅悬停或聚焦时显示；正文左右留白 44 px（窄面板 22 px）。**本批准覆盖上表「正文及长文本：外观配置和命令注册接入」对上述非正文编辑器预览视图的限制**：预览视图改用 CodeMirror 实时预览，代码 / 分屏左侧仍为 Monaco，`MarkdownEditor` 仍为同一 Web 组件，作品正文、候选稿、历史版本保持原样。审核控制条、示例文字、模拟 AI 输出不进入产品。按技术方案及独立审核 → 用例及独立审核 → TDD/code review → 真实 Electron 验证继续；批准不代表实现或测试通过。
+<!-- USER-2026-12-11-MARKDOWN-WYSIWYG END -->
+
+<!-- USER-2026-12-11-WORK-ENTRY-DRAG-DROP BEGIN -->
+> **2026-12-11 用户「UI 设计通过，继续」，批准创建作品弹窗的标题下拉三种模式与拖入（docs/631）。** 来源为 `docs/631-work-entry-drag-drop-research.md` 与 `design/work-entry-drag-drop/index.html`（含四轮审核修改）。批准配置：① 标题可下拉：悬停或点击标题弹出「创建作品 / 打开作品 / 导入作品」，标题右侧有向下箭头小图标，选择后切换模式；② 方框文案按模式：创建「选择或拖入文件夹」（文案不含文件，但实际仍可打开和拖入作品文件，按内容自动切换）、导入「选择或导入文件夹、作品文件」、打开「选择或拖入作品文件夹」；③ 无论在哪种模式，都按打开或拖入的文件夹或文件内容识别并切换到实际模式；不能用的内容不切换模式，只显示「不能使用」；④ 作品名称下方的大方框是放置区，拖入未松开时整块高亮；已有选择时同样可拖入并直接更换；⑤ 拖入的文件夹或文件交给预加载取路径后走主进程校验。用户未回答的十个问题按设计稿推荐项执行：打开模式文案取「选择或拖入作品文件夹」；文件是作品清单或位于作品文件夹内判定为打开作品，其余文件为导入；已有选择时手动切换模式清空选择；打开作品模式隐藏 AI 起名、暂不起名仅创建模式可用；Windows/Linux 三种模式都显示「选择文件夹」「选择文件」；标题下拉悬停或点击都打开并支持键盘；多个文件作为一个导入来源；混合拖入只提示不做选择；本次加入 EPUB 解析（MOBI/AZW 仍不支持）；多个文件的建议书名取共同父文件夹名。审核切换条与示例数据不进入产品。按技术方案及独立审核 → 用例及独立审核 → TDD/code review → 真实 Electron 验证继续；批准不代表实现或测试通过。
+<!-- USER-2026-12-11-WORK-ENTRY-DRAG-DROP END -->
+
 <!-- USER-2026-12-11-REVISE-CURRENT-VERSION BEGIN -->
 > **2026-12-11 用户「UI审核通过,继续」，批准创作流程「这一版如何继续？」面板的「告诉 AI 怎么改」输入框（docs/629）。** 来源为 `docs/629-revise-current-version-research.md` 与 `design/revise-current-version/index.html`（含三轮审核修改，v4）。批准配置：① 推荐任务 A–E 下方常驻一条输入框样式的入口，文案「告诉 AI 怎么改…」（待认可与已认可相同），笔形图标与 A–E 序号同为灰色；② 点击后原地展开为完整输入框，没有填写任何内容时点击输入框以外的任何地方即收起，已有内容时保持展开；③ 多产物时显示「修改范围」勾选标签，默认全选，至少保留一个；④ 输入框与 AI 对话输入框一致：支持 `@` 引用与「＋」插入引用、全部 AI 输入框快捷键（跟随用户绑定）、复制剪切粘贴与拖入实体卡片；⑤ 不显示「不会认可当前版…」提示，提交后不认可当前版，走「修改已有内容」任务，AI 改完再弹出本面板；⑥ 删除次级行原「修改要求」入口。
 <!-- USER-2026-12-11-REVISE-CURRENT-VERSION END -->
+
+<!-- USER-2026-12-11-CHAT-WORKFLOW-BAR-REMOVAL BEGIN -->
+> **2026-12-11 用户指令：去掉对话面板顶部的「创作进度」提示栏。** 同轮范围确认：对话面板内全部去掉（新对话空态页与有消息的会话顶部都不显示）；`StoryWorkflowBar` 组件保留、不再被调用；侧栏「创作进度」入口、内容区创作进度面板与创作进度数据接口不变。方案 `docs/632-chat-workflow-bar-removal-plan.md`（独立复核 `docs/632-chat-workflow-bar-removal-plan-review.md`），用例 `docs/632-chat-workflow-bar-removal-test-cases.md`（独立复核 `docs/632-chat-workflow-bar-removal-test-cases-review.md`），code review `docs/632-chat-workflow-bar-removal-code-review.md`。本条不代表实现或验收已完成。
+<!-- USER-2026-12-11-CHAT-WORKFLOW-BAR-REMOVAL END -->
 <!-- USER-2026-12-10-CUSTOM-WIZARD-TAGS BEGIN -->
 > **2026-12-10 用户「通过，按推荐项开始实现」，批准创作向导自定义标签（docs/628）。** 来源为 `docs/628-custom-wizard-tags-research.md` 与 `design/custom-wizard-tags/index.html`（含四轮审核修改）。批准配置：① 题材、题材子类、背景、风格、情节五类标签行末尾各有一个 [+] 胶囊按钮（虚线边框、比标签更暗的灰色、加号居中、宽度约 51px），点击弹出浮框填写名称；② 自定义标签外观与内置标签完全一致（单层边框、不用虚线），悬停时右上角出现 [×]，点击删除，已选则同时取消选中；③ 添加后自动选中；④ 选中任意具体题材（内置或自定义）都显示子类行，可为该题材添加自定义子类；删除自定义题材时其子类一并删除，不二次确认；⑤ 自定义标签持久化在用户本地配置（`state.json` 的 `settings.creationWizard.customTags`），重开应用与向导仍在；⑥ 自定义题材/标签不参与模板筛选，模板只按选中的内置条件过滤；⑦ 名称上限：题材 ≤50 字、标签 ≤30 字，每类最多 100 个；重名、空值、超长在浮框内提示。频道、篇幅不加自定义。审核场景条与示例数据不进入产品。按技术方案及独立审核 → 用例及独立审核 → TDD/code review → 真实 Electron 验证继续；批准不代表实现或测试通过。
 <!-- USER-2026-12-10-CUSTOM-WIZARD-TAGS END -->

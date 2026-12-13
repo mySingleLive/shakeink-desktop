@@ -81,7 +81,7 @@ globalThis.mountWorldline=(view,mount={})=>{
 };
 ` },
     bundle: true, write: false, platform: "browser", format: "iife", tsconfig: "tsconfig.json",
-    outfile: "worldline-browser-fixture.js", loader: { ".css": "local-css" },
+    outfile: "worldline-browser-fixture.js", loader: { ".css": "local-css", ".ttf": "dataurl", ".woff": "dataurl", ".woff2": "dataurl" },
     define: { "process.env.NODE_ENV": options.profiling ? '"development"' : '"production"' },
     alias: options.profiling ? { "react-dom/client": "react-dom/profiling" } : {},
     plugins: [{ name: "unmounted-monaco-boundary", setup(b) {

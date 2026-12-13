@@ -1,5 +1,6 @@
 "use client"
 import {CommandTargets,type CommandTarget} from "./command-targets"
+import {floatingOwner} from "./floating-layers"
 import {platformCommands,type DesktopCommand,type DesktopPlatform} from "@desktop/shared/command-registry"
 import {canonicalKey} from "@desktop/core/shortcuts"
 
@@ -47,14 +48,16 @@ let lastEditorTarget:HTMLElement|null=null
 export function rememberDesktopCommandTarget(target:HTMLElement|null){
  if(target?.closest('[role="menu"], [data-desktop-menu-button]'))return
  lastTarget=target
- if(target?.closest('.desktop-markdown-editor'))lastEditorTarget=target
+ // docs/641: a floating layer of an editor (the selection toolbar) still belongs to that editor.
+ if(target?.closest('.desktop-markdown-editor')||floatingOwner(target))lastEditorTarget=target
 }
 export function desktopCommandTarget(){return lastTarget?.isConnected?lastTarget:null}
 export function visibleDesktopCommandTarget(element:HTMLElement|null|undefined){
  return !!(element?.isConnected&&element.getClientRects().length&&!element.closest('[inert],[hidden],[aria-hidden="true"]'))
 }
 export function desktopEditorTarget(){
- if(visibleDesktopCommandTarget(lastEditorTarget)&&visibleDesktopCommandTarget(lastEditorTarget?.closest<HTMLElement>('.desktop-markdown-editor')))return lastEditorTarget
+ const owner=lastEditorTarget?.closest<HTMLElement>('.desktop-markdown-editor')??floatingOwner(lastEditorTarget)
+ if(visibleDesktopCommandTarget(lastEditorTarget)&&visibleDesktopCommandTarget(owner))return lastEditorTarget
  const visible=[...document.querySelectorAll<HTMLElement>('.content-tabs .desktop-markdown-editor')].filter(visibleDesktopCommandTarget)
  return visible.length===1?visible[0]:null
 }

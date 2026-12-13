@@ -21,12 +21,14 @@ import {WorkEntryDialog} from './src/components/desktop/WorkEntryDialog';
 import {openWorkEntry,useWorkEntryStore,observeWorkEntryTargets} from './src/lib/desktop/work-entry';
 import {useNovelImportStore} from './src/lib/desktop/novel-import';
 import {useChatStore} from './src/stores/chat';
+import {useDesktopStore} from './src/stores/desktop';
 globalThis.mountWorkEntry=(options={})=>{
  const calls=[],fetches=[],queue={choose:[],confirm:[],title:[]};
  window.desktop={
   workEntry:async action=>{calls.push(structuredClone(action));if(action.type==='choose'){const next=queue.choose.shift();if(next instanceof Error)throw next;return next??null}
    if(action.type==='confirm'){const next=queue.confirm.shift();if(typeof next==='function')return next();if(next instanceof Error)throw next;return next}return null},
   novelImport:async action=>{calls.push({novelImport:structuredClone(action)});return {view:null}},
+  pathForFile:file=>(globalThis.__emptyPaths||[]).includes(file.name)?'':('/dropped/'+file.name),
  };
  const realFetch=window.fetch;
  window.fetch=async(url,init={})=>{const path=String(url);fetches.push({path,body:init.body?JSON.parse(init.body):null});
@@ -34,6 +36,7 @@ globalThis.mountWorkEntry=(options={})=>{
   if(path==='/api/generate/title'){const next=queue.title.shift()??{title:'雾港来信'};if(next.wait)await new Promise((done,fail)=>{const t=setTimeout(done,next.wait);init.signal?.addEventListener('abort',()=>{clearTimeout(t);fail(Object.assign(new Error('aborted'),{name:'AbortError'}))})});return next.status?Response.json({error:next.error},{status:next.status}):Response.json({title:next.title})}
   return realFetch(url,init)};
  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+ useDesktopStore.setState({bootstrap:{platform:options.platform||'darwin'}});
  if(options.novels)client.setQueryData(['novels'],{novels:options.novels,unavailableWorks:[]});
  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
  const stop=observeWorkEntryTargets();
@@ -88,7 +91,7 @@ const calls = (page: Page) => page.evaluate(() => (window as any).f.calls)
 test("WE-70/71/72 initial state, empty folder without a tag, name required, confirm hands the folder to the wizard", () => scenario({}, async page => {
   await open(page)
   assert.equal(await dialog(page).getByRole("heading").first().textContent().catch(() => null) ?? await dialog(page).locator("[data-slot=dialog-title]").textContent(), "创建作品")
-  await dialog(page).getByText("选择此电脑上的文件夹", { exact: true }).waitFor()
+  await dialog(page).getByText("选择或拖入文件夹", { exact: true }).waitFor()
   assert.equal(await primary(page, "创建作品").isDisabled(), true)
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "作品名称")
   await pick(page, probes.empty)
@@ -138,7 +141,7 @@ test("WE-76/77/58/60 novel folder: 导入作品, suggested title, counts and EPU
   assert.equal(await dialog(page).locator("[data-slot=dialog-title]").textContent(), "导入作品")
   assert.equal(await dialog(page).getByLabel("作品名称").inputValue(), "青崖剑录")
   await dialog(page).getByText("找到 14 个可导入的文件，将作为《青崖剑录》导入。").waitFor()
-  await dialog(page).getByText("⚠ 另有 1 个 EPUB/MOBI 暂不支持，不会导入。").waitFor()
+  await dialog(page).getByText("⚠ 另有 1 个 MOBI/AZW 暂不支持，不会导入。").waitFor()
   await dialog(page).getByText("正文/第001章.txt").waitFor()
   // Still auto-filled: another novel folder replaces it; a typed name survives.
   await pick(page, { ...probes.novel, novel: { ...probes.novel.novel, suggestedTitle: "电子书", truncated: true } })
@@ -158,7 +161,7 @@ for (const theme of ["paper", "ink"] as const) test(`WE-79/91/119 unusable folde
   await open(page)
   const cases: [unknown, string, string][] = [
     [probes.other, "不能使用", "文件夹里有其他内容，但没有可导入的小说文件。创建新作品请选择空文件夹。"],
-    [probes.epub, "暂不支持", "文件夹中只有 EPUB、MOBI 文件，暂不支持导入。请先转换为 TXT 或 DOCX，或选择其他文件夹。"],
+    [probes.epub, "暂不支持", "文件夹中只有 MOBI、AZW 文件，暂不支持导入。请先转换为 TXT 或 DOCX，或选择其他文件夹。"],
     [probes.protectedInWork, "不能使用", "不能使用作品内部的文件夹。"],
     [probes.incomplete, "未完成", "这个作品还没有创建完成，请回到原来的对话重试创建。"],
     [probes.limited, "不能使用", "文件夹层级过深或内容过多，没有找到可导入的小说文件。"],
@@ -670,3 +673,158 @@ for (const theme of ["paper", "ink"] as const) test(`GLOW-01 no outer glow on th
   await dialog(page).getByRole("menuitem", { name: /按要求起名/ }).click(); await dialog(page).locator(".we-pop").waitFor()
   const pop = await shadow(".we-pop"); assert.ok(ringOnly(pop), `按要求起名 popup: ${pop}`)
 }))
+
+// ── docs/631: 标题下拉、三种模式与拖入 ──
+const fireDrop = (page: Page, names: string[], type: "dragenter" | "dragover" | "dragleave" | "drop" = "drop") => page.evaluate(([names, type]) => {
+  const dt = new DataTransfer()
+  for (const name of names) dt.items.add(new File(["x"], name))
+  document.querySelector(".we-folder")!.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }))
+}, [names, type] as const)
+const zoneOver = (page: Page) => page.evaluate(() => document.querySelector(".we-folder")!.classList.contains("we-folder-over"))
+const titleText = (page: Page) => dialog(page).locator("[data-slot=dialog-title]").textContent()
+const titleMenu = (page: Page) => dialog(page).locator("#we-title-menu")
+const chooseMode = async (page: Page, mode: string) => { await dialog(page).locator(".we-title-anchor").hover(); await titleMenu(page).locator(`[data-mode="${mode}"]`).click() }
+
+test("WD-50/51/52/53 the title lists the three modes on hover and on click", () => scenario({}, async page => {
+  await open(page)
+  assert.equal(await titleText(page), "创建作品")
+  assert.equal(await dialog(page).locator(".we-title-button").getAttribute("aria-haspopup"), "menu")
+  await dialog(page).locator(".we-title-anchor").hover()
+  await titleMenu(page).waitFor()
+  assert.deepEqual(await titleMenu(page).locator("[role=menuitemradio]").allTextContents(), ["创建作品新建一部作品", "打开作品打开已有的玄印作品", "导入作品从文件夹或作品文件导入"])
+  assert.equal(await titleMenu(page).locator('[aria-checked="true"]').getAttribute("data-mode"), "create")
+  await page.mouse.move(5, 5); await page.waitForTimeout(100)
+  assert.equal(await titleMenu(page).count(), 1, "still open 100ms after leaving")
+  await page.waitForTimeout(200)
+  assert.equal(await titleMenu(page).count(), 0, "closed after the 160ms delay")
+  await dialog(page).locator(".we-title-button").click()
+  await titleMenu(page).waitFor()
+}))
+
+test("WD-54/55/59 a manual switch drops the choice and changes the copy", () => scenario({}, async page => {
+  await open(page)
+  await pick(page, probes.novel)
+  assert.equal(await titleText(page), "导入作品")
+  await chooseMode(page, "open")
+  assert.equal(await titleText(page), "打开作品")
+  await dialog(page).getByText("选择或拖入作品文件夹", { exact: true }).waitFor()
+  assert.equal(await dialog(page).locator(".we-picked").count(), 0, "a manual switch drops the choice")
+  assert.equal(await dialog(page).locator(".we-ai-button").count(), 0, "AI naming is hidden in 打开作品")
+  assert.ok((await calls(page)).some((c: any) => c.type === "release"), "the old entry is released")
+  await chooseMode(page, "import")
+  await dialog(page).getByText("选择或导入文件夹、作品文件", { exact: true }).waitFor()
+  await dialog(page).getByText("把文件夹或作品文件拖到这里 · 支持 txt、md、doc、docx、pdf、epub、html", { exact: true }).waitFor()
+  await chooseMode(page, "create")
+  await dialog(page).getByText("选择或拖入文件夹", { exact: true }).waitFor()
+  await dialog(page).getByText("把文件夹拖到这里", { exact: true }).waitFor()
+}))
+
+test("WD-56 the keyboard opens, moves, chooses and closes the list", () => scenario({}, async page => {
+  await open(page)
+  await dialog(page).locator(".we-title-button").focus(); await page.keyboard.press("ArrowDown")
+  await titleMenu(page).waitFor()
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-mode")), "create")
+  await page.keyboard.press("ArrowDown")
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-mode")), "open")
+  await page.keyboard.press("Enter"); await page.waitForTimeout(50)
+  assert.equal(await titleText(page), "打开作品")
+  assert.equal(await titleMenu(page).count(), 0)
+  await dialog(page).locator(".we-title-button").focus(); await page.keyboard.press("ArrowDown"); await page.keyboard.press("Escape")
+  assert.equal(await titleMenu(page).count(), 0)
+  assert.equal(await page.evaluate(() => document.activeElement?.className), "we-title-button")
+  assert.equal((await state(page)).open, true, "Esc only closes the list")
+}))
+
+test("WD-57 recognising blocks the title menu and new drops", () => scenario({}, async page => {
+  await open(page)
+  await page.evaluate(() => (window as any).f.queue.choose.push(new Promise(() => {})))
+  await dialog(page).getByRole("button", { name: "打开", exact: true }).click()
+  await page.waitForFunction(() => (window as any).f.state().phase === "choosing")
+  await dialog(page).locator(".we-title-anchor").hover()
+  assert.equal(await titleMenu(page).count(), 0)
+  await fireDrop(page, ["a.txt"], "dragenter")
+  assert.equal(await zoneOver(page), false)
+  await fireDrop(page, ["a.txt"])
+  assert.equal((await calls(page)).filter((c: any) => c.type === "choose").length, 1, "the pending choose is the only one")
+}))
+
+test("WD-60/61/62 the drop zone highlights while a file drag is over it", () => scenario({}, async page => {
+  await open(page)
+  await fireDrop(page, ["a.txt"], "dragenter")
+  assert.equal(await zoneOver(page), true)
+  await dialog(page).getByText("松开即可使用", { exact: true }).waitFor()
+  await fireDrop(page, ["a.txt"], "dragleave")
+  assert.equal(await zoneOver(page), false)
+  await page.evaluate(() => { const dt = new DataTransfer(); dt.setData("text/plain", "x"); document.querySelector(".we-folder")!.dispatchEvent(new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer: dt })) })
+  assert.equal(await zoneOver(page), false, "text drags do not highlight")
+  await pick(page, probes.novel)
+  await fireDrop(page, ["b.txt"], "dragenter")
+  assert.equal(await zoneOver(page), true)
+  await dialog(page).getByText("松开即可更换", { exact: true }).waitFor()
+  assert.equal(await dialog(page).locator(".we-picked").count(), 1, "the current choice stays")
+}))
+
+test("WD-63/65 a drop sends paths; an unreadable item never reaches the main process", () => scenario({}, async page => {
+  await open(page)
+  await page.evaluate(probe => (window as any).f.queue.choose.push({ id: "7d2f8c1a-4b3e-4f6a-9c8d-1e2f3a4b5c6d", probe }), probes.novel)
+  await fireDrop(page, ["a.txt", "b.txt"])
+  await page.waitForFunction(() => (window as any).f.state().phase === "idle" && (window as any).f.state().folder)
+  assert.deepEqual((await calls(page)).filter((c: any) => c.type === "choose").at(-1), { type: "choose", paths: ["/dropped/a.txt", "/dropped/b.txt"] })
+  assert.equal(await titleText(page), "导入作品")
+  await page.evaluate(() => { (window as any).__emptyPaths = ["bad.txt"] })
+  await fireDrop(page, ["bad.txt"])
+  await dialog(page).getByText("无法读取拖入的项目，请改用「打开」。", { exact: true }).waitFor()
+  assert.equal((await calls(page)).filter((c: any) => c.type === "choose").length, 1)
+}))
+
+test("WD-64/66 what was recognised switches the mode; a rejected drop keeps everything", () => scenario({}, async page => {
+  await open(page)
+  await chooseMode(page, "import")
+  await pick(page, probes.empty)
+  assert.equal(await titleText(page), "创建作品", "an empty folder switches back to 创建作品")
+  await pick(page, probes.work)
+  assert.equal(await titleText(page), "打开作品")
+  await chooseMode(page, "create")
+  await pick(page, probes.other)
+  assert.equal(await titleText(page), "创建作品", "an unusable source keeps the mode")
+  await page.evaluate(() => (window as any).f.queue.choose.push(new Error("Error invoking remote method 'desktop:work-entry': Error: MIXED:一次只能拖入一个文件夹，或只拖入文件。")))
+  await fireDrop(page, ["a.txt", "b.txt"])
+  await dialog(page).getByText("一次只能拖入一个文件夹，或只拖入文件。", { exact: true }).waitFor()
+  assert.equal(await dialog(page).locator(".we-picked").count(), 1)
+  assert.equal(await titleText(page), "创建作品")
+}))
+
+test("WD-67/71/73 the unusable-source lines", () => scenario({}, async page => {
+  await open(page)
+  await dialog(page).getByLabel("作品名称").fill("任意")
+  for (const [probe, text] of [
+    [{ ...probes.protectedInWork, inWorkFiles: true }, "所选文件位于作品内部，不能导入。请一次只选择一个作品的文件。"],
+    [probes.protectedInWork, "不能使用作品内部的文件夹。"],
+    [{ ...base, kind: "protected" }, "不能使用应用数据所在的文件夹。"],
+    [{ ...base, kind: "other", source: "files", folderName: "青崖剑录.mobi" }, "不支持此文件格式：青崖剑录.mobi。支持 txt、md、doc、docx、pdf、epub、html。"],
+  ] as const) {
+    await pick(page, probe)
+    await dialog(page).getByText(text, { exact: true }).waitFor()
+    assert.equal(await primary(page, "创建作品").isDisabled(), true)
+  }
+  await pick(page, { ...probes.novel, source: "files", folderName: "已选 3 个文件" })
+  await dialog(page).getByText("⚠ 另有 1 个不支持的文件，不会导入。").waitFor()
+  assert.equal(await primary(page, "导入作品").isDisabled(), false)
+}))
+
+test("WD-68/69/70 the platform buttons, 更换 and the item limit", () => scenario({ platform: "win32" }, async page => {
+  await open(page)
+  assert.deepEqual(await dialog(page).locator(".we-folder-buttons button").allTextContents(), ["选择文件夹", "选择文件"])
+  await page.evaluate(() => (window as any).f.queue.choose.push({ id: "7d2f8c1a-4b3e-4f6a-9c8d-1e2f3a4b5c6d", probe: { kind: "empty", folderName: "f", displayPath: "~/f" } }))
+  await dialog(page).getByRole("button", { name: "选择文件夹", exact: true }).click()
+  await page.waitForFunction(() => (window as any).f.state().folder)
+  assert.deepEqual((await calls(page)).filter((c: any) => c.type === "choose").at(-1), { type: "choose", kind: "folder" })
+  await dialog(page).getByRole("button", { name: "更换", exact: true }).click()
+  await page.waitForFunction(() => (window as any).f.state().phase === "idle")
+  assert.deepEqual((await calls(page)).filter((c: any) => c.type === "choose").at(-1), { type: "choose", kind: "folder" })
+  const before = (await calls(page)).length
+  await page.evaluate(() => { const dt = new DataTransfer(); for (let i = 0; i < 5001; i++) dt.items.add(new File(["x"], `f${i}.txt`)); document.querySelector(".we-folder")!.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })) })
+  await dialog(page).getByText("一次最多选择 5000 个文件。", { exact: true }).waitFor()
+  assert.equal((await calls(page)).length, before, "more than 5000 items never reach the main process")
+}))
+

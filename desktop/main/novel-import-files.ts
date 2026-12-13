@@ -227,7 +227,7 @@ export async function scanNovelSources(paths:string[],options:{protectedRoots?:s
 function safeError(error:unknown){
  const message=error instanceof Error?error.message:''
  // Only our bounded diagnostic messages may reach the renderer. Library errors can contain paths/text.
- return /^(来源|符号链接|文件超过|读取期间|此目录|隐藏|重复|仅支持|不支持|目录超过|提取文字|DOC |DOCX |PDF |HTML |编码|文本|无法识别文本编码|ZIP )/.test(message)&&!message.includes('/')&&!message.includes('\\')?message:'文件无法读取或解析，请检查文件内容、权限和格式'
+ return /^(来源|符号链接|文件超过|读取期间|此目录|隐藏|重复|仅支持|不支持|目录超过|提取文字|DOC |DOCX |EPUB |PDF |HTML |编码|文本|无法识别文本编码|ZIP )/.test(message)&&!message.includes('/')&&!message.includes('\\')?message:'文件无法读取或解析，请检查文件内容、权限和格式'
 }
 
 function decode(bytes:Uint8Array,requested?:string):Extracted{
@@ -270,47 +270,49 @@ function xmlText(xml:string,mode:'ordinary'|'textboxes'='ordinary'){
 function htmlText(html:string){
  const result:string[]=[];let skip=0,length=0
  const append=(text:string)=>{length+=text.length;if(length>NOVEL_SOURCE_LIMITS.characters)fail('提取文字超过 2500 万字符限制');result.push(text)}
- const blocks=new Set(['p','div','section','article','header','footer','h1','h2','h3','h4','h5','h6','li','blockquote','pre','tr','title'])
- const parser=new Parser({onopentag(name){if(skip){skip++;return}if(['script','style','template'].includes(name)){skip=1;return}if(name==='br')append('\n');if(blocks.has(name)&&result.length)append('\n')},ontext(text){if(!skip)append(text)},onclosetag(name){if(skip){skip--;return}if(blocks.has(name))append('\n');if(name==='td'||name==='th')append('\t')}},{decodeEntities:true})
+ // <head> (and a stray <title>) is metadata: the same chapter title would otherwise appear twice, once from
+ // <head><title> and once from the <h1> in the body.
+ const blocks=new Set(['p','div','section','article','header','footer','h1','h2','h3','h4','h5','h6','li','blockquote','pre','tr'])
+ const parser=new Parser({onopentag(name){if(skip){skip++;return}if(['script','style','template','head'].includes(name)){skip=1;return}if(name==='br')append('\n');if(blocks.has(name)&&result.length)append('\n')},ontext(text){if(!skip)append(text)},onclosetag(name){if(skip){skip--;return}if(blocks.has(name))append('\n');if(name==='td'||name==='th')append('\t')}},{decodeEntities:true})
  parser.write(html);parser.end();return result.join('')
 }
 
 type ZipPart={name:string;size:number;compressed:number;offset:number;method:number;crc:number}
 /** Validate central-directory declared inflation before any decompression. ZIP64/encryption are deliberately unsupported. */
-function zipParts(bytes:Buffer):ZipPart[]{
+function zipParts(bytes:Buffer,label='DOCX'):ZipPart[]{
  let end=-1
  for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--)if(bytes.readUInt32LE(i)===0x06054b50&&i+22+bytes.readUInt16LE(i+20)===bytes.length){end=i;break}
- if(end<0)fail('DOCX ZIP 容器损坏')
+ if(end<0)fail(`${label} ZIP 容器损坏`)
  const count=bytes.readUInt16LE(end+10),size=bytes.readUInt32LE(end+12),start=bytes.readUInt32LE(end+16)
- if(bytes.readUInt16LE(end+4)||bytes.readUInt16LE(end+6)||count!==bytes.readUInt16LE(end+8)||count===65535||start===0xffffffff||size===0xffffffff||count>NOVEL_SOURCE_LIMITS.zipEntries)fail('ZIP 分卷、ZIP64 或条目数量超过限制')
- if(start+size>end)fail('DOCX ZIP 目录损坏')
+ if(bytes.readUInt16LE(end+4)||bytes.readUInt16LE(end+6)||count!==bytes.readUInt16LE(end+8)||count===65535||start===0xffffffff||size===0xffffffff||count>NOVEL_SOURCE_LIMITS.zipEntries)fail(`${label} ZIP 分卷、ZIP64 或条目数量超过限制`)
+ if(start+size>end)fail(`${label} ZIP 目录损坏`)
  let cursor=start,total=0;const parts:ZipPart[]=[],names=new Set<string>()
  for(let i=0;i<count;i++){
-  if(cursor+46>start+size||bytes.readUInt32LE(cursor)!==0x02014b50)fail('DOCX ZIP 条目损坏')
+  if(cursor+46>start+size||bytes.readUInt32LE(cursor)!==0x02014b50)fail(`${label} ZIP 条目损坏`)
   const flags=bytes.readUInt16LE(cursor+8),method=bytes.readUInt16LE(cursor+10),compressed=bytes.readUInt32LE(cursor+20),expanded=bytes.readUInt32LE(cursor+24),nameLength=bytes.readUInt16LE(cursor+28),extraLength=bytes.readUInt16LE(cursor+30),commentLength=bytes.readUInt16LE(cursor+32),offset=bytes.readUInt32LE(cursor+42)
-  if(cursor+46+nameLength+extraLength+commentLength>start+size)fail('DOCX ZIP 条目损坏')
+  if(cursor+46+nameLength+extraLength+commentLength>start+size)fail(`${label} ZIP 条目损坏`)
   const name=bytes.subarray(cursor+46,cursor+46+nameLength).toString('utf8')
-  if(flags&1||![0,8].includes(method)||expanded===0xffffffff||offset===0xffffffff)fail('ZIP 加密或压缩方式不受支持')
-  if(name.startsWith('/')||name.includes('\\')||name.split('/').includes('..')||names.has(name))fail('DOCX ZIP 条目路径无效或重复')
+  if(flags&1||![0,8].includes(method)||expanded===0xffffffff||offset===0xffffffff)fail(`${label} ZIP 加密或压缩方式不受支持`)
+  if(name.startsWith('/')||name.includes('\\')||name.split('/').includes('..')||names.has(name))fail(`${label} ZIP 条目路径无效或重复`)
   names.add(name);total+=expanded
-  if(expanded>NOVEL_SOURCE_LIMITS.fileBytes||total>NOVEL_SOURCE_LIMITS.zipBytes)fail('ZIP 膨胀大小超过限制')
+  if(expanded>NOVEL_SOURCE_LIMITS.fileBytes||total>NOVEL_SOURCE_LIMITS.zipBytes)fail(`${label} ZIP 膨胀大小超过限制`)
   parts.push({name,size:expanded,compressed,offset,method,crc:bytes.readUInt32LE(cursor+16)})
   cursor+=46+nameLength+extraLength+commentLength
  }
- if(cursor!==start+size)fail('DOCX ZIP 目录不完整')
+ if(cursor!==start+size)fail(`${label} ZIP 目录不完整`)
  return parts
 }
 const crcTable=Array.from({length:256},(_,n)=>{let crc=n;for(let bit=0;bit<8;bit++)crc=crc&1?0xedb88320^(crc>>>1):crc>>>1;return crc>>>0})
-function unzipPart(bytes:Buffer,part:ZipPart){
+function unzipPart(bytes:Buffer,part:ZipPart,label='DOCX'){
  const offset=part.offset
- if(offset+30>bytes.length||bytes.readUInt32LE(offset)!==0x04034b50)fail('DOCX ZIP 本地条目损坏')
+ if(offset+30>bytes.length||bytes.readUInt32LE(offset)!==0x04034b50)fail(`${label} ZIP 本地条目损坏`)
  const nameLength=bytes.readUInt16LE(offset+26),extra=bytes.readUInt16LE(offset+28),start=offset+30+nameLength+extra
- if(start+part.compressed>bytes.length||bytes.subarray(offset+30,offset+30+nameLength).toString('utf8')!==part.name||bytes.readUInt16LE(offset+8)!==part.method)fail('DOCX ZIP 本地条目不一致')
+ if(start+part.compressed>bytes.length||bytes.subarray(offset+30,offset+30+nameLength).toString('utf8')!==part.name||bytes.readUInt16LE(offset+8)!==part.method)fail(`${label} ZIP 本地条目不一致`)
  const source=bytes.subarray(start,start+part.compressed)
  const data=part.method===0?source:inflateRawSync(source,{maxOutputLength:Math.min(part.size+1,NOVEL_SOURCE_LIMITS.fileBytes+1)})
- if(data.length!==part.size)fail('ZIP 实际膨胀大小与声明不符')
+ if(data.length!==part.size)fail(`${label} ZIP 实际膨胀大小与声明不符`)
  let crc=0xffffffff;for(const byte of data)crc=crcTable[(crc^byte)&255]^(crc>>>8)
- if(((crc^0xffffffff)>>>0)!==part.crc)fail('DOCX ZIP 校验失败')
+ if(((crc^0xffffffff)>>>0)!==part.crc)fail(`${label} ZIP 校验失败`)
  return data
 }
 async function docxText(bytes:Uint8Array):Promise<Extracted>{
@@ -324,6 +326,86 @@ async function docxText(bytes:Uint8Array):Promise<Extracted>{
   const text=/\.xml$/i.test(part.name)?xmlText(raw):/\.html?$/i.test(part.name)?htmlText(raw):raw
   output.push({name:part.name,text,kind:part.name==='word/document.xml'?'body':'attachment'})
   if(/\.xml$/i.test(part.name)&&/<(?:\w+:)?txbxContent\b/.test(raw))output.push({name:part.name+' — 文本框 textboxes',text:xmlText(raw,'textboxes'),kind:'attachment'})
+ }
+ return sections(output)
+}
+
+/** docs/631 §4.5: EPUB bodies are UTF-8 (or UTF-16 with a mark); no other encoding is guessed. */
+function decodeEpubText(bytes:Uint8Array):string{
+ try{
+  if(bytes.length>=2&&bytes[0]===0xff&&bytes[1]===0xfe)return new TextDecoder('utf-16le',{fatal:true}).decode(bytes.subarray(2))
+  if(bytes.length>=2&&bytes[0]===0xfe&&bytes[1]===0xff)return new TextDecoder('utf-16be',{fatal:true}).decode(bytes.subarray(2))
+  let body=bytes
+  if(bytes.length>=3&&bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf)body=bytes.subarray(3)
+  const limit=Math.min(body.length,512)
+  let zeros=0
+  for(let index=0;index<limit;index++)if(body[index]===0)zeros++
+  if(limit&&zeros/limit>=0.25)return new TextDecoder(body[0]===0?'utf-16be':'utf-16le',{fatal:true}).decode(body)
+  return new TextDecoder('utf-8',{fatal:true}).decode(body)
+ }catch{fail('EPUB 正文编码无法识别')}
+}
+/**
+ * The container, the package document and every chapter refuse entity declarations (docs/631). A plain
+ * <!DOCTYPE html ...> is how nearly every EPUB chapter starts and stays allowed: htmlparser2 neither fetches an
+ * external subset nor expands a declared entity, so only <!ENTITY ...> itself is refused.
+ */
+function epubXml(bytes:Uint8Array):string{
+ const text=decodeEpubText(bytes)
+ if(/<!\s*ENTITY/i.test(text))fail('EPUB 不支持外部实体或 DTD')
+ return text
+}
+/** A path inside the package: no absolute path, no way out of the package. */
+function epubPath(base:string,href:string,message:string):string{
+ // A bare % is not a valid escape; the literal name still has to pass the checks below.
+ let decoded=href
+ try{decoded=decodeURIComponent(href)}catch{decoded=href}
+ if(decoded.startsWith('/')||/^[a-zA-Z]:/.test(decoded))fail(message)
+ const parts=base?base.split('/').filter(Boolean):[]
+ for(const segment of decoded.split('/')){
+  if(!segment||segment==='.')continue
+  if(segment==='..')fail(message)
+  parts.push(segment)
+ }
+ if(!parts.length)fail(message)
+ return parts.join('/')
+}
+function epubElements(xml:string,onElement:(name:string,attribs:Record<string,string>)=>void){
+ const parser=new Parser({
+  onopentag(name,attribs){
+   const attributes:Record<string,string>={}
+   for(const [key,value] of Object.entries(attribs))attributes[key.toLowerCase()]=value
+   onElement(name.split(':').pop()!.toLowerCase(),attributes)
+  }
+ },{xmlMode:true,decodeEntities:true})
+ parser.write(xml);parser.end()
+}
+/** docs/631 §4.5: the container, the package document and the spine chapters of an EPUB. */
+async function epubText(bytes:Uint8Array):Promise<Extracted>{
+ const buffer=Buffer.from(bytes),parts=zipParts(buffer,'EPUB')
+ const byName=new Map(parts.map(part=>[part.name,part]))
+ const container=byName.get('META-INF/container.xml')
+ if(!container)fail('EPUB 缺少正文目录')
+ let rootfile:string|undefined
+ epubElements(epubXml(unzipPart(buffer,container,'EPUB')),(_name,attribs)=>{if(!rootfile&&attribs['full-path'])rootfile=attribs['full-path']})
+ if(!rootfile)fail('EPUB 缺少正文目录')
+ const opfPath=epubPath('',rootfile,'EPUB 容器路径无效')
+ const opf=byName.get(opfPath)
+ if(!opf)fail('EPUB 缺少正文目录')
+ const manifest=new Map<string,{href:string;mediaType:string}>(),spine:string[]=[]
+ epubElements(epubXml(unzipPart(buffer,opf,'EPUB')),(name,attribs)=>{
+  if(name==='item'){const id=attribs.id,href=attribs.href;if(id&&href)manifest.set(id,{href,mediaType:attribs['media-type']??''})}
+  else if(name==='itemref'){const idref=attribs.idref;if(idref)spine.push(idref)}
+ })
+ if(!spine.length)fail('EPUB 缺少正文目录')
+ const directory=opfPath.split('/').slice(0,-1).join('/')
+ const output:{name:string;text:string;kind:'body'|'attachment'}[]=[]
+ for(const idref of spine){
+  const item=manifest.get(idref)
+  if(!item)fail('EPUB 缺少正文目录')
+  const entry=epubPath(directory,item.href,'EPUB 正文路径无效')
+  const part=byName.get(entry)
+  if(!part)fail('EPUB 正文缺失')
+  output.push({name:entry,text:htmlText(epubXml(unzipPart(buffer,part,'EPUB'))),kind:'body'})
  }
  return sections(output)
 }
@@ -353,6 +435,7 @@ export async function extractNovelText(bytes:Uint8Array,format:ImportFormat,enco
  else if(format==='html'||format==='htm'){const decoded=decode(bytes,encoding);result={...decoded,text:htmlText(decoded.text)}}
  else if(format==='doc')result=await docText(bytes)
  else if(format==='docx')result=await docxText(bytes)
+ else if(format==='epub')result=await epubText(bytes)
  else if(format==='pdf')result=await pdfText(bytes,options?.pdfClient)
  else return fail('不支持此文件格式')
  checkCharacters(result.text)

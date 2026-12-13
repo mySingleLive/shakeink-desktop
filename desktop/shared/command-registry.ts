@@ -12,12 +12,14 @@ export function platformCommands(platform: DesktopPlatform): DesktopCommand[] {
     // docs/599 §12.3: worldline.escape and ai.stop share Escape; enabled() keeps them apart at run time (worldline-escape.ts).
     // docs/612 §4.7: the selection AI request box and the chat composer share the composer scope; contexts keep their keys apart.
     const contexts:Record<string,boolean>|undefined=command.id.startsWith("ai.mention")&&command.id!=="ai.mention" ? {mention:true}
-      : command.id==="ai.stop" ? {mention:false,worldlineEdit:false,selectionAi:false,storyNavigation:false} : command.id==="worldline.escape" ? {worldlineEdit:true}
+      : command.id==="ai.stop" ? {mention:false,worldlineEdit:false,selectionAi:false,storyNavigation:false,liveEditor:false} : command.id==="worldline.escape" ? {worldlineEdit:true,liveEditor:false}
       // docs/629 §3.4: the story navigation panel owns Escape while focus is inside it (story-navigation-escape.ts).
-      : command.id==="storyNavigation.escape" ? {storyNavigation:true,mention:false,worldlineEdit:false,selectionAi:false}
+      : command.id==="storyNavigation.escape" ? {storyNavigation:true,mention:false,worldlineEdit:false,selectionAi:false,liveEditor:false}
+      // docs/630 §4.9: the live editor layer stack (live-escape.ts) owns Escape while its top layer is not the selection AI one.
+      : command.id==="liveEditor.escape" ? {liveEditor:true,worldlineEdit:false,selectionAi:false,storyNavigation:false,mention:false}
       : ["ai.send","ai.newline"].includes(command.id) ? {mention:false,selectionAi:false} : ["ai.historyPrev","ai.historyNext"].includes(command.id) ? {selectionAi:false}
       : ["selectionAi.run","selectionAi.pickPrev","selectionAi.pickNext"].includes(command.id) ? {selectionAi:true,mention:false}
-      : command.id==="selectionAi.escape" ? {selectionAi:true,worldlineEdit:false}
+      : command.id==="selectionAi.escape" ? {selectionAi:true,worldlineEdit:false,liveEditor:false}
       : command.id.startsWith("selectionAi.") ? {selectionAi:true} : undefined
     return { id:command.id, label:command.label, group:command.group, scope:command.scope as ShortcutScope, locked:command.locked, defaults, ...(contexts ? {contexts} : {}) }
   })

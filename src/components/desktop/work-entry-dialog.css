@@ -102,3 +102,27 @@
 .we-footer.we-confirm { align-items: center; flex-wrap: wrap; }
 .we-confirm > span { font-size: 12.5px; color: var(--muted-foreground); }
 @media (prefers-reduced-motion: reduce) { .we-chev { transition: none; } }
+/* docs/631 标题下拉：标题本身是按钮，右侧 ▾ 提示可下拉；列表沿用 .we-menu 的样式与交互，左对齐。 */
+.we-title-anchor { position: relative; display: inline-flex; }
+.we-title { margin: 0; }
+.we-title-button { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; margin: -3px -8px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.we-title-button:hover:not(:disabled), .we-title-button[aria-expanded="true"] { background: color-mix(in oklch, var(--foreground), transparent 92%); }
+.we-title-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.we-title-button:disabled { cursor: default; opacity: .6; }
+.we-title-chev { width: 15px; height: 15px; color: var(--muted-foreground); transition: transform .15s; }
+.we-title-button[aria-expanded="true"] .we-title-chev { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .we-title-chev { transition: none; } }
+.we-menu.we-menu-left { top: calc(100% + 6px); right: auto; left: 0; min-width: 216px; }
+.we-menu.we-menu-left::before { top: -10px; height: 10px; }
+.we-menu button[role="menuitemradio"] { flex-direction: row; align-items: center; gap: 10px; }
+.we-menu .we-title-item { display: flex; flex-direction: column; font-size: inherit; color: inherit; }
+.we-title-item > span { font-size: 11.5px; color: var(--muted-foreground); }
+.we-title-check { margin-left: auto; width: 15px; height: 15px; flex: none; color: var(--primary); }
+
+/* docs/631 放置区：拖入未松开时整块高亮（边框主色 + 底色主色 8%，无外发光）。 */
+.we-folder { position: relative; }
+.we-folder-over { border-color: var(--primary); background: color-mix(in oklch, var(--primary), transparent 92%); }
+.we-folder-sub { font-size: 12px; color: var(--muted-foreground); }
+.we-folder-buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.we-folder-hint { position: absolute; top: -9px; right: 12px; padding: 0 6px; border-radius: 999px; background: var(--popover); font-size: 11.5px; line-height: 18px; color: var(--primary); }
+

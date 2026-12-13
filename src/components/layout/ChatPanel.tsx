@@ -7,6 +7,7 @@ import { positionForCreation } from "@/lib/creation-wizard/position"
 import { useCreationTagsStore } from "@/stores/creation-tags"
 import { useDesktopCommands } from "@/lib/desktop/use-command-target"
 import { worldlineEscapeOwner } from "@/lib/desktop/worldline-escape"
+import { liveEditorEscapeOwner } from "@/lib/desktop/live-escape"
 import { selectionAiEscapeOwner } from "@/lib/desktop/selection-ai-escape"
 import { useDesktopStore } from "@/stores/desktop"
 import { ComposerHistory } from "@/lib/desktop/composer-history"
@@ -96,7 +97,6 @@ import { InternalFailuresFold, WorkLogRows, isFoldableInternalFailure } from "@/
 import { SubAgentRow, isSubAgentTool } from "@/components/chat/SubAgentRow"
 import { deriveChatProgress, ProgressPanel } from "@/components/chat/ProgressPanel"
 import { ActivePlanBar, SopPlanCard, useSopPlans } from "@/components/chat/SopPlanCard"
-import { StoryWorkflowBar } from "@/components/content/StoryWorkflowPanel"
 import { ReviewCards } from "@/components/chat/ReviewCard"
 import { ManuscriptCards } from "@/components/chat/ManuscriptCard"
 import { CandidateDrawCards } from "@/components/chat/CandidateDrawCard"
@@ -1688,7 +1688,8 @@ export function ChatPanel({
     // docs/599 §12.3: an editing worldline panel owns Escape (worldline.escape); stop yields so one command runs.
     // docs/612 §4.7: an open selection AI toolbar/request box owns Escape (selectionAi.escape) the same way.
     // docs/629 §3.4: the story navigation panel owns Escape (storyNavigation.escape) while focus is inside it.
-    "ai.stop":{enabled:()=>isGenerating&&!mention&&!worldlineEscapeOwner()&&!selectionAiEscapeOwner()&&!storyNavigationEscapeOwner(),run:stop},
+    // docs/630 §4.9: an open live editor layer (table cell, cell range, link row…) owns Escape (liveEditor.escape).
+    "ai.stop":{enabled:()=>isGenerating&&!mention&&!worldlineEscapeOwner()&&!selectionAiEscapeOwner()&&!storyNavigationEscapeOwner()&&!liveEditorEscapeOwner(),run:stop},
   })
   useDesktopCommands({
     "ai.send":{enabled:()=>canSend&&!mention&&hasLiveModel(),run:handleSend},
@@ -1847,7 +1848,6 @@ export function ChatPanel({
         )}
       </div>
 
-      <StoryWorkflowBar novelId={conversationNovelId ?? heroNovelId} running={isGenerating} />
       {recoveryStatus !== "ready" && <div role="status" className="border-b border-border bg-card px-4 py-2 text-sm text-muted-foreground">正在恢复会话…</div>}
       {(recoveryNotice || storageNotice) && <div role="status" className="border-b border-border bg-card px-4 py-2 text-xs text-muted-foreground">{storageNotice ?? recoveryNotice}</div>}
       {creatingNovel && <div role="status" className="border-b border-border bg-card px-4 py-2 text-sm text-muted-foreground">正在创建《{pendingNovelTitle}》，书名和草稿已保留…</div>}

@@ -64,7 +64,7 @@ globalThis.mountTonePanels=(options={})=>{
  flushSync(()=>root.render(<App/>));
  return {unexpected,unmount:()=>{root.unmount();client.clear()}};
 };
-` }, bundle: true, platform: "browser", format: "esm", outfile: "chat-message-tone-panels-fixture.js", external: ["/brand/*"], loader: { ".ttf": "dataurl" }, define: { "process.env.NODE_ENV": '"development"', "process.env": '"{}"' }, minify: true, write: false, tsconfig: "tsconfig.json" }).then(result => ({ script: result.outputFiles!.find(file => file.path.endsWith(".js"))!.text, css: result.outputFiles!.find(file => file.path.endsWith(".css"))?.text ?? "" }))
+` }, bundle: true, platform: "browser", format: "esm", outfile: "chat-message-tone-panels-fixture.js", external: ["/brand/*"], loader: { ".ttf": "dataurl", ".woff": "dataurl", ".woff2": "dataurl" }, define: { "process.env.NODE_ENV": '"development"', "process.env": '"{}"' }, minify: true, write: false, tsconfig: "tsconfig.json" }).then(result => ({ script: result.outputFiles!.find(file => file.path.endsWith(".js"))!.text, css: result.outputFiles!.find(file => file.path.endsWith(".css"))?.text ?? "" }))
 
 const MUTED_INK = "rgb(154, 145, 138)"
 const WARNING_INK = "rgb(217, 164, 91)"

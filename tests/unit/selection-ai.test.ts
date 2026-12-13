@@ -179,3 +179,60 @@ test("SAU-14: Escape owner registry", () => {
 test("SAU-15: generated command catalog is current", () => {
   execFileSync(process.execPath, ["scripts/verify-command-catalogs.mjs"], { stdio: "pipe" })
 })
+
+// ---- docs/641 (STW): the selection toolbar keeps its width and may leave the editor ----
+import { registerFloatingLayer } from "../../src/lib/desktop/floating-layers"
+
+const box = (left: number, right: number, top = 100, bottom = 700) => ({ left, right, top, bottom })
+const card = { width: 460, height: 69 }
+
+test("STW-U01: 放得下时只夹窗格，bounds 不改变结果", () => {
+  const v = box(0, 800), rects = [rect(100, 200, 600)]
+  assert.equal(toolbarPlacement(rects, v, { width: 200, height: 34 }).left, 300)
+  assert.equal(toolbarPlacement(rects, v, { width: 200, height: 34 }, { bounds: box(0, 1280) }).left, 300)
+})
+
+test("STW-U02: 放不下时只夹 App 边界，允许超出窗格", () => {
+  const v = box(100, 400), rects = [rect(150, 200, 200)]
+  const wide = toolbarPlacement(rects, v, card, { bounds: box(0, 1280) })
+  assert.equal(wide.left, 20, "以选区中心为基准")
+  assert.ok(wide.left < v.left, "超出窗格左侧")
+  assert.equal(toolbarPlacement(rects, v, card).left, v.left + 8, "没有 bounds 时退回窗格")
+})
+
+test("STW-U03: 一侧出 App 时向另一侧突出，宽度不变", () => {
+  const b = box(0, 1280)
+  const left = toolbarPlacement([rect(0, 200, 200)], box(100, 400), card, { bounds: b })
+  assert.equal(left.left, 8)
+  const right = toolbarPlacement([rect(1100, 200, 200)], box(900, 1200), card, { bounds: b })
+  assert.equal(right.left, 1280 - 8 - 460)
+  assert.ok(!("width" in left) && !("width" in right), "定位不返回也不改变宽度")
+})
+
+test("STW-U04: 比 App 还宽时贴左溢出，不缩小", () => {
+  const p = toolbarPlacement([rect(100, 200, 200)], box(0, 380), card, { bounds: box(0, 380) })
+  assert.equal(p.left, 8)
+})
+
+test("STW-U05: align（单元格卡片）同样按 fits / bounds 夹取", () => {
+  const size = { width: 300, height: 69 }, rects = [rect(150, 200, 200)]
+  assert.equal(toolbarPlacement(rects, box(100, 400), size, { bounds: box(0, 1280), align: 120 }).left, 120, "放不下：不被窗格夹回")
+  assert.equal(toolbarPlacement(rects, box(100, 600), size, { align: 120 }).left, 120, "放得下：夹窗格")
+  assert.equal(toolbarPlacement(rects, box(100, 400), size, { bounds: box(0, 1280), align: -50 }).left, 8, "align 出 App 左界")
+  assert.equal(toolbarPlacement(rects, box(100, 400), size, { bounds: box(0, 1280), align: 1200 }).left, 1280 - 8 - 300, "align 出 App 右界")
+})
+
+test("STW-U08: 浮层归属的 Escape owner", () => {
+  const root = { contains: () => false } as unknown as HTMLElement, other = { contains: () => false } as unknown as HTMLElement
+  const container = {} as unknown as Element, container2 = {} as unknown as Element
+  const inside = (c: Element) => ({ closest: (s: string) => (s === "[data-floating-owner]" ? c : null) }) as unknown as HTMLElement
+  const offLayer = registerFloatingLayer(container, () => root)
+  const off = registerSelectionAiEscape({ root: () => root, wants: () => true, run: () => {} })
+  try {
+    assert.ok(selectionAiEscapeOwner(inside(container)), "焦点在浮层内且归属本根")
+    assert.equal(selectionAiEscapeOwner(inside(container2)), null, "未登记的浮层不归属")
+  } finally { off(); offLayer() }
+  const offLayer2 = registerFloatingLayer(container2, () => other)
+  const off2 = registerSelectionAiEscape({ root: () => root, wants: () => true, run: () => {} })
+  try { assert.equal(selectionAiEscapeOwner(inside(container2)), null, "浮层属于另一个根") } finally { off2(); offLayer2() }
+})

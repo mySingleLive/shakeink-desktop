@@ -73,7 +73,7 @@ globalThis.mountPlanning=(mode,fixture)=>{
 };
 ` },
   bundle: true, write: false, platform: "browser", format: "iife", tsconfig: "tsconfig.json",
-  outfile: "planning-card-menu-fixture.js", loader: { ".css": "local-css" },
+  outfile: "planning-card-menu-fixture.js", loader: { ".css": "local-css", ".ttf": "dataurl", ".woff": "dataurl", ".woff2": "dataurl" },
   define: { "process.env.NODE_ENV": '"production"' },
   plugins: [{ name: "unmounted-monaco-boundary", setup(build) {
     build.onResolve({ filter: /\/MonacoMarkdownEditor$/ }, () => ({ path: "unmounted-monaco", namespace: "planning-menu-fixture" }))

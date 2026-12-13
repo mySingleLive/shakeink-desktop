@@ -82,7 +82,7 @@ f.noBootstrap=()=>useDesktopStore.setState({bootstrap:null});
 `
 const bundled = Promise.all([
   build({ stdin: { contents, resolveDir: process.cwd(), loader: "tsx" }, bundle: true, write: false, platform: "browser", format: "esm", outfile: "revise-629-fixture.js", sourcemap: process.env.DEBUG629 ? "inline" : false,
-    loader: { ".ttf": "dataurl" }, define: { "process.env.NODE_ENV": '"development"' }, tsconfig: "tsconfig.json", minify: !process.env.DEBUG629 }),
+    loader: { ".ttf": "dataurl", ".woff": "dataurl", ".woff2": "dataurl" }, define: { "process.env.NODE_ENV": '"development"' }, tsconfig: "tsconfig.json", minify: !process.env.DEBUG629 }),
   build({ entryPoints: ["node_modules/monaco-editor/esm/vs/editor/editor.worker.js"], bundle: true, write: false, platform: "browser", format: "esm", minify: true }),
   css,
 ]).then(([main, worker, styles]) => ({ script: main.outputFiles!.find(file => file.path.endsWith(".js"))!.text, css: styles + "\n" + (main.outputFiles!.find(file => file.path.endsWith(".css"))?.text ?? ""), worker: worker.outputFiles![0].text }))
@@ -273,6 +273,19 @@ test("RB-14b/14c/14d/14e: 子页面编辑器、busy、焦点在面板外", async
   await scenario({}, async ({ page, key }) => {
     await page.getByRole("button", { name: "其他任务 +" }).click()
     await page.getByRole("button", { name: "创建其他角色" }).click()
+    // docs/630 §6.3: the 创作要求 editor opens in the editable live preview (no Monaco until the code view).
+    const live = page.locator(".desktop-markdown-editor[data-live-editor] .cm-content")
+    await live.waitFor()
+    assert.equal(await live.getAttribute("contenteditable"), "true")
+    assert.equal(await page.locator(".monaco-editor").count(), 0)
+    await live.click()
+    // docs/630 §6.3 phase 8 (plan §4.9): ⌘F in the live preview switches to the code view and opens Monaco find.
+    await key("f", ["Meta"]); await frames(page)
+    await page.locator(".monaco-editor .find-widget.visible").first().waitFor()
+    await key("Escape")
+    assert.equal(await page.locator(".monaco-editor .find-widget.visible").count(), 0)
+    assert.equal(await ev<number>(page, "f.cancels"), 0)
+    await page.getByRole("button", { name: "代码", exact: true }).click()
     await page.locator(".monaco-editor .view-lines").first().waitFor()
     await page.locator(".monaco-editor .view-lines").first().click()
     await key("f", ["Meta"]); await frames(page)

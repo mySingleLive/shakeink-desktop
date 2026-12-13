@@ -380,14 +380,19 @@ function PlanningWorkspace({
   // Card callbacks are stable (actions ref), so they read the latest selection here.
   selectionRef.current = selection;
   useEffect(() => {
+    // docs/641: the selection toolbar of an editor inside the card is a floating layer (a body-level portal): a press
+    // on it is still a press inside the card being edited.
+    const inside = (target: EventTarget | null) =>
+      !!editor.current?.contains(target as Node) ||
+      !!(target as Element | null)?.closest?.("[data-selection-ai-layer]");
     const down = (e: PointerEvent) => {
-      pointerInside.current = !!editor.current?.contains(e.target as Node);
+      pointerInside.current = inside(e.target);
     };
     const click = (e: MouseEvent) => {
       if ((e.target as Element).closest?.('[role="dialog"]')) return;
       if (
         !pointerInside.current &&
-        !editor.current?.contains(e.target as Node)
+        !inside(e.target)
       ) {
         setDraft(null);
         // World events keep their draft while the canvas is inspected.
@@ -1231,6 +1236,8 @@ function PlanningWorkspace({
             value={t.intent}
             onChange={(intent) => update({ intent })}
             placeholder="从这个视角讲什么…"
+            className="h-[218px]"
+            live={{ ai: { novelId, kind: "planning-intent" } }}
           />
         </div>
         <details>

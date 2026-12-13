@@ -263,6 +263,57 @@ export const PROMPT_TEMPLATES: SeedPromptTemplate[] = [
 5. 「已经写出的部分」不为空时，从它的末尾接着写，不重复已写内容。`,
   },
   {
+    key: "selection.rewrite-text",
+    name: "Markdown 文本选区 AI 修改",
+    variables: ["novelTitle", "kindLabel", "kindGuide", "shapeGuide", "action", "instruction", "requirement", "theme", "style", "characters", "settings", "foreshadows", "before", "selection", "after", "continuation"],
+    content: `你是一位小说创作助手。作者在《{{novelTitle}}》的「{{kindLabel}}」中选中了一段 Markdown 文字，请对这段文字执行「{{action}}」。
+
+【这段文字的性质】
+{{kindGuide}}
+
+【本次任务】
+{{instruction}}
+
+【作者的修改要求】
+{{requirement}}
+
+【主题】
+{{theme}}
+
+【文风】
+{{style}}
+
+【角色】
+{{characters}}
+
+【设定与世界观】
+{{settings}}
+
+【伏笔线索】
+{{foreshadows}}
+
+【选区之前的文字（只供衔接，不要改写）】
+{{before}}
+
+【选中的原文】
+{{selection}}
+
+【选区之后的文字（只供衔接，不要改写）】
+{{after}}
+
+【已经写出的部分（为空则从头写）】
+{{continuation}}
+
+要求：
+1. 只输出用来替换选中原文的文字本身，不要解释、标题、引号、代码块标记或前后缀；不要重复选区之前或之后的文字。
+2. 续写按「本次任务」的说明输出（文字只写新内容；表格与单元格按其说明输出完整结果）；总结时用一段话概括。
+3. 本次任务说明中的「情节」「人称」「描写」等字样，按「这段文字的性质」理解：对说明、笔记、规划类文字，「情节」指其中陈述的事实、规则与要点，不要因此把它写成小说叙述或对白。
+4. 保持这段文字原有的性质与写法；不违背主题、设定与世界观；伏笔只按给出的线索处理，不自行回收。
+5. 原文里的 Markdown 标记（标题、列表、加粗、链接、表格等）按需保留，输出仍是合法的 Markdown。
+6. 「已经写出的部分」不为空时，从它的末尾接着写，不重复已写内容。
+{{shapeGuide}}`,
+  },
+  {
     key: "comment.improve",
     name: "行内评论改进决策",
     variables: ["quote", "comment", "context"],

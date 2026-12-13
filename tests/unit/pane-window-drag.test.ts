@@ -21,13 +21,12 @@ visit(source)
 const pane = elements.find(node => className(node).startsWith("chatpane "))!
 assert(pane, "The actual ChatPanel pane root must be available")
 
-test("DRAG-01 AI title is the first pane row, before workflow/recovery/creation notices", () => {
+test("DRAG-01 AI title is the first pane row, before recovery/creation notices", () => {
   const first = pane.children.find(node => !ts.isJsxText(node) && !(ts.isJsxExpression(node) && !node.expression))
   assert(first && ts.isJsxElement(first))
   assert.match(className(first), /\bdesktop-drag\b/)
   assert.match(className(first), /\bh-11\b/)
   const text = pane.getText(source)
-  assert(text.indexOf("desktop-drag") < text.indexOf("<StoryWorkflowBar"))
   assert(text.indexOf("desktop-drag") < text.indexOf('recoveryStatus !== "ready"'))
 })
 

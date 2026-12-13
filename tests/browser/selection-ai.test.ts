@@ -94,7 +94,7 @@ f.mount=(width)=>{
 `
 const bundled = Promise.all([
   build({ stdin: { contents, resolveDir: process.cwd(), loader: "tsx" }, bundle: true, write: false, platform: "browser", format: "esm", outfile: "selection-ai-fixture.js",
-    loader: { ".ttf": "dataurl" }, define: { "process.env.NODE_ENV": '"development"' }, tsconfig: "tsconfig.json", minify: true }),
+    loader: { ".ttf": "dataurl", ".woff": "dataurl", ".woff2": "dataurl" }, define: { "process.env.NODE_ENV": '"development"' }, tsconfig: "tsconfig.json", minify: true }),
   build({ entryPoints: ["node_modules/monaco-editor/esm/vs/editor/editor.worker.js"], bundle: true, write: false, platform: "browser", format: "esm", minify: true }),
   css,
 ]).then(([main, worker, styles]) => ({ script: main.outputFiles!.find(file => file.path.endsWith(".js"))!.text, css: styles + "\n" + (main.outputFiles!.find(file => file.path.endsWith(".css"))?.text ?? ""), worker: worker.outputFiles![0].text }))
@@ -249,11 +249,18 @@ test("SA-11: no model disables functions and sends nothing", () => scenario({ se
   assert.equal(await ev<number>(page, "f.requests.filter(r=>r.path.endsWith('/selection-ai')).length"), 0)
 }))
 
-test("SA-13: narrow panel collapses the request button", () => scenario({ width: 460 }, async ({ page }) => {
+// docs/641 (STW-B08): the chapter toolbar keeps its width too — no compact row, and it leaves a narrow panel.
+test("SA-13 / STW-B08: 窄章节面板：工具栏不紧凑、输入修改要求为文字；面板比工具栏窄时超出编辑器但完整可见", () => scenario({ width: 340 }, async ({ page }) => {
   await dragPreview(page, 1, 3, 20); await toolbar(page).waitFor()
-  assert.equal(await page.locator(".selection-ai-toolbar.compact").count(), 1)
+  assert.equal(await page.locator(".selection-ai-toolbar.compact").count(), 0)
   const tb = await box(page, ".selection-ai-toolbar"), root = await box(page, ".desktop-markdown-editor")
-  assert.ok(tb.left >= root.left && tb.right <= root.right)
+  const ask = await page.locator(".selection-ai-ask").first().boundingBox()
+  assert.ok(ask && ask.width >= 148, "输入修改要求 keeps its text (" + (ask && ask.width) + ")")
+  assert.ok(root.width < tb.width, "前提：面板比工具栏窄 (" + root.width + " / " + tb.width + ")")
+  assert.ok(tb.left < root.left - 0.5 || tb.right > root.right + 0.5, "超出编辑器")
+  assert.ok(tb.left >= 8 && tb.right <= 1280 - 8, "在 App 视口内")
+  const visible = await ev<boolean>(page, "(()=>{const c=document.querySelector('.selection-ai-toolbar'),r=c.getBoundingClientRect();const pts=[[r.left+10,r.top+10],[r.right-10,r.top+10],[r.left+10,r.bottom-10],[r.right-10,r.bottom-10],[r.left+r.width/2,r.top+10],[r.left+r.width/2,r.bottom-10],[r.left+10,r.top+r.height/2],[r.right-10,r.top+r.height/2]];return pts.every(function(p){const e=document.elementFromPoint(p[0],p[1]);return !!e&&(e===c||c.contains(e))})})()")
+  assert.ok(visible, "完整可见")
 }))
 
 // ---------------- §5 comment ----------------

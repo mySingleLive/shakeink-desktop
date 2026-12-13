@@ -169,6 +169,7 @@ function WorldDescriptionEditor({
           }}
           placeholder="写下这个世界的基本面貌：时代、地理、规则、基调……"
           commentsTarget={{ novelId, targetType: "WORLD", targetId: world.id }}
+          live={{ ai: { novelId, kind: "world" } }}
           className="h-full"
         />
       </div>

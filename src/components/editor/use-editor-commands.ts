@@ -4,6 +4,8 @@ import { useEffect, useImperativeHandle, useRef, useMemo, type Ref, type RefObje
 import { readPreviewSelection, selectPreviewBody, samePreviewRange, type PreviewRangeIdentity } from "./preview-selection"
 import { useTabsStore } from "@/stores/tabs"
 import type { editor } from "monaco-editor"
+import type { EditorView } from "@codemirror/view"
+import { liveClipboard, pasteMarkdown } from "@/lib/desktop/live-commands"
 
 export type EditorCommand = "selectAll" | "copy" | "cut" | "paste" | "pastePlain"
 export type EditorSelectionState = { hasSelection: boolean; canReplace: boolean }
@@ -160,4 +162,46 @@ export function useEditorCommands({ ref, value, readOnly, mode, setMode, editorR
     pending.current = null
     if (operation) { clearTimeout(operation.timer); requestAnimationFrame(() => operation.run(instance)) }
   }, { handle })
+}
+
+/**
+ * docs/630 §4.9: MarkdownEditorHandle of the live branch. The selection is CodeMirror's (source offsets of the Markdown,
+ * copy gives the source); commands run on CodeMirror directly, without switching views. The Monaco path above is the
+ * classic branch and stays unchanged.
+ */
+export function liveEditorHandle(view: () => EditorView | null): MarkdownEditorHandle {
+  let snapshot: { doc: unknown; from: number; to: number } | null = null
+  const current = () => { const v = view(); if (!v || !v.dom.isConnected) throw new Error("正文视图不可用"); return v }
+  return {
+    captureSelection() {
+      const v = view()
+      if (!v) { snapshot = null; return { hasSelection: false, canReplace: false } }
+      const s = v.state.selection.main
+      snapshot = { doc: v.state.doc, from: s.from, to: s.to }
+      return { hasSelection: !s.empty, canReplace: !v.state.readOnly }
+    },
+    async executeCommand(command) {
+      const v = current()
+      if (command === "selectAll") { v.focus(); v.dispatch({ selection: { anchor: 0, head: v.state.doc.length } }); return }
+      const snap = snapshot
+      const assertCurrent = () => { if (!snap || current().state.doc !== snap.doc) throw new Error("正文已变化，请重新选择后操作") }
+      assertCurrent()
+      const text = v.state.sliceDoc(snap!.from, snap!.to)
+      if (command === "copy" || command === "cut") {
+        if (!text) throw new Error("请先选中正文文字")
+        await liveClipboard().writeText(text)
+        if (command === "copy") return
+        assertCurrent()
+        if (v.state.readOnly) throw new Error("当前选区无法编辑")
+        v.dispatch({ changes: { from: snap!.from, to: snap!.to }, selection: { anchor: snap!.from }, userEvent: "delete.cut" }); v.focus()
+        return
+      }
+      if (v.state.readOnly) throw new Error("当前选区无法编辑")
+      const value = await liveClipboard().readText()
+      assertCurrent()
+      if (!value) return
+      v.dispatch({ selection: { anchor: snap!.from, head: snap!.to } })
+      pasteMarkdown(v, value, command === "pastePlain"); v.focus()
+    },
+  }
 }

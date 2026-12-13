@@ -34,7 +34,7 @@ test("RU-03/RU-04: Escape 上不新增冲突", () => {
   for (const platform of PLATFORMS) {
     const commands = platformCommands(platform)
     const c = (id: string) => commands.find(x => x.id === id)!
-    for (const other of ["ai.stop", "selectionAi.escape", "worldline.escape", "ai.mentionClose"]) {
+    for (const other of ["ai.stop", "selectionAi.escape", "worldline.escape", "ai.mentionClose", "liveEditor.escape"]) {
       assert.equal(commandContextsOverlap(c("storyNavigation.escape"), c(other)), false, `${platform} ${other}`)
     }
     const ids = (id: string) => bindingConflicts(commands, {}, id, "Escape", 0).map(x => x.command.id).sort()

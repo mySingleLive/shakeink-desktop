@@ -2,15 +2,16 @@
 
 import { create } from "zustand"
 
-import { WORK_ENTRY_CHANGED, type WorkEntryConfirmation, type WorkFolderProbe } from "@desktop/shared/work-entry"
+import { WORK_ENTRY_CHANGED, WORK_ENTRY_MAX_PATHS, WORK_ENTRY_MIXED, WORK_ENTRY_NOT_FILE, type WorkEntryChoice, type WorkEntryConfirmation, type WorkFolderProbe } from "@desktop/shared/work-entry"
 import type { WizardPreset } from "@/lib/creation-wizard/presets"
 import { DEFERRED_NOVEL_TITLE_BASE } from "@/lib/novel-title"
-import { applyProbeName } from "@/lib/work-entry-rules"
+import { applyProbeName, workEntryModeFromProbe, type WorkEntryMode } from "@/lib/work-entry-rules"
 import { useChatStore } from "@/stores/chat"
 
 /** docs/625: state of the 创建作品 dialog. Folders are opaque ids issued by the main process. */
 export type WorkEntryOrigin = "sidebar" | "chat"
 export type WorkEntryRoute = "wizard" | "chat"
+export type WorkEntryPickKind = "any" | "folder" | "files"
 /** docs/627: `deferredTitle` means 暂不起名; `title` is then the placeholder and the real name is picked when the work is created. */
 export interface WorkEntryWizardRequest { nonce: number; origin: WorkEntryOrigin; preset?: WizardPreset; title: string; target: string; route: WorkEntryRoute; deferredTitle?: boolean }
 /** docs/626 R-B1: the one rule for who takes a request. Only a sidebar wizard stays in the sidebar; the chat panel takes the rest. */
@@ -29,6 +30,8 @@ interface WorkEntryState {
   autoFilled: string | null
   /** docs/627 暂不起名: the name stays empty and read-only; the AI proposes names later in the creation flow. */
   deferTitle: boolean
+  /** docs/631: picked in the title menu, or switched by what the chosen source turned out to be. */
+  mode: WorkEntryMode
   folder: { id: string; probe: WorkFolderProbe } | null
   phase: "idle" | "choosing" | "confirming"
   /** The chosen folder changed after it was classified (R1-10). */
@@ -38,7 +41,7 @@ interface WorkEntryState {
   wizardRequest: WorkEntryWizardRequest | null
   revealRequest: { novelId: string; nonce: number } | null
 }
-const idle = { name: "", autoFilled: null, deferTitle: false, folder: null, phase: "idle" as const, changed: false, error: null, naming: { busy: false, given: [], error: null } }
+const idle = { name: "", autoFilled: null, deferTitle: false, mode: "create" as const, folder: null, phase: "idle" as const, changed: false, error: null, naming: { busy: false, given: [], error: null } }
 export const useWorkEntryStore = create<WorkEntryState>(() => ({ open: false, origin: "sidebar", trigger: null, handedOff: false, ...idle, wizardRequest: null, revealRequest: null }))
 
 let nonce = 0
@@ -51,7 +54,7 @@ const bridge = () => {
   return desktop
 }
 /** Codes the main process attaches as "CODE:message" (desktop/main/work-entry.ts). Anything else is not a code. */
-const WORK_ENTRY_CODES = new Set([WORK_ENTRY_CHANGED, "UNREADABLE", "UNUSABLE", "EXPIRED", "NOT_DIRECTORY"])
+const WORK_ENTRY_CODES = new Set([WORK_ENTRY_CHANGED, "UNREADABLE", "UNUSABLE", "EXPIRED", "NOT_DIRECTORY", WORK_ENTRY_MIXED, WORK_ENTRY_NOT_FILE])
 const HAN = /[一-鿿]/u
 const PATH_LIKE = /[A-Za-z]:\\|\/(?:Users|home|private|var|tmp|Volumes)\//u
 /** Strip Electron's remote-call prefix; never show text without Chinese or with a file path (docs/622). */
@@ -65,6 +68,10 @@ const readError = (error: unknown) => readableDesktopError(error)
 const releaseFolder = (id: string | undefined) => { if (id) void bridge().workEntry({ type: "release", id }).catch(() => undefined) }
 export const revokeWorkEntryTarget = (target: string) => { try { void bridge().workEntry({ type: "revoke", target }).catch(() => undefined) } catch { /* outside the desktop app */ } }
 function cancelNaming() { naming?.controller.abort(); naming = null }
+
+/** docs/631: a drop that cannot be read, and the per-drop item limit, never reach the main process. */
+export const WORK_ENTRY_UNREADABLE_DROP = "无法读取拖入的项目，请改用「打开」。"
+export const WORK_ENTRY_TOO_MANY = `一次最多选择 ${WORK_ENTRY_MAX_PATHS} 个文件。`
 
 export function openWorkEntry(origin: WorkEntryOrigin, preset?: WizardPreset) {
   const state = useWorkEntryStore.getState()
@@ -85,6 +92,19 @@ export function setWorkEntryName(name: string) {
   useWorkEntryStore.setState(state => ({ name, autoFilled: name === state.autoFilled ? state.autoFilled : null }))
 }
 
+export function setWorkEntryError(error: string | null) {
+  useWorkEntryStore.setState({ error })
+}
+
+/** docs/631: the title menu. A manual switch drops the current choice and starts that mode empty. */
+export function setWorkEntryMode(mode: WorkEntryMode) {
+  const state = useWorkEntryStore.getState()
+  if (!state.open || state.phase !== "idle") return
+  cancelNaming()
+  releaseFolder(state.folder?.id)
+  useWorkEntryStore.setState({ mode, folder: null, name: "", autoFilled: null, deferTitle: false, changed: false, error: null, naming: { busy: false, given: state.naming.given, error: null } })
+}
+
 /** docs/627: the AI naming menu is closed while naming is busy, so there is no request in flight to stop here. */
 export function deferWorkTitle() {
   const state = useWorkEntryStore.getState()
@@ -95,25 +115,42 @@ export function clearDeferredTitle() {
   useWorkEntryStore.setState({ deferTitle: false })
 }
 
-export async function chooseWorkFolder() {
+type ChooseInput = { kind?: WorkEntryPickKind; paths?: string[] }
+async function choose(input: ChooseInput) {
   const before = useWorkEntryStore.getState()
   if (!before.open || before.phase !== "idle") return
   useWorkEntryStore.setState({ phase: "choosing", error: null })
   try {
-    const choice = await bridge().workEntry({ type: "choose" })
+    const choice = await bridge().workEntry({ type: "choose", ...input })
     const state = useWorkEntryStore.getState()
     if (!state.open) { releaseFolder(choice?.id); return }
     if (!choice) { useWorkEntryStore.setState({ phase: "idle" }); return }
     releaseFolder(state.folder?.id)
-    // A new folder makes an AI name in flight meaningless.
+    // A new source makes an AI name in flight meaningless.
     cancelNaming()
     const named = applyProbeName({ name: state.name, autoFilled: state.autoFilled }, choice.probe)
-    // Opening and importing need the real title; other folders keep 暂不起名 so the author can pick another folder (docs/627).
+    // Opening and importing need the real title; other sources keep 暂不起名 so the author can pick another folder (docs/627).
     const deferTitle = state.deferTitle && choice.probe.kind !== "work" && choice.probe.kind !== "novel"
-    useWorkEntryStore.setState({ phase: "idle", folder: choice, changed: false, ...named, deferTitle, naming: { ...state.naming, busy: false } })
+    // docs/631: what was recognised decides the mode; a source that cannot be used keeps the current one.
+    useWorkEntryStore.setState({ phase: "idle", folder: choice, changed: false, ...named, deferTitle, mode: workEntryModeFromProbe(choice.probe, state.mode), naming: { ...state.naming, busy: false } })
   } catch (error) {
+    // A rejected source (MIXED, NOT_FILE, …) leaves the current choice and mode alone.
     if (useWorkEntryStore.getState().open) useWorkEntryStore.setState({ phase: "idle", error: readError(error).message })
   }
+}
+
+/** The 打开 button: any (macOS), or one folder / several files (Windows and Linux). */
+export function chooseWorkFolder(kind: WorkEntryPickKind = "any") {
+  return choose({ kind })
+}
+
+/** docs/631: a drop. Unreadable items and more than the limit never reach the main process. */
+export function dropWorkPaths(paths: string[]) {
+  const state = useWorkEntryStore.getState()
+  if (!state.open || state.phase !== "idle") return
+  if (!paths.length || paths.some(path => !path)) { useWorkEntryStore.setState({ error: WORK_ENTRY_UNREADABLE_DROP }); return }
+  if (paths.length > WORK_ENTRY_MAX_PATHS) { useWorkEntryStore.setState({ error: WORK_ENTRY_TOO_MANY }); return }
+  return choose({ paths })
 }
 
 /** Returns what the dialog led to, for callers that need to continue (tests). */
@@ -204,7 +241,7 @@ export async function suggestWorkTitle(mode: "quick" | "brief", brief?: string, 
   } catch (error) {
     if (!current()) return
     const latest = useWorkEntryStore.getState()
-    useWorkEntryStore.setState({ naming: { ...latest.naming, busy: false, error: error instanceof Error && error.name !== "AbortError" && /[一-鿿]/u.test(error.message) ? error.message : "起名未完成，请重试" } })
+    useWorkEntryStore.setState({ naming: { busy: false, error: error instanceof Error && error.name !== "AbortError" && /[一-鿿]/u.test(error.message) ? error.message : "起名未完成，请重试", given: latest.naming.given } })
   } finally {
     if (naming?.seq === seq) naming = null
   }

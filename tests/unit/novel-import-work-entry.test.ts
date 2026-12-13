@@ -20,7 +20,7 @@ async function fixture(extra:Record<string,unknown>={}){
  const options:any={root,choose:async()=>{calls.picker++;return null},chooseTarget:async()=>null,protectedDirectories:async()=>[],models:async()=>({text:model}),
   scan:async(paths:string[],opts:{grants?:ImportSourceGrant[]})=>{calls.scanned.push({paths,grants:opts.grants});return [structuredClone(file)]},verifySources:async()=>{},
   ai:async()=>({notFound:true}),cancelAi:async()=>{},publish:async()=>{throw Error('unused')},
-  entrySource:async(id:string)=>{calls.entry.push(id);return grant},entryConsumed:(id:string)=>calls.consumed.push(id),...extra}
+  entrySource:async(id:string)=>{calls.entry.push(id);return [grant]},entryConsumed:(id:string)=>calls.consumed.push(id),...extra}
  const controller=new NovelImportController(options);await controller.initialize()
  return {controller,calls,async dispose(){await controller.close().catch(()=>undefined);await rm(root,{recursive:true,force:true})}}
 }
@@ -33,6 +33,14 @@ test('WE-41/114 schema: entry choose needs a uuid and a title and excludes picke
  assert.equal(importActionSchema.safeParse({type:'choose',entry,title:'a',mode:'folder'}).success,false)
  assert.equal(importActionSchema.safeParse({type:'choose',title:'a'}).success,false)
  assert.equal(importActionSchema.safeParse({type:'choose',mode:'files'}).success,true)
+})
+
+test('WD-28 the entry hands over every grant, one per path',async()=>{
+ const second={path:'/private/tmp/we-sources/正文2.txt',proof:{device:'1',inode:'3',size:'0',mtime:'0'},directory:false,ancestors:[]} as unknown as ImportSourceGrant
+ const f=await fixture({entrySource:async(id:string)=>[grant,second]});try{
+  await f.controller.act(importActionSchema.parse({type:'choose',entry,title:'青崖剑录'}))
+  assert.deepEqual(f.calls.scanned,[{paths:[grant.path,second.path],grants:[grant,second]}])
+ }finally{await f.dispose()}
 })
 
 test('WE-42/43 entry choose skips the picker, scans the verified grant and uses the dialog title',async()=>{

@@ -34,9 +34,9 @@ async function prepareFolders() {
     empty: await mk("雾港来信"),
     empty2: await mk("第二本空书"),
     emptyChanged: await mk("会变化的空文件夹"),
-    novel: await mk("青崖剑录", { "正文/第001章.txt": "第一章 山门\n沈砚十七岁，背着断剑下山。", "正文/第002章.txt": "第二章 雾港\n雾港的灯一夜未灭。", "人物设定.md": "# 沈砚\n剑修。", "书.epub": "x" }),
+    novel: await mk("青崖剑录", { "正文/第001章.txt": "第一章 山门\n沈砚十七岁，背着断剑下山。", "正文/第002章.txt": "第二章 雾港\n雾港的灯一夜未灭。", "人物设定.md": "# 沈砚\n剑修。", "书.mobi": "x" }),
     images: await mk("截图", { "a.png": "x", "b.jpg": "y" }),
-    epub: await mk("电子书", { "a.epub": "x", "b.mobi": "y" }),
+    unsupported: await mk("电子书", { "a.mobi": "x", "b.azw": "y" }),
   }
 }
 
@@ -61,7 +61,7 @@ try {
   await app.evaluate(({ BrowserWindow, dialog }) => {
     const w = BrowserWindow.getAllWindows()[0]; w.unmaximize(); w.setSize(1600, 1100)
     globalThis.__weQueue = []; globalThis.__weLog = []
-    dialog.showOpenDialog = async (_w, options) => { const o = options ?? _w; const path = globalThis.__weQueue.shift(); globalThis.__weLog.push({ title: o?.title, properties: o?.properties }); return path ? { canceled: false, filePaths: [path] } : { canceled: true, filePaths: [] } }
+    dialog.showOpenDialog = async (_w, options) => { const o = options ?? _w; const path = globalThis.__weQueue.shift(); globalThis.__weLog.push({ title: o?.title, properties: o?.properties, filters: o?.filters }); return path ? { canceled: false, filePaths: [path] } : { canceled: true, filePaths: [] } }
   })
   await page.waitForTimeout(4000)
   for (const name of ["暂不配置", "跳过"]) { const b = page.getByRole("button", { name, exact: true }); if (await b.count()) await b.first().click() }
@@ -96,7 +96,7 @@ try {
   const calls93 = await dialogLog()
   out.dialogCalls.push({ case: "WE-93", calls: calls93 })
   const manifest93 = JSON.parse(await readFile(join(F.empty, "shakeink-work.json"), "utf8").catch(() => "null"))
-  check("WE-93", "one native dialog for the whole flow", calls93.length === 1 && calls93[0].title === "选择作品文件夹" && calls93[0].properties.includes("openDirectory") && calls93[0].properties.includes("createDirectory"), { calls93 })
+  check("WE-93", "one native dialog for the whole flow", calls93.length === 1 && calls93[0].title === "选择文件夹或作品文件" && calls93[0].properties.includes("openFile") && calls93[0].properties.includes("multiSelections"), { calls93 })
   check("WE-93", "work created in the chosen folder with the typed title", !!created && manifest93?.title === "雾港来信·验证" && manifest93?.phase === "ready", { title: manifest93?.title, phase: manifest93?.phase })
   await page.waitForTimeout(800)
   check("WE-93", "sidebar shows the new title", !!(await page.locator(".sidebar-navigation").getByText("雾港来信·验证").count()))
@@ -125,7 +125,7 @@ try {
 
   // WE-96 novel folder → import wizard at 核对来源 with the dialog title
   await openFromSidebar(); await chooseFolder(F.novel); await resetLog()
-  check("WE-76", "novel folder: 导入作品, suggested title, counts and EPUB note", await title() === "导入作品" && await entry().getByLabel("作品名称").inputValue() === "青崖剑录" && !!(await entry().getByText("找到 3 个可导入的文件，将作为《青崖剑录》导入。").count()) && !!(await entry().getByText("⚠ 另有 1 个 EPUB/MOBI 暂不支持，不会导入。").count()))
+  check("WE-76", "novel folder: 导入作品, suggested title, counts and the MOBI/AZW note", await title() === "导入作品" && await entry().getByLabel("作品名称").inputValue() === "青崖剑录" && !!(await entry().getByText("找到 3 个可导入的文件，将作为《青崖剑录》导入。").count()) && !!(await entry().getByText("⚠ 另有 1 个 MOBI/AZW 暂不支持，不会导入。").count()))
   await shot("06-novel")
   await entry().getByLabel("作品名称").fill("青崖剑录·导入验证")
   await primary("导入作品").click(); await entry().waitFor({ state: "hidden" })
@@ -146,8 +146,8 @@ try {
   await chooseFolder(F.images)
   check("WE-97", "image folder: disabled, 不能使用", await primary("创建作品").isDisabled() && !!(await entry().getByText("文件夹里有其他内容，但没有可导入的小说文件。创建新作品请选择空文件夹。").count()))
   await shot("08-other")
-  await chooseFolder(F.epub)
-  check("WE-97", "epub-only folder: disabled, 暂不支持", await primary("创建作品").isDisabled() && !!(await entry().getByText("暂不支持", { exact: true }).count()))
+  await chooseFolder(F.unsupported)
+  check("WE-97", "MOBI/AZW-only folder: disabled, 暂不支持", await primary("创建作品").isDisabled() && !!(await entry().getByText("文件夹中只有 MOBI、AZW 文件，暂不支持导入。请先转换为 TXT 或 DOCX，或选择其他文件夹。").count()))
   await shot("09-epub")
   await closeEntry()
 

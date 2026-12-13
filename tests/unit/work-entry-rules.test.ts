@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import type { WorkFolderProbe } from "../../desktop/shared/work-entry"
-import { applyProbeName, canConfirmWorkEntry, workEntryMode, WORK_ENTRY_LABELS } from "../../src/lib/work-entry-rules"
+import { applyProbeName, canConfirmWorkEntry, workEntryCopy, workEntryModeFromProbe, WORK_ENTRY_LABELS } from "../../src/lib/work-entry-rules"
 
 const base = { folderName: "f", displayPath: "~/f" }
 const empty: WorkFolderProbe = { ...base, kind: "empty" }
@@ -28,13 +28,21 @@ test("other kinds leave the name alone", () => {
   for (const probe of [empty, { ...base, kind: "other" } as WorkFolderProbe]) assert.deepEqual(applyProbeName({ name: "x", autoFilled: "x" }, probe), { name: "x", autoFilled: "x" })
 })
 
-test("WE-61 mode and labels", () => {
-  assert.equal(workEntryMode(null), "create")
-  assert.equal(workEntryMode(empty), "create")
-  assert.equal(workEntryMode(work), "open")
-  assert.equal(workEntryMode(novel("a")), "import")
-  for (const kind of ["work-incomplete", "unsupported-only", "other", "protected"] as const) assert.equal(workEntryMode({ ...base, kind }), "create")
+test("WD-01 the recognised source decides the mode; an unusable one keeps the current mode", () => {
+  for (const current of ["create", "open", "import"] as const) {
+    assert.equal(workEntryModeFromProbe(null, current), current)
+    assert.equal(workEntryModeFromProbe(empty, current), "create")
+    assert.equal(workEntryModeFromProbe(work, current), "open")
+    assert.equal(workEntryModeFromProbe(novel("a"), current), "import")
+    for (const kind of ["work-incomplete", "unsupported-only", "other", "protected"] as const) assert.equal(workEntryModeFromProbe({ ...base, kind }, current), current)
+  }
   assert.deepEqual(WORK_ENTRY_LABELS, { create: "创建作品", open: "打开作品", import: "导入作品" })
+})
+
+test("WD-02 the empty drop zone copy of each mode", () => {
+  assert.deepEqual(workEntryCopy("create"), { main: "选择或拖入文件夹", sub: "把文件夹拖到这里" })
+  assert.deepEqual(workEntryCopy("open"), { main: "选择或拖入作品文件夹", sub: "把作品所在的文件夹拖到这里" })
+  assert.deepEqual(workEntryCopy("import"), { main: "选择或导入文件夹、作品文件", sub: "把文件夹或作品文件拖到这里 · 支持 txt、md、doc、docx、pdf、epub、html" })
 })
 
 test("WE-62 confirm availability", () => {

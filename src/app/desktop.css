@@ -689,6 +689,9 @@ body[data-platform="win32"] .dashboard-shell > nav[aria-label="创作工作区"]
 /* ==========================================================================
    docs/612 selection AI toolbar (chapter-content editor only; design/selection-ai-toolbar v9).
    ========================================================================== */
+/* docs/641: the selection toolbar is a body-level floating layer that may leave a narrow editor: above the app chrome
+   (sidebars, hover cards at z-40) and below popovers (z-50) and dialogs (69/70). */
+:root { --z-selection-float: 45; }
 .selection-ai-float { position: absolute; z-index: 40; background: var(--popover); color: var(--foreground); border: 1px solid var(--border); border-radius: 8px;
   box-shadow: 0 1px 2px color-mix(in oklab, var(--shadow-color) 70%, transparent), 0 8px 24px -8px var(--shadow-color); font-family: var(--font-ui, system-ui); user-select: none; }
 .ink .selection-ai-float { box-shadow: 0 0 0 1px rgba(255,248,240,.07), 0 10px 28px -8px rgba(0,0,0,.7); }
@@ -705,8 +708,6 @@ body[data-platform="win32"] .dashboard-shell > nav[aria-label="创作工作区"]
 .selection-ai-ask { display: inline-flex; align-items: center; gap: 6px; width: 148px; height: 26px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--editor-bg); color: var(--muted-foreground); font: inherit; font-size: 12.5px; cursor: text; text-align: left; }
 .selection-ai-ask svg { width: 14px; height: 14px; flex: none; }
 .selection-ai-ask:hover, .selection-ai-ask:focus-visible { border-color: var(--primary); color: var(--foreground); outline: none; }
-.selection-ai-toolbar.compact .selection-ai-ask { width: 28px; padding: 0; justify-content: center; }
-.selection-ai-toolbar.compact .selection-ai-ask span { display: none; }
 
 .selection-ai-request { overflow: hidden; animation: selection-ai-pop .12s ease-out; user-select: text; }
 .selection-ai-quote { display: flex; gap: 8px; align-items: center; padding: 8px 12px 0; font-size: 11.5px; color: var(--muted-foreground); }

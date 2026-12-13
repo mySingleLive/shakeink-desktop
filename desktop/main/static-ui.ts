@@ -11,7 +11,7 @@ export async function staticUiResponse(request:Request,exportDirectory:string):P
   const path=await realpath(join(out,decoded==='/'?'index.html':decoded))
   if(!path.startsWith(out+sep))return new Response(null,{status:403})
   const extension=path.split('.').at(-1)!
-  const types:Record<string,string>={html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',json:'application/json',svg:'image/svg+xml',png:'image/png',webp:'image/webp',woff2:'font/woff2',ttf:'font/ttf',wasm:'application/wasm',txt:'text/plain'}
+  const types:Record<string,string>={html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',json:'application/json',svg:'image/svg+xml',png:'image/png',webp:'image/webp',woff2:'font/woff2',woff:'font/woff',ttf:'font/ttf',wasm:'application/wasm',txt:'text/plain'}
   const headers={'Content-Type':types[extension]??'application/octet-stream','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: shakeink:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-src 'none'",'X-Content-Type-Options':'nosniff'}
   return new Response(request.method==='HEAD'?null:await readFile(path),{headers})
  }catch{

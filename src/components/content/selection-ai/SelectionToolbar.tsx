@@ -1,15 +1,19 @@
 "use client"
-/** docs/612 §2: 选区工具栏 — 添加评论 · 输入修改要求 · 润色 · 扩写 · 续写 · ⋯ */
-import { useRef } from "react"
-import { MessageSquarePlus, MoreHorizontal, PenLine } from "lucide-react"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { cn } from "@/lib/utils"
-import { SELECTION_AI_ACTIONS, TOOLBAR_ACTIONS, type SelectionAiAction } from "@/lib/selection-ai"
-import { ActionIcon } from "./icons"
+/**
+ * docs/612 §2: 选区工具栏 — 添加评论 · 输入修改要求 · 润色 · 扩写 · 续写 · ⋯ (the chapter toolbar: one row, unchanged).
+ * docs/630 §4.6: with `formatRow` (text editors) the toolbar is a two-row card — the format row over the AI row, same
+ * width, 34 px each, a 1 px divider — or, after 链接, the address row in its place.
+ * docs/641: the card keeps its natural width (every tool shown, 输入修改要求 with its text) and is a floating layer
+ * that may leave a narrow editor; the layer (useSelectionAiLayer) places and portals it.
+ */
+import { useEffect, useRef, useState, type MutableRefObject } from "react"
+import { registerLiveLayer } from "@/lib/desktop/live-escape"
+import type { SelectionAiAction } from "@/lib/selection-ai"
+import { SelectionAiRow } from "./SelectionAiRow"
+import { SelectionFormatRow, SelectionLinkRow, type FormatTarget } from "./SelectionFormatRow"
 
-export function SelectionToolbar({ style, compact, blockedReason, canComment, onComment, onAsk, onRun, toolbarRef }: {
+interface ToolbarProps {
   style: React.CSSProperties
-  compact: boolean
   /** Why functions are disabled (no model, too long); null when they can run. */
   blockedReason: string | null
   canComment: boolean
@@ -17,49 +21,43 @@ export function SelectionToolbar({ style, compact, blockedReason, canComment, on
   onAsk(): void
   onRun(action: SelectionAiAction): void
   toolbarRef: React.RefObject<HTMLDivElement | null>
-}) {
-  const items = useRef<HTMLDivElement>(null)
-  /* ←/→ move between buttons (product §7) */
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
-    const buttons = [...(items.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])]
-    const at = buttons.indexOf(document.activeElement as HTMLButtonElement)
-    if (at < 0) return
-    e.preventDefault()
-    buttons[(at + (e.key === "ArrowRight" ? 1 : buttons.length - 1)) % buttons.length]?.focus()
-  }
-  const keep = (e: React.MouseEvent) => e.preventDefault() // keep the text selection while clicking
+  /** docs/630: the format row (text editors); absent in chapters and read-only panes. */
+  formatRow?: FormatTarget
+  /** docs/630: no 添加评论 (and its separator) when there is no comment target. */
+  hideComment?: boolean
+}
+
+export function SelectionToolbar(props: ToolbarProps) {
+  const { style, blockedReason, canComment, onComment, onAsk, onRun, toolbarRef, formatRow, hideComment } = props
+  if (formatRow) return <SelectionCard {...props} target={formatRow} />
   return (
-    <div ref={toolbarRef} className={cn("selection-ai-float selection-ai-toolbar", compact && "compact")} style={style} role="toolbar" aria-label="AI 助手" data-selection-ai-layer="">
-      <div ref={items} className="contents" onKeyDown={onKeyDown}>
-        <button type="button" className="selection-ai-tbtn only selection-ai-comment" title="添加评论" aria-label="添加评论" disabled={!canComment} onMouseDown={keep} onClick={onComment}>
-          <MessageSquarePlus aria-hidden="true" />
-        </button>
-        <span className="selection-ai-sep" aria-hidden="true" />
-        <button type="button" className="selection-ai-ask" title="输入修改要求" aria-label="输入修改要求" onMouseDown={keep} onClick={onAsk}>
-          <PenLine aria-hidden="true" /><span>输入修改要求…</span>
-        </button>
-        <span className="selection-ai-sep" aria-hidden="true" />
-        {TOOLBAR_ACTIONS.map(key => {
-          const action = SELECTION_AI_ACTIONS.find(a => a.key === key)!
-          return <button key={key} type="button" className="selection-ai-tbtn" data-fn={key} disabled={!!blockedReason} title={blockedReason ?? action.desc} onMouseDown={keep} onClick={() => onRun(key)}>
-            <ActionIcon action={key} />{action.name}
-          </button>
-        })}
-        <span className="selection-ai-sep" aria-hidden="true" />
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<button type="button" className="selection-ai-tbtn only" title="更多 AI 修改" aria-label="更多 AI 修改" />}>
-            <MoreHorizontal aria-hidden="true" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" sideOffset={6} className="w-60">
-            {SELECTION_AI_ACTIONS.map(action => (
-              <DropdownMenuItem key={action.key} disabled={!!blockedReason} onClick={() => onRun(action.key)} className="items-start">
-                <ActionIcon action={action.key} className="mt-0.5 size-3.5" />
-                <span className="flex min-w-0 flex-col"><span className="text-[13px] font-medium">{action.name}</span><span className="text-[11.5px] text-muted-foreground">{action.desc}</span></span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+    <div ref={toolbarRef} className="selection-ai-float selection-ai-toolbar" style={style} role="toolbar" aria-label="AI 助手" data-selection-ai-layer="">
+      <SelectionAiRow blockedReason={blockedReason} canComment={canComment} hideComment={hideComment} onComment={onComment} onAsk={onAsk} onRun={onRun} />
+    </div>
+  )
+}
+
+function SelectionCard({ style, blockedReason, canComment, hideComment, onComment, onAsk, onRun, toolbarRef, target }: ToolbarProps & { target: FormatTarget }) {
+  const [menu, setMenu] = useState<"heading" | null>(null)
+  const [link, setLink] = useState(false)
+  const width = useRef(0)
+  const targetRef = useRef(target); targetRef.current = target
+  /* The address row and the heading menu are layers of the live Escape stack (link row → menu → card). */
+  useEffect(() => {
+    if (!menu && !link) return
+    return registerLiveLayer({
+      kind: link ? "link" : "menu", element: () => toolbarRef.current, active: () => true,
+      close: () => { if (link) { setLink(false); targetRef.current.reselect() } else setMenu(null) },
+    })
+  }, [menu, link, toolbarRef])
+  const setRef = (el: HTMLDivElement | null) => { (toolbarRef as MutableRefObject<HTMLDivElement | null>).current = el; if (el && !link) width.current = el.offsetWidth }
+  if (link) return <SelectionLinkRow target={target} width={width.current} style={style} boxRef={toolbarRef} onDone={() => setLink(false)} />
+  return (
+    <div ref={setRef} className="selection-ai-float selection-ai-card" style={style} role="group" aria-label="文本与 AI 工具栏" data-selection-ai-layer="" data-variant={target.variant}>
+      <SelectionFormatRow target={target} menu={menu} onMenu={setMenu} onLink={() => { width.current = (toolbarRef.current?.offsetWidth ?? width.current); setLink(true) }} />
+      <div className="selection-ai-divider" aria-hidden="true" />
+      <div className="selection-ai-toolbar fill" role="toolbar" aria-label="AI 助手">
+        <SelectionAiRow blockedReason={blockedReason} canComment={canComment} hideComment={hideComment} onComment={onComment} onAsk={onAsk} onRun={onRun} />
       </div>
     </div>
   )

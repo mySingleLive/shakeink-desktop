@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto'
 import {createRequire} from 'node:module'
 import {copyBundledLicenses} from './runtime-dependencies.mjs'
 import {verifyDatabaseSeed} from './database-seed.mjs'
+import {collectRendererLicenses} from './renderer-licenses.mjs'
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 function chunk(type, bytes) {
@@ -52,6 +53,8 @@ export async function preparePackageResources(project) {
     ['scripts/assets/sharp-libvips-v1.2.4-THIRD-PARTY-NOTICES.md', 'Sharp-libvips-THIRD-PARTY-NOTICES.md'],
   ]
   const resources = await copyBundledLicenses(project)
+  // docs/630 §4.11: renderer-only libraries (CodeMirror, Mermaid, KaTeX and their runtime dependencies).
+  resources.push(...(await collectRendererLicenses(project, {outDir: join(licenses, 'renderer')})).resources)
   for (const [source, name] of copies) {
     await copyFile(join(project, source), join(licenses, name))
     resources.push({source, packagedPath: `runtime-licenses/${name}`, sha256: sha(await readFile(join(project, source)))})

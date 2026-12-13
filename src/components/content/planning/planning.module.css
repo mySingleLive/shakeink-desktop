@@ -279,11 +279,11 @@
   border: 0;
   border-bottom: 1px solid var(--border);
 }
+/* docs/630 review M2: the editor has the height (MarkdownEditor className, 218 px + this border = 220 px as before);
+   no fixed height or clipping here, so the processing panel of the live editor shows below it. */
 .proseEdit {
-  height: 220px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  overflow: hidden;
 }
 .editor fieldset {
   border: 1px solid var(--border);

@@ -326,7 +326,7 @@ function ForeshadowDetail({
       <div className="mt-4 flex flex-col gap-4">
         <div>
           <div className="mb-1 text-xs text-muted-foreground">内容（谜面 / 真相 / 兑现计划）</div>
-          <MarkdownEditor value={content} onChange={setContent} className="h-64 min-h-48" />
+          <MarkdownEditor value={content} onChange={setContent} className="h-64 min-h-48" live={{ ai: { novelId, kind: "foreshadow-content" } }} />
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
@@ -348,7 +348,7 @@ function ForeshadowDetail({
         </div>
         <div>
           <div className="mb-1 text-xs text-muted-foreground">备注（写作备忘，不进 AI 上下文）</div>
-          <MarkdownEditor value={note} onChange={setNote} className="h-40 min-h-32" />
+          <MarkdownEditor value={note} onChange={setNote} className="h-40 min-h-32" live={{ ai: { novelId, kind: "foreshadow-note" } }} />
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs text-muted-foreground">状态：</span>

@@ -28,7 +28,7 @@ test("mention selection and send/stop are distinct contexts, while same-context 
 test("CE-76: worldline.escape and ai.stop are distinct contexts; other Escape commands conflict",()=>{
  const commands=platformCommands("darwin")
  const row=commands.find(command=>command.id==="worldline.escape")!
- assert.equal(row.scope,"global");assert.deepEqual(row.defaults,["Escape"]);assert.deepEqual(row.contexts,{worldlineEdit:true})
+ assert.equal(row.scope,"global");assert.deepEqual(row.defaults,["Escape"]);assert.deepEqual(row.contexts,{worldlineEdit:true,liveEditor:false})
  const ids=bindingConflicts(commands,{},"worldline.escape","Escape",0).map(r=>r.command.id)
  assert(!ids.includes("ai.stop"),ids.join())
  for(const id of ["input.cancel","md.selectionCancel","ai.mentionClose"])assert(ids.includes(id),id)

@@ -1251,6 +1251,16 @@
       "platform": null
     },
     {
+      "id": "liveEditor.escape",
+      "label": "关闭编辑浮层",
+      "group": "Markdown 编辑器",
+      "scope": "global",
+      "mac": "Escape",
+      "win": "Escape",
+      "locked": false,
+      "platform": null
+    },
+    {
       "id": "input.left",
       "label": "光标左移",
       "group": "普通文本输入框",

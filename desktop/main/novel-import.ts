@@ -315,8 +315,8 @@ import {collectImportStructureCandidates,requiresImportStructureModel,importStru
 interface Options {
  root:string
  choose(mode?:'files'|'folder'):Promise<string[]|ImportSourceGrant[]|null>
- /** docs/625: the verified grant of a folder chosen in the 创建作品 dialog. */
- entrySource?(entry:string):Promise<ImportSourceGrant>
+ /** docs/625/631: the verified grants of the source chosen in the 创建作品 dialog (one folder or a set of files). */
+ entrySource?(entry:string):Promise<ImportSourceGrant[]>
  /** The import session now owns the entry's folder. */
  entryConsumed?(entry:string):void
  chooseTarget(title:string):Promise<{path:string;device:string;inode:string}|null>
@@ -2164,10 +2164,10 @@ export class NovelImportController {
   if(this.session&&!['completed','discarded'].includes(this.session.phase))throw Error(this.session.publication?'已有导入正在保存，所选文件夹未使用':'已有未完成的导入，请先删除')
   if(!this.options.entrySource)throw Error('当前不能从创建作品对话框导入')
   const generation=this.pdfGeneration
-  const grant=await this.options.entrySource(entry);this.assert()
+  const grants=await this.options.entrySource(entry);this.assert()
   this.options.reading?.(true)
-  // Success or failure, the import is done with the handed folder (a retry goes back through the dialog).
-  try{return await this.readChosen([grant],false,generation,title)}finally{this.options.entryConsumed?.(entry);this.options.reading?.(false)}
+  // Success or failure, the import is done with the handed source (a retry goes back through the dialog).
+  try{return await this.readChosen(grants,false,generation,title)}finally{this.options.entryConsumed?.(entry);this.options.reading?.(false)}
  }
  private async readChosen(selection:string[]|ImportSourceGrant[],append:boolean,generation:number,title?:string){
   const grants=typeof selection[0]==='string'?undefined:selection as ImportSourceGrant[],paths=grants?grants.map(item=>item.path):selection as string[]

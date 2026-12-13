@@ -18,6 +18,7 @@ import { snapshotContent } from "./chapter-history"
 import {
   actionInfo, clampSection, SELECTION_AI_ACTIONS, CONTEXT_LIMITS, historyReason, isSelectionAiAction, LOCAL_CONTEXT,
   REQUIREMENT_LIMIT, SELECTION_LIMIT, selectionStillMatches, type SelectionAiAction,
+  isTextKind, textKindInfo, type TextKind,
 } from "@/lib/selection-ai"
 
 export interface SelectionScope { userId: string; novelId: string; chapterId: string }
@@ -207,3 +208,113 @@ export async function undoSelectionReplacement(scope: SelectionScope, input: Sel
 }
 
 export { getContentReceipt }
+
+/* ---------- docs/630 §4.6: selection AI in Markdown text editors (no chapter, no persistence) ---------- */
+
+export type TextSelectionShape = "text" | "table" | "cells"
+export interface TextSelectionScope { userId: string; novelId: string }
+export interface TextSelectionRewriteInput {
+  action: SelectionAiAction
+  kind: TextKind
+  /** text: plain selection; table: a whole table's source; cells: the selected cells as table rows. */
+  shape: TextSelectionShape
+  quote: string
+  /** Neighbouring text, already cut at paragraph boundaries by the client. */
+  before: string
+  after: string
+  requirement?: string
+  modelId: string
+  thinkingEffort?: string | null
+  continuation?: string
+}
+
+const TEXT_SHAPES: readonly TextSelectionShape[] = ["text", "table", "cells"]
+const SHAPE_GUIDES: Record<TextSelectionShape, string> = {
+  text: "",
+  table: "7. 选中的是一整张 Markdown 表格：输出完整的 Markdown 表格，保留表头与分隔行，列数不变。",
+  cells: "7. 选中的是表格中的若干单元格，按表格行给出：输出与输入同样行数、同样列数的表格行（每行以 `|` 开头与结尾），不要输出表头分隔行，也不要输出表格以外的文字。",
+}
+/** 续写 per shape (code review phase 7 must-fix 4): plain text gets only the new text (the client appends it); a table
+ * or cells are replaced as a whole, so the output carries the original too. */
+/** The base 续写 instruction per shape (re-review suggestion 2): the text one (约 300–600 字) does not fit a table or cells. */
+const CONTINUE_BASES: Partial<Record<TextSelectionShape, string>> = {
+  table: "承接表格已有的内容，在末尾续写 1–3 行，列与原表一致，风格与已有行一致",
+  cells: "承接每个单元格已有的文字，每格续写一两句，风格与原文一致",
+}
+const CONTINUE_GUIDES: Record<TextSelectionShape, string> = {
+  text: "。只输出接在选区后的新文字，不重复选中的原文",
+  table: "。在表格末尾续写新的行：输出包含原有的全部行与新增的行的完整表格",
+  cells: "。每个单元格接着原有内容往下写：每格输出原文加续写的完整内容",
+}
+const isTableRow = (line: string) => { const t = line.trim(); return t.length >= 2 && t.startsWith("|") && t.endsWith("|") }
+const chars = (value: string) => Array.from(value).length
+
+function validateText(input: TextSelectionRewriteInput) {
+  if (!isSelectionAiAction(input.action)) throw new ContentError("INVALID_ACTION", "未知的 AI 修改功能", 400)
+  if (!isTextKind(input.kind)) throw new ContentError("INVALID_KIND", "未知的内容类别", 400)
+  if (!TEXT_SHAPES.includes(input.shape)) throw new ContentError("INVALID_SHAPE", "未知的选区类型", 400)
+  if (typeof input.quote !== "string" || !input.quote.trim()) throw new ContentError("EMPTY_SELECTION", "请先选中要修改的文字", 400)
+  if (input.shape === "cells" && !input.quote.split(/\r?\n/).filter(line => line.trim()).every(isTableRow)) throw new ContentError("INVALID_SHAPE", "所选单元格不是表格行", 400)
+  if (countChineseWords(input.quote) > SELECTION_LIMIT) throw new ContentError("SELECTION_TOO_LONG", "选中文字超过 1 万字，请缩小范围", 422)
+  for (const side of [input.before, input.after]) if (typeof side !== "string" || chars(side) > LOCAL_CONTEXT) throw new ContentError("INVALID_REQUEST", "选区前后文过长", 400)
+  if (input.requirement !== undefined && (typeof input.requirement !== "string" || chars(input.requirement) > REQUIREMENT_LIMIT)) throw new ContentError("REQUIREMENT_TOO_LONG", "修改要求不能超过 2000 字", 400)
+  if (input.continuation !== undefined && (typeof input.continuation !== "string" || input.continuation.length > 200000)) throw new ContentError("INVALID_REQUEST", "已生成内容过长", 400)
+  if (typeof input.modelId !== "string" || !input.modelId) throw new ContentError("MODEL_NOT_SELECTED", "请先选择模型", 400)
+}
+
+async function textPrompt(novelId: string, novelTitle: string, input: TextSelectionRewriteInput) {
+  const requirement = input.requirement?.trim() ?? ""
+  // The selection joins the task so scenes it names are selected into the settings section.
+  const sections = await buildNovelSections(novelId, undefined, undefined, requirement + "\n" + input.quote)
+  const kind = textKindInfo(input.kind), info = actionInfo(input.action)
+  return renderPrompt("selection.rewrite-text", {
+    novelTitle, kindLabel: kind.label, kindGuide: kind.guide, shapeGuide: SHAPE_GUIDES[input.shape], action: info.name,
+    instruction: (input.action === "continue" ? CONTINUE_BASES[input.shape] ?? info.instruction : info.instruction) + (input.action === "continue" ? CONTINUE_GUIDES[input.shape] : ""),
+    requirement: requirement || "（无，按本次任务默认要求处理）",
+    theme: clampSection(sections.theme, CONTEXT_LIMITS.other),
+    style: clampSection(sections.style, CONTEXT_LIMITS.other),
+    characters: clampSection(sections.characters, CONTEXT_LIMITS.characters),
+    settings: clampSection(sections.settings, CONTEXT_LIMITS.settings),
+    foreshadows: clampSection(sections.foreshadows, CONTEXT_LIMITS.other),
+    before: input.before || "（无）",
+    selection: input.quote,
+    after: input.after || "（无）",
+    continuation: input.continuation ?? "",
+  })
+}
+
+/**
+ * Validates and prepares a streamed rewrite of a selection in a non-manuscript Markdown editor.
+ * Reads only the novel context; the replacement is applied by the client, so nothing is written and no version is kept.
+ * Errors before the stream starts are thrown (the route maps them to JSON). Prompts and outputs are never logged.
+ */
+export async function prepareTextSelectionRewrite(scope: TextSelectionScope, input: TextSelectionRewriteInput, signal?: AbortSignal): Promise<AsyncIterable<SelectionStreamEvent>> {
+  validateText(input)
+  const novel = await prisma.novel.findFirst({ where: { id: scope.novelId, userId: scope.userId, status: { not: "DELETED" } }, select: { title: true } })
+  if (!novel) throw new ContentError("NOVEL_NOT_FOUND", "作品不存在或无权访问", 404)
+  // intent "selection": a stale id fails instead of falling back to the default model.
+  const model = await resolveLocalModel(scope.userId, "text", input.modelId, "selection")
+  const resolvedModel = instantiateModel(localModelRecord(model), { thinkingEffort: input.thinkingEffort ?? null })
+  const prompt = await textPrompt(scope.novelId, novel.title, input)
+  const usage = actionInfo(input.action).usage
+  // Same event contract as the chapter stream (prepareSelectionRewrite).
+  return (async function* () {
+    yield { type: "queued" } as const
+    let result
+    try {
+      result = await streamGeneration({ userId: scope.userId, novelId: scope.novelId, action: usage, prompt, resolvedModel, abortSignal: signal })
+    } catch (error) { yield failure(error); return }
+    try {
+      for await (const part of result.fullStream) {
+        if (part.type === "reasoning-delta" && part.text) yield { type: "reasoning-delta", delta: part.text }
+        else if (part.type === "text-delta" && part.text) yield { type: "text-delta", delta: part.text }
+        else if (part.type === "error") { yield failure(part.error); return }
+        else if (part.type === "abort") return
+      }
+      yield { type: "done", finishReason: (await result.finishReason) ?? "unknown" }
+    } catch (error) {
+      if (signal?.aborted) return
+      yield failure(error)
+    }
+  })()
+}

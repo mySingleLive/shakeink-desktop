@@ -1,10 +1,12 @@
-import { contextBridge, ipcRenderer } from "electron"
+import { contextBridge, ipcRenderer, webUtils } from "electron"
 import type { DesktopBridge, DesktopEvent } from "../shared/ipc"
 const bridge: DesktopBridge = {
   novelImport: action=>ipcRenderer.invoke('desktop:novel-import',action),
   novelImportSources: action=>ipcRenderer.invoke('desktop:novel-import-sources',action),
   workEntry: ((action: unknown)=>ipcRenderer.invoke('desktop:work-entry',action)) as DesktopBridge['workEntry'],
   bootstrap: () => ipcRenderer.invoke("desktop:bootstrap"),
+  // docs/631: a dropped File never leaves the renderer as an object; only its path crosses the bridge.
+  pathForFile: (file: File) => webUtils.getPathForFile(file),
   persistDraft: (sessionId,snapshot) => ipcRenderer.invoke("desktop:draft-persist",sessionId,snapshot),
   readDraft: sessionId => ipcRenderer.invoke("desktop:draft-read",sessionId),
   markDraftReady: sessionId => ipcRenderer.invoke("desktop:draft-ready",sessionId),
@@ -34,6 +36,7 @@ const bridge: DesktopBridge = {
   openProjectRepository: () => ipcRenderer.invoke("desktop:open-project-repository"),
   readClipboardText: () => ipcRenderer.invoke("desktop:clipboard-read"),
   writeClipboardText: text => ipcRenderer.invoke("desktop:clipboard-write", text),
+  writeClipboardContent: content => ipcRenderer.invoke("desktop:clipboard-write-content", content),
   showInputContextMenu: state => ipcRenderer.invoke("desktop:input-context-menu", state),
   showTextContextMenu: request => ipcRenderer.invoke('desktop:text-context-menu',request),
   cancelTextContextMenu: requestId => ipcRenderer.invoke('desktop:text-context-menu-cancel',requestId),

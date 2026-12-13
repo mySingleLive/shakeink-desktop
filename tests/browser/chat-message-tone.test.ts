@@ -73,7 +73,7 @@ globalThis.mountChatTone=(options={})=>{
   unmount:()=>{root.unmount();client.clear()},
  };
 };
-` }, bundle: true, platform: "browser", format: "esm", outfile: "chat-message-tone-fixture.js", external: ["/brand/*"], loader: { ".ttf": "dataurl" }, define: { "process.env.NODE_ENV": '"development"', "process.env": '"{}"' }, minify: true, write: false, tsconfig: "tsconfig.json" }).then(result => ({ script: result.outputFiles!.find(file => file.path.endsWith(".js"))!.text, css: result.outputFiles!.find(file => file.path.endsWith(".css"))?.text ?? "" }))
+` }, bundle: true, platform: "browser", format: "esm", outfile: "chat-message-tone-fixture.js", external: ["/brand/*"], loader: { ".ttf": "dataurl", ".woff": "dataurl", ".woff2": "dataurl" }, define: { "process.env.NODE_ENV": '"development"', "process.env": '"{}"' }, minify: true, write: false, tsconfig: "tsconfig.json" }).then(result => ({ script: result.outputFiles!.find(file => file.path.endsWith(".js"))!.text, css: result.outputFiles!.find(file => file.path.endsWith(".css"))?.text ?? "" }))
 
 const ZOD_JSON = JSON.stringify([{ expected: "number", code: "invalid_type", path: ["importance"], message: "Invalid input: expected number, received string" }], null, 2)
 const BUSINESS_FAILURE = "“夺舍失败，元婴被囚”的世界线不存在"

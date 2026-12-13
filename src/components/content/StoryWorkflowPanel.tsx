@@ -41,7 +41,7 @@ export function StoryWorkflowPanel({ novelId }: ContentPanelProps) {
         : data.checkpoints[`phase:${phase.id}`] && <Button size="sm" variant="link" onClick={() => showReview(`phase:${phase.id}`, phase.label)}>查看评审</Button>}
       <div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => chatAbout(novelId, `继续「${phase.label}」环节，请先读取当前进度，补齐缺口并完成当前版本检查点。`)}>在聊天中继续</Button><Button size="sm" variant="ghost" onClick={() => chatAbout(novelId, `我想回到「${phase.label}」重新设计。请先和我确认要改变什么，再分析所有关联产物。`)}>重新设计</Button></div></section>)}</div>
     {!!data.pendingApprovals.length && <section className="mt-6"><h3 className="text-sm font-medium">待你审核</h3>{data.pendingApprovals.map(key => { const artifact = data.artifacts.find(a => a.key === key); return artifact && <button key={key} className="mt-2 flex w-full items-center justify-between rounded-lg border border-border p-3 text-left text-sm hover:bg-hover-wash" onClick={() => focusStoryArtifact(novelId, artifact)}>{artifact.title}<ArrowUpRight className="size-4" /></button> })}</section>}
-    {data.brief && <section className="mt-6"><h3 className="mb-2 text-sm font-medium">创作简报</h3><MarkdownEditor value={data.brief} onChange={() => {}} readOnly defaultMode="preview" className="min-h-48" /></section>}
+    {data.brief && <section className="mt-6"><h3 className="mb-2 text-sm font-medium">创作简报</h3><MarkdownEditor value={data.brief} onChange={() => {}} readOnly defaultMode="preview" className="min-h-48" live={{}} /></section>}
     <section className="mt-6"><h3 className="text-sm font-medium">设定评审</h3><div className="mt-2 flex flex-wrap gap-2">{data.artifacts.filter(a => a.phase === "settings").map(a => { const check = data.checkpoints[a.key]; return <Button key={a.key} size="sm" variant="outline" onClick={() => showReview(a.key, a.title)}>{a.title} · {check?.hash === a.evidenceHash ? `${check.score} 分` : check ? "待重评" : "待评"}</Button> })}</div></section>
     {!!data.revisions.length && <details className="mt-6 text-xs text-muted-foreground"><summary>重新设计记录 · {data.revisions.length}</summary>{data.revisions.map(r => <p key={r.id} className="mt-2">{r.reason}</p>)}</details>}
   </div>
@@ -61,7 +61,7 @@ export function StoryActivityBanner({ novelId }: { novelId: string }) {
 export function StoryActivityPanel({ novelId }: ContentPanelProps) {
   const activity = useStoryActivityStore(s => s.activity)
   if (!activity || activity.novelId !== novelId) return <div className="p-6 text-sm text-muted-foreground">本次预览已结束，已保存内容可从对应面板查看。</div>
-  return <div className="flex h-full flex-col p-4"><p className="mb-3 text-xs text-muted-foreground">{activity.state === "working" ? "正在生成 · 预览尚未保存" : activity.state === "saved" ? "操作完成，请查看对应内容" : "本次预览未提交，当前稿保留"}</p><MarkdownEditor value={activity.text} onChange={() => {}} readOnly defaultMode="preview" placeholder="正在准备内容…" className="min-h-0 flex-1" /></div>
+  return <div className="flex h-full flex-col p-4"><p className="mb-3 text-xs text-muted-foreground">{activity.state === "working" ? "正在生成 · 预览尚未保存" : activity.state === "saved" ? "操作完成，请查看对应内容" : "本次预览未提交，当前稿保留"}</p><MarkdownEditor value={activity.text} onChange={() => {}} readOnly defaultMode="preview" placeholder="正在准备内容…" className="min-h-0 flex-1" live={{}} /></div>
 }
 
 export function StoryLivePreview({ tab }: { tab: Tab }) {
@@ -69,5 +69,5 @@ export function StoryLivePreview({ tab }: { tab: Tab }) {
   const conversationId = useChatStore(s => s.conversationId)
   if (!activity || activity.conversationId !== conversationId || activity.novelId !== tab.novelId || activity.state !== "working" || !activity.text || tab.type === "story-activity") return null
   if (activity.targetTabId !== tab.id) return null
-  return <div className="flex max-h-[45%] min-h-32 shrink-0 flex-col border-b border-primary/30 bg-card p-3" aria-label="AI 实时内容预览"><p className="mb-2 text-xs text-muted-foreground">正在修改 · 此预览尚未保存，完成后同步下方内容</p><MarkdownEditor value={activity.text} onChange={() => {}} readOnly defaultMode="preview" className="min-h-0 flex-1 overflow-auto" /></div>
+  return <div className="flex max-h-[45%] min-h-32 shrink-0 flex-col border-b border-primary/30 bg-card p-3" aria-label="AI 实时内容预览"><p className="mb-2 text-xs text-muted-foreground">正在修改 · 此预览尚未保存，完成后同步下方内容</p><MarkdownEditor value={activity.text} onChange={() => {}} readOnly defaultMode="preview" className="min-h-0 flex-1 overflow-auto" live={{}} /></div>
 }

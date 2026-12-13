@@ -1,0 +1,248 @@
+/* docs/630 §4.2/§4.3: live preview and its editor chrome, ported from design/markdown-wysiwyg/style.css (v23).
+   Same tokens as `.markdown-body` (globals.css) for 宣纸 (.paper) / 玄墨 (.ink); body typography follows the desktop
+   body-text settings exactly like `.desktop-markdown-editor .markdown-body` (desktop.css). Rules on CodeMirror nodes
+   use `.cm-editor.cm-live` so they outrank CodeMirror's injected base theme. */
+
+/* ---------- chrome (LiveEditorChrome) ---------- */
+.md-live-shell { position: relative; display: flex; flex-direction: column; min-height: 0; }
+.md-live-shell > .desktop-markdown-editor { flex: 1 1 auto; min-height: 0; container-type: inline-size; }
+.md-live-outside:empty { display: none; }
+/* BUG-630-05 / review S1 (v18 小编辑器), modes set by LiveEditorChrome while the outside slot holds the processing panel
+   or the undo bar. grow: the editor keeps the height it had (--md-live-h) and the shell grows below it, whatever height
+   the caller gave it. fit (parent-sized shell): the editor makes room for the slot, down to a readable minimum. */
+.md-live-shell[data-outside] { height: auto; min-height: 0; max-height: none; flex: none; }
+.md-live-shell[data-outside] > .desktop-markdown-editor { flex: none; height: var(--md-live-h); }
+/* Third review S1: the 96 px minimum yields (down to 40 px) when the shell is too short for it and the panel's title and
+   buttons; the panel's text area is what shrinks first (below). */
+.md-live-shell[data-fit] > .desktop-markdown-editor { min-height: clamp(40px, calc(100% - 140px), 96px); }
+/* Re-review N3: when even that leaves too little room (a parent under ~400 px), the slot takes the rest and the panel's
+   text area shrinks (it scrolls inside itself), so the panel's title row and its buttons (替换 / 放弃) stay within the
+   caller's box. */
+.md-live-shell[data-fit] > .md-live-outside { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.md-live-shell[data-fit] > .md-live-outside > .selection-ai-panel, .md-live-shell[data-fit] > .md-live-outside > .selection-ai-undo { flex: 0 1 auto; min-height: 0; }
+.md-live-shell[data-fit] > .md-live-outside .selection-ai-stream { flex: 0 1 auto; min-height: 0; }
+/* Fixed three-cell grid (Monaco / divider / live preview): views switch by CSS so the live preview never remounts. */
+.md-live-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.md-live-grid > .md-live-cell { min-width: 0; min-height: 0; position: relative; }
+.md-live-grid[data-view="preview"] > .md-live-code,
+.md-live-grid[data-view="preview"] > .md-live-divider,
+.md-live-grid[data-view="edit"] > .md-live-divider,
+.md-live-grid[data-view="edit"] > .md-live-preview { display: none; }
+/* minmax(0,1fr): Monaco writes an inline pixel width; a bare 1fr would let it squeeze the preview column to 0. */
+.md-live-grid[data-view="split"] { grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); }
+.md-live-divider { background: var(--border); }
+.md-live-host { height: 100%; min-height: 0; }
+
+/* v20/v21: the view buttons float in the editor's top-right corner, clear of the scrollbar, hidden until the pointer is
+   over this editor, focus is inside it or its menu is open. */
+.md-float-tools { position: absolute; z-index: 20; top: 8px; right: calc(var(--md-sbw, 0px) + 8px); display: flex; align-items: center; gap: 6px; padding: 2px; border: 0; border-radius: 7px;
+  background: color-mix(in oklab, var(--editor-bg) 88%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  opacity: 0; transition: opacity .15s ease; }
+.desktop-markdown-editor[data-live-editor]:hover > .md-float-tools,
+.desktop-markdown-editor[data-live-editor]:focus-within > .md-float-tools,
+.md-float-tools[data-menu-open] { opacity: 1; }
+/* Monaco's find widget sits in the same corner. */
+.desktop-markdown-editor[data-live-editor]:has(.find-widget.visible) > .md-float-tools { opacity: 0; visibility: hidden; }
+.md-float-tools svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.md-modes { display: flex; gap: 2px; }
+.md-insert, .md-mode { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted-foreground); cursor: pointer; }
+.md-insert:hover, .md-insert[data-popup-open] { background: var(--hover-wash); color: var(--foreground); }
+.md-bar-sep { width: 1px; height: 14px; background: var(--border); }
+/* v16: selected = primary icon on a faint primary tint; hover = text-colored icon on a neutral wash. */
+.md-mode { transition: color .12s, background-color .12s; }
+.md-mode:hover:not([aria-pressed="true"]) { background: var(--hover-wash); color: var(--foreground); }
+.md-mode[aria-pressed="true"] { color: var(--primary); background: color-mix(in oklab, var(--primary) 12%, transparent); }
+.md-insert:focus-visible, .md-mode:focus-visible { outline: 1.5px solid color-mix(in oklab, var(--primary) 60%, transparent); outline-offset: 1px; }
+.md-insert-menu { width: 224px; }
+.md-insert-menu svg { width: 14px; height: 14px; margin-top: 3px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.md-insert-item { align-items: flex-start; gap: 8px; padding: 6px 8px; }
+.md-insert-item span { display: flex; flex-direction: column; }
+.md-insert-item small { color: var(--muted-foreground); font-size: 11.5px; }
+
+/* ---------- CodeMirror base ---------- */
+.cm-editor.cm-live { height: 100%; min-height: 0; background: transparent; }
+.cm-editor.cm-live.cm-focused { outline: none; }
+/* Typography is inherited like the old preview's (CodeMirror's scroller would otherwise force monospace). */
+.cm-editor.cm-live .cm-scroller { font-family: inherit; line-height: inherit; overflow: auto; }
+.cm-editor.cm-live .cm-placeholder { color: var(--muted-foreground); opacity: .8; }
+.cm-editor.cm-live .cm-cursor { border-left-color: var(--primary); border-left-width: 2px; }
+/* WYS-05: a read-only view is pure typography; it is focusable for copy / select all (plan §4.9) but shows no cursor. */
+.cm-editor.cm-live.cm-live-readonly .cm-cursorLayer { display: none; }
+/* docs/640: CodeMirror 基础主题的聚焦选区规则是 `.<lightID>.cm-focused > .cm-scroller > .cm-selectionLayer
+   .cm-selectionBackground`（0,5,0，#d7d4f0），旧的 `.cm-editor.cm-live.cm-focused .cm-selectionBackground`（0,4,0）压不过它，
+   玄墨的浅色正文落在浅紫底上（1.17:1）。这里按同样的绘制层结构把特异度提到 0,6,0（聚焦）/ 0,4,0（未聚焦）；不用 !important，
+   以免压住后续产品覆盖（表格 ranging、AI 处理高亮）。 */
+.cm-editor.cm-live .cm-selectionBackground,
+.cm-editor.cm-live .cm-selectionLayer .cm-selectionBackground { background: color-mix(in oklab, var(--primary) 18%, transparent); }
+.cm-editor.cm-live.cm-focused .cm-selectionBackground,
+.cm-editor.cm-live.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: color-mix(in oklab, var(--primary) 24%, transparent); }
+
+/* ---------- live preview = .markdown-body typography ---------- */
+/* v22: full width, 44 px sides; 22 px when the editor itself is narrower than 520 px. */
+.cm-editor.cm-live .cm-content { padding: 22px 44px 64px; font-family: var(--font-serif); font-size: 15px; line-height: 2.05; color: var(--foreground); caret-color: var(--primary); }
+.ink .cm-editor.cm-live .cm-content { font-family: var(--font-ui); font-size: 14px; line-height: 1.9; }
+.desktop-markdown-editor .cm-editor.cm-live .cm-content { font-family: var(--desktop-body-font); font-size: var(--desktop-body-size); line-height: var(--desktop-body-line-height); }
+@container (max-width: 519.98px) { .cm-editor.cm-live .cm-content { padding: 18px 22px 56px; } }
+.cm-editor.cm-live .cm-line { position: relative; padding: 0; }
+.cm-editor.cm-live .cm-line.cm-md-blank { line-height: .9em; } /* CodeMirror measures line boxes: padding/line-height, never margin */
+.cm-editor.cm-live .cm-md-h { font-weight: 700; line-height: 1.5; padding-top: .9em; padding-bottom: .35em; }
+.paper .cm-editor.cm-live .cm-md-h1 { font-size: 1.7em; text-align: center; letter-spacing: .12em; }
+.paper .cm-editor.cm-live .cm-md-h1::after { content: ""; display: block; width: 56px; height: 2px; margin: 10px auto 0; background: linear-gradient(90deg, transparent, var(--primary), transparent); }
+.paper .cm-editor.cm-live .cm-md-h2 { font-size: 1.32em; letter-spacing: .06em; padding-left: 10px; border-left: 3px solid var(--primary); }
+.paper .cm-editor.cm-live .cm-md-h3 { font-size: 1.12em; color: var(--ink-blue); }
+.ink .cm-editor.cm-live .cm-md-h1 { font-size: 1.65em; border-bottom: 1px solid var(--border); }
+.ink .cm-editor.cm-live .cm-md-h2 { font-size: 1.3em; }
+.ink .cm-editor.cm-live .cm-md-h3 { font-size: 1.08em; color: var(--primary); }
+.cm-editor.cm-live .cm-md-h4 { font-size: 1em; }
+.cm-editor.cm-live .cm-md-strong { color: var(--primary); font-weight: 600; }
+.cm-editor.cm-live .cm-md-em { font-family: var(--font-kai); color: var(--ink-blue); }
+.ink .cm-editor.cm-live .cm-md-em { font-family: inherit; color: var(--gold); }
+.cm-editor.cm-live .cm-md-del { text-decoration: line-through; color: var(--muted-foreground); }
+.cm-editor.cm-live .cm-md-code { font-family: var(--font-mono); font-size: .86em; background: var(--hover-wash); border: 1px solid var(--border); padding: 1.5px 5px; border-radius: 4px; }
+.cm-editor.cm-live .cm-md-link { color: var(--ink-blue); text-decoration: underline; text-underline-offset: 3px; }
+.cm-editor.cm-live .cm-md-hl { background: color-mix(in oklab, var(--gold) 28%, transparent); border-radius: 2px; padding: 0 1px; }
+.cm-editor.cm-live .cm-md-u { text-decoration: underline; text-underline-offset: 3px; }
+/* §4.8: `$…$` renders with KaTeX; the TeX source being edited (cursor in it) is serif italic on a faint wash; a formula
+   KaTeX cannot parse keeps its source with a dotted underline. */
+.cm-editor.cm-live .cm-md-math { font-family: "Times New Roman", var(--font-serif, serif); font-style: italic; }
+.cm-editor.cm-live .cm-md-math-src { background: var(--hover-wash); border-radius: 3px; padding: 0 2px; }
+.cm-editor.cm-live .cm-md-math-render { text-indent: 0; }
+.cm-editor.cm-live .cm-md-math-render .katex { font-size: 1.08em; font-style: normal; }
+.cm-editor.cm-live .cm-md-math-error { text-decoration: underline dotted color-mix(in oklab, var(--primary) 70%, transparent); text-underline-offset: 3px; }
+/* Nested quotes: one 3 px bar per level, 16 px apart. */
+.cm-editor.cm-live .cm-md-quote { --md-quote-depth: 1; padding-left: calc(var(--md-quote-depth) * 16px); color: var(--muted-foreground); font-family: var(--font-kai);
+  background-color: var(--hover-wash); background-image: repeating-linear-gradient(90deg, var(--input) 0 3px, transparent 3px 16px);
+  background-size: calc(var(--md-quote-depth) * 16px) 100%; background-repeat: no-repeat; }
+.ink .cm-editor.cm-live .cm-md-quote { font-family: inherit; }
+.cm-editor.cm-live .cm-md-li-cont { --md-li-depth: 1; padding-left: calc(var(--md-li-depth) * 1.6em); }
+.cm-editor.cm-live .cm-md-li { --md-li-depth: 1; padding-left: calc(var(--md-li-depth) * 1.6em); text-indent: -1.1em; }
+.cm-editor.cm-live .cm-md-bullet { display: inline-block; width: 1.1em; color: var(--primary); text-indent: 0; }
+.cm-editor.cm-live .cm-md-ol { color: var(--primary); font-variant-numeric: tabular-nums; }
+.cm-editor.cm-live .cm-md-task { width: 14px; height: 14px; margin: 0 6px 0 0; vertical-align: -2px; accent-color: var(--primary); cursor: pointer; }
+.cm-editor.cm-live .cm-md-hr { height: 37px; padding: 18px 0; box-sizing: border-box; background-clip: content-box; background-image: linear-gradient(90deg, transparent, var(--border) 15%, var(--border) 85%, transparent); }
+.cm-editor.cm-live .cm-md-codeblock, .cm-editor.cm-live .cm-md-fence, .cm-editor.cm-live .cm-md-table-src { font-family: var(--font-mono); font-size: 12.5px; line-height: 1.7; background: var(--sidebar); padding: 0 16px; text-indent: 0; }
+.cm-editor.cm-live .cm-md-fence, .cm-editor.cm-live .cm-md-table-src { color: var(--muted-foreground); }
+/* Plan §4.13: constructs kept as source (HTML, entities, reference definitions) — faint monospace. */
+.cm-editor.cm-live .cm-md-raw, .cm-editor.cm-live .cm-md-raw-block { font-family: var(--font-mono); font-size: .86em; color: var(--muted-foreground); }
+.cm-editor.cm-live .cm-md-image img { max-width: 100%; vertical-align: bottom; border-radius: 4px; }
+.cm-editor.cm-live .cm-md-image-missing { color: var(--muted-foreground); }
+.cm-editor.cm-live .cm-md-image-note { margin-left: 6px; font-family: var(--font-ui); font-size: 11.5px; opacity: .7; }
+
+/* v5/v22: format label 8 px left of the line being edited (宣纸 H2 20 px, clear of its left bar); faint empty-block hint. */
+.cm-editor.cm-live .cm-line[data-md-label]::before { content: attr(data-md-label); position: absolute; right: 100%; margin-right: 8px; top: 50%; transform: translateY(-50%);
+  /* longhands with a fallback: the font tokens reference next/font variables the desktop build does not define */
+  font-weight: 600; font-size: 11px; line-height: 1; font-family: var(--font-mono, ui-monospace, monospace); letter-spacing: .02em; color: var(--muted-foreground); opacity: .75; text-indent: 0; white-space: nowrap; pointer-events: none; }
+.paper .cm-editor.cm-live .cm-md-h2[data-md-label]::before { margin-right: 20px; }
+.cm-editor.cm-live .cm-md-hint { color: var(--muted-foreground); opacity: .5; pointer-events: none; user-select: none; }
+.cm-editor.cm-live .cm-md-hr-src, .cm-editor.cm-live .cm-md-setext-src { color: var(--muted-foreground); }
+
+/* ---------- tables (design style.css v6/v9/v10/v13/v23; table/widget.ts) ---------- */
+.cm-editor.cm-live .cm-md-table-wrap { position: relative; padding: 12px 0; text-indent: 0; }
+.cm-editor.cm-live .cm-md-table { border-collapse: collapse; font-size: .93em; line-height: 1.7; cursor: text; }
+.cm-editor.cm-live .cm-md-table th, .cm-editor.cm-live .cm-md-table td { border: 1px solid var(--border); padding: 4px 12px; text-align: left; outline: none; min-width: 3em; }
+.cm-editor.cm-live .cm-md-table th { background: var(--hover-wash); font-weight: 600; }
+.cm-editor.cm-live .cm-md-table strong { color: var(--primary); }
+.cm-editor.cm-live .cm-md-table code { font-family: var(--font-mono); font-size: .86em; }
+.cm-editor.cm-live .cm-md-table u { text-underline-offset: 3px; }
+.cm-editor.cm-live .cm-md-table mark { background: color-mix(in oklab, var(--gold) 28%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
+.cm-editor.cm-live .cm-md-table .math { font-family: "Times New Roman", var(--font-serif); font-style: italic; } /* phase 4: KaTeX */
+.cm-editor.cm-live .cm-md-table a { color: var(--ink-blue); text-decoration: underline; text-underline-offset: 3px; }
+.cm-editor.cm-live .cm-md-table th:focus, .cm-editor.cm-live .cm-md-table td:focus { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--primary) 55%, transparent); background: color-mix(in oklab, var(--primary) 5%, transparent); }
+/* v9: one card above the table: top row = table tools (v10: cell tools), AI row under it (phase 7); 34 px rows. */
+.cm-editor.cm-live .cm-md-table-bar { position: absolute; z-index: 30; left: 0; bottom: calc(100% - 6px); display: none; flex-direction: column; align-items: stretch; gap: 0; width: max-content; padding: 0;
+  background: var(--popover); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 1px 2px var(--shadow-color), 0 8px 24px -8px var(--shadow-color);
+  font: 13px var(--font-ui, system-ui, sans-serif); line-height: normal; white-space: nowrap; color: var(--foreground); }
+.cm-editor.cm-live .cm-md-table-wrap:focus-within .cm-md-table-bar { display: flex; }
+.cm-editor.cm-live .cm-md-table-tools { box-sizing: border-box; height: 34px; display: flex; align-items: center; justify-content: space-between; gap: 2px; padding: 0 4px; }
+.cm-editor.cm-live .cm-md-table-sep { width: 1px; height: 16px; margin: 0 3px; flex: none; background: var(--border); }
+.cm-editor.cm-live .cm-md-table-bar button[data-tool] { display: inline-flex; align-items: center; justify-content: center; height: 26px; min-width: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--foreground); font: inherit; cursor: pointer; }
+.cm-editor.cm-live .cm-md-table-bar button[data-tool].text { padding: 0 8px; color: var(--muted-foreground); }
+.cm-editor.cm-live .cm-md-table-bar svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.cm-editor.cm-live .cm-md-table-bar button[data-tool]:hover:not(:disabled) { background: var(--hover-wash); color: var(--foreground); }
+.cm-editor.cm-live .cm-md-table-bar button[data-tool].on, .cm-editor.cm-live .cm-md-range-tools button[aria-pressed="true"] { background: color-mix(in oklab, var(--primary) 14%, transparent); color: var(--primary); }
+.cm-editor.cm-live .cm-md-table-bar button[data-tool]:disabled { opacity: .4; cursor: not-allowed; }
+.cm-editor.cm-live .cm-md-table-bar button[data-tool="delete-table"]:hover { color: var(--primary); }
+.cm-editor.cm-live .cm-md-table-more { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 26px; flex: none; border: 0; border-radius: 6px; background: none; color: var(--foreground); cursor: pointer; }
+.cm-editor.cm-live .cm-md-table-more svg { width: 14px; height: 14px; }
+.cm-editor.cm-live .cm-md-table-more:hover { background: var(--hover-wash); }
+.cm-editor.cm-live .cm-md-table-menu { position: absolute; display: none; top: 38px; right: 4px; width: 148px; z-index: 2; padding: 4px; background: var(--popover); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px -8px var(--shadow-color); }
+.cm-editor.cm-live .cm-md-table-menu.open { display: block; }
+.cm-editor.cm-live .cm-md-table-bar .cm-md-table-menu button.cm-md-table-mitem { display: flex; width: 100%; height: auto; min-width: 0; justify-content: flex-start; gap: 8px; padding: 6px 8px; align-items: center; border: 0; border-radius: 6px; background: none; color: var(--foreground); font: inherit; cursor: pointer; }
+.cm-editor.cm-live .cm-md-table-bar .cm-md-table-menu button.cm-md-table-mitem:hover:not(:disabled) { background: var(--hover-wash); }
+.cm-editor.cm-live .cm-md-table-mitem svg { width: 14px; height: 14px; }
+.cm-editor.cm-live .cm-md-table-mitem:disabled { opacity: .4; cursor: not-allowed; }
+.cm-editor.cm-live .cm-md-table-bar .sai-divider { height: 1px; margin: 0 8px; background: var(--border); flex: none; }
+/* v10: rectangular cell range; the anchor cell keeps an invisible text selection (v12). */
+.cm-editor.cm-live .cm-md-table.ranging { caret-color: transparent; }
+.cm-editor.cm-live .cm-content .cm-md-table.ranging ::selection, .cm-editor.cm-live .cm-content .cm-md-table.ranging :focus::selection { background: transparent !important; color: inherit !important; }
+.cm-editor.cm-live .cm-md-table th.in-range, .cm-editor.cm-live .cm-md-table td.in-range { background: color-mix(in oklab, var(--primary) 15%, transparent); }
+.cm-editor.cm-live .cm-md-table th.in-range:focus, .cm-editor.cm-live .cm-md-table td.in-range:focus { box-shadow: none; }
+.cm-editor.cm-live .cm-md-range-box { position: absolute; pointer-events: none; box-sizing: border-box; border: 1.5px solid color-mix(in oklab, var(--primary) 70%, transparent); border-radius: 2px; }
+/* v13 (phase 7): text selected in a cell uses the text card; the table card steps aside. */
+.cm-editor.cm-live .cm-md-table-wrap.text-tools .cm-md-table-bar { display: none !important; }
+
+/* ---------- diagrams (design style.css v17; diagram.ts) ---------- */
+/* BUG-630-01: CodeMirror measures a block widget's border box, never its margin. The space around the card is the
+   root's padding, so the height map matches what is drawn. */
+.cm-editor.cm-live .cm-md-diagram { padding: 10px 0; text-indent: 0; font: 13px/1.5 var(--font-ui, system-ui, sans-serif); color: var(--foreground); cursor: default; }
+.cm-editor.cm-live .cm-md-diagram-card { position: relative; padding: 18px 20px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.cm-editor.cm-live .cm-md-diagram-canvas { display: flex; flex-direction: column; align-items: center; overflow-x: auto; min-height: 48px; }
+.cm-editor.cm-live .cm-md-diagram-canvas > svg { max-width: 100%; height: auto; }
+.cm-editor.cm-live .cm-md-diagram-wait { align-self: center; color: var(--muted-foreground); font-size: 12.5px; }
+/* Read-only views: until the source settles (or when it does not parse) it shows as a code block, no error notice. */
+.cm-editor.cm-live .cm-md-diagram-src { align-self: stretch; margin: 0; white-space: pre-wrap; font-family: var(--font-mono, ui-monospace, monospace); font-size: 12.5px; line-height: 1.7; color: var(--muted-foreground); }
+.cm-editor.cm-live .cm-md-diagram-error { align-self: stretch; margin-top: 12px; padding: 6px 10px; border-radius: 6px; background: color-mix(in oklab, var(--primary) 9%, transparent); color: var(--primary); font-size: 12.5px; text-align: left; }
+.cm-editor.cm-live .cm-md-diagram-canvas.failed .cm-md-diagram-error { margin-top: 0; }
+.cm-editor.cm-live .cm-md-diagram-edit { position: absolute; top: 8px; right: 8px; display: inline-flex; opacity: 0; pointer-events: none; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--popover); color: var(--muted-foreground); font: 12px var(--font-ui, system-ui, sans-serif); cursor: pointer; box-shadow: 0 1px 2px var(--shadow-color); }
+.cm-editor.cm-live .cm-md-diagram-edit svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Hidden by opacity, not display: the button stays reachable by keyboard focus (review phases 4–6 S4). */
+.cm-editor.cm-live .cm-md-diagram-card:hover .cm-md-diagram-edit, .cm-editor.cm-live .cm-md-diagram-edit:focus-visible { opacity: 1; pointer-events: auto; }
+.cm-editor.cm-live .cm-md-diagram-edit:hover { color: var(--foreground); border-color: color-mix(in oklab, var(--primary) 40%, var(--border)); }
+/* Review S5: as v23 style.css:307, the live preview card takes the hover border too. */
+.cm-editor.cm-live .cm-md-diagram-card:hover { border-color: color-mix(in oklab, var(--primary) 30%, var(--border)); }
+.cm-editor.cm-live .cm-md-diagram.preview { padding: 0 0 10px; }
+.cm-editor.cm-live .cm-md-diagram.preview > .cm-md-diagram-card { border-top-left-radius: 0; border-top-right-radius: 0; border-top: 0; padding-top: 10px; }
+.cm-editor.cm-live .cm-md-diagram-head { display: flex; justify-content: space-between; margin-bottom: 10px; color: var(--muted-foreground); font-size: 11.5px; }
+.cm-editor.cm-live .cm-md-mermaid-src, .cm-editor.cm-live .cm-md-mermaid-fence { background: var(--sidebar); }
+
+/* docs/630 §4.6 (WYS-06/08/12/19, design v7/v8/v13/v18): the two-row selection card of text editors, the AI row of the
+   table card, and where the processing panel goes in the live chrome. The chapter toolbar (desktop.css) is unchanged. */
+.selection-ai-card { display: flex; flex-direction: column; width: max-content; animation: selection-ai-pop .12s ease-out; }
+.selection-ai-card > .selection-ai-toolbar { box-sizing: border-box; justify-content: space-between; animation: none; }
+.selection-ai-fmt { position: relative; box-sizing: border-box; height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 4px; white-space: nowrap; }
+.selection-ai-fmt .selection-ai-tbtn { flex: none; }
+.selection-ai-fmt svg, .selection-ai-mitem svg, .selection-ai-linkbox svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.selection-ai-fmt .selection-ai-tbtn svg { width: 15px; height: 15px; }
+.selection-ai-fmt .selection-ai-hbtn { width: 36px; gap: 1px; }
+/* The heading tool's static chevron. Not .selection-ai-caret: that class is the processing panel's blinking stream
+   cursor (desktop.css: background var(--primary) + selection-ai-blink), and the shared name made this arrow blink. */
+.selection-ai-fmt .selection-ai-hbtn .selection-ai-hcaret { width: 9px; height: 9px; stroke-width: 2.2; opacity: .6; }
+.selection-ai-fmt .selection-ai-tbtn[aria-pressed="true"] { color: var(--primary); background: color-mix(in oklab, var(--primary) 13%, transparent); }
+.ink .selection-ai-fmt .selection-ai-tbtn[aria-pressed="true"] { background: color-mix(in oklab, var(--primary) 20%, transparent); }
+.selection-ai-divider { height: 1px; margin: 0 8px; background: var(--border); flex: none; }
+.selection-ai-toolbar.fill .selection-ai-ask { flex: 1 0 148px; }
+.selection-ai-menu { position: absolute; z-index: 2; top: calc(100% + 4px); left: 4px; padding: 4px; background: var(--popover); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px -8px var(--shadow-color); }
+.selection-ai-menu.selection-ai-hmenu { width: 132px; }
+.selection-ai-mitem { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: var(--foreground); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.selection-ai-mitem svg { width: 14px; height: 14px; flex: none; }
+.selection-ai-mitem:hover { background: var(--hover-wash); }
+.selection-ai-mitem.on { color: var(--primary); background: color-mix(in oklab, var(--primary) 13%, transparent); }
+.selection-ai-mitem.h1 span { font-size: 16px; font-weight: 600; }
+.selection-ai-mitem.h2 span { font-size: 14.5px; font-weight: 600; }
+.selection-ai-mitem.h3 span { font-size: 13.5px; font-weight: 600; }
+.selection-ai-linkbox { box-sizing: border-box; height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 10px; animation: selection-ai-pop .12s ease-out; }
+.selection-ai-linkbox > svg { width: 14px; height: 14px; flex: none; color: var(--muted-foreground); }
+.selection-ai-linkbox input { flex: 1; min-width: 0; height: 26px; border: 0; outline: none; background: transparent; color: var(--foreground); font: 12.5px var(--font-ui, system-ui); }
+.selection-ai-linkbox .selection-ai-link-ok { color: var(--primary); }
+/* The table card's AI row (a React portal in live/table/widget.ts's card). */
+.cm-editor.cm-live .cm-md-table-bar .sai-toolbar.selection-ai-toolbar { box-sizing: border-box; justify-content: space-between; animation: none; white-space: nowrap; font-family: var(--font-ui, system-ui); font-size: 12.5px; line-height: normal; }
+/* v18: the processing panel and the undo bar 16 px above the editor's bottom edge; below editors under 300 px. */
+.md-live-shell .desktop-markdown-editor .selection-ai-panel, .md-live-shell .desktop-markdown-editor .selection-ai-undo { bottom: 16px; }
+.md-live-outside > .selection-ai-panel, .md-live-outside > .selection-ai-undo { position: relative; left: auto; bottom: auto; transform: none; margin: 8px auto 0; animation: none; }
+.md-live-outside > .selection-ai-undo { width: max-content; }
+/* Processing highlight and replacement flash in the live preview (live/ai-marks.ts). */
+.cm-editor.cm-live mark.selection-ai-range, .cm-editor.cm-live mark.selection-ai-flash { color: inherit; }
+/* v13: the cell text card keeps the AI row's spacing; 清除格式 goes to the right end, under ⋯. */
+.selection-ai-card[data-variant="cell"] .selection-ai-fmt { justify-content: flex-start; gap: 2px; }
+.selection-ai-card[data-variant="cell"] .selection-ai-fmt [data-fmt="clear"] { margin-left: auto; }

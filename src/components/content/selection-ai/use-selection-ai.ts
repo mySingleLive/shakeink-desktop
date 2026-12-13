@@ -1,9 +1,13 @@
 "use client"
-/** docs/612 §4.5: selection AI state machine for one chapter editor. */
+/**
+ * docs/612 §4.5: selection AI state machine for one editor. docs/630 §4.6: the host supplies the request
+ * (`buildRequest`): the chapter host keeps its base version + hash and the chapter endpoint; the text host posts to
+ * `/api/novels/[id]/selection-ai` with `kind` and `shape`. Stop, resume, retry and change detection are shared.
+ */
 import { useCallback, useEffect, useRef, useState } from "react"
 import { readSSE } from "@/lib/sse"
 import { DEFAULT_PICK, resultText, selectionStillMatches, type SelectionAiAction } from "@/lib/selection-ai"
-import type { SelectionAnchor } from "@/components/editor/MarkdownEditor"
+import type { SelectionAnchor, SelectionTarget } from "@/components/editor/MarkdownEditor"
 import type { ContentReceipt } from "@/lib/services/content-commit"
 
 export type SelectionAiPhase = "idle" | "toolbar" | "ask" | "queued" | "running" | "stopped" | "failed" | "done" | "conflict"
@@ -17,6 +21,8 @@ export interface SelectionTask {
   start: number; end: number; quote: string
   baseVersion: number; baseHash: string
   attempt: number
+  /** docs/630: what the selection is (text, a whole table, a cell range); absent for chapters. */
+  target?: SelectionTarget
 }
 export interface SelectionAiState {
   phase: SelectionAiPhase
@@ -38,9 +44,25 @@ export interface SelectionReplacement { operationId: string; version: number; ac
 const initial: SelectionAiState = { phase: "idle", anchor: null, draft: "", pick: DEFAULT_PICK, task: null, output: "", thinking: "", thinkingStartedAt: null, thinkingSeconds: null, error: null, changed: false }
 const sameRange = (a: SelectionAnchor | null, b: SelectionAnchor | null) => !!a && !!b && a.snapshot.startOffset === b.snapshot.startOffset && a.snapshot.endOffset === b.snapshot.endOffset
 
+/** One request of a task: endpoint and JSON body (docs/630 §4.6 `buildRequest`). */
+export interface SelectionRequest { url: string; body: unknown }
+
+/** The chapter host's request (docs/612, unchanged). */
+export function chapterRequest(novelId: string, chapterId: string, task: SelectionTask, continuation: string): SelectionRequest {
+  return { url: `/api/novels/${novelId}/chapters/${chapterId}/selection-ai`,
+    body: { action: task.action, start: task.start, end: task.end, quote: task.quote, baseVersion: task.baseVersion, baseHash: task.baseHash,
+      requirement: task.requirement || undefined, modelId: task.modelId, thinkingEffort: task.effort, ...(continuation ? { continuation } : {}) } }
+}
+
+/** docs/630 §4.6: the text host's request body (`/api/novels/[id]/selection-ai`). */
+export function textRequestBody(input: { kind: string; shape: "text" | "table" | "cells"; action: SelectionAiAction; quote: string; before: string; after: string; requirement: string; modelId: string; effort: string | null }, continuation: string) {
+  return { kind: input.kind, shape: input.shape, action: input.action, quote: input.quote, before: input.before, after: input.after,
+    ...(input.requirement ? { requirement: input.requirement } : {}), modelId: input.modelId, thinkingEffort: input.effort, ...(continuation ? { continuation } : {}) }
+}
+
 export function useSelectionAi(options: {
-  novelId: string
-  chapterId: string
+  /** Endpoint and body of a request for the task (continuation: the output kept on 继续). */
+  buildRequest(task: SelectionTask, continuation: string): SelectionRequest
   /** Saves pending input; resolves with the saved version and the current text. */
   flush(): Promise<{ version: number; content: string }>
   /** Latest live text for offset tracking and change detection. */
@@ -75,11 +97,8 @@ export function useSelectionAi(options: {
     update({ phase: "queued", task, error: null, ...(continuation ? {} : { output: "", thinking: "", thinkingStartedAt: null, thinkingSeconds: null }) })
     let output = continuation, finish: string | null = null
     try {
-      const res = await fetch(`/api/novels/${opts.current.novelId}/chapters/${opts.current.chapterId}/selection-ai`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, signal: abort.signal,
-        body: JSON.stringify({ action: task.action, start: task.start, end: task.end, quote: task.quote, baseVersion: task.baseVersion, baseHash: task.baseHash,
-          requirement: task.requirement || undefined, modelId: task.modelId, thinkingEffort: task.effort, ...(continuation ? { continuation } : {}) }),
-      })
+      const request = opts.current.buildRequest(task, continuation)
+      const res = await fetch(request.url, { method: "POST", headers: { "Content-Type": "application/json" }, signal: abort.signal, body: JSON.stringify(request.body) })
       if (!res.ok || !res.body) {
         const data = await res.json().catch(() => null) as { error?: string } | null
         throw new Error(data?.error ?? "生成失败，请稍后重试")
@@ -102,15 +121,16 @@ export function useSelectionAi(options: {
     } finally { if (abortRef.current === abort) abortRef.current = null }
   }, [update])
 
-  /** Starts a function from the toolbar, menu or request box. */
-  const start = useCallback(async (action: SelectionAiAction, model: { modelId: string; effort: string | null }, requirement: string) => {
+  /** Starts a function from the toolbar, menu or request box (docs/630: or for `anchor`, the table card's target). */
+  const start = useCallback(async (action: SelectionAiAction, model: { modelId: string; effort: string | null }, requirement: string, explicit?: SelectionAnchor) => {
+    if (explicit) { stateRef.current = { ...stateRef.current, anchor: explicit }; update({ anchor: explicit }) }
     const anchor = stateRef.current.anchor
     if (!anchor) return
     const { version, content } = await opts.current.flush()
     if (stateRef.current.anchor !== anchor) return // closed or reselected while saving (code review)
     const { startOffset: start, endOffset: end, quote } = anchor.snapshot
     if (!selectionStillMatches(content, start, end, quote)) { update({ phase: "idle", anchor: null }); throw new Error("正文已变化，请重新框选") }
-    const task: SelectionTask = { action, requirement, modelId: model.modelId, effort: model.effort, start, end, quote, baseVersion: version, baseHash: await opts.current.hash(content), attempt: 1 }
+    const task: SelectionTask = { action, requirement, modelId: model.modelId, effort: model.effort, start, end, quote, baseVersion: version, baseHash: await opts.current.hash(content), attempt: 1, ...(anchor.target ? { target: anchor.target } : {}) }
     update({ changed: false, pick: action })
     await stream(task, "")
   }, [stream, update])

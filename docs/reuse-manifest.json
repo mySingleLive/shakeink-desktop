@@ -265,7 +265,9 @@
       "allowedChanges": [
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
-      "status": "imported-unmodified"
+      "status": "adapted-desktop-boundary",
+      "currentSha256": "bf0b974957b934c68380dd5b7e42841dd7947bfb38ab6e99899c4395983e6d29",
+      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): the 创作要求 editor opts into the Markdown live preview without selection AI (live={{}}); Enter still starts the task. docs/630 phase 3/8 (plan §4.6): Shift+Enter inside a live-preview table cell does nothing (cells take no line breaks); Enter in a cell still starts the task."
     },
     {
       "source": "src/components/chat/SubAgentRow.tsx",
@@ -679,7 +681,9 @@
       "allowedChanges": [
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
-      "status": "imported-unmodified"
+      "status": "adapted-desktop-boundary",
+      "currentSha256": "8528ca32cbaa084aaf1e0b46e7f0ee80603757a4134e0cfd0264f0d65fcfaa2a",
+      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): foreshadow content and note editors opt into the Markdown live preview (live.ai kinds foreshadow-content / foreshadow-note); drafts and saving unchanged."
     },
     {
       "source": "src/components/content/ImageCropEditor.tsx",
@@ -838,7 +842,9 @@
       "allowedChanges": [
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
-      "status": "imported-unmodified"
+      "status": "adapted-desktop-boundary",
+      "currentSha256": "04a602a7de2f03e06a1e51b2e474c72fd42d8ae191e17573dc4ec5a27fd5663c",
+      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): text setting fields and concept explanations opt into the Markdown live preview (live.ai kinds setting / concept, novelId from commentsTarget, no AI without it); saving unchanged; the comments target prop is passed through unchanged and the live preview shows its comments only through the docs/630 phase 6 comment view (live/comments.ts, LiveComments), not before it (code review 8+3, suggestion 9)."
     },
     {
       "source": "src/components/content/SettingPanel.tsx",
@@ -874,7 +880,9 @@
       "allowedChanges": [
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
-      "status": "imported-unmodified"
+      "status": "adapted-desktop-boundary",
+      "currentSha256": "85679c1094935d56b99ef6b809d63b140640b2ba93ef3dd7dac6ab2c6cfdcc68",
+      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): the three read-only previews (创作简报, activity preview, live revision preview) use the read-only Markdown live preview (live={{}})."
     },
     {
       "source": "src/components/content/SubAgentPanel.tsx",
@@ -910,7 +918,9 @@
       "allowedChanges": [
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
-      "status": "imported-unmodified"
+      "status": "adapted-desktop-boundary",
+      "currentSha256": "b69a8e93b0a7c1e810c240947c31b776fac0df989e9805e5bcbc5201a0463133",
+      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): the world description editor opts into the Markdown live preview (live.ai kind world); saving unchanged; the comments target prop is passed through and comments are shown in the live preview (docs/630 phase 6)."
     },
     {
       "source": "src/components/content/api.ts",
@@ -1036,7 +1046,9 @@
       "allowedChanges": [
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
-      "status": "imported-unmodified"
+      "status": "adapted-desktop-boundary",
+      "currentSha256": "40b11628f78a7bcf1523130cc0aef5d439a11f8ecde59ecb5efa488692fca068",
+      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): the perspective intent editor opts into the Markdown live preview (live.ai kind planning-intent); saving unchanged. Code review M2 (real-environment fixes): the editor takes the 218 px height itself (className), so its processing panel shows below it instead of being clipped by the fixed-height wrapper. docs/641 (USER-2026-12-14-SELECTION-TOOLBAR-WIDTH): the selection toolbar of an editor inside the card is a body-level floating layer, so a press on it counts as a press inside the card being edited."
     },
     {
       "source": "src/components/content/planning/planning.module.css",
@@ -1045,7 +1057,9 @@
       "allowedChanges": [
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
-      "status": "imported-unmodified"
+      "status": "adapted-desktop-boundary",
+      "currentSha256": "979374297b3f633cd86c6f0fba54979f1da6fab70f9dfd83dbc3b9d7f8dc1bb0",
+      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG) code review M2 (real-environment fixes): .proseEdit drops its fixed 220 px height and overflow: hidden (the perspective editor now has the height), so the live editor's processing panel below the editor is not clipped; border and radius unchanged."
     },
     {
       "source": "src/components/content/registry.tsx",
@@ -1099,7 +1113,9 @@
       "allowedChanges": [
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
-      "status": "imported-unmodified"
+      "status": "adapted-desktop-boundary",
+      "currentSha256": "19dfcdb9e128beda8ac9b238facb0beafcec4ef65018b24c0ec1f0194e8f21c1",
+      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): the lab sample-prose editor opts into the Markdown live preview (live.ai kind prose); saving unchanged."
     },
     {
       "source": "src/components/content/scenario/queries.ts",
@@ -1217,8 +1233,8 @@
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
       "status": "adapted-desktop-boundary",
-      "currentSha256": "34f44e128ac279085e0623ab5368f1ad78464c5b27dac6d2a4bf01e879be129d",
-      "reason": "Add a desktop-scoped wrapper for local body typography; preserve the original editor, autosave, modes and comments. docs/611: optional reader prop (chapter content panel only) forwards reader slots to CommentablePreview and adds a toolbar slot in preview/split; other callers unchanged."
+      "currentSha256": "1a597683c493414f143e98dc77dfa7e5d90957ebf0ab5ca8ff5f03ce9f4bbe4e",
+      "reason": "Add a desktop-scoped wrapper for local body typography; preserve the original editor, autosave, modes and comments. docs/611: optional reader prop (chapter content panel only) forwards reader slots to CommentablePreview and adds a toolbar slot in preview/split; other callers unchanged. docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): optional live prop selects the new LiveEditorChrome (CodeMirror live preview, floating view buttons); without live the original chrome is moved unchanged into a private ClassicEditorChrome. docs/630 phase 3/8: the live branch forwards the MarkdownEditorHandle ref to LiveEditorChrome (CodeMirror selection, no view switch); the classic branch is unchanged. docs/630 phase 6 (USER-2026-12-11-MARKDOWN-WYSIWYG): the live branch passes commentsTarget through to LiveEditorChrome with the same data layer, anchor resolution, bubble binding and draft provider as the classic chrome (shared hook src/components/comments/use-editor-comments.tsx); the classic branch is unchanged. docs/630 phase 7 (USER-2026-12-11-MARKDOWN-WYSIWYG, plan §4.6): SelectionAnchor gains view \"live\", target, format and collapse; the live branch's comment bridge forwards onComposerChange to the selection AI layer in LiveEditorChrome (code review phases 4–6 S7); the classic branch is unchanged."
     },
     {
       "source": "src/components/editor/MarkdownPreview.tsx",
@@ -1256,7 +1272,9 @@
       "allowedChanges": [
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
-      "status": "imported-unmodified"
+      "status": "adapted-desktop-boundary",
+      "currentSha256": "84994eb845e458f020b8b732d57ffd8637373f24fbb974e41d489392b4e82dbe",
+      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG) phase 3/8: adds liveEditorHandle, the MarkdownEditorHandle of the live branch (CodeMirror selection and commands); the Monaco path used by the classic branch is unchanged. docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG) phase 3/8: adds liveEditorHandle, the MarkdownEditorHandle of the live branch (CodeMirror selection and commands); the Monaco path used by the classic branch is unchanged."
     },
     {
       "source": "src/components/foreshadow/preview-references.tsx",
@@ -1301,7 +1319,9 @@
       "allowedChanges": [
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
-      "status": "imported-unmodified"
+      "status": "adapted-desktop-boundary",
+      "currentSha256": "848ed193595eac83c54682da39a4f63d431c2b02577bb03a7beff44ad2b7afa5",
+      "reason": "docs/632 (2026-12-11 user instruction): the chat pane no longer renders StoryWorkflowBar in any state; the component and the sidebar 创作进度 entry are kept. docs/630 phase 3/8 (plan §4.9): ai.stop also yields while a live editor layer owns Escape (liveEditor.escape)."
     },
     {
       "source": "src/components/layout/ContentTabs.tsx",

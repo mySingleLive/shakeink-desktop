@@ -1,36 +1,46 @@
 "use client"
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react"
-import { BookMarked, ChevronDown, Folder, FolderOpen, LayoutTemplate, LoaderCircle, MessageSquare, Sparkles, X } from "lucide-react"
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react"
+import { BookMarked, Check, ChevronDown, FileText, Folder, FolderOpen, LayoutTemplate, LoaderCircle, MessageSquare, Sparkles, X } from "lucide-react"
 import { useQueryClient } from "@tanstack/react-query"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { useChatModels } from "@/components/chat/use-chat-models"
 import { WORK_ENTRY_TITLE_MAX, type WorkFolderProbe } from "@desktop/shared/work-entry"
-import { canConfirmWorkEntry, WORK_ENTRY_LABELS, workEntryHasCreateMenu, workEntryMode } from "@/lib/work-entry-rules"
-import { chooseWorkFolder, clearDeferredTitle, closeWorkEntry, confirmWorkEntry, deferWorkTitle, setWorkEntryName, suggestWorkTitle, useWorkEntryStore } from "@/lib/desktop/work-entry"
+import { canConfirmWorkEntry, WORK_ENTRY_LABELS, workEntryCopy, workEntryHasCreateMenu, type WorkEntryMode } from "@/lib/work-entry-rules"
+import { chooseWorkFolder, clearDeferredTitle, closeWorkEntry, confirmWorkEntry, deferWorkTitle, dropWorkPaths, setWorkEntryError, setWorkEntryMode, setWorkEntryName, suggestWorkTitle, useWorkEntryStore, WORK_ENTRY_UNREADABLE_DROP } from "@/lib/desktop/work-entry"
 import { useChatStore } from "@/stores/chat"
+import { useDesktopStore } from "@/stores/desktop"
 import "./work-entry-dialog.css"
 
 /** docs/627 暂不起名: shown in place of the name, and as the menu item's hint. */
 const DEFER_HINT = "创作中由 AI 根据主题、设定和剧情起名"
 const PRESET_TEXT: Record<string, string> = { 仙侠: "题材：仙侠", 历史: "题材：历史", 科幻: "题材：科幻" }
+const MODES: WorkEntryMode[] = ["create", "open", "import"]
+const MODE_HINTS: Record<WorkEntryMode, string> = { create: "新建一部作品", open: "打开已有的玄印作品", import: "从文件夹或作品文件导入" }
+const FORMATS_TEXT = "txt、md、doc、docx、pdf、epub、html"
 
 type Tone = "ok" | "warn"
-/** docs/625 §5 + design: the line under the folder. Empty folders show none. */
+/** docs/625 §5 + docs/631: the line under the source. Empty folders show none. */
 function detection(probe: WorkFolderProbe, listed: boolean): { tone: Tone; tag: string; text: string; files?: string[]; extra?: string } | null {
+  const files = probe.source === "files"
+  // A dropped selection of files that cannot be imported names the first one; a folder keeps the 625 wording.
+  const unusableFiles = { tone: "warn" as const, tag: "不能使用", text: probe.folderName.startsWith("已选 ") ? `所选文件不支持导入。支持 ${FORMATS_TEXT}。` : `不支持此文件格式：${probe.folderName}。支持 ${FORMATS_TEXT}。` }
   switch (probe.kind) {
     case "empty": return null
     case "work": return { tone: "ok", tag: "玄印作品", text: listed ? `《${probe.work?.title}》已在作品列表中，打开后在侧栏定位到它。` : `这是玄印写作的作品《${probe.work?.title}》。` }
     case "novel": {
       const novel = probe.novel!
-      return { tone: "ok", tag: "小说文件", text: `找到${novel.truncated ? "至少 " : " "}${novel.count} 个可导入的文件，将作为《{title}》导入。`, files: novel.samples, ...(novel.unsupported ? { extra: `另有 ${novel.unsupported} 个 EPUB/MOBI 暂不支持，不会导入。` } : {}) }
+      return { tone: "ok", tag: "小说文件", text: `找到${novel.truncated ? "至少 " : " "}${novel.count} 个可导入的文件，将作为《{title}》导入。`, files: novel.samples,
+        ...(novel.unsupported ? { extra: files ? `另有 ${novel.unsupported} 个不支持的文件，不会导入。` : `另有 ${novel.unsupported} 个 MOBI/AZW 暂不支持，不会导入。` } : {}) }
     }
-    case "unsupported-only": return { tone: "warn", tag: "暂不支持", text: "文件夹中只有 EPUB、MOBI 文件，暂不支持导入。请先转换为 TXT 或 DOCX，或选择其他文件夹。" }
+    case "unsupported-only": return files ? unusableFiles : { tone: "warn", tag: "暂不支持", text: "文件夹中只有 MOBI、AZW 文件，暂不支持导入。请先转换为 TXT 或 DOCX，或选择其他文件夹。" }
     case "work-incomplete": return { tone: "warn", tag: "未完成", text: "这个作品还没有创建完成，请回到原来的对话重试创建。" }
-    case "protected": return { tone: "warn", tag: "不能使用", text: probe.inWork ? "不能使用作品内部的文件夹。" : "不能使用应用数据所在的文件夹。" }
-    default: return { tone: "warn", tag: "不能使用", text: probe.limited ? "文件夹层级过深或内容过多，没有找到可导入的小说文件。" : "文件夹里有其他内容，但没有可导入的小说文件。创建新作品请选择空文件夹。" }
+    case "protected": return probe.inWorkFiles
+      ? { tone: "warn", tag: "不能使用", text: "所选文件位于作品内部，不能导入。请一次只选择一个作品的文件。" }
+      : { tone: "warn", tag: "不能使用", text: probe.inWork ? "不能使用作品内部的文件夹。" : "不能使用应用数据所在的文件夹。" }
+    default: return files ? unusableFiles : { tone: "warn", tag: "不能使用", text: probe.limited ? "文件夹层级过深或内容过多，没有找到可导入的小说文件。" : "文件夹里有其他内容，但没有可导入的小说文件。创建新作品请选择空文件夹。" }
   }
 }
 
@@ -123,17 +133,71 @@ function CreateButton({ enabled, confirming, onChoose }: { enabled: boolean; con
   </span>
 }
 
+/** docs/631: the dialog title is the mode switcher; hovering or clicking it lists the three modes. */
+function TitleMenu({ mode, disabled, onChange }: { mode: WorkEntryMode; disabled: boolean; onChange: (mode: WorkEntryMode) => void }) {
+  const [open, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null)
+  // The list is rendered conditionally, so a keyboard open focuses the current item only after it is mounted.
+  const focusOnOpen = useRef(false)
+  useEffect(() => {
+    if (!open || !focusOnOpen.current) return
+    focusOnOpen.current = false
+    ;(menu.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]') ?? menu.current?.querySelector<HTMLButtonElement>("button"))?.focus()
+  }, [open])
+  const hide = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(hide.current), [])
+  useEffect(() => {
+    if (!open) return
+    const away = (event: MouseEvent) => { if (!(event.target as Element | null)?.closest?.(".we-title-anchor")) setOpen(false) }
+    document.addEventListener("click", away)
+    return () => document.removeEventListener("click", away)
+  }, [open])
+  const show = () => { if (disabled) return; clearTimeout(hide.current); setOpen(true) }
+  const close = (focus?: boolean) => { clearTimeout(hide.current); setOpen(false); if (focus) button.current?.focus() }
+  const choose = (next: WorkEntryMode) => { close(true); if (next !== mode) onChange(next) }
+  const menuKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button")], index = items.indexOf(document.activeElement as HTMLButtonElement)
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); items[(index + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus() }
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(true) }
+    if (event.key === "Tab") { event.preventDefault(); close(true) }
+  }
+  return <div className="we-title-anchor" onMouseEnter={show} onMouseLeave={() => { hide.current = setTimeout(() => setOpen(false), 160) }}>
+    <DialogTitle className="we-title">
+      <button ref={button} type="button" className="we-title-button" disabled={disabled} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? "we-title-menu" : undefined}
+        onClick={show}
+        onKeyDown={event => {
+          // Esc closes the list whether the focus is still on the title or already inside the list.
+          if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); close(true); return }
+          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+          event.preventDefault(); focusOnOpen.current = true; show()
+        }}>
+        <span>{WORK_ENTRY_LABELS[mode]}</span>
+        <ChevronDown className="we-title-chev" aria-hidden="true" />
+      </button>
+    </DialogTitle>
+    {open && <div ref={menu} id="we-title-menu" className="we-menu we-menu-left" role="menu" aria-label="弹出框模式" onKeyDown={menuKey}>
+      {MODES.map(item => <button key={item} type="button" role="menuitemradio" aria-checked={mode === item} tabIndex={-1} data-mode={item} onClick={() => choose(item)}>
+        <span className="we-title-item"><b>{WORK_ENTRY_LABELS[item]}</b><span>{MODE_HINTS[item]}</span></span>
+        {mode === item && <Check className="we-title-check" aria-hidden="true" />}
+      </button>)}
+    </div>}
+  </div>
+}
+
 export function WorkEntryDialog({ suspended = false }: { suspended?: boolean }) {
   const state = useWorkEntryStore()
   const queryClient = useQueryClient()
+  const platform = useDesktopStore(state => state.bootstrap?.platform)
   const input = useRef<HTMLInputElement>(null)
   const undefer = useRef<HTMLButtonElement>(null)
   // The chosen menu item unmounts with the menu; × takes focus once it is rendered (docs/627).
   const focusUndefer = useRef(false)
-  const { open, name, folder, phase, changed, error, naming, preset, trigger, handedOff } = state
+  const { open, name, folder, phase, changed, error, naming, preset, trigger, handedOff, mode } = state
   const probe = folder?.probe ?? null
-  const mode = workEntryMode(changed ? null : probe)
   const label = WORK_ENTRY_LABELS[mode]
+  const copy = workEntryCopy(mode)
+  // Windows and Linux cannot combine file and folder selection in one native dialog.
+  const twoButtons = platform === "win32" || platform === "linux"
   const listed = probe?.kind === "work" && !!queryClient.getQueryData<{ novels?: { id: string }[] }>(["novels"])?.novels?.some(novel => novel.id === probe.work?.novelId)
   const busy = phase !== "idle" || naming.busy
   const deferTitle = state.deferTitle
@@ -161,13 +225,37 @@ export function WorkEntryDialog({ suspended = false }: { suspended?: boolean }) 
   }
   const createMode = mode === "create" && !changed && probe?.kind === "empty"
   const help = !deferTitle && !name.trim() && probe && !changed && ["empty", "work", "novel"].includes(probe.kind) ? "填写作品名称后即可继续。" : null
+
+  // docs/631: the drop zone. Only file drags count; recognising and confirming ignore new drops.
+  const [over, setOver] = useState(false)
+  const depth = useRef(0)
+  const isFiles = (transfer: DataTransfer | null) => !!transfer && [...transfer.types].includes("Files")
+  const onDragEnter = (event: DragEvent<HTMLDivElement>) => { if (phase !== "idle" || !isFiles(event.dataTransfer)) return; event.preventDefault(); depth.current++; setOver(true) }
+  const onDragOver = (event: DragEvent<HTMLDivElement>) => { if (phase !== "idle" || !isFiles(event.dataTransfer)) return; event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setOver(true) }
+  const onDragLeave = () => { if (!depth.current) return; depth.current = Math.max(0, depth.current - 1); if (!depth.current) setOver(false) }
+  const onDrop = (event: DragEvent<HTMLDivElement>) => {
+    if (phase !== "idle") return
+    event.preventDefault(); depth.current = 0; setOver(false)
+    if (!isFiles(event.dataTransfer)) return
+    const files = [...event.dataTransfer.files]
+    if (!files.length) return
+    // Only paths cross the bridge; an item that is not backed by disk never reaches the main process.
+    const paths = files.map(file => window.desktop?.pathForFile?.(file) ?? "")
+    if (paths.some(path => !path)) { setWorkEntryError(WORK_ENTRY_UNREADABLE_DROP); return }
+    void dropWorkPaths(paths)
+  }
+  useEffect(() => { if (phase !== "idle") { depth.current = 0; setOver(false) } }, [phase])
+  useEffect(() => { if (!open) { depth.current = 0; setOver(false) } }, [open])
+  const pickKind = twoButtons ? (probe?.source === "files" ? "files" : "folder") : "any"
+
   return <Dialog open={open && !suspended} onOpenChange={(value, details) => {
     // Esc while asking to replace only leaves the question (R-S2), like the wizard's detail layer.
     if (!value && stillReplacing && details?.reason === "escape-key") { details.cancel(); leaveReplacing(); return }
     if (!value) closeWorkEntry()
   }}>
     <DialogContent className="we-dialog chatpane" showCloseButton={false} initialFocus={input} finalFocus={() => handedOff ? false : trigger?.isConnected ? trigger : true}>
-      <header className="we-header"><DialogTitle>{label}</DialogTitle><DialogDescription className="sr-only">填写作品名称并选择此电脑上的文件夹。</DialogDescription>
+      <header className="we-header"><TitleMenu mode={mode} disabled={phase !== "idle"} onChange={setWorkEntryMode} />
+        <DialogDescription className="sr-only">填写作品名称，并选择或拖入文件夹、作品文件。</DialogDescription>
         <Button variant="ghost" size="icon-sm" aria-label="关闭" onClick={closeWorkEntry}><X /></Button></header>
       <div className="we-name-wrap">
         <div className="we-name" data-deferred={deferTitle ? "" : undefined}>
@@ -182,28 +270,43 @@ export function WorkEntryDialog({ suspended = false }: { suspended?: boolean }) 
           {deferTitle && <span id="we-deferred-hint" className="sr-only">{DEFER_HINT}</span>}
           {deferTitle && <button ref={undefer} type="button" className="we-undefer" aria-label="取消暂不起名" disabled={phase !== "idle"}
             onClick={() => { clearDeferredTitle(); input.current?.focus() }}><X aria-hidden="true" /></button>}
-          {probe?.kind !== "work" && <AiNaming disabled={phase !== "idle"} presetText={presetText} canDefer={!probe || probe.kind === "empty"}
+          {mode !== "open" && <AiNaming disabled={phase !== "idle"} presetText={presetText} canDefer={mode === "create" && (!probe || probe.kind === "empty")}
             onDeferred={() => { if (deferTitle) undefer.current?.focus(); else focusUndefer.current = true }} />}
         </div>
         {(naming.error || help) && <p className={naming.error ? "we-help we-help-muted" : "we-help"}>{naming.error ?? help}</p>}
       </div>
-      {!folder ? <div className="we-folder we-folder-empty">
-        <strong>选择此电脑上的文件夹</strong>
-        <Button variant="secondary" size="sm" disabled={phase !== "idle"} onClick={() => void chooseWorkFolder()}>{phase === "choosing" ? <LoaderCircle className="we-spin" aria-hidden="true" /> : <FolderOpen aria-hidden="true" />}打开</Button>
-      </div> : <div className="we-folder">
-        <div className="we-picked">
-          <span className="we-picked-icon" aria-hidden="true"><Folder /></span>
-          <span className="we-picked-text"><b>{probe!.folderName}</b><code title={probe!.displayPath}>{probe!.displayPath}</code></span>
-          <Button variant="outline" size="sm" disabled={phase !== "idle"} onClick={() => void chooseWorkFolder()}>更换</Button>
-        </div>
-        {phase === "choosing" ? <div className="we-detect"><LoaderCircle className="we-spin" aria-hidden="true" /><span role="status">正在识别文件夹内容…</span></div>
-          : changed ? <div className="we-detect"><span className="we-tag we-tag-warn">已变化</span><span>所选文件夹的内容已变化，请重新选择。</span></div>
-          : line && <div className="we-detect" role="status"><span className={`we-tag we-tag-${line.tone}`}>{line.tag}</span><div className="we-detect-text">
-            <div>{line.text.replace("{title}", () => name.trim() || probe!.novel?.suggestedTitle || "")}</div>
-            {line.files && <div className="we-files">{line.files.map(file => <span key={file}>{file}</span>)}</div>}
-            {line.extra && <div className="we-extra">⚠ {line.extra}</div>}
-          </div></div>}
-      </div>}
+      <div className={`we-folder${folder ? "" : " we-folder-empty"}${over ? " we-folder-over" : ""}`} data-over={over ? "" : undefined}
+        onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+        {!folder ? (phase === "choosing"
+          ? <div className="we-detect"><LoaderCircle className="we-spin" aria-hidden="true" /><span role="status">正在识别所选内容…</span></div>
+          : <>
+            <strong>{over ? "松开即可使用" : copy.main}</strong>
+            <span className="we-folder-sub">{copy.sub}</span>
+            <div className="we-folder-buttons">
+              {twoButtons
+                ? <>
+                  <Button variant="secondary" size="sm" disabled={phase !== "idle"} onClick={() => void chooseWorkFolder("folder")}><FolderOpen aria-hidden="true" />选择文件夹</Button>
+                  <Button variant="secondary" size="sm" disabled={phase !== "idle"} onClick={() => void chooseWorkFolder("files")}><FileText aria-hidden="true" />选择文件</Button>
+                </>
+                : <Button variant="secondary" size="sm" disabled={phase !== "idle"} onClick={() => void chooseWorkFolder("any")}><FolderOpen aria-hidden="true" />打开</Button>}
+            </div>
+          </>)
+          : <>
+            {over && <span className="we-folder-hint">松开即可更换</span>}
+            <div className="we-picked">
+              <span className="we-picked-icon" aria-hidden="true">{probe!.source === "files" ? <FileText /> : <Folder />}</span>
+              <span className="we-picked-text"><b>{probe!.folderName}</b><code title={probe!.displayPath}>{probe!.displayPath}</code></span>
+              <Button variant="outline" size="sm" disabled={phase !== "idle"} onClick={() => void chooseWorkFolder(pickKind)}>更换</Button>
+            </div>
+            {phase === "choosing" ? <div className="we-detect"><LoaderCircle className="we-spin" aria-hidden="true" /><span role="status">{probe!.source === "files" ? "正在识别所选文件…" : "正在识别文件夹内容…"}</span></div>
+              : changed ? <div className="we-detect"><span className="we-tag we-tag-warn">已变化</span><span>所选文件夹的内容已变化，请重新选择。</span></div>
+              : line && <div className="we-detect" role="status"><span className={`we-tag we-tag-${line.tone}`}>{line.tag}</span><div className="we-detect-text">
+                <div>{line.text.replace("{title}", () => name.trim() || probe!.novel?.suggestedTitle || "")}</div>
+                {line.files && <div className="we-files">{line.files.map(file => <span key={file}>{file}</span>)}</div>}
+                {line.extra && <div className="we-extra">⚠ {line.extra}</div>}
+              </div></div>}
+          </>}
+      </div>
       {error && <p className="we-error" role="alert">{error}</p>}
       {stillReplacing ? <footer className="we-footer we-confirm">
         <span>将替换输入框已有内容，确认？</span>

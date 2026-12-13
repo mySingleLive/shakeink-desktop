@@ -115,6 +115,7 @@ export function ProseView({ novelId, labId, detail }: ProseViewProps) {
             onChange={setDraft}
             placeholder="样文"
             className="h-full"
+            live={{ ai: { novelId, kind: "prose" } }}
           />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-[13px] text-muted-foreground">

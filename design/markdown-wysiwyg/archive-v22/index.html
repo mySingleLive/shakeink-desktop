@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Markdown 编辑器所见即所得 · 设计稿 v22</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css?v=22">
+</head>
+<body class="paper" data-model="ok" data-width="wide" data-platform="mac">
+<header class="review">
+  <div class="review-title"><b>Markdown 编辑器所见即所得 · 设计稿 v22</b><span class="muted">docs/630 · 审核用控制条，不进入产品</span></div>
+  <div class="review-ctrls">
+    <div class="seg"><span>场景</span>
+      <button data-scene="world">世界观介绍</button><button data-scene="setting">文本设定</button><button data-scene="foreshadow">伏笔内容/备注</button>
+      <button data-scene="planning">叙事规划视角</button><button data-scene="prose">试验场样文</button><button data-scene="request">创作要求</button>
+    </div>
+    <div class="seg"><span>主题</span><button data-theme="paper" class="on">宣纸</button><button data-theme="ink">玄墨</button></div>
+    <div class="seg"><span>模型</span><button data-model="ok" class="on">已配置</button><button data-model="none">无模型</button></div>
+    <div class="seg"><span>面板</span><button data-width="wide" class="on">宽</button><button data-width="narrow">窄</button></div>
+    <div class="seg"><span>平台</span><button data-platform="mac" class="on">macOS</button><button data-platform="win">Windows</button></div>
+  </div>
+</header>
+
+<main class="window">
+  <aside class="sidebar"><div class="brand">玄印</div><div class="nav muted">（左侧导航，示意）</div></aside>
+  <section class="content">
+    <div class="tabs"><div class="tab on"><span id="tab-title"></span><span class="x">×</span></div></div>
+    <div class="crumb muted" id="crumb"></div>
+    <div id="panel" class="panel"></div>
+  </section>
+</main>
+<div id="toast" class="toast"></div>
+
+<section class="notes">
+  <h2>试一试</h2>
+  <ol>
+    <li>编辑器打开即为<b>预览</b>视图，可直接点击文字修改。</li>
+    <li>在空行键入 <code>##</code>：此时仍是普通文字；再键入空格，该行变成二级标题，行内显示淡色提示「标题 2」，行左侧显示 <code>H2</code>，开始输入文字后提示消失，光标离开该行后 <code>H2</code> 消失。<code>#</code>～<code>######</code> 同理（H1–H6）。键入 <code>- </code> / <code>1. </code> 变成列表项（空项提示「列表」），<code>&gt; </code> 变成引用（空行提示「引用」）；回车续出下一项，空项再回车结束列表或引用。<code>---</code> 在光标离开该行后才变成分隔线。</li>
+    <li>键入 <code>**重要**</code>：第二组 <code>**</code> 输入后立即加粗，<code>**</code> 随即隐藏，任何时候都不再显示。在标题、引用、列表开头按退格，整个标记一次删除，变回正文。<code>*斜体*</code>、<code>~~删除~~</code>、<code>`代码`</code>、<code>&gt; 引用</code>、<code>1. 序号</code>、<code>- [ ] 任务</code>、<code>---</code> 同理。</li>
+    <li>表格始终保持渲染：点击单元格直接修改文字（可用 <code>**</code> 等行内格式），表格上方弹出工具栏：左对齐 / 居中 / 右对齐（作用于当前列）、上方 / 下方插入行、左侧 / 右侧插入列、行列互换、删除行、删除列、删除表格。Tab / Shift+Tab 移到下一格 / 上一格，最后一格按 Tab 新增一行；Enter 移到下一行，最后一行按 Enter 新增一行；↑↓ 在格间移动，首/末行再按则离开表格；Esc 回到正文；⌘Z / Ctrl+Z 撤销。表头行不能删除，也不能在其上方插入行。任务框可直接点击勾选。</li>
+    <li>框选任意文字，选区下方出现 AI 工具栏；「润色 / 扩写 / 续写 / ⋯」→ 底部处理框 → 放弃 / 重试 / 替换；替换后可撤销（撤销条或 ⌘Z）。处理中改动选中原文，替换按钮禁用并提示。</li>
+    <li>「编辑」「分屏」仍是现在的源码编辑器（产品中为 Monaco，此处用源码样式示意），在其中框选同样出现工具栏。</li>
+  </ol>
+
+  <h2>规则</h2>
+  <table class="rules">
+    <thead><tr><th>项</th><th>设计</th></tr></thead>
+    <tbody>
+      <tr><td>范围</td><td>世界观介绍、文本设定内容、设定「概念解释」、伏笔内容与备注、叙事规划视角、试验场样文、创作流程「创作要求」。作品正文不变。</td></tr>
+      <tr><td>默认视图</td><td>以上编辑器打开即为预览；模式条仍为 编辑 / 分屏 / 预览，用户切换后在本次面板内保持。</td></tr>
+      <tr><td>正文宽度</td><td>内容铺满编辑器宽度，左右各留 56 px（面板很窄时 28 px）；不再居中限宽 720 px。</td></tr>
+      <tr><td>表格</td><td>表格始终保持渲染：点击单元格直接修改文字（可用 <code>**</code> 等行内格式），表格上方弹出工具栏：左对齐 / 居中 / 右对齐（作用于当前列）、上方 / 下方插入行、左侧 / 右侧插入列、行列互换、删除行、删除列、删除表格。Tab / Shift+Tab 移到下一格 / 上一格，最后一格按 Tab 新增一行；Enter 移到下一行，最后一行按 Enter 新增一行；↑↓ 在格间移动，首/末行再按则离开表格；Esc 回到正文；⌘Z / Ctrl+Z 撤销。表头行不能删除，也不能在其上方插入行。每次修改写回该表的 Markdown 源码（分隔行记录对齐：<code>:---</code> / <code>:---:</code> / <code>---:</code>），作为一次可撤销的编辑。</td></tr>
+      <tr><td>块标记</td><td>标题 <code>#</code>、列表 <code>-</code> <code>1.</code>、引用 <code>&gt;</code> 只有后面再输入空格才渲染；空的标题/列表/引用行显示淡色格式提示；正在编辑的标题行左侧显示 H1–H6，分隔线源码行显示「分隔线」。</td></tr>
+      <tr><td>预览即编辑</td><td>文档始终是 Markdown 原文，不做任何格式重写；排版使用与现预览相同的宣纸 / 玄墨样式。可识别的 Markdown 标记一经输入立即渲染并隐藏，光标所在处也不显示；光标跨过隐藏的标记，退格/删除一次去掉整个标记。表格同样不显示源码，在渲染状态下逐格编辑（见「表格」一行）。</td></tr>
+      <tr><td>分屏</td><td>左侧源码可编辑，右侧为只读排版（不显示标记），保持现状，避免两处同时输入。</td></tr>
+      <tr><td>AI 工具栏</td><td>与正文同一组件：添加评论（仅有评论的编辑器：世界观、文本设定）· 输入修改要求 · 润色 · 扩写 · 续写 · ⋯（六项）。修改要求输入框、快捷键、@ 引用、模型选择同正文。</td></tr>
+      <tr><td>处理框位置</td><td>编辑器底部居中；编辑器高度小于 300 px（伏笔备注、创作要求等）时贴在编辑器下方。</td></tr>
+      <tr><td>替换与撤销</td><td>替换写入编辑器，作为一次可撤销的编辑，随后由该面板原有方式保存（自动保存 / 手动保存）；撤销条或 ⌘Z / Ctrl+Z 撤销。非正文没有版本历史。</td></tr>
+      <tr><td>AI 上下文</td><td>选中处前后文 + 小说主题、角色、设定、世界线、叙事线、大纲（同正文）；并告知模型这段文字的类别（世界观 / 设定 / 伏笔 / 规划 / 样文）。</td></tr>
+      <tr><td>只读编辑器</td><td>候选稿、历史版本、创作简报、AI 实时预览：只换渲染方式，不可编辑，不弹工具栏。</td></tr>
+    </tbody>
+  </table>
+
+  <h2>需要你决定（未回答按推荐执行）</h2>
+  <table class="rules">
+    <thead><tr><th>#</th><th>问题</th><th>推荐</th></tr></thead>
+    <tbody>
+      <tr><td>Q1</td><td>章节候选稿、章节历史版本也是正文内容，是否同样排除？</td><td>排除，保持现状</td></tr>
+      <tr><td>Q2</td><td>创作流程「创作要求」输入框（Enter 开始任务）是否加 AI 工具栏？</td><td>只做所见即所得与默认预览，不加工具栏（见「创作要求」场景）</td></tr>
+      <tr><td>Q4</td><td>非正文 AI 替换后是否需要版本历史？</td><td>不需要，靠撤销</td></tr>
+    </tbody>
+  </table>
+  <p class="muted small">示例文字、模型名、AI 输出均为本地模拟的审核占位内容，不进入正式产品。调研与方案比较见 <code>docs/630-markdown-wysiwyg-research.md</code>。</p>
+</section>
+<script src="mermaid.min.js?v=12.4.1"></script>
+<script src="app.bundle.js?v=22"></script>
+</body>
+</html>

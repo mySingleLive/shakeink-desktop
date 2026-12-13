@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>创建作品 · 标题下拉三种模式与拖入 · 设计审核稿</title>
+<style>
+/* 令牌取自 src/app/globals.css 的宣纸 / 玄墨；布局：上方审核说明，左侧可交互对话框还原，右侧状态与规则说明 */
+:root {
+  --background:#f4edda; --foreground:#2b251b; --popover:#fcf8ee; --primary:#b03524; --primary-fg:#faf3e3;
+  --muted:#eae1c8; --muted-fg:#7d7157; --border:#d8cba6; --input:#cfc29b; --success:#64804a; --warning:#8f6b23;
+  --hover:rgba(96,74,38,.06); --chat-bg:#f0e7d1; --line:rgba(96,74,38,.12); --line-strong:rgba(96,74,38,.2);
+  --overlay:rgba(43,37,27,.28);
+  --font-ui:"Noto Sans SC",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  --font-mono:"JetBrains Mono","SF Mono",Menlo,monospace;
+}
+:root[data-theme="dark"] {
+  --background:#0d0b0a; --foreground:#ece7e1; --popover:#171312; --primary:#e07a5f; --primary-fg:#1d110b;
+  --muted:#181413; --muted-fg:#9a918a; --border:rgba(255,248,240,.09); --input:rgba(255,248,240,.13); --success:#7cb083; --warning:#d9a45b;
+  --hover:rgba(255,248,240,.05); --chat-bg:#0d0b0a; --line:rgba(255,248,240,.09); --line-strong:rgba(255,248,240,.16);
+  --overlay:rgba(0,0,0,.5); color-scheme:dark;
+}
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body { background:var(--background); color:var(--foreground); font-family:var(--font-ui); font-size:14px; line-height:1.6; margin:0;
+  padding:24px max(16px, env(safe-area-inset-right, 0px)) 64px max(16px, env(safe-area-inset-left, 0px)) }
+.page { max-width:1160px; margin:0 auto; display:flex; flex-direction:column; gap:20px }
+.top { display:flex; flex-wrap:wrap; gap:10px 18px; align-items:flex-end }
+.top h1 { margin:0; font-size:20px; font-weight:600 }
+.top p { margin:0; color:var(--muted-fg); font-size:12.5px }
+.spacer { flex:1 }
+.seg { display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden }
+.seg button { all:unset; cursor:pointer; padding:5px 12px; font-size:12.5px; color:var(--muted-fg) }
+.seg button[aria-pressed="true"] { background:var(--muted); color:var(--foreground) }
+.seg button:focus-visible, .chip:focus-visible { outline:2px solid var(--primary); outline-offset:-2px }
+.note { padding:10px 14px; border:1px dashed var(--line-strong); border-radius:10px; color:var(--muted-fg); font-size:12.5px }
+.note b { color:var(--foreground); font-weight:600 }
+.cases { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+.cases > span { font-size:12px; color:var(--muted-fg); margin-right:4px }
+.chip { all:unset; cursor:pointer; border:1px solid var(--line-strong); border-radius:999px; padding:2px 11px; font-size:12.5px; color:var(--muted-fg) }
+.chip:hover { background:var(--hover); color:var(--foreground) }
+.chip[aria-pressed="true"] { border-color:var(--primary); color:var(--primary); font-weight:500 }
+.grid { display:grid; grid-template-columns:minmax(0,560px) minmax(0,1fr); gap:20px; align-items:start }
+@media (max-width:900px) { .grid { grid-template-columns:1fr } }
+.stage { position:relative; background:var(--chat-bg); border:1px solid var(--line); border-radius:12px; padding:44px 22px; min-width:0 }
+.stage::before { content:""; position:absolute; inset:0; background:var(--overlay); border-radius:inherit }
+.stage > * { position:relative }
+/* ── 对话框（还原 we-dialog） ── */
+.dlg { background:var(--popover); border-radius:14px; box-shadow:0 0 0 1px var(--line-strong), 0 16px 40px rgba(0,0,0,.18);
+  padding:20px 22px 18px; display:flex; flex-direction:column; gap:14px; max-width:520px; margin:0 auto; font-size:14px; line-height:1.6 }
+.dlg p { margin:0 }
+.head { display:flex; align-items:center; justify-content:space-between; gap:12px }
+.x { all:unset; cursor:pointer; display:grid; place-items:center; width:28px; height:28px; margin:-6px -8px 0 0; border-radius:6px; color:var(--muted-fg) }
+.x:hover { background:var(--muted); color:var(--foreground) }
+/* ── 标题下拉：标题本身是按钮，右侧 ▾ 提示可下拉 ── */
+.title-anchor { position:relative; display:inline-flex }
+.title-btn { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:3px 8px; margin:-3px -8px; border-radius:8px; font-size:17px; font-weight:600; color:var(--foreground) }
+.title-btn:hover, .title-btn[aria-expanded="true"] { background:color-mix(in oklch, var(--foreground), transparent 92%) }
+.title-btn:focus-visible { outline:2px solid var(--primary); outline-offset:2px }
+.title-chev { width:15px; height:15px; color:var(--muted-fg); transition:transform .15s }
+.title-btn[aria-expanded="true"] .title-chev { transform:rotate(180deg) }
+@media (prefers-reduced-motion: reduce) { .title-chev { transition:none } }
+.menu { position:absolute; bottom:calc(100% + 4px); right:0; z-index:5; min-width:232px; padding:4px; border-radius:10px; background:var(--popover);
+  box-shadow:0 0 0 1px var(--line-strong); display:flex; flex-direction:column }
+.menu button { all:unset; cursor:pointer; padding:6px 10px; border-radius:7px; display:flex; flex-direction:column }
+.menu button:hover, .menu button:focus-visible { background:color-mix(in oklch, var(--foreground), transparent 92%) }
+.menu b { font-size:13px; font-weight:500 }
+.menu span { font-size:11.5px; color:var(--muted-fg) }
+.title-menu { top:calc(100% + 6px); bottom:auto; left:0; right:auto; min-width:216px }
+.title-menu::before { content:""; position:absolute; left:0; right:0; top:-10px; height:10px }
+.title-menu button { flex-direction:row; align-items:center; gap:10px }
+.title-menu button > span { display:flex; flex-direction:column; font-size:inherit; color:inherit }
+.title-menu button > span > span { font-size:11.5px; color:var(--muted-fg) }
+.title-menu .check { margin-left:auto; width:15px; height:15px; flex:none; color:var(--primary); visibility:hidden }
+.title-menu button[aria-checked="true"] .check { visibility:visible }
+.name-wrap { display:flex; flex-direction:column; gap:6px }
+.name { display:flex; align-items:stretch; border:1px solid var(--input); border-radius:10px }
+.name:focus-within { border-color:var(--primary); box-shadow:0 0 0 3px color-mix(in oklch, var(--primary), transparent 82%) }
+.name .ico { display:grid; place-items:center; width:42px; flex:none; border-right:1px solid var(--line-strong); color:var(--muted-fg) }
+.name input { all:unset; flex:1; min-width:0; padding:9px 12px; font-size:14px; color:var(--foreground) }
+.name input::placeholder { color:var(--muted-fg) }
+.ai { display:grid; place-items:center; width:30px; height:30px; margin-right:6px; align-self:center; border-radius:7px; color:var(--muted-fg) }
+.help { margin:0 2px; font-size:12px; color:var(--muted-fg) }
+.help:empty { display:none }
+.btn { all:unset; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; border-radius:8px; padding:6px 14px; font-size:13.5px; line-height:1.4; white-space:nowrap }
+.btn:focus-visible { outline:2px solid var(--primary); outline-offset:2px }
+.btn.secondary { background:color-mix(in oklch, var(--muted), var(--foreground) 7%); color:var(--foreground) }
+.btn.secondary:hover { background:color-mix(in oklch, var(--muted), var(--foreground) 13%) }
+.btn.outline { border:1px solid var(--border); color:var(--foreground) }
+.btn.outline:hover { background:var(--muted) }
+.btn.primary { background:var(--primary); color:var(--primary-fg); font-weight:500 }
+.btn.primary:hover { background:color-mix(in oklch, var(--primary), transparent 20%) }
+.btn[disabled] { opacity:.45; cursor:default; pointer-events:none }
+.btn.sm { padding:4px 10px; font-size:12.5px }
+.foot { display:flex; justify-content:flex-end; gap:10px; padding-top:4px }
+.foot .btn { min-width:88px; padding:8px 20px; font-size:14px }
+.go-anchor { position:relative; display:inline-flex }
+.chev { margin:0 -4px 0 2px; opacity:.85 }
+.err { color:var(--muted-fg); font-size:12.5px }
+.err:empty { display:none }
+.spin { width:14px; height:14px; border:2px solid var(--line-strong); border-top-color:var(--muted-fg); border-radius:50%; animation:s .8s linear infinite; flex:none }
+@keyframes s { to { transform:rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { .spin { animation:none } }
+/* ── 放置区：作品名称下方的大方框 ── */
+.zone { position:relative; display:flex; flex-direction:column; gap:10px; padding:18px 16px; border:1px solid var(--line-strong); border-radius:10px }
+.zone.empty { align-items:center; text-align:center; padding:22px 16px }
+.zone .main { font-size:14px; font-weight:500 }
+.zone .sub { font-size:12px; color:var(--muted-fg) }
+.zone .btns { display:flex; gap:8px; flex-wrap:wrap; justify-content:center }
+/* 拖入未松开：边框主色 + 底色主色 8% 叠加，不加外发光 */
+.zone.over { border-color:var(--primary); background:color-mix(in oklch, var(--primary), transparent 92%) }
+.zone .swap { display:none }
+.zone.over .swap { display:inline }
+.zone.over .rest { display:none }
+.zone .hint { position:absolute; top:-9px; right:12px; display:none; padding:0 6px; border-radius:999px; background:var(--popover); font-size:11.5px; line-height:18px; color:var(--primary) }
+.zone.over .hint { display:block }
+.picked { display:flex; align-items:center; gap:10px; min-width:0 }
+.picked .fi { flex:none; width:34px; height:34px; border-radius:8px; background:var(--muted); display:grid; place-items:center; color:var(--muted-fg) }
+.picked .txt { min-width:0; flex:1; display:flex; flex-direction:column }
+.picked .txt b { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.picked .txt code { font-family:var(--font-mono); font-size:11.5px; color:var(--muted-fg); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.detect { display:flex; align-items:flex-start; gap:8px; padding-top:10px; border-top:1px solid var(--line); font-size:12.5px; color:var(--muted-fg) }
+.detect .tag { flex:none; border-radius:999px; padding:0 8px; font-size:11.5px; line-height:20px; border:1px solid var(--line-strong); color:var(--foreground) }
+.detect .tag.ok { border-color:color-mix(in oklch, var(--success), transparent 50%); color:var(--success) }
+.detect .tag.warn { border-color:color-mix(in oklch, var(--warning), transparent 50%); color:var(--warning) }
+.detect .dt { min-width:0 }
+.detect .files { display:flex; flex-wrap:wrap; gap:4px 10px; margin-top:4px; font-family:var(--font-mono); font-size:11.5px; overflow-wrap:anywhere }
+.detect .extra { margin-top:4px; color:var(--warning) }
+.after { margin:14px auto 0; max-width:520px; font-size:12.5px; color:var(--muted-fg); background:var(--popover); border:1px solid var(--line-strong); border-radius:10px; padding:8px 12px }
+.after:empty { display:none }
+.legend { margin:10px auto 0; max-width:520px; font-size:11.5px; color:var(--muted-fg); text-align:center }
+/* ── 右侧说明 ── */
+.spec { display:flex; flex-direction:column; gap:14px; min-width:0 }
+.card { border:1px solid var(--line); border-radius:12px; padding:14px 16px; background:var(--popover) }
+.card h3 { margin:0 0 6px; font-size:14px; font-weight:600 }
+.card p, .card li { margin:0; font-size:13px; color:var(--muted-fg) }
+.card ul { margin:0; padding-left:18px; display:flex; flex-direction:column; gap:4px }
+.card b { color:var(--foreground); font-weight:500 }
+.q { display:flex; flex-direction:column; gap:14px }
+.q .opt { display:flex; gap:8px; font-size:13px; color:var(--muted-fg); margin-top:4px }
+.q .opt b { color:var(--foreground); font-weight:500; flex:none }
+.rec { font-size:11px; color:var(--primary); border:1px solid color-mix(in oklch, var(--primary), transparent 55%); border-radius:999px; padding:0 6px; margin-left:4px; white-space:nowrap }
+</style>
+<div class="page">
+  <header class="top">
+    <div><h1>创建作品 · 标题下拉三种模式与拖入 · 设计审核稿</h1><p>docs/631 · 在 docs/625 已批准的「创建作品」对话框上：标题可下拉切换模式，方框是放置区，内容决定实际模式</p></div>
+    <div class="spacer"></div>
+    <div class="seg" role="group" aria-label="主题"><button type="button" id="t-paper" aria-pressed="false">宣纸</button><button type="button" id="t-ink" aria-pressed="true">玄墨</button></div>
+  </header>
+  <div class="note"><b>审核说明</b>：状态切换条、主题与平台切换、「模拟拖入中」开关、示例书名与路径只用于审核，不进入产品。把鼠标移到标题上或点击标题即可看到下拉列表；也可以把真实的文件夹或文件拖进方框。浏览器里取不到磁盘路径，拖入后的分类只是示意，正式逻辑在主进程。对话框其余部分与已批准的 625 / 626 / 627 稿相同。</div>
+  <div class="cases" role="group" aria-label="对话框状态" id="cases"><span>对话框状态</span></div>
+  <div class="cases" role="group" aria-label="审核开关">
+    <span>审核开关</span>
+    <div class="seg" role="group" aria-label="平台"><button type="button" id="p-mac" aria-pressed="true">macOS</button><button type="button" id="p-win" aria-pressed="false">Windows</button></div>
+    <div class="seg" role="group" aria-label="EPUB"><button type="button" id="e-on" aria-pressed="true">EPUB 本次支持</button><button type="button" id="e-off" aria-pressed="false">EPUB 暂不支持</button></div>
+    <button type="button" class="chip" id="opt-over" aria-pressed="false">模拟拖入中</button>
+  </div>
+  <div class="grid">
+    <div class="stage">
+      <div class="dlg" role="dialog" aria-labelledby="dlg-title">
+        <div class="head">
+          <div class="title-anchor" id="title-anchor">
+            <button type="button" class="title-btn" id="title-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="title-menu">
+              <span id="dlg-title">创建作品</span>
+              <svg class="title-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="menu title-menu" id="title-menu" role="menu" aria-label="弹出框模式" hidden>
+              <button type="button" role="menuitemradio" aria-checked="true" data-m="create"><span><b>创建作品</b><span>新建一部作品</span></span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+              <button type="button" role="menuitemradio" aria-checked="false" data-m="open"><span><b>打开作品</b><span>打开已有的玄印作品</span></span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+              <button type="button" role="menuitemradio" aria-checked="false" data-m="import"><span><b>导入作品</b><span>从文件夹或作品文件导入</span></span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+            </div>
+          </div>
+          <button type="button" class="x" aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </div>
+        <div class="name-wrap">
+          <div class="name">
+            <span class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 19.5V5a1.5 1.5 0 0 1 1.5-1.5H17a1.5 1.5 0 0 1 1.5 1.5v14.5H6A2 2 0 0 1 4 17.5"/><path d="M8 8h6"/></svg></span>
+            <input id="work-name" aria-label="作品名称" placeholder="作品名称" maxlength="100" autocomplete="off" value="">
+            <span class="ai" id="ai" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg></span>
+          </div>
+          <p class="help" id="name-help"></p>
+        </div>
+        <div class="zone empty" id="zone"></div>
+        <p class="err" id="err" role="alert"></p>
+        <div class="foot" id="foot"></div>
+      </div>
+      <div class="after" id="after"></div>
+      <p class="legend">把真实文件夹或文件拖进方框即可预览；拖到方框以外不响应。</p>
+    </div>
+    <div class="spec">
+      <div class="card"><h3 id="state-title"></h3><ul id="state-list"></ul></div>
+      <div class="card"><h3>标题下拉（模式）</h3><ul>
+        <li>标题本身是按钮，右侧有向下的小箭头 ▾ 提示可下拉；<b>悬停或点击</b>标题弹出列表：创建作品 / 打开作品 / 导入作品，当前项带 ✓。</li>
+        <li>选一项即切换模式：标题、主按钮与方框文案跟着变；<b>手动切换会清空当前选择</b>，回到该模式的空态（问题 3）。</li>
+        <li>键盘：聚焦标题按 ↓ 打开，↑↓ 切换，↩ 确定，Esc 只关列表；识别中、确认中不能切换。</li>
+        <li>打开作品模式下隐藏 AI 起名（问题 4）；暂不起名只在创建作品模式可用。</li>
+      </ul></div>
+      <div class="card"><h3>三种模式的方框文案</h3><ul>
+        <li>创建作品：<b>选择或拖入文件夹</b>；第二行「把文件夹拖到这里」。文案不提文件，但<b>实际仍可打开、拖入作品文件</b>，按内容自动切换模式。</li>
+        <li>打开作品：<b>选择或拖入作品文件夹</b>（需求未指定，问题 1）。</li>
+        <li>导入作品：<b>选择或导入文件夹、作品文件</b>；第二行说明支持的格式。</li>
+        <li>三种模式的按钮相同：macOS 一个「打开」，Windows「选择文件夹」「选择文件」（问题 5）。</li>
+      </ul></div>
+      <div class="card"><h3>内容决定实际模式</h3><ul>
+        <li>空文件夹 → 创建作品；作品文件夹 → 打开作品；含可导入文件的文件夹 → 导入作品。</li>
+        <li>文件：<b>作品清单文件或位于作品文件夹内的文件 → 打开作品</b>（已选行显示作品文件夹），其余可导入文件 → 导入作品（问题 2）。</li>
+        <li>不能用的内容（不支持的格式、只有图片的文件夹、受保护目录、未完成的作品）<b>不切换模式</b>，只显示「不能使用」并说明原因。</li>
+        <li>无论从哪个模式开始，识别结果都会把标题与主按钮切到实际模式。</li>
+      </ul></div>
+      <div class="card"><h3>放置区与高亮</h3><ul>
+        <li>放置区是<b>作品名称下方整块大方框</b>，空态和已选态都算；<b>已有选择时拖入即更换</b>；拖到方框以外不响应。</li>
+        <li>鼠标未松开时高亮：边框改为主色，底色叠加主色 8%，<b>不加外发光</b>；空态主行换成「松开即可使用」，已选态在方框上沿显示「松开即可更换」。</li>
+        <li>只有拖的是文件时才高亮（<b>Files</b> 类型）；拖文本或应用内实体卡片不高亮、不拦截。</li>
+        <li>识别中、确认中不响应新的拖入；键盘用户仍用「打开」按钮。</li>
+      </ul></div>
+      <div class="card"><h3>不改的部分</h3><ul>
+        <li>主按钮规则（创建作品 / 打开作品 / 导入作品）、创作向导 / 对话创建菜单、书名自动填写规则。</li>
+        <li>建书时机与令牌、导入保存位置（保存时另选空目录）、侧栏「导入作品」与菜单「打开作品」。</li>
+      </ul></div>
+    </div>
+  </div>
+  <section class="card" aria-labelledby="ok-title">
+    <h3 id="ok-title">已确认（2026-12-11）</h3>
+    <ul>
+      <li>点击或悬停在标题上弹出下拉列表（创建作品、打开作品、导入作品），标题右侧有向下箭头小图标提示可下拉。</li>
+      <li>选择列表项可切换三种弹出框模式。</li>
+      <li>创建作品模式文案为「选择或拖入文件夹」，不包含文件；但实际可以打开和拖动作品文件，选择或拖动文件时按内容自动切换为导入或打开模式。</li>
+      <li>导入作品模式文案为「选择或导入文件夹、作品文件」。</li>
+      <li>无论在哪种模式，都会根据打开或拖入的文件夹或文件内容识别并切换到实际模式。</li>
+      <li>方框里已有选择时，同样可以拖入文件夹或文件直接更换。</li>
+    </ul>
+  </section>
+  <section class="card q" aria-labelledby="q-title">
+    <h3 id="q-title">请审核时一并回答（未回答的按推荐项执行）</h3>
+    <div><p><b>1. 打开作品模式的方框文案</b>（需求未指定）</p>
+      <div class="opt"><b>A</b><span>选择或拖入作品文件夹。<span class="rec">推荐</span></span></div>
+      <div class="opt"><b>B</b><span>与创建作品相同：选择或拖入文件夹。</span></div></div>
+    <div><p><b>2. 「打开的文件内容」如何判定为打开作品</b></p>
+      <div class="opt"><b>A</b><span>文件是作品清单，或位于某个作品文件夹内 → 打开作品；其余文件 → 导入作品。<span class="rec">推荐</span></span></div>
+      <div class="opt"><b>B</b><span>只有文件夹能打开作品，文件一律导入。</span></div></div>
+    <div><p><b>3. 已有选择时手动切换模式</b></p>
+      <div class="opt"><b>A</b><span>清空当前选择，回到该模式的空态。<span class="rec">推荐</span></span></div>
+      <div class="opt"><b>B</b><span>保留选择（与「内容决定模式」冲突，会被立刻切回）。</span></div></div>
+    <div><p><b>4. 打开作品模式下的 AI 起名与暂不起名</b></p>
+      <div class="opt"><b>A</b><span>AI 起名隐藏，暂不起名不可用。<span class="rec">推荐</span></span></div>
+      <div class="opt"><b>B</b><span>保持显示。</span></div></div>
+    <div><p><b>5. Windows / Linux 的按钮</b>：原生对话框不能同时选文件与文件夹。</p>
+      <div class="opt"><b>A</b><span>三种模式都显示「选择文件夹」「选择文件」两个按钮，能力不变。<span class="rec">推荐</span></span></div>
+      <div class="opt"><b>B</b><span>创建、打开模式只显示「选择文件夹」，文件只能靠拖入。</span></div></div>
+    <div><p><b>6. 标题下拉的触发</b></p>
+      <div class="opt"><b>A</b><span>悬停或点击都打开；键盘 ↓ 打开、↑↓ 切换、↩ 确定、Esc 只关列表。<span class="rec">推荐</span></span></div>
+      <div class="opt"><b>B</b><span>只有点击才打开。</span></div></div>
+    <div><p><b>7. 一次拖入多个文件</b></p>
+      <div class="opt"><b>A</b><span>作为一个导入来源，一起导入。<span class="rec">推荐</span></span></div>
+      <div class="opt"><b>B</b><span>只用第一个文件，其余忽略并提示。</span></div>
+      <div class="opt"><b>C</b><span>不接受多选，提示一次只能拖入一个文件。</span></div></div>
+    <div><p><b>8. 文件夹与文件混合拖入（以及多个文件夹）</b></p>
+      <div class="opt"><b>A</b><span>不做选择，提示「一次只能拖入一个文件夹，或只拖入文件。」，原有选择与模式不变。<span class="rec">推荐</span></span></div>
+      <div class="opt"><b>B</b><span>只用文件夹，并提示忽略了几个文件。</span></div></div>
+    <div><p><b>9. EPUB</b>：导入器目前不支持 EPUB（MOBI / AZW 也不支持）。</p>
+      <div class="opt"><b>A</b><span>本次加入 EPUB 解析，EPUB 可拖入、可导入；MOBI / AZW 仍提示暂不支持。<span class="rec">推荐</span></span></div>
+      <div class="opt"><b>B</b><span>维持现状：EPUB 仍标注暂不支持，另立任务。</span></div></div>
+    <div><p><b>10. 多个文件时的建议书名</b></p>
+      <div class="opt"><b>A</b><span>取它们的共同父文件夹名；来自不同文件夹时取第一个文件名。<span class="rec">推荐</span></span></div>
+      <div class="opt"><b>B</b><span>一律取第一个文件名。</span></div></div>
+  </section>
+</div>
+<script>
+(() => {
+  const root = document.documentElement, $ = id => document.getElementById(id)
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c])
+  const FOLDER = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4l2 2h8A1.5 1.5 0 0 1 20.5 9v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/></svg>'
+  const FILE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18"/></svg>'
+  const FOLDER_OPEN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4l2 2h8A1.5 1.5 0 0 1 20.5 9v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/></svg>'
+  const CHEV = '<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>'
+
+  const LABELS = { create:'创建作品', open:'打开作品', import:'导入作品' }
+  const FORMATS = () => epubOn ? 'txt、md、doc、docx、pdf、epub、html' : 'txt、md、doc、docx、pdf、html'
+  const SUPPORTS = () => epubOn ? ['txt','md','markdown','doc','docx','pdf','html','htm','epub'] : ['txt','md','markdown','doc','docx','pdf','html','htm']
+  const COPY = () => ({
+    create: { main:'选择或拖入文件夹', sub:'把文件夹拖到这里' },
+    open: { main:'选择或拖入作品文件夹', sub:'把作品所在的文件夹拖到这里' },
+    import: { main:'选择或导入文件夹、作品文件', sub:'把文件夹或作品文件拖到这里 · 支持 ' + FORMATS() }
+  })
+
+  let mode = 'create', state = 'empty', custom = null, overOn = false, epubOn = true, windows = false, nameText = '', after = '', notice = ''
+  const NOVEL = { tag:['ok','小说文件'] }
+
+  function canned(key) {
+    const V = {
+      empty: { label:'未选择', view:{ kind:'none' } },
+      drag: { label:'空态拖入中（高亮）', view:{ kind:'none', forceOver:true } },
+      replaceDrag: { label:'已选时拖入（高亮）', mode:'import', fill:'青崖剑录', view:{ kind:'folder', name:'青崖剑录', path:'~/Downloads/青崖剑录', tag:['ok','小说文件'], text:'找到 14 个可导入的文件，将作为《{n}》导入。', files:['正文/第001章.txt','正文/第002章.txt','…','人物设定.docx'], forceOver:true } },
+      scan: { label:'识别中', view:{ kind:'none', scanning:true } },
+      folderEmpty: { label:'拖入空文件夹', mode:'create', fill:'雾港来信', view:{ kind:'folder', name:'雾港来信', path:'~/Documents/小说/雾港来信' } },
+      folderWork: { label:'拖入作品文件夹', mode:'open', fill:'长夜灯', view:{ kind:'folder', name:'长夜灯', path:'~/Documents/小说/长夜灯', tag:['ok','玄印作品'], text:'这是玄印写作的作品《长夜灯》。' } },
+      folderNovel: { label:'拖入小说文件夹', mode:'import', fill:'青崖剑录', view:{ kind:'folder', name:'青崖剑录', path:'~/Downloads/青崖剑录', tag:['ok','小说文件'], text:'找到 14 个可导入的文件，将作为《{n}》导入。',
+        files:['正文/第001章.txt','正文/第002章.txt','…','人物设定.docx','世界观.md'], extra: epubOn ? '另有 1 个 MOBI/AZW 暂不支持，不会导入。' : '另有 1 个 EPUB/MOBI 暂不支持，不会导入。' } },
+      fileOne: { label:'拖入单个文件', mode:'import', fill:'青崖剑录', view:{ kind:'file', name:'青崖剑录.txt', path:'~/Downloads/青崖剑录.txt', tag:['ok','小说文件'], text:'找到 1 个可导入的文件，将作为《{n}》导入。' } },
+      fileMany: { label:'拖入多个文件', mode:'import', fill:'青崖剑录', view:{ kind:'files', name:'已选 3 个文件', path:'~/Downloads/青崖剑录', tag:['ok','小说文件'], text:'找到 3 个可导入的文件，将作为《{n}》导入。', files:['第001章.txt','第002章.txt','人物设定.md'] } },
+      fileWork: { label:'拖入作品清单文件', mode:'open', fill:'长夜灯', view:{ kind:'folder', name:'长夜灯', path:'~/Documents/小说/长夜灯', tag:['ok','玄印作品'], text:'这是玄印写作的作品《长夜灯》。' } },
+      fileEpub: epubOn
+        ? { label:'拖入 EPUB', mode:'import', fill:'青崖剑录', view:{ kind:'file', name:'青崖剑录.epub', path:'~/Downloads/青崖剑录.epub', tag:['ok','小说文件'], text:'找到 1 个可导入的文件，将作为《{n}》导入。' } }
+        : { label:'拖入 EPUB', view:{ kind:'file', name:'青崖剑录.epub', path:'~/Downloads/青崖剑录.epub', disabled:true, tag:['warn','暂不支持'], text:'暂不支持 EPUB 文件，请先转换为 TXT 或 DOCX，或选择其他文件。' } },
+      unsupported: { label:'拖入不支持的文件', view:{ kind:'file', name:'青崖剑录.mobi', path:'~/Downloads/青崖剑录.mobi', disabled:true, tag:['warn','不能使用'], text:'不支持此文件格式：青崖剑录.mobi。支持 ' + FORMATS() + '。' } },
+      mixed: { label:'支持与不支持混合', mode:'import', fill:'青崖剑录', view:{ kind:'files', name:'已选 3 个文件', path:'~/Downloads/青崖剑录', tag:['ok','小说文件'], text:'找到 2 个可导入的文件，将作为《{n}》导入。', files:['第001章.txt','人物设定.md'], extra:'另有 1 个不支持的文件，不会导入。' } },
+      mixedKind: { label:'文件夹与文件混合', view:{ kind:'none' }, notice:'一次只能拖入一个文件夹，或只拖入文件。' },
+      multiFolder: { label:'拖入多个文件夹', view:{ kind:'none' }, notice:'一次只能拖入一个文件夹，或只拖入文件。' }
+    }
+    return V[key]
+  }
+
+  const NOTES = {
+    empty:['方框文案随模式变化：创建「选择或拖入文件夹」、打开「选择或拖入作品文件夹」、导入「选择或导入文件夹、作品文件」。','把鼠标移到标题上或点击标题可以切换模式。'],
+    drag:['鼠标未松开时整块方框高亮：边框主色 + 底色主色 8%，不加外发光。','空态主行换成「松开即可使用」，按钮与第二行不变。','拖文本或应用内实体卡片时不高亮。'],
+    replaceDrag:['已选状态下拖入同样高亮，方框上沿显示「松开即可更换」。','松开后直接替换当前选择，等同点「更换」，不需要二次确认。','不能用的拖入不做选择，保持原有选择与模式并提示。'],
+    scan:['松开后进入与「打开」相同的识别流程。','识别中不响应新的拖入，也不能切换模式。'],
+    folderEmpty:['空文件夹 → 模式切到创建作品，标题与主按钮「创建作品」，主按钮带 ▾（626）。','从任何模式拖入空文件夹都会切回创建作品。'],
+    folderWork:['作品文件夹 → 模式切到打开作品，标题与主按钮「打开作品」，名称填入作品书名，隐藏 AI 起名。'],
+    folderNovel:['含可导入文件的文件夹 → 模式切到导入作品，自动填写书名。','不支持的文件照常提示，不静默忽略。'],
+    fileOne:['单个文件按导入来源处理：图标换成文件图标，名称是文件名，建议书名取文件名（去扩展名）。','文件不能作为建书目录，所以不会停在创建作品模式。'],
+    fileMany:['多个文件作为一个导入来源：名称显示「已选 n 个文件」，样例列文件名。','建议书名取共同父文件夹名（问题 10）。'],
+    fileWork:['作品清单文件（或位于作品文件夹内的文件）→ 模式切到打开作品（问题 2）。','打开的是作品文件夹，所以已选行显示作品文件夹的名称与路径，而不是被拖入的文件名。','预览里只能按文件名判断，桌面应用按真实路径与清单内容判断。'],
+    fileEpub:['EPUB 能否导入取决于问题 9；本稿默认按「本次支持」显示。','把「EPUB」开关切到「暂不支持」可看到维持现状的文案。'],
+    unsupported:['不支持的文件：标签「不能使用」，主按钮不可用，说明写明文件名与支持的格式。','不能用的内容不切换模式，标题保持当前模式。','不使用红字（622）。'],
+    mixed:['支持与不支持混合：导入支持的，提示忽略的数量。','与文件夹里混入不支持文件时的处理一致。'],
+    mixedKind:['文件夹与文件混合拖入：不做任何选择，在方框下方提示。','已有选择与模式都保持不变。'],
+    multiFolder:['多个文件夹同样只提示，不做选择。','已有选择与模式都保持不变。']
+  }
+
+  const zone = $('zone'), nameEl = $('work-name'), foot = $('foot'), errEl = $('err'), afterEl = $('after'), cases = $('cases')
+  const titleBtn = $('title-btn'), titleMenu = $('title-menu'), titleAnchor = $('title-anchor'), titleEl = $('dlg-title')
+  Object.keys(NOTES).forEach(k => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.k = k; b.textContent = canned(k).label; b.onclick = () => select(k); cases.append(b) })
+
+  const viewNow = () => custom || canned(state).view
+  const busy = () => !!viewNow().scanning
+
+  function select(k) {
+    const c = canned(k)
+    state = k; custom = null; after = ''; notice = c.notice || ''
+    if (c.mode) mode = c.mode
+    nameText = c.fill || ''
+    render()
+  }
+  function switchMode(next) {
+    if (busy()) return
+    mode = next; state = 'empty'; custom = null; nameText = ''; notice = ''; after = ''
+    render()
+  }
+  function render() {
+    const v = viewNow(), picked = v.kind && v.kind !== 'none', title = LABELS[mode]
+    titleEl.textContent = title
+    titleMenu.querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.m === mode)))
+    $('ai').hidden = mode === 'open'
+    if (nameEl.value !== nameText) nameEl.value = nameText
+    const named = nameText.trim().length > 0
+    $('name-help').textContent = picked && !v.disabled && !named ? '填写作品名称后即可继续。' : ''
+    zone.className = 'zone' + (picked ? '' : ' empty')
+    if (v.scanning) {
+      zone.innerHTML = '<span class="spin" aria-hidden="true"></span><span role="status">正在识别所选内容…</span>'
+    } else if (!picked) {
+      const copy = COPY()[mode]
+      const buttons = windows
+        ? '<button type="button" class="btn secondary sm">' + FOLDER_OPEN + '选择文件夹</button><button type="button" class="btn secondary sm">' + FILE + '选择文件</button>'
+        : '<button type="button" class="btn secondary sm">' + FOLDER_OPEN + '打开</button>'
+      zone.innerHTML = '<strong class="main"><span class="rest">' + copy.main + '</span><span class="swap">松开即可使用</span></strong>'
+        + '<span class="sub">' + copy.sub + '</span><div class="btns">' + buttons + '</div>'
+    } else {
+      const icon = v.kind === 'folder' ? FOLDER : FILE
+      const text = (v.text || '').replace('{n}', () => esc(nameText.trim()))
+      zone.innerHTML = '<span class="hint">松开即可更换</span>'
+        + '<div class="picked"><span class="fi">' + icon + '</span><span class="txt"><b>' + esc(v.name) + '</b><code>' + esc(v.path) + '</code></span><button type="button" class="btn outline sm">更换</button></div>'
+        + (v.tag ? '<div class="detect" role="status"><span class="tag ' + v.tag[0] + '">' + esc(v.tag[1]) + '</span><div class="dt"><div>' + text + '</div>'
+          + (v.files ? '<div class="files">' + v.files.map(f => '<span>' + esc(f) + '</span>').join('') + '</div>' : '')
+          + (v.extra ? '<div class="extra">⚠ ' + esc(v.extra) + '</div>' : '') + '</div></div>' : '')
+    }
+    setOver(overOn || !!v.forceOver)
+    errEl.textContent = notice
+    const can = picked && !v.disabled && !v.scanning && (named || mode === 'open')
+    const hasMenu = mode === 'create' && can && v.kind === 'folder' && !v.tag
+    foot.innerHTML = '<button type="button" class="btn secondary" id="cancel">取消</button><span class="go-anchor" id="go-anchor"><button type="button" class="btn primary" id="go"' + (can ? '' : ' disabled') + (hasMenu ? ' aria-haspopup="menu" aria-expanded="false"' : '') + '>' + title + (hasMenu ? CHEV : '') + '</button>'
+      + (hasMenu ? '<div class="menu" id="go-menu" role="menu" aria-label="创建方式" hidden><button type="button" role="menuitem" data-m="wizard"><b>创作向导</b><span>选择题材和模板，逐步生成提示词</span></button><button type="button" role="menuitem" data-m="chat"><b>对话创建</b><span>直接在对话中和 AI 商量</span></button></div>' : '') + '</span>'
+    $('cancel').onclick = () => select('empty')
+    const go = $('go')
+    if (go) go.onclick = () => finish(mode === 'create' ? 'wizard' : mode)
+    if (hasMenu) wireMenu(go, $('go-menu'), $('go-anchor'))
+    afterEl.textContent = after
+    const c = canned(state)
+    $('state-title').textContent = '当前状态：' + (custom ? '按你拖入的内容' : c.label) + ' · 模式：' + title
+    const notes = custom ? ['这是按你实际拖入的内容套用规则后的样子；浏览器里取不到磁盘路径，路径与书名在桌面应用中按真实来源显示。'] : (NOTES[state] || [])
+    $('state-list').innerHTML = notes.map(t => '<li>' + esc(t) + '</li>').join('')
+    cases.querySelectorAll('.chip').forEach(chip => chip.setAttribute('aria-pressed', String(!custom && chip.dataset.k === state)))
+  }
+  function wireMenu(go, menu, anchor) {
+    let timer
+    const open = () => { clearTimeout(timer); menu.hidden = false; go.setAttribute('aria-expanded', 'true') }
+    const close = () => { clearTimeout(timer); menu.hidden = true; go.setAttribute('aria-expanded', 'false') }
+    anchor.addEventListener('mouseenter', open)
+    anchor.addEventListener('mouseleave', () => { timer = setTimeout(close, 160) })
+    menu.querySelectorAll('button').forEach(b => b.onclick = () => { close(); finish(b.dataset.m) })
+  }
+  function finish(kind) {
+    const n = nameText.trim() || '（未填名称）'
+    after = kind === 'wizard' ? '流程与 626 相同：关闭对话框 → 创作向导，首条消息发送时在所选文件夹建书。'
+      : kind === 'chat' ? '流程与 626 相同：关闭对话框 → 新建对话并填入提示词，不自动发送。'
+      : kind === 'import' ? '流程与 625 相同：以所选内容为来源进入导入向导《' + n + '》。'
+      : '流程与 625 相同：打开作品并在侧栏定位。'
+    render()
+  }
+  function setOver(flag) { zone.classList.toggle('over', !!flag) }
+
+  // ── 标题下拉：悬停或点击打开；识别中不可用 ──
+  let menuTimer
+  const openTitle = () => { if (busy()) return; clearTimeout(menuTimer); titleMenu.hidden = false; titleBtn.setAttribute('aria-expanded', 'true') }
+  const closeTitle = focus => { clearTimeout(menuTimer); titleMenu.hidden = true; titleBtn.setAttribute('aria-expanded', 'false'); if (focus) titleBtn.focus() }
+  titleAnchor.addEventListener('mouseenter', openTitle)
+  titleAnchor.addEventListener('mouseleave', () => { menuTimer = setTimeout(() => closeTitle(false), 160) })
+  titleBtn.addEventListener('click', () => openTitle())
+  titleBtn.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault(); openTitle()
+    const current = titleMenu.querySelector('[aria-checked="true"]') || titleMenu.querySelector('button')
+    current.focus()
+  })
+  titleMenu.addEventListener('keydown', e => {
+    const items = Array.prototype.slice.call(titleMenu.querySelectorAll('button')), index = items.indexOf(document.activeElement)
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(index + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus() }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeTitle(true) }
+    if (e.key === 'Tab') { closeTitle(true) }
+  })
+  titleMenu.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { closeTitle(true); switchMode(b.dataset.m) }))
+  document.addEventListener('click', e => { if (!titleAnchor.contains(e.target)) closeTitle(false) })
+
+  // ── 真实拖拽：只有 Files 类型才响应；拖到方框外不响应 ──
+  const isFiles = dt => !!dt && Array.prototype.indexOf.call(dt.types || [], 'Files') >= 0
+  let depth = 0
+  const restOver = () => overOn || !!viewNow().forceOver
+  zone.addEventListener('dragenter', e => { if (busy() || !isFiles(e.dataTransfer)) return; e.preventDefault(); depth++; setOver(true) })
+  zone.addEventListener('dragover', e => { if (busy() || !isFiles(e.dataTransfer)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setOver(true) })
+  zone.addEventListener('dragleave', () => { if (!depth) return; depth = Math.max(0, depth - 1); if (!depth) setOver(restOver()) })
+  zone.addEventListener('drop', e => { if (busy()) return; e.preventDefault(); depth = 0; setOver(false); notice = ''; after = ''; void classify(capture(e.dataTransfer)) })
+  document.addEventListener('dragover', e => { if (isFiles(e.dataTransfer)) e.preventDefault() })
+  document.addEventListener('drop', e => { if (isFiles(e.dataTransfer)) e.preventDefault() })
+
+  function capture(dt) {
+    const out = []
+    for (const item of Array.prototype.slice.call(dt.items || [])) {
+      if (item.kind !== 'file') continue
+      const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null
+      if (entry) out.push(entry.isDirectory ? { directory:true, name:entry.name, entry } : { directory:false, name:entry.name })
+      else { const f = item.getAsFile(); if (f) out.push({ directory:false, name:f.name }) }
+    }
+    if (!out.length) for (const f of Array.prototype.slice.call(dt.files || [])) out.push({ directory:false, name:f.name })
+    return out
+  }
+  function readDir(entry) {
+    return new Promise(resolve => {
+      const reader = entry.createReader(), all = []
+      const step = () => reader.readEntries(list => { if (!list.length) return resolve(all); all.push.apply(all, list); if (all.length > 200) return resolve(all); step() }, () => resolve(all))
+      step()
+    })
+  }
+  const ext = name => { const i = name.lastIndexOf('.'); return i < 0 ? '' : name.slice(i + 1).toLowerCase() }
+  const base = name => { const i = name.lastIndexOf('.'); return i < 0 ? name : name.slice(0, i) }
+  const isManifest = name => name.endsWith('work.json')
+  const supported = name => SUPPORTS().indexOf(ext(name)) >= 0
+  const PATH_NOTE = '（桌面应用中显示真实路径）'
+  // 内容决定模式：nextMode 为空表示不能用的内容，保持当前模式
+  function setView(v, nextMode, fill) { custom = v; if (nextMode) mode = nextMode; nameText = fill || ''; render() }
+  async function classify(items) {
+    for (const it of items) if (it.directory) it.children = await readDir(it.entry)
+    const dirs = items.filter(i => i.directory), files = items.filter(i => !i.directory)
+    if (!items.length) return
+    if ((dirs.length && files.length) || dirs.length > 1) { notice = '一次只能拖入一个文件夹，或只拖入文件。'; render(); return }
+    if (dirs.length === 1) {
+      const d = dirs[0], names = d.children.map(c => c.name), good = names.filter(supported)
+      if (names.some(isManifest)) { setView({ kind:'folder', name:d.name, path:PATH_NOTE, tag:['ok','玄印作品'], text:'这是玄印写作的作品《' + esc(d.name) + '》。' }, 'open', d.name); return }
+      if (!names.length) { setView({ kind:'folder', name:d.name, path:PATH_NOTE }, 'create', d.name); return }
+      if (good.length) {
+        const rest = names.length - good.length
+        setView({ kind:'folder', name:d.name, path:PATH_NOTE, tag:['ok','小说文件'], text:'找到 ' + good.length + ' 个可导入的文件，将作为《{n}》导入。', files:good.slice(0, 6), extra: rest ? '另有 ' + rest + ' 个不支持的文件，不会导入。' : '' }, 'import', d.name); return
+      }
+      setView({ kind:'folder', name:d.name, path:PATH_NOTE, disabled:true, tag:['warn','不能使用'], text:'文件夹里有其他内容，但没有可导入的小说文件。创建新作品请选择空文件夹。' }, null, ''); return
+    }
+    const manifest = files.find(f => isManifest(f.name))
+    if (manifest) { setView({ kind:'folder', name:base(manifest.name).replace(/-(work)$/, '') || manifest.name, path:PATH_NOTE, tag:['ok','玄印作品'], text:'这是玄印写作的作品（桌面应用中显示所在的作品文件夹与书名）。' }, 'open', ''); return }
+    const ok = files.filter(f => supported(f.name)), bad = files.filter(f => !supported(f.name))
+    if (!ok.length) { setView({ kind:'file', name:bad[0].name, path:PATH_NOTE, disabled:true, tag:['warn','不能使用'], text:'不支持此文件格式：' + esc(bad[0].name) + '。支持 ' + FORMATS() + '。' }, null, ''); return }
+    // 浏览器里取不到父目录，多个文件时先用第一个文件名；桌面应用按问题 10 的规则取名。
+    const title = base(ok[0].name)
+    setView({ kind: ok.length === 1 ? 'file' : 'files', name: ok.length === 1 ? ok[0].name : '已选 ' + ok.length + ' 个文件', path:PATH_NOTE, tag:['ok','小说文件'],
+      text:'找到 ' + ok.length + ' 个可导入的文件，将作为《{n}》导入。', files: ok.length > 1 ? ok.slice(0, 6).map(f => f.name) : null, extra: bad.length ? '另有 ' + bad.length + ' 个不支持的文件，不会导入。' : '' }, 'import', title)
+  }
+
+  // ── 审核开关 ──
+  const press = (id, on) => $(id).setAttribute('aria-pressed', String(on))
+  $('t-paper').onclick = () => { root.dataset.theme = 'light'; press('t-paper', true); press('t-ink', false) }
+  $('t-ink').onclick = () => { root.dataset.theme = 'dark'; press('t-paper', false); press('t-ink', true) }
+  $('p-mac').onclick = () => { windows = false; press('p-mac', true); press('p-win', false); render() }
+  $('p-win').onclick = () => { windows = true; press('p-mac', false); press('p-win', true); render() }
+  $('e-on').onclick = () => { epubOn = true; press('e-on', true); press('e-off', false); render() }
+  $('e-off').onclick = () => { epubOn = false; press('e-on', false); press('e-off', true); render() }
+  $('opt-over').onclick = () => { overOn = !overOn; press('opt-over', overOn); render() }
+  nameEl.addEventListener('input', () => { nameText = nameEl.value; render() })
+  select('empty')
+})()
+</script>
+</html>

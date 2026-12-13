@@ -44,8 +44,9 @@ function run(overrides:Record<string,unknown>|((bindings:Record<string,any>)=>Re
   homedir:()=>'/home',
   dialog:{showErrorBox:(_title:string,message:string)=>{errors.push(message);trace.push('error-box')}},
   BrowserWindow:{getAllWindows:()=>[]},
-  worker:undefined,window:undefined,repository:undefined,modelService:undefined,
-  failedRootCode:null,ordinaryWorkerExited:false,
+  worker:undefined,window:undefined,repository:undefined,modelService:undefined,service:undefined,
+  failedRootCode:null,ordinaryWorkerExited:false,ordinaryWorkerReady:false,
+  recoverWorkLeasesAutomatically:async()=>({recovered:[],skipped:[]}),
  }
  bindings.trace=trace
  Object.assign(bindings,typeof overrides==='function'?overrides(bindings):overrides)

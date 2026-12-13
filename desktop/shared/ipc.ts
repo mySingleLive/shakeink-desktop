@@ -43,6 +43,8 @@ export type SettingsAction = { type: "update"; revision: number; settings: Setti
 export type DesktopEvent = ModelRequiredNotice | {type:'novel-import';view:ImportView|null} | {type:'novel-import-reading';active:boolean} | {type:'novel-import-picker';view:SourcePickerView|null} | { type: "service-disconnected" } | { type: "state"; state: StateSnapshot } | { type: "command"; id: string } | { type: "theme"; dark: boolean } | PrepareClose | {type:"close-cancelled"} | {type:"migration-cancel-pending"} | {type:"work-lease-pending"} | {type:"prompts";prompts:AppPrompt[]} | {type:"notice";tone:"error";message:string}
 export interface DesktopBridge extends FileExportBridge,ImportBridge,SourcePickerBridge,PromptBridge,WorkEntryBridge {
   bootstrap(): Promise<DesktopBootstrap>
+  /** docs/631: the path of a File that came from a drop or a picker; empty when it is not backed by disk. */
+  pathForFile(file: File): string
   persistDraft(sessionId:string,snapshot:DraftSnapshot):Promise<DraftReceipt>
   readDraft(sessionId:string):Promise<DraftSnapshot|null>
   markDraftReady(sessionId:string):Promise<void>
@@ -68,6 +70,8 @@ export interface DesktopBridge extends FileExportBridge,ImportBridge,SourcePicke
   openProjectRepository(): Promise<void>
   readClipboardText(): Promise<string>
   writeClipboardText(text: string): Promise<void>
+  /** docs/630 §4.7: plain text plus optional HTML (copied table cells). */
+  writeClipboardContent(content: { text: string; html?: string }): Promise<void>
   showInputContextMenu(state: import("./input-context-menu").InputContextState): Promise<import("./input-context-menu").InputContextCommand | null>
   showTextContextMenu(request:import('./text-context-menu').TextContextRequest):Promise<import('./text-context-menu').TextContextResult>
   cancelTextContextMenu(requestId:string):Promise<void>

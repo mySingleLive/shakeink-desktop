@@ -1,12 +1,27 @@
 import { WORK_ENTRY_TITLE_MAX, type WorkFolderProbe } from "@desktop/shared/work-entry"
 
-/** docs/625 §4.1: what the dialog does with the chosen folder. */
+/** docs/625 §4.1: what the dialog does with the chosen source; docs/631 adds an explicit mode. */
 export type WorkEntryMode = "create" | "open" | "import"
 export const WORK_ENTRY_LABELS: Readonly<Record<WorkEntryMode, string>> = Object.freeze({ create: "创建作品", open: "打开作品", import: "导入作品" })
 
-export function workEntryMode(probe: WorkFolderProbe | null): WorkEntryMode {
-  return probe?.kind === "work" ? "open" : probe?.kind === "novel" ? "import" : "create"
+/**
+ * docs/631 §3.3: the recognised content decides the mode; a source that cannot be used keeps the current one
+ * (work-incomplete / unsupported-only / other / protected / nothing chosen).
+ */
+export function workEntryModeFromProbe(probe: WorkFolderProbe | null, current: WorkEntryMode): WorkEntryMode {
+  if (probe?.kind === "work") return "open"
+  if (probe?.kind === "novel") return "import"
+  if (probe?.kind === "empty") return "create"
+  return current
 }
+
+/** docs/631: the empty drop zone copy of each mode. */
+export const WORK_ENTRY_COPY: Readonly<Record<WorkEntryMode, { main: string; sub: string }>> = Object.freeze({
+  create: { main: "选择或拖入文件夹", sub: "把文件夹拖到这里" },
+  open: { main: "选择或拖入作品文件夹", sub: "把作品所在的文件夹拖到这里" },
+  import: { main: "选择或导入文件夹、作品文件", sub: "把文件夹或作品文件拖到这里 · 支持 txt、md、doc、docx、pdf、epub、html" },
+})
+export const workEntryCopy = (mode: WorkEntryMode) => WORK_ENTRY_COPY[mode]
 
 export interface WorkEntryName { name: string; autoFilled: string | null }
 /**

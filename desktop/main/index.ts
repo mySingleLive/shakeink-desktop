@@ -3,6 +3,7 @@ import "./console-write-guard"
 import {NovelImportSourcePicker} from "./novel-import-source-picker"
 import {sourcePickerActionSchema} from "../shared/novel-import-source-picker"
 import { app, BaseWindow, BrowserWindow, ImageView, clipboard, dialog, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, protocol, safeStorage, screen, session, shell, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from "electron"
+import { ClipboardItem } from "electron" // docs/630 §4.7 desktop:clipboard-write-content
 import { Worker } from "node:worker_threads"
 import {randomUUID} from "node:crypto"
 import {DraftJournal,validateDraftSnapshot} from "./draft-journal"
@@ -56,6 +57,7 @@ import {launchRootRelocation} from "./root-relocation-window"
 import {classifyStartupRecovery,executeStartupRepair,executeStartupReset,samePath} from "./startup-recovery"
 import {offerConfigReset} from "./config-reset-offer"
 import {inboxLeaseRecoveryRequired,recoverInboxLeaseAutomatically} from "./inbox-lease-recovery"
+import {recoverWorkLeasesAutomatically} from "./work-lease-startup-recovery"
 import {launchInboxLeaseRecovery} from "./inbox-lease-recovery-window"
 import {ConversationDirectoryAuthorizations} from "./conversation-directory-authorizations"
 import type {ConversationRequestOrigin} from "../shared/conversation-task"
@@ -73,12 +75,12 @@ import { ModelCatalogRepository } from './model-catalog-repository'
 import {projectAboutHtml,installProjectAboutLinks,PROJECT_ABOUT_LINK_ERROR_SCRIPT} from './project-about'
 import {NovelImportController} from './novel-import'
 import {NovelImportPdfClient} from './novel-import-pdf-client'
-import {importActionSchema,type ImportImageModelIssue,type ImportModel,type ImportSession} from '../shared/novel-import'
+import {importActionSchema,IMPORT_FORMATS,type ImportImageModelIssue,type ImportModel,type ImportSession} from '../shared/novel-import'
 import {importPlanHash} from '../core/novel-import'
 import {WorkLeaseRecovery,type WorkLeaseRecoveryPreview} from '../core/work-lease-recovery'
 import {RendererPrompts} from './renderer-prompts'
 import {WorkEntryController,WorkEntryError,type FolderIdentity} from './work-entry'
-import {probeWorkFolder} from './work-entry-probe'
+import {probeWorkFolder,probeWorkFiles} from './work-entry-probe'
 import {workEntryActionSchema} from '../shared/work-entry'
 import {workManifestSchema} from '../shared/workspace'
 import {promptReplySchema} from '../shared/prompt'
@@ -156,6 +158,7 @@ let workLease:WorkLeaseHandoff|null=null
 let draftJournal:DraftJournal
 let draftSession:{owner:number;id:string;ready:boolean;release:()=>void}|null=null
 let ordinaryWorkerExited=false
+let ordinaryWorkerReady=false
 let failedRootCode:string|null=null
 let failedRootPath:string|null=null
 let quitting = false
@@ -173,13 +176,20 @@ const responseOwners = new Map<string, { owner: number; cancel(): Promise<void> 
 /** docs/625: folders chosen in the 创建作品 dialog. Only app-owned folders are protected; listed works are classified by manifest. */
 const appOwnedRoots=()=>[dataRoot,bootstrapPath]
 const workEntry=new WorkEntryController({
-  showDialog:async()=>{
+  showDialog:async kind=>{
     const current=window;if(!current)throw Error("应用窗口不可用")
     const settings=await repository.read()
-    const result=await dialog.showOpenDialog(current,{title:"选择作品文件夹",defaultPath:settings.settings.general.defaultParent||homedir(),properties:["openDirectory","createDirectory"]})
-    return result.canceled||!result.filePaths[0]?null:result.filePaths[0]
+    const filters=[{name:"作品文件",extensions:[...IMPORT_FORMATS]}]
+    if(process.platform==="darwin"){
+      const result=await dialog.showOpenDialog(current,{title:"选择文件夹或作品文件",defaultPath:settings.settings.general.defaultParent||homedir(),properties:["openFile","openDirectory","multiSelections"],filters})
+      return result.canceled||!result.filePaths.length?null:result.filePaths
+    }
+    const properties:("openDirectory"|"createDirectory"|"openFile"|"multiSelections")[]=kind==="folder"?["openDirectory","createDirectory"]:["openFile","multiSelections"]
+    const result=await dialog.showOpenDialog(current,{title:"选择文件夹或作品文件",defaultPath:settings.settings.general.defaultParent||homedir(),properties,filters})
+    return result.canceled||!result.filePaths.length?null:result.filePaths
   },
   probe:async path=>probeWorkFolder(path,{protectedRoots:appOwnedRoots(),workRoots:await service.call<string[]>("protected-directories")}),
+  probeFiles:async paths=>probeWorkFiles(paths,{protectedRoots:appOwnedRoots()}),
   captureGrant:async path=>(await import('./novel-import-files')).captureNovelSourceGrant(path),
   verifyGrant:async grant=>(await import('./novel-import-files')).verifyNovelSourceGrant(grant),
   openWork:async folder=>{
@@ -233,7 +243,7 @@ async function chooseNovelSources(mode?:'files'|'folder'){
   const selected=await dialog.showOpenDialog(window!,{
     title:'选择小说文本文件或文件夹',
     properties:['openFile','openDirectory','multiSelections'],
-    filters:[{name:'小说文本',extensions:['txt','md','doc','docx','pdf','html','htm']}],
+    filters:[{name:'小说文本',extensions:['txt','md','doc','docx','pdf','html','htm','epub']}],
   })
   if(selected.canceled)return null
   assertNovelImportOwner();if(novelImportOwner!==owner)throw Error('导入所属窗口已变化')
@@ -438,6 +448,7 @@ async function launch() {
   const startup=createOrdinaryServiceWorker(),rootStartup=waitRootStartup(startup)
   if(rootStartup.status!=="ready"){failedRootCode=rootStartup.code;throw new Error(rootStartup.code)}
   dataRoot=rootStartup.root
+  ordinaryWorkerReady=true
   app.setPath("sessionData", prepareSessionDirectory(dataRoot))
   await service.call("ready")
   await app.whenReady()
@@ -592,7 +603,11 @@ function registerIpc() {
   })
   // docs/625 R1-6: same window, session and closing guards as desktop:novel-import; every await re-checks them.
   ipcMain.handle('desktop:work-entry',async(event,input)=>{
-    trusted(event);const action=workEntryActionSchema.parse(input),owner=String(event.sender.id)
+    trusted(event)
+    // A rejected payload never reaches the dialog as a schema dump (docs/622).
+    let action
+    try{action=workEntryActionSchema.parse(input)}catch{throw Error('UNUSABLE:来源参数无效，请重新选择。')}
+    const owner=String(event.sender.id)
     if(action.type==='release'){workEntry.release(owner,action.id);return null}
     if(action.type==='drop'){workEntry.drop(owner,action.id);return null}
     if(action.type==='revoke'){workEntry.revokeTarget(owner,action.target);return null}
@@ -600,7 +615,7 @@ function registerIpc() {
     const assertCurrent=()=>{if(!ownerWindow||ownerWindow.isDestroyed()||window!==ownerWindow||!ownerSession?.ready||draftSession!==ownerSession||ownerSession.owner!==event.sender.id||closingFlow||quitting||businessGate.closed||migrationHandoff?.pending||workLease?.pending)throw Error('请等待工作台就绪，或完成当前关闭与维护操作')}
     assertCurrent()
     try{
-      if(action.type==='choose')return await businessGate.run(()=>workEntry.choose(owner,assertCurrent))
+      if(action.type==='choose')return await businessGate.run(()=>workEntry.choose(owner,assertCurrent,{kind:action.kind,paths:action.paths}))
       return await businessGate.run(()=>workEntry.confirm(owner,action.id,assertCurrent))
     }catch(error){
       // Keep the code for the renderer (WORK_ENTRY_CHANGED drives the 已变化 state); Electron forwards only the message.
@@ -739,6 +754,13 @@ function registerIpc() {
     if(!window?.isFocused())throw new Error("应用窗口未聚焦")
     const text=z.string().max(1024*1024).parse(input)
     await clipboard.writeText(text)
+  })
+  // docs/630 §4.7: copied table cells carry text + HTML; same checks and 1 MiB limit as desktop:clipboard-write.
+  ipcMain.handle("desktop:clipboard-write-content", async (event, input) => {
+    trusted(event)
+    if(!window?.isFocused())throw new Error("应用窗口未聚焦")
+    const content=z.strictObject({text:z.string().max(1024*1024),html:z.string().max(1024*1024).optional()}).parse(input)
+    await clipboard.write([new ClipboardItem(content.html===undefined?{"text/plain":content.text}:{"text/plain":content.text,"text/html":content.html})])
   })
   ipcMain.handle("desktop:input-context-menu", async (event, input) => {
     trusted(event)
@@ -1185,6 +1207,8 @@ else {
     // A stale inbox lease is repaired inline (default attempt budget) before
     // any window exists; only repeated failures reach the repair dialog.
     if(inboxLeaseRecoveryRequired(relocation.pointer)&&!await recoverInboxLeaseAutomatically(bootstrapPath,{assertColdHost:assertInboxColdHost}))return launchInboxLeaseRecovery(bootstrapPath,assertInboxColdHost)
+    // Stale work leases are repaired inline under the same cold-host proof; anything uncertain is skipped.
+    await recoverWorkLeasesAutomatically({bootstrap:bootstrapPath,assertColdHost:assertInboxColdHost}).catch(()=>undefined)
     try{return await launch()}catch(error){failedRootPath=relocation.pointer?.root.path??null;throw error}
   }
   const failed=async(error:unknown)=>{
@@ -1202,6 +1226,12 @@ else {
       if(brokenRoot&&!samePath(brokenRoot,recoveryRootFor(startupPaths!.encryptionFamily))){dialog.showErrorBox("玄印写作无法启动","本地数据未能安全打开。原文件已保留，请检查目录和权限。");app.exit(1);return}
       try{await launchConfigResetOffer("worker-startup-failed");return}
       catch{dialog.showErrorBox("玄印写作无法启动","本地数据未能安全打开。原文件已保留，请检查目录和权限。");app.exit(1);return}
+    }
+    // This path used to exit with a live worker, leaving every lease it had opened behind.
+    if(worker&&!ordinaryWorkerExited){
+      // Only a worker that reached ready can close its leases; otherwise terminate directly.
+      if(ordinaryWorkerReady&&service)await Promise.race([service.call("close").catch(()=>undefined),new Promise(resolve=>setTimeout(resolve,3000))])
+      await worker.terminate().catch(()=>undefined)
     }
     const legacy=error instanceof Error&&error.message.startsWith("LEGACY_BACKUP_RECOVERY")
     dialog.showErrorBox("玄印写作无法启动",legacy?"检测到旧版本未完成或无法确认的数据恢复记录。原文件已保留，请通过项目问题反馈寻求处理。":"本地数据未能安全打开。原文件已保留，请检查目录和权限。")

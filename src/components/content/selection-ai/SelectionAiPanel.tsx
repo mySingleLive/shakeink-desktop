@@ -11,11 +11,17 @@ function Paragraphs({ text, className }: { text: string; className?: string }) {
   return <>{text.split(/\n{2,}|\r\n\r\n/).filter(p => p.trim()).map((p, i) => <p key={i} className={className}>{p}</p>)}</>
 }
 
-export function SelectionAiPanel({ state, onStop, onResume, onDiscard, onRetry, onReplace, onCopy, replacing, panelRef }: {
+export function SelectionAiPanel({ state, onStop, onResume, onDiscard, onRetry, onReplace, onCopy, replacing, panelRef, replaceBlocked, whole }: {
   state: SelectionAiState
   onStop(): void; onResume(): void; onDiscard(): void; onRetry(): void; onReplace(): void; onCopy(): void
   replacing: boolean
   panelRef: React.RefObject<HTMLDivElement | null>
+  /** docs/630 §4.6 (text editors): why the finished result cannot replace the selection (original edited, cell
+   * rows/columns differ); 替换 is disabled and 复制结果 offered. Absent for chapters (unchanged). */
+  replaceBlocked?: string | null
+  /** docs/630 (table / cells): the result is complete (also for 续写, it is not appended to the original); `original`
+   * is the selected text the counts refer to (the cells' rows, not the whole table). */
+  whole?: { original: string }
 }) {
   const task = state.task!
   const info = actionInfo(task.action)
@@ -28,8 +34,9 @@ export function SelectionAiPanel({ state, onStop, onResume, onDiscard, onRetry, 
   useEffect(() => { const el = streamRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight }, [state.output, state.thinking, state.phase])
 
   const words = countChineseWords(state.output)
-  const original = countChineseWords(task.quote)
-  const after = task.action === "continue" ? original + words : words
+  const original = countChineseWords(whole ? whole.original : task.quote)
+  const appends = task.action === "continue" && !whole
+  const after = appends ? original + words : words
   const attempt = task.attempt > 1 ? ` · 第 ${task.attempt} 次` : ""
   const unchanged = done && state.output.trim() === task.quote.trim()
 
@@ -50,6 +57,14 @@ export function SelectionAiPanel({ state, onStop, onResume, onDiscard, onRetry, 
   } else if (state.phase === "conflict") {
     status = <span className="selection-ai-state warn">正文在处理期间已改动，无法替换。结果已保留，可复制后手动修改</span>
     actions = <><button type="button" className="selection-ai-btn" onClick={onCopy}>复制结果</button><button type="button" className="selection-ai-btn" onClick={onDiscard}>放弃</button></>
+  } else if (replaceBlocked) {
+    status = <span className="selection-ai-state warn">{info.name}完成 · {replaceBlocked}</span>
+    actions = <>
+      <button type="button" className="selection-ai-btn" onClick={onDiscard}>放弃</button>
+      <button type="button" className="selection-ai-btn" title="按相同功能和要求重新生成，替换当前结果" onClick={onRetry}>重试</button>
+      <button type="button" className="selection-ai-btn" onClick={onCopy}>复制结果</button>
+      <button type="button" className="selection-ai-btn primary" disabled>替换</button>
+    </>
   } else {
     status = state.changed
       ? <span className="selection-ai-state warn">{info.name}完成 · 选中原文已改动，无法直接替换</span>
@@ -70,7 +85,7 @@ export function SelectionAiPanel({ state, onStop, onResume, onDiscard, onRetry, 
           <button type="button" onClick={() => setThinkOpen(v => !v)} aria-expanded={thinkOpen}>{thinkOpen ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}{thinkLabel}</button>
           {thinkOpen && <div className="selection-ai-think-text">{state.thinking}</div>}
         </div>}
-        {done && task.action === "continue" && <Paragraphs text={task.quote} className="orig" />}
+        {done && appends && <Paragraphs text={task.quote} className="orig" />}
         <Paragraphs text={state.output} />
         {(state.phase === "running" || state.phase === "queued") && <span className="selection-ai-caret" aria-hidden="true" />}
       </div>

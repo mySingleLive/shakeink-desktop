@@ -1,5 +1,6 @@
 "use client"
 import { desktopCommandTarget } from "./command-runtime"
+import { floatingOwner } from "./floating-layers"
 
 /**
  * docs/612 §4.7: who owns an Escape press while the manuscript selection AI toolbar or request box is open.
@@ -28,7 +29,8 @@ function resolve(target: Element | null | undefined): HTMLElement | null {
 export function selectionAiEscapeOwner(target?: Element | null): { owner: SelectionAiEscapeOwner; target: HTMLElement } | null {
   const t = resolve(target === undefined ? (typeof document === "undefined" ? null : document.activeElement) : target)
   if (!t) return null
-  const found = [...owners].filter(o => !!o.root()?.contains(t) && o.wants(t))
+  // docs/641: the toolbar may be a floating layer outside the root; it still belongs to its editor.
+  const found = [...owners].filter(o => { const r = o.root(); return !!r && (r.contains(t) || floatingOwner(t) === r) && o.wants(t) })
   return found.length === 1 ? { owner: found[0], target: t } : null
 }
 export function runSelectionAiEscape(target?: Element | null) {

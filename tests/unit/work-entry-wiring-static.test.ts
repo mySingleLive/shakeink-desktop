@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"
 import { test } from "node:test"
 
+import { IMPORT_FORMATS } from "../../desktop/shared/novel-import"
+
 // Source-level checks of main-process wiring (docs/625). Behaviour is proven by the controller unit tests and the
 // real Electron runs; these keep the wiring from silently regressing.
 const main = readFileSync("desktop/main/index.ts", "utf8")
@@ -41,8 +43,10 @@ test("WE-115/115d desktop:work-entry has the same guards as desktop:novel-import
   assert.match(handler, /trusted\(event\)/)
   assert.match(handler, /workEntryActionSchema\.parse\(input\)/)
   for (const guard of ["ownerWindow.isDestroyed()", "window!==ownerWindow", "!ownerSession?.ready", "draftSession!==ownerSession", "ownerSession.owner!==event.sender.id", "closingFlow", "quitting", "businessGate.closed", "migrationHandoff?.pending", "workLease?.pending"]) assert.ok(handler.includes(guard), guard)
-  assert.match(handler, /businessGate\.run\(\(\)=>workEntry\.choose\(owner,assertCurrent\)\)/)
+  assert.match(handler, /businessGate\.run\(\(\)=>workEntry\.choose\(owner,assertCurrent,\{kind:action\.kind,paths:action\.paths\}\)\)/)
   assert.match(handler, /businessGate\.run\(\(\)=>workEntry\.confirm\(owner,action\.id,assertCurrent\)\)/)
+  // The code travels to the renderer as CODE:message; the message never holds a path.
+  assert.match(handler, /if\(error instanceof WorkEntryError\)throw Error\(`\$\{error\.code\}:\$\{error\.message\}`\)/)
 })
 
 test("WE-34/45/115g window release revokes the dialog's folders", () => {
@@ -55,11 +59,23 @@ test("R1-1/R2-5 only app-owned folders are protected; listed works are classifie
   assert.match(probe, /protectedRoots:appOwnedRoots\(\)/)
   assert.match(probe, /workRoots:await service\.call<string\[\]>\("protected-directories"\)/)
   assert.match(main, /const appOwnedRoots=\(\)=>\[dataRoot,bootstrapPath\]/)
+  // A file source is protected by the application data root alone; the work list stays with folders.
+  assert.match(main, /probeFiles:async paths=>probeWorkFiles\(paths,\{protectedRoots:appOwnedRoots\(\)\}\)/)
+})
+
+test("WD-41 the native dialog offers folders and the novel file formats", () => {
+  const dialog = slice("showDialog:async kind=>{", "\n  },")
+  assert.match(dialog, /title:"选择文件夹或作品文件"/)
+  assert.match(dialog, /properties:\["openFile","openDirectory","multiSelections"\]/)
+  assert.match(dialog, /extensions:\[\.\.\.IMPORT_FORMATS\]/)
+  assert.match(dialog, /kind==="folder"\?\["openDirectory","createDirectory"\]:\["openFile","multiSelections"\]/)
+  assert.deepEqual([...IMPORT_FORMATS], ["txt", "md", "doc", "docx", "pdf", "html", "htm", "epub"])
+  assert.match(main, /filters:\[\{name:'小说文本',extensions:\['txt','md','doc','docx','pdf','html','htm','epub'\]\}\]/)
 })
 
 test("WE-43a/b import entry bypasses both pickers", () => {
   const options = slice("entrySource:async entry=>", "\n")
-  assert.match(options, /workEntry\.source\(/)
+  assert.match(options, /return workEntry\.source\(/)
   assert.doesNotMatch(options, /chooseNovelSources|novelImportSourcePicker|showOpenDialog/)
 })
 

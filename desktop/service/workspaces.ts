@@ -1,7 +1,7 @@
 import type { DirectoryProof } from "../main/directory-authority"
 import { randomUUID } from "node:crypto"
-import { lstatSync, realpathSync } from "node:fs"
-import { mkdir, readdir, readFile, realpath, stat, lstat, writeFile, unlink, rmdir } from "node:fs/promises"
+import { lstatSync, realpathSync, mkdirSync, renameSync, rmdirSync, unlinkSync } from "node:fs"
+import { mkdir, readdir, readFile, realpath, stat, lstat, writeFile, unlink, rmdir, open, type FileHandle } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { homedir, hostname } from "node:os"
 import { z } from "zod"
@@ -18,6 +18,8 @@ import {WorkspaceAssets} from "./workspace-assets"
 import {workManifestSchema as manifestSchema} from "../shared/workspace"
 import {workspaceStorage} from "./workspace-storage"
 import {assertDirectory,directoryIdentity,readMetadata,sameIdentity,within} from "../core/root-ownership"
+import {assertDirectoryImmediately} from "../core/application-backup-files"
+import {syncOwnedDirectory} from "../core/directory-sync"
 import {CURRENT_NAMES,BRAND_NAMES,type BrandNames} from "../shared/brand-names"
 import {readApplicationBrand,readWorkBrand,assertBrandControls,brandRootIdentity,type BrandObservation} from "../core/brand-names"
 import {WorkCreationReservations} from "./work-creation-reservations"
@@ -133,12 +135,32 @@ async function canonicalDirectory(path:string){
   assertAliasDirectory(path,root);return root
 }
 
+/** Close the engine first and release the lease only once it really closed: an engine that
+ * is still open must keep its lock, otherwise another process could open the same database
+ * while this one can still write. A failed release keeps the lock and is reported. */
+async function closeEngineAndRelease(db: PrismaClient | undefined, engine: PGlite | undefined, unlock: () => Promise<void>) {
+  let failure: unknown
+  try { await db?.$disconnect() } catch (error) { failure = error }
+  try { if (engine && !engine.closed) await engine.close() } catch (error) { failure ??= error }
+  if (!engine || engine.closed) { try { await unlock() } catch (error) { failure ??= error } }
+  if (failure) throw failure
+}
+
 /** Per-directory writer lease; never steal a live or foreign-host lease. */
 export async function lockDirectory(path: string,names:Readonly<BrandNames>,assertRegistration?:()=>void): Promise<(()=>Promise<void>)&{assertHeld():Promise<void>}> {
   assertRegistration?.()
   const leaseRoot=brandRootIdentity(path);assertBrandControls(leaseRoot,names)
   const lock = join(path, names.lock); const token = randomUUID()
-  try { await mkdir(lock) } catch (error) {
+  // The owner record is prepared aside and moved into place, so this process never
+  // leaves a lock directory whose owner.json is truncated or missing.
+  const temporary = join(path, `.${randomUUID()}.tmp`), owner = JSON.stringify({ token, pid: process.pid, host: hostname() })
+  let prepared: FileHandle | undefined
+  try { prepared = await open(temporary, "wx", 0o600); await prepared.writeFile(owner, "utf8"); await prepared.sync() }
+  catch (error) { await prepared?.close().catch(() => undefined); await unlink(temporary).catch(() => undefined); throw error }
+  await prepared.close()
+  try { assertRegistration?.() } catch (error) { await unlink(temporary).catch(() => undefined); throw error }
+  try { mkdirSync(lock) } catch (error) {
+    await unlink(temporary).catch(() => undefined)
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error
     if (!(await lstat(lock)).isDirectory() || (await lstat(lock)).isSymbolicLink()) throw new Error("作品目录锁无效")
     const previous = JSON.parse(await readFile(join(lock, "owner.json"), "utf8"))
@@ -150,18 +172,35 @@ export async function lockDirectory(path: string,names:Readonly<BrandNames>,asse
     // under the application's instance lock; ordinary opens never steal it.
     throw new ContentError("WORK_LEASE_STALE", "上次进程异常退出，作品目录锁需要恢复；原数据已保留")
   }
-  const leaseDirectory=await directoryIdentity(join(await realpath(path),names.lock))
-  try { assertRegistration?.();await writeFile(join(lock, "owner.json"), JSON.stringify({ token, pid: process.pid, host: hostname() }), { flag: "wx", mode: 0o600 }) }
-  catch (error) { await assertDirectory(leaseDirectory);await rmdir(lock).catch(()=>{});throw error }
+  // No yield between creating the directory and moving the record into it.
+  const created = lstatSync(lock, { bigint: true })
+  const captured = { path: lock, device: String(created.dev), inode: String(created.ino) }
+  try { renameSync(temporary, join(lock, "owner.json")) }
+  catch (error) {
+    // A replaced lock directory keeps everything; only our own empty directory is reclaimed.
+    try { assertDirectoryImmediately(captured); rmdirSync(lock); await unlink(temporary).catch(() => undefined) } catch { /* preserve foreign replacements */ }
+    throw error
+  }
+  let leaseDirectory: RootIdentity
+  try {
+    leaseDirectory=await directoryIdentity(join(await realpath(path),names.lock))
+    await syncOwnedDirectory(leaseDirectory)
+  } catch (error) {
+    // The lease is complete and ours; a failed acquisition must never orphan it.
+    try { assertDirectoryImmediately(captured); unlinkSync(join(lock,"owner.json")); rmdirSync(lock) } catch { /* preserve whatever replaced it */ }
+    throw error
+  }
   const assertHeld=async()=>{assertBrandControls(leaseRoot,names);await assertDirectory(leaseDirectory);const owner=await readMetadata(join(lock,"owner.json"),4096);if(!owner||typeof owner!=="object"||!("token"in owner)||owner.token!==token)throw Error("作品目录锁归属发生变化")}
-  let ownerRemoved=false
+  let ownerRemoved=false,released=false
   const release=async () => {
-    if(ownerRemoved){await assertDirectory(leaseDirectory);if((await readdir(lock)).length)throw Error("作品目录锁包含未知文件，已保留，请移出后重试关闭");await rmdir(lock);return}
+    // A fully released lease tolerates repeated closes of the same connection.
+    if(released)return
+    if(ownerRemoved){await assertDirectory(leaseDirectory);if((await readdir(lock)).length)throw Error("作品目录锁包含未知文件，已保留，请移出后重试关闭");await rmdir(lock);released=true;return}
     await assertHeld()
     const entries=await readdir(lock)
     if(entries.length!==1||entries[0]!=="owner.json")throw Error("作品目录锁包含未知文件，已保留，请移出后重试关闭")
     await assertHeld()
-    await unlink(join(lock,"owner.json"));ownerRemoved=true;await rmdir(lock)
+    await unlink(join(lock,"owner.json"));ownerRemoved=true;await rmdir(lock);released=true
   }
   return Object.assign(release,{assertHeld})
 }
@@ -634,7 +673,7 @@ export class Workspaces {
       if (create) {assertRegistration?.();await db.user.upsert({ where: { id: LOCAL_AUTHOR_ID }, create: { id: LOCAL_AUTHOR_ID, name: "作者", email: "local-author@localhost.invalid", passwordHash: "" }, update: {} })}
       assertRegistration?.()
       return { engine, db, assets:new WorkspaceAssets(storagePath), unlock,assertCurrent,assertLease,storagePath }
-    } catch (error) { await db?.$disconnect(); await engine?.close(); await unlock(); throw error }
+    } catch (error) { await closeEngineAndRelease(db, engine, unlock).catch(() => undefined); throw error }
   }
   async run<T>(id: string, run: () => Promise<T>): Promise<T> {
     if (this.closing) throw new Error("正在关闭本地数据库，请稍后重试")
@@ -670,7 +709,7 @@ export class Workspaces {
               if(markerObservation.value.id!==marker.id||markerObservation.value.app!==marker.app||!markerObservation.value.inboxReady||markerObservation.value.phase!=="ready")throw Error("全局收件箱目录身份已变化")
             }
             return connection
-          } catch (error) { await connection.db.$disconnect(); await connection.engine.close(); await connection.unlock(); throw error }
+          } catch (error) { await closeEngineAndRelease(connection.db, connection.engine, connection.unlock).catch(() => undefined); throw error }
         }
         const row = (await this.list()).find(work => work.id === id)
         if (!row) throw new Error("作品不在本地目录索引中")
@@ -731,7 +770,7 @@ export class Workspaces {
   }
   private async disconnect(slot: Slot) {
     const connection = await slot.connection.catch(() => null)
-    if (connection) { await connection.db.$disconnect(); if(!connection.engine.closed)await connection.engine.close(); await connection.unlock() }
+    if (connection) await closeEngineAndRelease(connection.db, connection.engine, connection.unlock)
   }
   close(): Promise<void> {
     if (this.closingPromise) return this.closingPromise

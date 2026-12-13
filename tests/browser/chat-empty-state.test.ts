@@ -121,7 +121,7 @@ globalThis.mountChatEmpty=(options={})=>{
   sideWizard:()=>flushSync(()=>setSideWizard(true)),openEntry:(origin,preset)=>openWorkEntry(origin,preset),focusNonce:()=>useChatStore.getState().chatFocusNonce,isGenerating:()=>useChatStore.getState().isGenerating,resize:(width,height)=>flushSync(()=>{setWidth(width);setHeight(height)}),
   unmount:()=>{stopTargets();root.unmount();client.clear()},
  };
-};` }, bundle: true, platform: "browser", format: "esm", outfile: "chat-empty-state-fixture.js", external: ["/brand/*"], loader: { ".ttf": "dataurl" }, define: { "process.env.NODE_ENV": '"development"', "process.env": "{}" }, minify: true, write: false, tsconfig: "tsconfig.json" }).then(result => ({ script: result.outputFiles!.find(file => file.path.endsWith(".js"))!.text, css: result.outputFiles!.find(file => file.path.endsWith(".css"))?.text ?? "" }))
+};` }, bundle: true, platform: "browser", format: "esm", outfile: "chat-empty-state-fixture.js", external: ["/brand/*"], loader: { ".ttf": "dataurl", ".woff": "dataurl", ".woff2": "dataurl" }, define: { "process.env.NODE_ENV": '"development"', "process.env": "{}" }, minify: true, write: false, tsconfig: "tsconfig.json" }).then(result => ({ script: result.outputFiles!.find(file => file.path.endsWith(".js"))!.text, css: result.outputFiles!.find(file => file.path.endsWith(".css"))?.text ?? "" }))
 
 let browser: Browser
 test.before(async () => { if (process.env.SHAKEINK_CES_DIAGNOSTIC) process.stdout.write("CES fixture: launch\n"); browser = await chromium.launch({ headless: true, timeout: 60_000, ...(process.env.SHAKEINK_TEST_CHROMIUM ? { executablePath: process.env.SHAKEINK_TEST_CHROMIUM } : {}) }); if (process.env.SHAKEINK_CES_DIAGNOSTIC) process.stdout.write("CES fixture: launched\n") })
@@ -1098,4 +1098,28 @@ test("DT-58 the welcome screen's 新建作品 placeholder is numbered at send ti
   await page.evaluate(n => (window as any).f.setNovels([n]), unnamed(1))
   await send(page)
   assert.equal((await novelPosts(page))[0].body.title, "未命名作品 2")
+}))
+
+// --- docs/632: the chat pane no longer renders the 创作进度 bar (CW-04). ---
+const cw04Message = { id: "cw04-m-1", role: "ASSISTANT", content: "合成助手回复。", toolCalls: [], interaction: null, parts: null }
+const cw04WorkflowRequests = (page: Page) => page.evaluate(() => (window as any).f.calls.filter((call: any) => call.method === "GET" && call.path === "/api/novels/fixture-work/story-workflow").length)
+test("CW-04a the workflow bar is gone from the empty state even with an associated work", () => scenario({}, async page => {
+  await page.evaluate(() => (window as any).f.patch({ draftNovelId: "fixture-work" }))
+  await welcome(page).waitFor()
+  assert.equal(await page.locator('[aria-label="查看创作进度"]').count(), 0)
+  // The title row stays first; removal itself is proven by the aria-label count and the request count.
+  assert.equal(await page.locator(".chatpane > :first-child").evaluate(el => el.classList.contains("desktop-drag")), true)
+  assert.equal(await cw04WorkflowRequests(page), 0)
+}))
+
+test("CW-04b the workflow bar is gone from a conversation with messages", () => scenario({}, async page => {
+  await page.evaluate(msgs => {
+    const f = (window as any).f
+    f.response("fixture-cw04-conv", 200, { conversation: { id: "fixture-cw04-conv", novelId: "fixture-work", modelId: null, title: "合成会话" }, messages: msgs })
+    f.request("fixture-cw04-conv")
+  }, [cw04Message] as any)
+  await page.getByText("合成助手回复。").first().waitFor()
+  assert.equal(await page.locator('[aria-label="查看创作进度"]').count(), 0)
+  assert.equal(await page.locator(".chatpane > :first-child").evaluate(el => el.classList.contains("desktop-drag")), true)
+  assert.equal(await cw04WorkflowRequests(page), 0)
 }))

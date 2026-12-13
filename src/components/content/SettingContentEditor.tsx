@@ -97,6 +97,7 @@ function BigTextarea(props: {
         onChange={props.onChange}
         placeholder={props.placeholder}
         commentsTarget={props.commentsTarget}
+        live={props.commentsTarget ? { ai: { novelId: props.commentsTarget.novelId, kind: "setting" } } : {}}
         focusText={props.focusText}
         className="h-full min-h-[320px]"
       />
@@ -188,6 +189,7 @@ function renderEditor(
               </div>
               <div onBlur={onBlur} className={concept.explanation.length > 300 ? "h-96" : "h-56"}>
                 <MarkdownEditor value={concept.explanation} defaultMode="preview"
+                  live={commentsTarget ? { ai: { novelId: commentsTarget.novelId, kind: "concept" } } : {}}
                   onChange={text => setConcepts(v.concepts.map((c, j) => j === i ? { ...c, explanation: text } : c))}
                   placeholder="解释" className="h-full" />
               </div>

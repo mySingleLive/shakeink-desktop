@@ -364,11 +364,11 @@
           "WE-112",
           "WE-113"
         ],
-        "status": "组件通过；真实 Electron 通过（WE-96）"
+        "status": "组件通过；真实 Electron 记录已被 631 取代（EPUB 可导入，计数与提示按 631），见 docs/631-work-entry-drag-drop-verification.md"
       },
       {
         "id": "WE-R5",
-        "text": "其他内容与仅 EPUB/MOBI 不可用",
+        "text": "其他内容与仅 MOBI/AZW 不可用（EPUB 自 631 起可导入）",
         "testIds": [
           "WE-11",
           "WE-13",
@@ -378,7 +378,7 @@
           "WE-103",
           "WE-119"
         ],
-        "status": "组件通过；真实 Electron 通过（WE-97）"
+        "status": "组件通过；真实 Electron 记录已被 631 取代（仅 MOBI/AZW 不可用：WD-11、WD-71），见 docs/631-work-entry-drag-drop-verification.md"
       },
       {
         "id": "WE-R6",
@@ -10172,6 +10172,580 @@
     "notExecuted": [
       "RE-06 从真实侧栏拖入角色：r7 运行中没有角色；r8 在到达面板前遇到模型服务额度不可用",
       "Windows"
+    ]
+  },
+  "workEntryDragDrop631": {
+    "date": "2026-12-11",
+    "scope": "创建作品弹窗：标题可下拉切换三种模式；方框文案随模式变化；作品名称下方的大方框是放置区（拖入未松开时高亮、已有选择时拖入即更换）；打开可选文件夹或作品文件；导入器新增 EPUB 解析（MOBI/AZW 仍不支持）",
+    "status": "已实现；单元与组件测试通过；真实 Electron 10/10 通过；目录拖入未执行",
+    "uiApproval": {
+      "date": "2026-12-11",
+      "userStatement": "UI 设计通过，继续",
+      "boundary": "docs/implementation-boundaries.md USER-2026-12-11-WORK-ENTRY-DRAG-DROP"
+    },
+    "plan": "docs/631-work-entry-drag-drop-plan.md",
+    "planReview": "docs/631-work-entry-drag-drop-plan-review.md",
+    "testCases": "docs/631-work-entry-drag-drop-test-cases.md",
+    "testCasesReview": "docs/631-work-entry-drag-drop-test-cases-review.md",
+    "verification": "docs/631-work-entry-drag-drop-verification.md",
+    "requirements": [
+      { "id": "WD-R1", "text": "标题可下拉切换创建作品 / 打开作品 / 导入作品，右侧 ▾ 提示；悬停或点击打开，键盘可操作", "testIds": ["WD-50", "WD-51", "WD-52", "WD-53", "WD-56", "WD-57", "WD-58", "WD-80"], "status": "组件通过；真实 Electron 通过（WD-80）" },
+      { "id": "WD-R2", "text": "方框文案按模式：创建「选择或拖入文件夹」、打开「选择或拖入作品文件夹」、导入「选择或导入文件夹、作品文件」", "testIds": ["WD-02", "WD-54", "WD-59", "WD-80"], "status": "组件通过；真实 Electron 通过（WD-80）" },
+      { "id": "WD-R3", "text": "内容决定实际模式：空文件夹→创建、作品文件夹→打开、可导入文件→导入；不能用的内容不切换模式", "testIds": ["WD-01", "WD-64", "WD-66", "WD-82", "WD-83", "WD-86"], "status": "组件通过；真实 Electron 通过（WD-82、WD-83、WD-86）" },
+      { "id": "WD-R4", "text": "放置区：拖入未松开时整块高亮；已有选择时拖入即更换；不能用的拖入保持原选择并提示", "testIds": ["WD-60", "WD-61", "WD-62", "WD-65", "WD-66"], "status": "组件通过；真实 Electron 未单独取证" },
+      { "id": "WD-R5", "text": "打开按钮可选文件夹或作品文件（macOS 单对话框；Windows/Linux 两个按钮）；拖入路径经预加载取路径后由主进程校验", "testIds": ["WD-14", "WD-15", "WD-16", "WD-17", "WD-18", "WD-41", "WD-69", "WD-70", "WD-81"], "status": "组件通过；真实 Electron 通过（WD-81）" },
+      { "id": "WD-R6", "text": "文件来源识别：作品清单或作品内文件→打开作品；可导入文件→导入；不支持或作品内混选→不能使用", "testIds": ["WD-04", "WD-05", "WD-06", "WD-07", "WD-08", "WD-09", "WD-10", "WD-11", "WD-12", "WD-13", "WD-67", "WD-73"], "status": "单元与组件通过" },
+      { "id": "WD-R7", "text": "导入器新增 EPUB 解析（container→OPF→spine，实体声明拒绝，路径越界拒绝，UTF-8/BOM/UTF-16）；MOBI/AZW 仍不支持；结构元数据枚举含 epub", "testIds": ["WD-30", "WD-31", "WD-32", "WD-33", "WD-34", "WD-35", "WD-36", "WD-37", "WD-38", "WD-44", "WD-45", "WD-46", "WD-47", "WD-48", "WD-86"], "status": "单元通过；真实 Electron 通过（WD-86）" },
+      { "id": "WD-R8", "text": "控制器：选择归一化、混合与多目录拒绝、符号链接与祖先链接拒绝、多授权与 source() 数组、文件来源 confirm 复核、owner/过期/去重键", "testIds": ["WD-14", "WD-15", "WD-16", "WD-17", "WD-18", "WD-19", "WD-20", "WD-21", "WD-22", "WD-23", "WD-24", "WD-28", "WD-29", "WD-39", "WD-40"], "status": "单元通过" },
+      { "id": "WD-R9", "text": "渲染层：模式状态、手动切换清空并释放、自动切换不清空、条数上限、错误码透传", "testIds": ["WD-42", "WD-43", "WD-54", "WD-63", "WD-64", "WD-68"], "status": "单元与组件通过" }
+    ],
+    "evidence": ["docs/evidence/631/r4/report.json", "docs/evidence/631/r4/"],
+    "notExecuted": ["WD-84/85 目录拖入：需要真实系统拖拽，未执行", "WD-88 关闭/切换时的 release：只由单测与组件测试覆盖", "Windows / Linux 原生对话框分支"]
+  },
+  "chatWorkflowBarRemoval632": {
+    "date": "2026-12-11",
+    "scope": "对话面板内去除顶部「创作进度」提示栏：新对话空态页与有消息的会话都不再显示；StoryWorkflowBar 组件保留但不再被调用；侧栏「创作进度」入口、内容区创作进度面板与创作进度数据接口不变",
+    "status": "已实现；定向源码级单元 6/6 与浏览器组件 CW-04a/04b 2/2 通过（红→绿）；类型检查无新增错误；空态浏览器文件全量 31/55（24 条失败为工作区未提交的 docs/631 改动所致，与本次无关）；全量单元套件未跑完；真实 Electron 未执行",
+    "uiApproval": {
+      "date": "2026-12-11",
+      "userStatement": "去掉对话面板顶部的「创作进度」提示栏；范围确认为对话面板内全部去掉",
+      "boundary": "docs/implementation-boundaries.md USER-2026-12-11-CHAT-WORKFLOW-BAR-REMOVAL"
+    },
+    "plan": "docs/632-chat-workflow-bar-removal-plan.md",
+    "planReview": "docs/632-chat-workflow-bar-removal-plan-review.md",
+    "testCases": "docs/632-chat-workflow-bar-removal-test-cases.md",
+    "testCasesReview": "docs/632-chat-workflow-bar-removal-test-cases-review.md",
+    "codeReview": "docs/632-chat-workflow-bar-removal-code-review.md",
+    "verification": "docs/632-chat-workflow-bar-removal-verification.md",
+    "requirements": [
+      { "id": "CW-R1", "text": "对话面板顶部不再显示「创作进度」提示栏（新对话空态与有消息会话），也不再由对话面板发起创作进度请求", "testIds": ["CW-01", "CW-04a", "CW-04b"], "status": "源码级与组件通过" },
+      { "id": "CW-R2", "text": "组件保留但不再被调用；侧栏入口与内容区面板不受影响", "testIds": ["CW-02", "CW-03"], "status": "源码级通过" },
+      { "id": "CW-R3", "text": "既有拖拽顺序用例不依赖已删除的元素，且无其他用例断言该元素", "testIds": ["CW-05", "CW-06"], "status": "源码级通过" }
+    ],
+    "notExecuted": ["真实 Electron 原生验收未执行（本改动不涉及原生窗口、菜单、IPC）", "Windows 未执行"]
+  },
+  "workLeasePhase1_635": {
+    "scope": "作品锁第一阶段：S1 冷启动批量自动修复 + S5 退出路径兜底 + S4 原子写入 owner.json",
+    "userApproval": "2026-12-12 用户审核通过 docs/634，并指定先做 S1+S5+S4，验证通过后再做 S3+S6+S7",
+    "plan": "docs/635-work-lease-phase1-plan.md",
+    "planReview": "docs/635-work-lease-phase1-plan-review.md",
+    "testCases": "docs/636-work-lease-phase1-test-cases.md",
+    "implementation": [
+      "desktop/main/work-lease-startup-recovery.ts（新增）",
+      "desktop/main/index.ts（start() 调用扫描；launch() 置 ordinaryWorkerReady；failed() 通用路径先关闭再终止）",
+      "desktop/service/workspaces.ts（closeEngineAndRelease 助手、release() 幂等、lockDirectory 原子写入 owner.json）"
+    ],
+    "tests": [
+      "tests/unit/work-lease-startup-recovery.test.ts",
+      "tests/unit/work-lease-lock-directory.test.ts",
+      "tests/unit/work-lease-startup-failure.test.ts",
+      "tests/integration/work-lease-startup.test.ts",
+      "tests/integration/work-lease-release.test.ts"
+    ],
+    "requirements": [
+      { "id": "WLP-R1", "text": "异常退出后重新打开应用，本机已死 owner 的残留作品锁在冷启动自动恢复，用户看不到「作品锁未释放」", "testIds": ["WLP-01", "WLP-30"], "status": "单元与集成（真实 PGlite）通过" },
+      { "id": "WLP-R2", "text": "活进程、跨设备、未知锁内容、不可解析 owner、审计异常、根权威或索引不可用一律不修、不删数据", "testIds": ["WLP-03", "WLP-04", "WLP-05", "WLP-06a", "WLP-06c", "WLP-08", "WLP-09"], "status": "单元通过" },
+      { "id": "WLP-R3", "text": "引擎确认关闭后才释放锁；已释放的租约可重复关闭；启动失败路径先关闭服务再终止 worker", "testIds": ["WLP-40", "WLP-41", "WLP-44", "WLP-47", "WLP-48", "WLP-49"], "status": "集成与单元通过" },
+      { "id": "WLP-R4", "text": "owner.json 经临时文件原子落位，锁目录不会出现截断或半截 owner.json", "testIds": ["WLP-60", "WLP-61", "WLP-63", "WLP-64"], "status": "单元通过" }
+    ],
+    "verification": "docs/637-work-lease-phase1-verification.md",
+    "notExecuted": ["全量 npm test 未跑完", "Windows 未执行", "签名安装包未验证"]
+  }
+,
+  "markdownWysiwyg630": {
+    "date": "2026-12-11 至 2026-12-13",
+    "scope": "除作品正文外的全部 MarkdownEditor 调用点改为 CodeMirror 6 可编辑实时预览（所见即所得）：标记隐藏与输入即渲染、格式卡片、表格逐格编辑与框选、图表与公式、分屏同步、评论接入、框选 AI 文本宿主、桌面命令与 Esc 层栈；作品正文、候选稿、历史版本保持原样",
+    "status": "已实现并经真实 Electron 复验：单元 markdown-live-* 70/70；浏览器全量 114 个文件 1675 项（1625 通过，11 个失败文件与 2026-12-12 基线完全一致，无新增）；真实 Electron 离线 offline-r10 与联网 online-r16 全部通过。npm test 5922 项中 56 项失败、npm run test:package 51 项中 11 项失败，失败文件均不涉及实时预览编辑器（缺打包产物 release/mac-arm64/玄印写作.app、运行时闭包夹具、其它未提交任务范围）；Windows 未执行；系统中文输入法（WE-16）未手工执行",
+    "uiApproval": {
+      "date": "2026-12-11",
+      "userStatement": "「UI 审核通过,继续」，批准 Markdown 编辑器所见即所得（docs/630）设计稿 v23",
+      "boundary": "docs/implementation-boundaries.md USER-2026-12-11-MARKDOWN-WYSIWYG"
+    },
+    "plan": "docs/630-markdown-wysiwyg-plan.md",
+    "planReview": "docs/630-markdown-wysiwyg-plan-review.md、docs/630-markdown-wysiwyg-plan-review-2.md",
+    "testCases": "docs/630-markdown-wysiwyg-test-cases.md",
+    "testCasesReview": "docs/630-markdown-wysiwyg-test-cases-review.md、docs/630-markdown-wysiwyg-test-cases-review-2.md",
+    "codeReview": "docs/630-markdown-wysiwyg-code-review.md（第六至十轮独立审核与落实、真实环境复验发现 BUG-630-06）",
+    "verification": "docs/630-markdown-wysiwyg-verification.md §12（第 6 轮，最终结论）",
+    "requirements": [
+      {
+        "id": "WYS-01",
+        "text": "范围内编辑器默认显示可编辑实时预览，文档始终是 Markdown 源码",
+        "testIds": [
+          "WB-01",
+          "WB-17",
+          "WB-20",
+          "WB-40",
+          "WB-41",
+          "WB-43",
+          "WB-44",
+          "WB-45",
+          "WB-46",
+          "WB-270",
+          "WE-02"
+        ],
+        "status": "浏览器模拟通过；真实 Electron 通过（WE-01、WE-02）"
+      },
+      {
+        "id": "WYS-02",
+        "text": "可识别标记始终隐藏、原子化，退格一次删去整个标记",
+        "testIds": [
+          "WB-23",
+          "WB-24",
+          "WB-33"
+        ],
+        "status": "浏览器模拟通过"
+      },
+      {
+        "id": "WYS-03",
+        "text": "块标记后跟空格才渲染；空块提示；标题行左侧 H1–H6；分隔线规则",
+        "testIds": [
+          "WB-21",
+          "WB-22",
+          "WB-25",
+          "WB-26",
+          "WB-28",
+          "WB-42"
+        ],
+        "status": "浏览器模拟通过"
+      },
+      {
+        "id": "WYS-04",
+        "text": "行内标记渲染并隐藏；公式用 KaTeX；任务框可点击",
+        "testIds": [
+          "WU-01",
+          "WU-02",
+          "WB-26",
+          "WB-27",
+          "WB-33",
+          "WB-34",
+          "WE-08"
+        ],
+        "status": "浏览器模拟通过；真实 Electron 通过（WE-08）"
+      },
+      {
+        "id": "WYS-05",
+        "text": "块间距、左右留白、拖选不回流、未聚焦或只读时纯排版",
+        "testIds": [
+          "WB-02",
+          "WB-29",
+          "WB-30",
+          "WB-31",
+          "WB-32",
+          "WB-35",
+          "WB-47"
+        ],
+        "status": "浏览器模拟通过"
+      },
+      {
+        "id": "WYS-06",
+        "text": "框选非空文字后弹出格式 + AI 双层卡片",
+        "testIds": [
+          "WB-60",
+          "WB-61",
+          "WE-03"
+        ],
+        "status": "浏览器模拟通过；真实 Electron 通过（WE-03）"
+      },
+      {
+        "id": "WYS-07",
+        "text": "格式按钮为切换；合并同类；段落工具；标题菜单；链接；清除格式",
+        "testIds": [
+          "WU-03–WU-10",
+          "WB-62–WB-67",
+          "WB-69",
+          "WB-72"
+        ],
+        "status": "浏览器模拟通过"
+      },
+      {
+        "id": "WYS-08",
+        "text": "卡片宽度取两层较宽者；紧凑编辑器收进「更多格式」；只读只显示 AI 层",
+        "testIds": [
+          "WU-11",
+          "WB-68",
+          "WB-70"
+        ],
+        "status": "浏览器模拟通过"
+      },
+      {
+        "id": "WYS-09",
+        "text": "表格始终渲染、逐格编辑；表格工具 + AI 双层卡片；Tab/Shift+Tab、Enter、↑↓、Esc",
+        "testIds": [
+          "WU-20",
+          "WU-21",
+          "WU-27",
+          "WB-80–WB-92",
+          "WE-04"
+        ],
+        "status": "浏览器模拟通过；真实 Electron 通过（WE-04）"
+      },
+      {
+        "id": "WYS-10",
+        "text": "单元格框选：矩形拖选、Shift+点击、两次 ⌘A、单元格工具",
+        "testIds": [
+          "WU-26",
+          "WB-100–WB-111"
+        ],
+        "status": "浏览器模拟通过；真实 Electron 通过（WE-04 框选复制）"
+      },
+      {
+        "id": "WYS-11",
+        "text": "复制所选单元格为独立 Markdown 表格与 HTML；粘贴成块或逐格填入；原生菜单同样有效",
+        "testIds": [
+          "WU-22–WU-24",
+          "WU-84",
+          "WB-120–WB-136",
+          "WB-301",
+          "WE-04",
+          "WE-05",
+          "WE-19"
+        ],
+        "status": "浏览器模拟通过；真实 Electron 通过（WE-04、WE-05、WE-19）"
+      },
+      {
+        "id": "WYS-12",
+        "text": "格内框选文字时弹出文本 + AI 双层卡片",
+        "testIds": [
+          "WB-140–WB-147"
+        ],
+        "status": "浏览器模拟通过；真实 Electron 通过（WE-19 单元格目标）"
+      },
+      {
+        "id": "WYS-13",
+        "text": "表格卡片定位规则（远离表头时贴在所选格上方）",
+        "testIds": [
+          "WU-28",
+          "WB-148–WB-155"
+        ],
+        "status": "浏览器模拟通过"
+      },
+      {
+        "id": "WYS-14",
+        "text": "AI 作用对象：普通选区、格内文字、所选单元格、整表",
+        "testIds": [
+          "WU-25",
+          "WI-12",
+          "WB-233–WB-235",
+          "WE-10"
+        ],
+        "status": "浏览器模拟通过；集成通过（WI-12）；真实 Electron 通过（WE-10）"
+      },
+      {
+        "id": "WYS-15",
+        "text": "Mermaid 图表渲染、插入图表、编辑源码、主题重绘、离线",
+        "testIds": [
+          "WU-42",
+          "WU-43",
+          "WB-160–WB-177",
+          "WE-07"
+        ],
+        "status": "浏览器模拟通过；真实 Electron 通过（WE-07）"
+      },
+      {
+        "id": "WYS-16",
+        "text": "视图按钮只显示图标与选中态",
+        "testIds": [
+          "WB-03",
+          "WB-07",
+          "WB-08"
+        ],
+        "status": "浏览器模拟通过"
+      },
+      {
+        "id": "WYS-17",
+        "text": "悬浮按钮组：位置、显隐、互不影响",
+        "testIds": [
+          "WB-01",
+          "WB-01b",
+          "WB-03–WB-06",
+          "WB-09",
+          "WB-10",
+          "WB-14"
+        ],
+        "status": "浏览器模拟通过"
+      },
+      {
+        "id": "WYS-18",
+        "text": "分屏按源码位置双向同步滚动",
+        "testIds": [
+          "WU-40",
+          "WU-41",
+          "WB-180–WB-189",
+          "WE-09"
+        ],
+        "status": "浏览器模拟通过；真实 Electron 通过（WE-09）"
+      },
+      {
+        "id": "WYS-19",
+        "text": "框选 AI 工具栏、请求框、处理框、撤销条；处理框位置规则",
+        "testIds": [
+          "WB-14",
+          "WB-220–WB-232",
+          "WB-236–WB-239",
+          "WE-10",
+          "WE-12"
+        ],
+        "status": "浏览器模拟通过；真实 Electron 通过（WE-10、WE-12）"
+      },
+      {
+        "id": "WYS-20",
+        "text": "AI 上下文：选区前后文字、类别、小说主题、文风、角色、设定、伏笔",
+        "testIds": [
+          "WI-01–WI-12"
+        ],
+        "status": "集成通过（PGlite）"
+      },
+      {
+        "id": "WYS-21",
+        "text": "评论锚点、气泡、段落评论钮、孤儿评论",
+        "testIds": [
+          "WB-200–WB-208",
+          "WE-11",
+          "WE-20"
+        ],
+        "status": "浏览器模拟通过；真实 Electron 通过（WE-11、WE-20）"
+      },
+      {
+        "id": "WYS-22",
+        "text": "无模型禁用、超长禁用、创作要求、只读编辑器",
+        "testIds": [
+          "WB-13",
+          "WB-71",
+          "WB-231",
+          "WB-232",
+          "WB-238",
+          "WB-271",
+          "WB-272",
+          "WB-273",
+          "WE-13",
+          "WE-14"
+        ],
+        "status": "浏览器模拟通过；真实 Electron 通过（WE-13、WE-14）"
+      },
+      {
+        "id": "WYS-23",
+        "text": "桌面命令、右键菜单、格式命令、Esc 层栈、IME",
+        "testIds": [
+          "WU-60–WU-68",
+          "WB-00",
+          "WB-18",
+          "WB-72",
+          "WB-73",
+          "WB-128",
+          "WB-250–WB-258",
+          "WE-05",
+          "WE-06",
+          "WE-16",
+          "WE-19"
+        ],
+        "status": "浏览器模拟通过；真实 Electron 通过（WE-05、WE-06、WE-19）；WE-16（系统中文输入法）未执行，本项只记为部分真实通过"
+      },
+      {
+        "id": "WYS-24",
+        "text": "视图切换按源码偏移保留选区与滚动；focusText 跳转",
+        "testIds": [
+          "WB-11",
+          "WB-12",
+          "WB-15"
+        ],
+        "status": "浏览器模拟通过"
+      },
+      {
+        "id": "WYS-25",
+        "text": "宣纸/玄墨主题、窄面板、排版跟随桌面正文设置",
+        "testIds": [
+          "WB-02",
+          "WB-07",
+          "WB-16",
+          "WB-168",
+          "WE-17"
+        ],
+        "status": "浏览器模拟通过；真实 Electron 截图对比（WE-17，差异登记）"
+      },
+      {
+        "id": "WYS-26",
+        "text": "作品正文、候选稿、历史版本保持现状",
+        "testIds": [
+          "WB-274",
+          "§3.15 回归",
+          "WU-87",
+          "WE-15"
+        ],
+        "status": "浏览器模拟通过；真实 Electron 通过（WE-15，与 HEAD 构建像素比对）"
+      },
+      {
+        "id": "630-EOL",
+        "text": "换行符保留与偏移换算",
+        "testIds": [
+          "WU-10",
+          "WU-45",
+          "WB-12",
+          "WB-43",
+          "WB-44",
+          "WB-189",
+          "WB-200",
+          "WB-201",
+          "WB-220"
+        ],
+        "status": "浏览器模拟通过；真实 Electron 通过（WE-20 CRLF）"
+      },
+      {
+        "id": "630-CALLSITES",
+        "text": "调用点开关与各面板接线",
+        "testIds": [
+          "WU-46",
+          "WB-270–WB-274",
+          "WE-20"
+        ],
+        "status": "浏览器模拟通过；真实 Electron 通过（WE-01、WE-20）"
+      },
+      {
+        "id": "630-ENGINE",
+        "text": "引擎差异与浏览器后备",
+        "testIds": [
+          "WB-300（参考）",
+          "WB-301"
+        ],
+        "status": "WB-300 未建立、未执行（夹具输入经 CDP，WebKit 无 CDP）；WB-301 浏览器模拟通过；markdown-live-webkit 1/1 只作引擎差异参考，不作产品证据"
+      },
+      {
+        "id": "630-LICENSE",
+        "text": "许可清单与离线",
+        "testIds": [
+          "WU-80–WU-87",
+          "WB-174",
+          "WE-01"
+        ],
+        "status": "单元通过；真实 Electron 通过（WE-01 离线守卫）"
+      }
+    ],
+    "evidence": [
+      "docs/630-markdown-wysiwyg-evidence/offline-r10/report.json",
+      "docs/630-markdown-wysiwyg-evidence/online-r16/report.json",
+      "docs/630-markdown-wysiwyg-evidence/offline-r8/report.json（第 6 轮首次复验：暴露 BUG-630-06 与两处驱动问题）",
+      "docs/evidence/chat-empty-state/browser-files-wysiwyg-630/（114 个逐文件报告）",
+      "docs/evidence/chat-empty-state/browser-full-files-wysiwyg-630-20261213.json（主代理汇总）"
+    ],
+    "notExecuted": [
+      "WE-16 系统中文输入法（手工）：未执行，WYS-23 只记为部分真实通过",
+      "WE-18 Windows：本机为 macOS，无法执行",
+      "WB-300 WebKit 参考用例：未建立、未执行",
+      "安装包 release/mac-arm64/玄印写作.app 未构建：npm run test:package 的 11 项失败与此或与其它未提交任务范围有关",
+      "npm test 的 56 项失败：失败文件均不涉及实时预览编辑器（缺打包产物、运行时闭包夹具、其它未提交任务范围）"
+    ],
+    "knownBoundaries": [
+      "切分表格的格内拖选用 document.caretRangeFromPoint 延伸：按下点正好在字符正中时，与整表的 Chrome 原生拖选可能差一个字符（两个方向都出现过）",
+      "document.caretRangeFromPoint 仅 Chromium / WebKit 提供；桌面安装包为 Electron（Chromium），不受影响",
+      "组合进行中右键切分表格的单元格、控件仍在 DOM 且不会重建时，菜单等满 1 秒兜底才出现（目标正确、不被撤销）",
+      "组合持续不结束且 1 秒内两次右键会开出两个菜单（第二个取消第一个）",
+      "切分状态下从源码行按真实 Tab / Shift+Tab：焦点离开编辑器（应用焦点顺序）；WYS-09 只规定格内 Tab 移格"
+    ]
+  },
+  "markdownSelectionContrast640": {
+    "date": "2026-12-14",
+    "scope": "Markdown 实时预览（CodeMirror 6）框选文字看不清：CodeMirror 基础主题聚焦选区色 #d7d4f0（特异度 0,5,0）压过产品选区色（0,4,0），玄墨浅色正文对比度 1.17:1。本轮只修绘制层选区规则；不改 Monaco、预览面板、章节正文、设计令牌与原生选区",
+    "status": "已实现；单元 7/7（MSC-U01–U07）；浏览器层 3/3（MSC-B01–B05）；真实 Electron after-fix 7/7（MSC-E01–E06、E08），before-fix 3 项 FAIL（E02/E04/E06，含 1.17:1）；typecheck 通过；全量 npm test 结果见 verification；Windows 与安装包未执行",
+    "plan": "docs/640-markdown-selection-contrast-plan.md",
+    "planReview": "docs/640-markdown-selection-contrast-plan-review.md",
+    "testCases": "docs/640-markdown-selection-contrast-test-cases.md",
+    "testCasesReview": "docs/640-markdown-selection-contrast-test-cases-review.md",
+    "codeReview": "docs/640-markdown-selection-contrast-code-review.md",
+    "verification": "docs/640-markdown-selection-contrast-verification.md",
+    "evidence": [
+      "docs/640-markdown-selection-contrast-evidence/before-fix/report.json",
+      "docs/640-markdown-selection-contrast-evidence/after-fix/report.json"
+    ],
+    "requirements": [
+      {
+        "id": "MSC-R1",
+        "text": "实时预览聚焦/未聚焦选区底色为产品主色淡洗（--primary 18%/24%），不被 CodeMirror 基础主题覆盖",
+        "testIds": ["MSC-U02", "MSC-U03", "MSC-B01", "MSC-B02", "MSC-B03", "MSC-B04", "MSC-E02", "MSC-E03", "MSC-E04", "MSC-E05"],
+        "status": "单元、浏览器层、真实 Electron 均通过（宣纸与玄墨）"
+      },
+      {
+        "id": "MSC-R2",
+        "text": "选中文字可读：合成选区底色对正文前景色对比度 ≥ 4.5:1，并有截图像素证据",
+        "testIds": ["MSC-U07", "MSC-B01", "MSC-B03", "MSC-E02", "MSC-E04", "MSC-E06"],
+        "status": "通过；修复前玄墨聚焦为 1.17:1，修复后 11.08:1"
+      },
+      {
+        "id": "MSC-R3",
+        "text": "不破坏既有选区约定：不覆盖 .cm-line ::selection，表格 ranging 规则保留",
+        "testIds": ["MSC-U06"],
+        "status": "单元通过（回归守卫，修复前后均成立）"
+      },
+      {
+        "id": "MSC-R4",
+        "text": "只读实时视图的选区颜色与对比度与可编辑一致",
+        "testIds": ["MSC-B05"],
+        "status": "浏览器层通过"
+      }
+    ],
+    "knownBoundaries": [
+      "≥4.5:1 只对正文前景色成立；选中弱化/彩色文字时为 3.0–4.4（已批准选区色的固有取舍，未改）",
+      "表格单元格原生选区本轮只诊断：实测 ::selection 为应用自身产品色 rgba(224,122,95,0.28)，但测量时单元格未聚焦，CodeMirror 的 :focus ::selection 分支未测到",
+      "AI 处理高亮 mark 覆盖处选区色会被遮住（既有行为，非本次回归）",
+      "before-fix 报告使用像素统计口径调整前的脚本版本；计算样式断言两版一致"
+    ]
+  },
+  "selectionToolbarWidth641": {
+    "date": "2026-12-14",
+    "scope": "选区工具栏固定宽度：框选文字弹出的工具栏不得因编辑器过窄被挤压，始终维持固定宽度；编辑器比工具栏窄时作为浮层超出编辑器左/右侧，某一侧出 App 边界时向另一侧突出。覆盖文本双层卡片、作品正文单行工具栏、表格单元格文字卡片；全部格式工具常显、输入修改要求保持文字（取代 docs/630 的折叠 / 紧凑行为）",
+    "status": "已实现；相关单元 43/43；浏览器层 327 项（含新增 11 项）；真实 Electron after-fix 6/6（STW-E01–E06）；typecheck 通过；全量 npm test 结果见 verification",
+    "plan": "docs/641-selection-toolbar-fixed-width-plan.md",
+    "planReview": "docs/641-selection-toolbar-fixed-width-plan-review.md",
+    "testCases": "docs/641-selection-toolbar-fixed-width-test-cases.md",
+    "testCasesReview": "docs/641-selection-toolbar-fixed-width-test-cases-review.md",
+    "codeReview": "docs/641-selection-toolbar-fixed-width-code-review.md",
+    "verification": "docs/641-selection-toolbar-fixed-width-verification.md",
+    "evidence": [
+      "docs/641-selection-toolbar-fixed-width-evidence/after-fix/report.json"
+    ],
+    "requirements": [
+      {
+        "id": "STW-R1",
+        "text": "工具栏宽度恒定：全部格式工具常显、无「更多格式」、输入修改要求为文字",
+        "testIds": ["STW-U01", "STW-B01", "STW-B02", "STW-B09", "STW-B10", "STW-E01", "STW-E02", "STW-E05"],
+        "status": "单元、浏览器层、真实 Electron 均通过"
+      },
+      {
+        "id": "STW-R2",
+        "text": "放得进窗格时行为不变（仍夹在窗格内）",
+        "testIds": ["STW-U01", "STW-U05", "STW-B01"],
+        "status": "通过；fits 为真时与旧公式逐字等价"
+      },
+      {
+        "id": "STW-R3",
+        "text": "放不下时只夹 App 边界，超出编辑器且完整可见",
+        "testIds": ["STW-U02", "STW-U03", "STW-B02", "STW-B03", "STW-B04", "STW-B09", "STW-E02", "STW-E03"],
+        "status": "通过"
+      },
+      {
+        "id": "STW-R4",
+        "text": "比 App 视口还宽时宽度不变、左缘贴 App 左边界并向右溢出",
+        "testIds": ["STW-U04", "STW-B13", "STW-E04"],
+        "status": "通过；200% 缩放 + 最小窗口实测右端超出 58px（已知限制）"
+      },
+      {
+        "id": "STW-R5",
+        "text": "浮层不被祖先裁切，可覆盖兄弟面板",
+        "testIds": ["STW-B12"],
+        "status": "浏览器层通过"
+      },
+      {
+        "id": "STW-R6",
+        "text": "浮层仍归属原编辑器：Escape 层栈、命令作用域、点击外部关闭；隐藏标签页不残留",
+        "testIds": ["STW-U06", "STW-U07", "STW-U08", "STW-U09", "STW-B05", "STW-B06", "STW-B07", "STW-B14"],
+        "status": "通过（含既有 WB-250 / WB-253 / WB-258 层栈用例）"
+      }
+    ],
+    "knownBoundaries": [
+      "界面缩放 200% + 最小窗口时卡片右端约 58px 在视口外不可点击（宽度恒定优先，不做 max-width）",
+      "工具栏可覆盖侧栏 / 对话面板（用户要求）；层级 45，低于弹层 z-50 与对话框 69/70",
+      "不可见守卫只看 [hidden] / [inert] 与零尺寸，不看 aria-hidden",
+      "inert 切换路径由代码审核实测复现并修复，未在真实 Electron 端到端走该流程",
+      "Windows、安装包、系统输入法未执行"
     ]
   }
 }

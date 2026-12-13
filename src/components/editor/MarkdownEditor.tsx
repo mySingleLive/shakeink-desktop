@@ -6,6 +6,8 @@ import { CommentDraftProvider, CommentDraftList } from "@/components/comments/co
  * value/onChange 接口与 use-autosave 兼容，可直接替换 Textarea 大字段。
  * 传入 commentsTarget 后启用行内评论（锚点高亮 + 气泡 + 选区评论）。
  * modes 可限定可用视图子集（如候选稿面板只要 预览+评审，Monaco 不挂载）；缺省=全集，行为与现状一致。
+ * docs/630：传 live 时改用所见即所得实时预览外框（LiveEditorChrome）；不传时走原外框（ClassicEditorChrome），
+ * 渲染树与行为与改动前完全一致（作品正文、候选稿、历史版本，WYS-26）。
  */
 import dynamic from "next/dynamic"
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react"
@@ -25,6 +27,7 @@ import { CommentablePreview } from "@/components/comments/CommentablePreview"
 import { CommentBubble } from "@/components/comments/CommentBubble"
 import type { CommentsTarget, ResolvedThread } from "@/components/comments/types"
 import { useTextComments } from "@/components/comments/use-text-comments"
+import { useEditorComments } from "@/components/comments/use-editor-comments"
 
 import { MarkdownPreview } from "./MarkdownPreview"
 import type { MonacoMarkdownEditorProps } from "./MonacoMarkdownEditor"
@@ -36,11 +39,32 @@ import { installPreviewTextCommands } from "@/lib/desktop/preview-text-commands"
 export type { MarkdownEditorHandle } from "./use-editor-commands"
 import type { SelectionCommentBridge, SelectionCommentSnapshot } from "@/components/comments/selection-comment-bridge"
 import { selectionSnapshot } from "@/lib/comment-selection"
+import { LiveEditorChrome, type LiveEditorOptions } from "./LiveEditorChrome"
+import type { FormatTarget } from "@/components/content/selection-ai/SelectionFormatRow"
+import type { CellRange } from "./live/table/model"
+export type { LiveEditorOptions } from "./LiveEditorChrome"
+
+/**
+ * docs/630 §4.6: what a text-editor selection is. Offsets are source offsets (CRLF counted as two). `table` and
+ * `cells` cover a whole table's source (`from`–`to`, the snapshot range); `cells` also carries the selected cells as
+ * table rows (`rows`, the request quote) and their range. `text` with `cell`: text selected inside one table cell.
+ */
+export type SelectionTarget =
+  | { type: "text"; cell?: boolean }
+  | { type: "table"; from: number; to: number }
+  | { type: "cells"; from: number; to: number; range: CellRange; rows: string }
 
 /** docs/612 §4.4: a settled manuscript selection for the selection AI toolbar. */
 export interface SelectionAnchor {
   snapshot: SelectionCommentSnapshot
-  view: "edit" | "preview"
+  /** docs/630: `live` is the Markdown live preview (CodeMirror). */
+  view: "edit" | "preview" | "live"
+  /** docs/630 §4.6: the selection's kind in text editors; absent in chapters (plain text). */
+  target?: SelectionTarget
+  /** docs/630 §4.6: the format row of the card (text editors only; absent in read-only panes and chapters). */
+  format?: FormatTarget
+  /** docs/630 §4.6 escapeLayer live branch: collapses the selection to its end (the card closes, focus stays). */
+  collapse?(): void
   /** Current client rects of the selection (viewport coordinates); empty when it cannot be measured. */
   rects(): DOMRect[]
   /** Visible area of the pane holding the selection. */
@@ -127,6 +151,8 @@ interface MarkdownEditorProps {
   reader?: MarkdownEditorReader
   /** docs/612 selection AI toolbar (chapter content panel only) */
   selectionActions?: SelectionActions
+  /** docs/630 live preview: default view 预览, floating view buttons; `ai` names the content kind for the selection AI */
+  live?: LiveEditorOptions
 }
 
 export interface MarkdownEditorReader {
@@ -140,7 +166,35 @@ export interface MarkdownEditorReader {
   style?: CSSProperties
 }
 
-export function MarkdownEditor({
+export function MarkdownEditor(props: MarkdownEditorProps) {
+  return props.live ? <LiveMarkdownEditor {...props} live={props.live} /> : <ClassicEditorChrome {...props} />
+}
+
+/**
+ * docs/630 §4.1: the live branch. Comments (phase 6, §4.5): the same data layer, anchor resolution, bubble binding and
+ * draft provider as the classic chrome (useEditorComments), passed to the live view and the code view's Monaco only
+ * with a commentsTarget. The selection AI text host (phase 7, §4.6) lives in LiveEditorChrome; it shares this bridge
+ * (openers for 「添加评论」, composer state). References stay out of scope (§4.5).
+ */
+function LiveMarkdownEditor({ ref, value, onChange, readOnly, placeholder, className, defaultMode, modes, mode, onModeChange, focusText, live, commentsTarget }: MarkdownEditorProps & { live: LiveEditorOptions }) {
+  const { resolvedTheme } = useTheme()
+  const data = useEditorComments(commentsTarget, value, readOnly)
+  /** Openers of the live view and Monaco for the selection card; the composer state goes to the chrome's selection
+   * AI layer (docs/630 §4.6, code review phases 4–6 S7): the card closes while a composer is open. */
+  const composerSink = useRef<SelectionCommentBridge["onComposerChange"]>(undefined)
+  const bridge = useMemo<SelectionCommentBridge>(() => ({ openers: {}, onComposerChange: (view, open) => composerSink.current?.(view, open) }), [])
+  const comments = useMemo(() => commentsTarget ? { threads: data.threads, showAll: data.showAll, isExpanded: data.isExpanded, onToggleThread: data.toggleExpanded,
+    onCreateComment: data.createComment, renderBubble: data.renderBubble, bridge } : undefined,
+  [commentsTarget, data.threads, data.showAll, data.isExpanded, data.toggleExpanded, data.createComment, data.renderBubble, bridge])
+  return <CommentDraftProvider target={commentsTarget ?? null} source={value}>
+    <LiveEditorChrome value={value} onChange={onChange} readOnly={readOnly} placeholder={placeholder} className={className} defaultMode={defaultMode}
+      modes={modes} mode={mode} onModeChange={onModeChange} focusText={focusText} live={live} theme={resolvedTheme === "ink" ? "ink" : "paper"} handleRef={ref} comments={comments}
+      bridge={bridge} composerSink={composerSink} />
+  </CommentDraftProvider>
+}
+
+/** The original editor chrome, moved here unchanged (docs/630 §4.1: editors without `live` keep today's behaviour). */
+function ClassicEditorChrome({
   ref,
   value,
   onChange,
