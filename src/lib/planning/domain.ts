@@ -29,6 +29,8 @@ const calendarSchema = z.object({
     .default([])
     .describe("小说纪年；按起点先后排列。修改世界线时须原样带上"),
 });
+/** docs/639: the calendar a panel reads before the work has any worldline. */
+export const DEFAULT_CALENDAR = calendarSchema.parse({});
 /** docs/580 §2: event type (drives the color) and importance (drives the dot size). Both have defaults, so older works
  * parse unchanged. */
 export const EVENT_CATEGORIES = ["冲突", "谋划", "揭示", "关系", "成长", "变故", "其他"] as const;
@@ -87,7 +89,7 @@ export const worldlineSchema = z.object({
     )
     .max(20)
     .default([]),
-  calendar: calendarSchema.default(() => calendarSchema.parse({})),
+  calendar: calendarSchema.default(() => structuredClone(DEFAULT_CALENDAR)),
   fork: z
     .object({
       source: id,

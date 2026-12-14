@@ -1,0 +1,109 @@
+{
+  "scope": "docs/639 worldline empty state only; actual current macOS Electron with the real React workspace, an isolated synthetic work with zero worldlines, zero models and an offline renderer. Playwright/CDP synthesized pointer/keyboard; no physical OS mouse, native window dragging, IME, Windows, installer or full regression acceptance.",
+  "startedAt": "2026-12-14T06:48:36.892Z",
+  "checks": [
+    {
+      "name": "empty state shown without a toolbar or views",
+      "pass": true
+    },
+    {
+      "name": "first worldline created from the empty state",
+      "pass": true
+    }
+  ],
+  "errors": [],
+  "operatingSystem": {
+    "platform": "darwin",
+    "release": "27.0.0",
+    "architecture": "arm64"
+  },
+  "sourceHashes": {
+    "src/components/content/planning/PlanningWorkspace.tsx": "369a2a43f86eb08b225f0b5b5daf854e168418ced0ad6980e8ec405986b8c233",
+    "src/components/layout/PanelErrorBoundary.tsx": "814e6da33c5ef477e4e6ee28506ae9c7950d4cb6b52152bc3041cd877f312d8b",
+    "src/components/layout/RootErrorBoundary.tsx": "e00a851317103b16144189c90987acefc67e4397cc777f207da675e77e07271c",
+    "src/components/layout/ContentTabs.tsx": "ad7f1aed8827a01e8ed424eb93af583deba7864cc8df8b39fb6cf68130e2dc44",
+    "src/app/layout.tsx": "02006f0392dfd6c87383b9fa80b38bca00bb5ca483211d1e34eaf1d954e14e57",
+    "src/lib/planning/domain.ts": "282f8c0a45eefa0812d1c0a5d9812704afbeda211f97283c1e556341d4b03074",
+    "scripts/seed-worldline-empty-639.ts": "32e4d5877ecf5b48e4c3380b592ad6af9809b889db44c448968958acf8db3b37",
+    "scripts/verify-worldline-empty-639.mjs": "9bc2c33c453931f508f8a90d33e66b079f0b3ac580dadbc73b0f42da52d99a93"
+  },
+  "work": {
+    "title": "世界线空态夹具",
+    "novelId": "cmxmwvx300000nw6vm4jrzl49"
+  },
+  "runtime": {
+    "platform": "darwin",
+    "electron": "44.6.0",
+    "node": "24.21.0",
+    "chromium": "152.0.7977.130"
+  },
+  "isolation": {
+    "freshTemporaryRoot": true,
+    "models": 0,
+    "rendererOffline": true,
+    "protocol": "shakeink://app/"
+  },
+  "sidebar": {
+    "workGroups": [],
+    "workRows": [
+      "cmxmwvx300000nw6vm4jrzl49"
+    ],
+    "rowLabels": [
+      "世界线空态夹具",
+      "设定",
+      "主题",
+      "文风",
+      "世界观",
+      "金手指",
+      "伏笔",
+      "爽点/泪点",
+      "角色",
+      "物品",
+      "情景试验场",
+      "场景",
+      "世界线",
+      "叙事线",
+      "大纲",
+      "正文",
+      "创作进度",
+      "创作评审",
+      "级联修订",
+      "对话",
+      "暂无会话"
+    ]
+  },
+  "emptyState": {
+    "html": "<section data-worldline-empty=\"\" aria-label=\"还没有世界线\" class=\"planning-module__Ge8r4a__empty\"><h3 class=\"text-base font-medium\">还没有世界线</h3><p>先建立一条独立世界线，记录客观发生的历史。</p><button type=\"button\" tabindex=\"0\" data-slot=\"button\" class=\"group/button inline-flex shrink-0 items-center justify-center border border-transparent bg-clip-padding font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 bg-primary text-primary-foreground hover:bg-primary/80 h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&amp;_svg:not([class*='size-'])]:size-3.5 planning-module__Ge8r4a__emptyAction\">＋ 创建第一条世界线</button></section>",
+    "headings": [
+      {
+        "tag": "H1",
+        "text": "今天，想写点什么？"
+      },
+      {
+        "tag": "H2",
+        "text": "世界线"
+      },
+      {
+        "tag": "H3",
+        "text": "还没有世界线"
+      }
+    ],
+    "blockedAncestor": null,
+    "shell": {
+      "contentPhase": "open",
+      "sidebarPhase": "open",
+      "drawerMode": "wide"
+    }
+  },
+  "createButton": {
+    "text": "＋ 创建第一条世界线",
+    "background": "rgb(176, 53, 36)",
+    "color": "rgb(250, 243, 227)",
+    "border": "rgba(0, 0, 0, 0)",
+    "width": 143,
+    "height": 28,
+    "disabled": false
+  },
+  "finishedAt": "2026-12-14T06:48:44.476Z",
+  "result": "pass"
+}

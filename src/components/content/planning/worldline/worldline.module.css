@@ -381,6 +381,8 @@
  * root (data-worldline-root, display: contents → given a box here) is the container and the workspace adapts inside:
  * the tree narrows first, then overlays the cards; the table rail narrows so cards keep a usable width. */
 .root { container-type: inline-size; container-name: worldline; display: block; }
+/* docs/643: only while the work has no worldline — centre the empty-state card in the panel. */
+.rootEmpty { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .workspace { position: relative; }
 @container worldline (max-width: 900px) {
   .workspace:not(.treeOff) { grid-template-columns: var(--tree-w, 200px) minmax(0, 1fr); }

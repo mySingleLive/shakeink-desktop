@@ -377,6 +377,277 @@
   border: 1px dashed var(--border);
   border-radius: 8px;
 }
+/* docs/639: the empty-state action must win over the generic `.workspace button` background. */
+.workspace .emptyAction {
+  border-color: transparent;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.workspace .emptyAction:hover {
+  background: color-mix(in srgb, var(--primary) 85%, transparent);
+}
+
+/* ---------- docs/643: worldline empty state (approved design) ---------- */
+.worldEmpty {
+  width: min(520px, 100%);
+  padding: 36px 32px 30px;
+  text-align: center;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.worldEmptyGlyph {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+.worldEmptyTitle {
+  margin: 18px 0 8px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+}
+.worldEmptyText {
+  margin: 0 auto;
+  max-width: 380px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+  text-wrap: balance;
+}
+.workspace .worldEmptyAction {
+  margin-top: 22px;
+  height: 34px;
+  padding: 0 18px;
+  border-color: transparent;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 13px;
+  font-weight: 500;
+}
+.workspace .worldEmptyAction:hover {
+  background: var(--primary-hover);
+}
+.workspace .worldEmptyAction[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+.worldEmptyNote {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.worldEmptyNote + .worldEmptyNote {
+  margin-top: 6px;
+}
+
+/* ---------- docs/643: worldline settings dialog (approved design) ---------- */
+.dialog > .worldForm {
+  width: 100%;
+  max-width: 560px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.worldForm .worldHead {
+  padding: 22px 24px 0;
+}
+.worldForm .worldHead h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.worldForm .worldHead p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.worldForm .worldBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  gap: 18px;
+  padding: 16px 24px 18px;
+}
+.worldForm .worldGroup {
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.worldForm .worldGroup:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.worldForm .worldGroup h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--muted-foreground);
+}
+.worldForm .worldRow2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.worldForm .worldRow3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.workspace .worldField {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.workspace .worldField > label {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.workspace .worldField input,
+.workspace .worldField select {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 13px;
+}
+.workspace .worldField input::placeholder {
+  color: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
+}
+.workspace .worldField input:focus,
+.workspace .worldField select:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
+}
+.worldForm .worldBases {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0 14px;
+}
+.worldForm .worldBases summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  cursor: pointer;
+  font-size: 13px;
+  list-style: none;
+}
+.worldForm .worldBases summary::-webkit-details-marker {
+  display: none;
+}
+.worldForm .worldBases summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--muted-foreground);
+  border-bottom: 1.5px solid var(--muted-foreground);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+.worldForm .worldBases[open] summary::before {
+  transform: rotate(45deg);
+}
+.worldForm .worldHint {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.worldForm .worldBasesBody {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 14px;
+}
+.worldForm .worldBasesFields {
+  display: grid;
+  gap: 12px;
+}
+.worldForm .worldCheck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.worldForm .worldCheck input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+.worldForm .worldAlert {
+  margin: 0;
+  padding: 0 24px;
+  font-size: 12px;
+  color: var(--destructive);
+}
+.worldForm .worldFoot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 24px 18px;
+  border-top: 1px solid var(--border);
+}
+.worldForm .worldSpacer {
+  flex: 1;
+}
+.workspace .worldPrimary {
+  height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 13px;
+  font-weight: 500;
+}
+.workspace .worldPrimary[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+.workspace .worldCancel {
+  height: 32px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 13px;
+}
+.workspace .worldDanger {
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--destructive);
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .worldForm .worldRow2,
+  .worldForm .worldRow3 {
+    grid-template-columns: 1fr;
+  }
+}
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

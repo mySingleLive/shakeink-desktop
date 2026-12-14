@@ -13,6 +13,7 @@ import {
   useContext,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -45,6 +46,7 @@ import { buildTabId, useTabsStore } from "@/stores/tabs";
 import {
   cardSchema,
   cardChapter,
+  DEFAULT_CALENDAR,
   chapterProjection,
   children,
   eventSchema,
@@ -209,6 +211,9 @@ function PlanningWorkspace({
   // values subscribe themselves. setWindowRange keeps the old call shape and applies functional updates to the
   // store's current value, so no pending pan is ever overwritten.
   renderProbe("PlanningWorkspace");
+  // docs/643: unique ids for the dialog and empty-state labels; two worldline tabs can be mounted at once.
+  // Named apart from the module-level `uid()` id generator used by submitDialog.
+  const dialogUid = useId();
   const viewport = useRef<ViewportStore>(null!);
   viewport.current ??= createViewportStore({ start: 0, span: 240 });
   // docs/592 §2.4: one zoom-note store per panel, like the viewport store.
@@ -277,6 +282,8 @@ function PlanningWorkspace({
   const lineId = activeLine?.id ?? "",
     worldId = activeWorld?.id ?? "",
     siblings = children(data, lineId, parent);
+  // docs/639: every calendar reader uses this one; a work without any worldline falls back to the default calendar.
+  const activeCalendar = activeWorld?.calendar ?? data.worlds[0]?.calendar ?? DEFAULT_CALENDAR;
   const narrativePath: NarrativeCard[] = [];
   let ancestor = data.cards.find((c) => c.id === parent && c.line === lineId);
   while (ancestor && !narrativePath.some((c) => c.id === ancestor?.id)) {
@@ -560,7 +567,8 @@ function PlanningWorkspace({
       // A press on the body (focus left a closed picker) resolves to the last pointer target (worldline-escape.ts).
       accepts: (target) => (!!target && !!worldPanel.current?.contains(target)) || (!!escapeOwner.current && worldlineEscapeOwner(target)?.owner === escapeOwner.current),
       commands: {
-        "worldline.search": () => { worldSearch.current?.focus(); worldSearch.current?.select(); },
+        // docs/639: the empty state has no search box, so the command reports itself as unavailable there.
+        "worldline.search": { enabled: () => !!worldSearch.current, run: () => { worldSearch.current?.focus(); worldSearch.current?.select(); } },
         // docs/599 §12.3 / §13.1: Escape layers of this panel; enabled only while this panel owns the press.
         "worldline.escape": {
           enabled: () => { const o = worldlineEscapeOwner(); return !!o && o.owner === escapeOwner.current; },
@@ -621,7 +629,7 @@ function PlanningWorkspace({
       ? "未映射"
       : formatTime(
           converted,
-          base?.calendar ?? activeWorld.calendar,
+          base?.calendar ?? activeCalendar,
           span * (base?.scale ?? 1),
           precision,
         );
@@ -2397,7 +2405,9 @@ function PlanningWorkspace({
       <WorldlineCardContext.Provider value={wCardContext}><TimelineZoomNoteContext.Provider value={zoomNote.current}>
       <EventEditorContext.Provider value={editorValue}>
       {mode === "world" && <CharacterHoverCard novelId={novelId} onOpen={(id, name) => openEntityRef({ kind: "character", id, name }, novelId)} />}
-      <div ref={worldPanel} data-worldline-root="" className={wl.root}>
+      <div ref={worldPanel} data-worldline-root="" className={worldId ? wl.root : `${wl.root} ${wl.rootEmpty}`}>
+        {/* docs/639: a work without any worldline shows the guided empty state only — no toolbar, legend or views. */}
+        {worldId && (<>
         {/* docs/577 §1, §14: one-row toolbar; every action of the old three rows is in it or under 更多. */}
         <WorldlineToolbar
           view={table ? "table" : "timeline"}
@@ -2456,7 +2466,7 @@ function PlanningWorkspace({
           }
           allExpanded={worldAllEvents.length > 0 && worldAllEvents.every((e) => openCards.has(e.id))}
           onToggleAll={() => { takePendingCollapse(); setOpenCards((v) => (worldAllEvents.length > 0 && worldAllEvents.every((e) => v.has(e.id)) ? new Set() : new Set(worldAllEvents.map((e) => e.id)))); }}
-          zoomLabel={table ? (tableRail === "aligned" ? `${Math.round(Math.exp(tableView.e) * 100)}%` : tableView.level ? RAIL_LEVEL_NAME[tableView.level] : "按事件") : <ViewportValue store={viewport.current} render={(w) => `${Math.round(w.span)} ${timeUnit(activeWorld?.calendar ?? data.worlds[0]?.calendar)}`} />}
+          zoomLabel={table ? (tableRail === "aligned" ? `${Math.round(Math.exp(tableView.e) * 100)}%` : tableView.level ? RAIL_LEVEL_NAME[tableView.level] : "按事件") : <ViewportValue store={viewport.current} render={(w) => `${Math.round(w.span)} ${timeUnit(activeCalendar)}`} />}
           canZoomIn={tableView.canIn}
           canZoomOut={tableView.canOut}
           onZoom={(dir) => {
@@ -2536,10 +2546,25 @@ function PlanningWorkspace({
             {forkChanged ? ` · ${forkChanged}项源事实已有变化，当前分支保持冻结` : ""}
           </p>
         )}
+        </>)}
         {!worldId ? (
-          <div className={s.empty}>
-            先建立一条独立世界线，记录客观发生的历史。
-          </div>
+          <section data-worldline-empty="" aria-labelledby={`${dialogUid}-empty-title`} className={s.worldEmpty}>
+            <div className={s.worldEmptyGlyph} aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <path d="M3 12h18" />
+                <circle cx="7" cy="12" r="2.2" fill="currentColor" stroke="none" />
+                <circle cx="13" cy="12" r="2.2" fill="currentColor" stroke="none" />
+                <circle cx="19" cy="12" r="2.8" fill="var(--primary)" stroke="none" />
+              </svg>
+            </div>
+            <h3 id={`${dialogUid}-empty-title`} className={s.worldEmptyTitle}>还没有世界线</h3>
+            <p className={s.worldEmptyText}>世界线记录客观发生的历史。事件、时期与角色变化都挂在这条线上。</p>
+            <Button className={s.worldEmptyAction} disabled={readonly} onClick={() => setDialog({ kind: "world" })}>
+              ＋ 创建第一条世界线
+            </Button>
+            <p className={s.worldEmptyNote}>创建后可设置历法、参考零点与时间基准。</p>
+            {readonly && <p className={s.worldEmptyNote}>当前作品为只读，无法新建世界线。</p>}
+          </section>
         ) : (
           <>
             {worldPopover && (
@@ -3196,7 +3221,7 @@ function PlanningWorkspace({
             <p>
               {activeWorld?.name} · {time.start ?? "未定"} —{" "}
               {time.end ?? time.windowEnd ?? "未定"}{" "}
-              {timeUnit(activeWorld!.calendar)}
+              {timeUnit(activeCalendar)}
             </p>
             <MarkdownPreview source={event.fact} />
             {materialNotes(event.materialRefs)}
@@ -3247,6 +3272,143 @@ function PlanningWorkspace({
       v = data.volumes.find((v) => v.id === dialog.id),
       p = data.periods.find((p) => p.id === dialog.id),
       connection = data.connections.find((c) => c.id === dialog.id);
+    if (dialog.kind === "world") {
+      const isNew = !dialog.id;
+      const fid = (name: string) => `${dialogUid}-${name}`;
+      return (
+        <div className={s.dialog} role="dialog" aria-modal="true" aria-label="世界线设置">
+          <form className={s.worldForm} onSubmit={submitDialog}>
+            <header className={s.worldHead}>
+              <h3>世界线设置</h3>
+              {isNew && <p>名称与历法决定这条世界线上的时间怎么显示。</p>}
+            </header>
+            <div className={s.worldBody}>
+              <section className={s.worldGroup}>
+                <h4>基础</h4>
+                <div className={s.worldField}>
+                  <label htmlFor={fid("name")}>名称</label>
+                  <input id={fid("name")} name="title" required placeholder="世界线名称" defaultValue={previous?.name || ""} />
+                </div>
+              </section>
+              <section className={s.worldGroup}>
+                <h4>历法</h4>
+                <div className={s.worldRow2}>
+                  <div className={s.worldField}>
+                    <label htmlFor={fid("calendar")}>历法类型</label>
+                    <select id={fid("calendar")} name="calendarKind" defaultValue={previous?.calendar.kind || "fixed"}>
+                      <option value="fixed">固定单位换算</option>
+                      <option value="gregorian">公历（零点填写 ISO 日期）</option>
+                      <option value="years">仅定义年</option>
+                    </select>
+                  </div>
+                  <div className={s.worldField}>
+                    <label htmlFor={fid("epoch")}>参考零点</label>
+                    <input id={fid("epoch")} name="epoch" defaultValue={previous?.calendar.epoch || "故事开始"} />
+                  </div>
+                </div>
+                <div className={s.worldRow3}>
+                  <div className={s.worldField}>
+                    <label htmlFor={fid("day")}>一天的小时数</label>
+                    <input id={fid("day")} name="day" type="number" min="1" defaultValue={previous?.calendar.hoursPerDay || 24} />
+                  </div>
+                  <div className={s.worldField}>
+                    <label htmlFor={fid("month")}>一月天数</label>
+                    <input id={fid("month")} name="month" type="number" min="1" placeholder="留空未知" defaultValue={previous?.calendar.daysPerMonth ?? ""} />
+                  </div>
+                  <div className={s.worldField}>
+                    <label htmlFor={fid("year")}>一年月数</label>
+                    <input id={fid("year")} name="year" type="number" min="1" placeholder="留空未知" defaultValue={previous?.calendar.monthsPerYear ?? ""} />
+                  </div>
+                </div>
+              </section>
+              <details className={s.worldBases}>
+                <summary>添加或修改时间基准映射</summary>
+                <p className={s.worldHint}>只改变刻度显示，不移动事件。对应值留空即保留未知。</p>
+                <div className={s.worldBasesBody}>
+                  <div className={s.worldField}>
+                    <label htmlFor={fid("base")}>时间基准</label>
+                    <select id={fid("base")} name="baseId" value={mappingEdit} onChange={(e) => setMappingEdit(e.target.value)}>
+                      <option value="">新增基准</option>
+                      {previous?.timeBases?.map((b) => (<option key={b.id} value={b.id}>{b.name}</option>))}
+                    </select>
+                  </div>
+                  <div key={mapping?.id || "new"} className={s.worldBasesFields}>
+                    {mapping && (
+                      <div className={s.worldCheck}>
+                        <input id={fid("remove-base")} type="checkbox" name="removeBase" />
+                        <label htmlFor={fid("remove-base")}>删除此时间基准</label>
+                      </div>
+                    )}
+                    <div className={s.worldRow2}>
+                      <div className={s.worldField}>
+                        <label htmlFor={fid("base-anchor")}>参考点</label>
+                        <select id={fid("base-anchor")} name="baseAnchor" defaultValue={mapping?.anchor || ""}>
+                          <option value="">本世界零点</option>
+                          {previous && worldEvents(data, previous.id).map((e) => (<option key={e.id} value={e.id}>{e.title}</option>))}
+                        </select>
+                      </div>
+                      <div className={s.worldField}>
+                        <label htmlFor={fid("base-boundary")}>事件参考边界</label>
+                        <select id={fid("base-boundary")} name="baseBoundary" defaultValue={mapping?.boundary || "start"}>
+                          <option value="start">开始</option>
+                          <option value="end">结束</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className={s.worldRow2}>
+                      <div className={s.worldField}>
+                        <label htmlFor={fid("base-name")}>基准名称</label>
+                        <input id={fid("base-name")} name="baseName" defaultValue={mapping?.name || ""} placeholder="公元 / 大乾 / 星际 / 事件参考" />
+                      </div>
+                      <div className={s.worldField}>
+                        <label htmlFor={fid("base-kind")}>历法</label>
+                        <select id={fid("base-kind")} name="baseKind" defaultValue={mapping?.calendar.kind || "fixed"}>
+                          <option value="fixed">相对小时</option>
+                          <option value="gregorian">公历</option>
+                          <option value="years">年</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className={s.worldRow2}>
+                      <div className={s.worldField}>
+                        <label htmlFor={fid("base-epoch")}>显示零点</label>
+                        <input id={fid("base-epoch")} name="baseEpoch" defaultValue={mapping?.calendar.epoch || ""} placeholder="公历示例：2000-01-01T00:00:00Z" />
+                      </div>
+                      <div className={s.worldField}>
+                        <label htmlFor={fid("base-offset")}>参考点对应值（留空未知）</label>
+                        <input id={fid("base-offset")} type="number" step="any" name="baseOffset" defaultValue={mapping?.offset ?? ""} />
+                      </div>
+                    </div>
+                    <div className={s.worldField}>
+                      <label htmlFor={fid("base-scale")}>本线一单位对应多少显示单位</label>
+                      <input id={fid("base-scale")} type="number" step="any" min="0.000001" name="baseScale" defaultValue={mapping?.scale ?? 1} />
+                    </div>
+                  </div>
+                </div>
+              </details>
+            </div>
+            {message && <p role="alert" className={s.worldAlert}>{message}</p>}
+            <footer className={s.worldFoot}>
+              {!isNew && (
+                <button
+                  type="button"
+                  className={s.worldDanger}
+                  disabled={readonly}
+                  onClick={async () => {
+                    if (await save([{ kind: "delete", collection: "worlds", id: dialog.id! }])) setDialog(null);
+                  }}
+                >
+                  删除（有引用时先解除，可撤销）
+                </button>
+              )}
+              <span className={s.worldSpacer} />
+              <button type="button" className={s.worldCancel} onClick={() => setDialog(null)}>取消</button>
+              <button className={s.worldPrimary} disabled={readonly}>确认</button>
+            </footer>
+          </form>
+        </div>
+      );
+    }
     return (
       <div
         className={s.dialog}
@@ -3333,6 +3495,7 @@ function PlanningWorkspace({
               </p>
             </>
           )}
+          {/* docs/643: the worldline dialog is rendered by the early return above; the three world blocks below are unreachable. */}
           {dialog.kind === "world" && (
             <>
               <label>
@@ -3611,7 +3774,7 @@ function PlanningWorkspace({
           {dialog.kind === "period" && (
             <>
               <label>
-                开始（{timeUnit(activeWorld!.calendar)}）
+                开始（{timeUnit(activeCalendar)}）
                 <input
                   type="number"
                   name="start"

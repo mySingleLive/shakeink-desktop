@@ -1,0 +1,84 @@
+{
+  "scope": "docs/643 worldline empty state and worldline settings dialog only; actual current macOS Electron with the real React workspace, an isolated synthetic work, zero models and an offline renderer. Playwright/CDP synthesized pointer/keyboard; no physical OS mouse, native window dragging, IME, Windows, installer or full regression acceptance.",
+  "startedAt": "2026-12-14T12:57:18.096Z",
+  "checks": [
+    {
+      "name": "empty state matches the approved design",
+      "pass": true
+    },
+    {
+      "name": "create dialog matches the approved design",
+      "pass": true
+    },
+    {
+      "name": "first worldline created from the empty state",
+      "pass": true
+    },
+    {
+      "name": "edit dialog with time bases expanded",
+      "pass": true
+    },
+    {
+      "name": "paper theme renders the same dialog",
+      "pass": true
+    },
+    {
+      "name": "narrow panels keep the dialog usable",
+      "pass": true
+    },
+    {
+      "name": "another dialog is unchanged",
+      "pass": true
+    }
+  ],
+  "errors": [],
+  "operatingSystem": {
+    "platform": "darwin",
+    "release": "27.0.0",
+    "architecture": "arm64"
+  },
+  "sourceHashes": {
+    "src/components/content/planning/PlanningWorkspace.tsx": "b8657b40db056a8f93a9ef210dc852cc772b031d85dbd51def612445f79a1657",
+    "src/components/content/planning/planning.module.css": "c66c92c768fa9d9f212d930cac746863a94996e2e17767c40a3cbc66bda40706",
+    "src/components/content/planning/worldline/worldline.module.css": "ea3e55a95815e4e24389e2c796cb66d9b520988b50f187287e64d92239cc6bf4",
+    "design/worldline-empty-state/index.html": "7b6e102959bf1b201b227d89e5a40b532dbd4db156b6d748e8c1662c48f1ff43",
+    "scripts/verify-worldline-empty-ui-643.mjs": "9947fbcf36ca7a968955bd511855f9e9185f0338b0f5ff8b90fedc0f9f86aa1b"
+  },
+  "work": {
+    "title": "世界线空态夹具",
+    "novelId": "cmxna26u20000wg6vz0oaqw6n"
+  },
+  "runtime": {
+    "platform": "darwin",
+    "electron": "44.6.0",
+    "node": "24.21.0",
+    "chromium": "152.0.7977.130"
+  },
+  "isolation": {
+    "freshTemporaryRoot": true,
+    "models": 0,
+    "rendererOffline": true,
+    "protocol": "shakeink://app/"
+  },
+  "panelWidths": {
+    "wide": 1080,
+    "medium": 750,
+    "narrow": 726
+  },
+  "windowBounds": {
+    "medium": {
+      "x": 784,
+      "y": 312,
+      "width": 1220,
+      "height": 900
+    },
+    "narrow": {
+      "x": 784,
+      "y": 312,
+      "width": 760,
+      "height": 900
+    }
+  },
+  "finishedAt": "2026-12-14T12:57:43.602Z",
+  "result": "pass"
+}

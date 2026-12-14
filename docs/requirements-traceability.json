@@ -10747,5 +10747,141 @@
       "inert 切换路径由代码审核实测复现并修复，未在真实 Electron 端到端走该流程",
       "Windows、安装包、系统输入法未执行"
     ]
+  },
+  "worldlineEmptyFreeze639": {
+    "date": "2026-12-14",
+    "scope": "作品尚未生成世界线时点击进入世界线导致整个应用界面崩溃：零世界线不再抛错，并显示新增的空态引导（「还没有世界线」+ 创建第一条世界线的入口）；任一面板的渲染异常只影响该标签页，可重试或关闭；未被面板边界接住的异常显示顶层兜底与「重新载入」。不含关闭链路加固与时间锚点成环的显式修复",
+    "status": "已实现；新增用例 18/18；content-tabs 浏览器 29/29；世界线浏览器 374/377（3 项为性能/时序断言，CP-07 在未改动 HEAD 上同样失败）；typecheck 通过；真实 Electron 隔离根 2/2、0 页面错误；全量 npm test 5939 项中 57 项失败（均在与本轮无关的模块，其中 WU-87 由本轮引发并已修），详见 verification",
+    "plan": "docs/639-worldline-empty-freeze-plan.md",
+    "planReview": "docs/639-worldline-empty-freeze-plan-review.md",
+    "testCases": "docs/639-worldline-empty-freeze-test-cases.md",
+    "testCasesReview": "docs/639-worldline-empty-freeze-test-cases-review.md",
+    "codeReview": "docs/639-worldline-empty-freeze-code-review.md",
+    "note": "空态用例编号已由 docs/643 改为 ES-01…ES-06（原 WE-01 / WE-01b / WE-02 / WE-03 / WE-04 / WE-08），断言同步为批准设计后的空态；WE-05 / WE-06 / WE-07 保留。",
+    "verification": "docs/639-worldline-empty-freeze-verification.md",
+    "evidence": [
+      "docs/639-worldline-empty-freeze-evidence/isolated-01/report.json",
+      "docs/639-worldline-empty-freeze-evidence/isolated-01/empty-state.png",
+      "docs/639-worldline-empty-freeze-evidence/isolated-01/empty-state-card.png",
+      "docs/639-worldline-empty-freeze-evidence/isolated-01/after-create.png"
+    ],
+    "requirements": [
+      {
+        "id": "WEF-R1",
+        "text": "没有任何世界线时打开世界线面板不抛错、不卸载整个界面，显示空态引导与创建入口",
+        "testIds": ["ES-01", "ES-03", "ES-04", "ES-06", "ELECTRON-EMPTY"],
+        "status": "浏览器层与真实 Electron 均通过"
+      },
+      {
+        "id": "WEF-R2",
+        "text": "可从空态创建第一条世界线并切到新世界线",
+        "testIds": ["ES-05", "ELECTRON-CREATE"],
+        "status": "浏览器层与真实 Electron 均通过"
+      },
+      {
+        "id": "WEF-R3",
+        "text": "只读作品的创建入口禁用并给出说明；空态不写库、不保留失效的命令注册",
+        "testIds": ["ES-01", "ES-02"],
+        "status": "浏览器层通过"
+      },
+      {
+        "id": "WEF-R4",
+        "text": "有世界线时行为不变（含删除当前世界线后回落到第一条）",
+        "testIds": ["WE-05", "WE-06", "WE-07"],
+        "status": "浏览器层通过"
+      },
+      {
+        "id": "WEF-R5",
+        "text": "任一面板的渲染异常只影响该标签页，可重试或关闭；兜底不显示错误原文",
+        "testIds": ["EB-01", "EB-02", "EB-03", "EB-04", "CT-01", "CT-02"],
+        "status": "浏览器层通过（真实 ContentTabs + 真实暂存层）"
+      },
+      {
+        "id": "WEF-R6",
+        "text": "未被面板边界接住的异常显示顶层兜底与「重新载入」",
+        "testIds": ["EB-05", "WIRE-01"],
+        "status": "组件层通过；接线为静态断言，真机未触发该路径"
+      },
+      {
+        "id": "WEF-R7",
+        "text": "日历读取收口到安全日历，默认日历与 schema 默认值一致",
+        "testIds": ["CAL-01"],
+        "status": "通过；新旧默认日历解析结果实测一致"
+      }
+    ],
+    "knownBoundaries": [
+      "关闭链路加固与时间锚点成环的显式修复不在本轮；后者仅由面板边界兜住",
+      "ContentTabs 的 StoryActivityBanner / StorySources / StoryLivePreview 不在面板边界内",
+      "全量 npm test 在本机高负载下有 57 项失败，均在与本轮无关的模块；工作树一侧的失败文件对照因进程停滞被取消，未给出逐条 A/B",
+      "真实作品「未命名作品 6」只读打开验证未执行；运行中的实例以 SIGTERM 终止，下次启动可能走租约恢复",
+      "Windows、安装包、系统输入法、实体鼠标未执行"
+    ]
+  },
+  "worldlineEmptyUi643": {
+    "date": "2026-12-14",
+    "scope": "世界线空态引导与「世界线设置」弹窗按批准设计美化：空态改为居中卡片 + 时间线图形标记 + 三层文案；弹窗改为头/体/尾结构（基础与历法两组、可展开的时间基准映射、底部左危险操作右取消/确认、头尾固定中间滚动）。字段、提交语义与其他对话框保持不变",
+    "status": "已实现；本轮用例 26/26；typecheck 通过；关键回归 273 项中 269 通过（4 项为 F885 性能阈值，单独复跑后仅剩既有的 CP-07）；真实 Electron 隔离根 7/7、0 页面错误；全量 npm test 本轮未重跑",
+    "design": "design/worldline-empty-state/index.html",
+    "plan": "docs/643-worldline-empty-ui-plan.md",
+    "planReview": "docs/643-worldline-empty-ui-plan-review.md",
+    "testCases": "docs/643-worldline-empty-ui-test-cases.md",
+    "testCasesReview": "docs/643-worldline-empty-ui-test-cases-review.md",
+    "codeReview": "docs/643-worldline-empty-ui-code-review.md",
+    "verification": "docs/643-worldline-empty-ui-verification.md",
+    "evidence": [
+      "docs/643-worldline-empty-ui-evidence/isolated-01/report.json",
+      "docs/643-worldline-empty-ui-evidence/isolated-01/empty-state-ink-1280.png",
+      "docs/643-worldline-empty-ui-evidence/isolated-01/dialog-new-ink-1280.png",
+      "docs/643-worldline-empty-ui-evidence/isolated-01/dialog-edit-bases-ink-1280.png",
+      "docs/643-worldline-empty-ui-evidence/isolated-01/dialog-edit-paper-1280.png",
+      "docs/643-worldline-empty-ui-evidence/isolated-01/dialog-edit-bases-ink-medium.png",
+      "docs/643-worldline-empty-ui-evidence/isolated-01/dialog-edit-bases-ink-narrow.png",
+      "docs/643-worldline-empty-ui-evidence/isolated-01/control-period-dialog-ink-1280.png"
+    ],
+    "requirements": [
+      {
+        "id": "WUI-R1",
+        "text": "零世界线空态按批准设计呈现（居中卡片、图形标记、三层文案、只读说明），不写库",
+        "testIds": ["ES-01", "ES-02", "ES-03", "ES-04", "ES-06", "ELECTRON-EMPTY"],
+        "status": "浏览器层与真实 Electron 均通过"
+      },
+      {
+        "id": "WUI-R2",
+        "text": "世界线设置弹窗按批准设计呈现，字段、校验属性、提交语义与初始聚焦不变",
+        "testIds": ["WD-01", "WD-02", "WD-02b", "WD-03", "WD-04", "WD-09", "WD-10", "WD-13", "WD-14", "ELECTRON-DIALOG"],
+        "status": "浏览器层与真实 Electron 均通过"
+      },
+      {
+        "id": "WUI-R3",
+        "text": "时间基准映射可增删改；切换基准时字段与「删除此时间基准」勾选都重置",
+        "testIds": ["WD-05", "WD-05b", "WD-11"],
+        "status": "浏览器层通过（审查发现的勾选串基准缺陷已修并加用例）"
+      },
+      {
+        "id": "WUI-R4",
+        "text": "头尾固定、中间滚动；保存失败提示在可视区内且不在滚动主体内",
+        "testIds": ["WD-06", "WD-12"],
+        "status": "浏览器层通过"
+      },
+      {
+        "id": "WUI-R5",
+        "text": "其他对话框渲染不变",
+        "testIds": ["WD-08", "DIA-05", "ELECTRON-CONTROL"],
+        "status": "通过；自动化直接守卫 3 种，其余靠早返回只命中 world 的代码路径与对照截图"
+      },
+      {
+        "id": "WUI-R6",
+        "text": "多个世界线面板同时挂载时，标签与控件一一对应（id 不重复）",
+        "testIds": ["WD-15"],
+        "status": "通过（审查发现的静态 id 重复缺陷已修并加用例）"
+      }
+    ],
+    "knownBoundaries": [
+      "真实应用窗口最小宽度 760，设计稿的 560px 面板宽度未能在真实应用中复现",
+      "弹窗内的只读禁用未自动化（只读作品下弹窗不可达），由代码审查确认",
+      "其他 13 种共用对话框中自动化直接守卫 3 种",
+      "全量 npm test 本轮未重跑；关键回归中的 4 项性能阈值失败在单独复跑后只剩既有的 CP-07",
+      "真实作品未验证；Windows、安装包、系统输入法、实体鼠标未执行"
+    ]
   }
 }

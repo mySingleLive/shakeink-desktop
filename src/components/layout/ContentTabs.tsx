@@ -5,6 +5,7 @@ import { useNovelList } from "@/lib/novel-list"
 import { ChevronDown, Maximize2, Minimize2, PanelLeft, PanelRight, X } from "lucide-react"
 
 import { renderTabContent } from "@/components/content/registry"
+import { PanelErrorBoundary } from "./PanelErrorBoundary"
 import { StagedInterceptionBootstrap, StagedSaveSurface } from "@/components/content/StagedSaveSurface"
 import { StorySources, StoryActivityBanner, StoryLivePreview } from "@/components/content/StoryWorkflowPanel"
 import { cn } from "@/lib/utils"
@@ -24,7 +25,10 @@ import { useContentDrawerInteraction } from "@/lib/desktop/content-drawer-contex
 const TabPanelHost = memo(function TabPanelHost({ tab, prefix, active }: { tab: Tab; prefix: string; active: boolean }) {
   return (
     <div id={`${prefix}-panel-${tab.id}`} role="tabpanel" aria-labelledby={`${prefix}-tab-${tab.id}`} hidden={!active} className="h-full">
-      <StagedSaveSurface tab={tab}>{renderTabContent(tab)}</StagedSaveSurface>
+      {/* docs/639: a panel render error stays inside this tab; the boundary sits outside the staged layer. */}
+      <PanelErrorBoundary tabId={tab.id}>
+        <StagedSaveSurface tab={tab}>{renderTabContent(tab)}</StagedSaveSurface>
+      </PanelErrorBoundary>
     </div>
   )
 })

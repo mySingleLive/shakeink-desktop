@@ -1,5 +1,13 @@
 # UI 批准与实施边界
 
+<!-- USER-2026-12-14-WORLDLINE-EMPTY BEGIN -->
+> **2026-12-14 用户确认（ask_user）：修复「作品尚未生成世界线时点击进入世界线导致整个应用界面崩溃」。** 确认配置：① 零世界线时世界线面板显示**新增的空态引导**（「还没有世界线」+ 创建第一条世界线的入口），属于界面变更；② 修复范围 = **根因 + 错误边界**（面板级 + 顶层兜底），不含关闭链路加固与时间锚点成环的显式修复；③ 验证阶段可终止当前运行中的应用实例并重新构建，做真实 Electron 验证。依据 `docs/638-worldline-empty-freeze-research.md`；方案 `docs/639-worldline-empty-freeze-plan.md`（独立审核 `docs/639-worldline-empty-freeze-plan-review.md`），用例 `docs/639-worldline-empty-freeze-test-cases.md`（独立审核 `docs/639-worldline-empty-freeze-test-cases-review.md`）。本条不代表实现或验收已完成。
+<!-- USER-2026-12-14-WORLDLINE-EMPTY END -->
+
+<!-- USER-2026-12-14-WORLDLINE-EMPTY-UI BEGIN -->
+> **2026-12-14 用户「UI设计稿通过，继续」：批准世界线空态引导与「世界线设置」弹窗的美化设计（docs/643）。** 设计稿 `design/worldline-empty-state/index.html`（v2；审核控制条与设计说明不进入产品）。批准配置：① 空态改为居中卡片（最大 520px）+ 时间线图形标记 + 三层文案（标题「还没有世界线」、说明「世界线记录客观发生的历史。事件、时期与角色变化都挂在这条线上。」、主按钮「＋ 创建第一条世界线」）+ 小字「创建后可设置历法、参考零点与时间基准。」；② 只读作品按钮禁用并显示「当前作品为只读，无法新建世界线。」；③ 弹窗字段与现有「世界线设置」完全一致（标题、关闭方式、提交语义不变），结构为标题+说明、基础/历法两组、可展开的时间基准映射、底部左危险操作右取消/确认，头尾固定中间滚动；④ 控件统一 32px 高、8px 圆角、细边，聚焦主色描边；⑤ 遮罩与阴影沿用产品现有变量。方案 `docs/643-worldline-empty-ui-plan.md`（独立审核 `docs/643-worldline-empty-ui-plan-review.md`），用例 `docs/643-worldline-empty-ui-test-cases.md`（独立审核 `docs/643-worldline-empty-ui-test-cases-review.md`）。本条不代表实现或验收已完成。
+<!-- USER-2026-12-14-WORLDLINE-EMPTY-UI END -->
+
 <!-- USER-2026-12-14-SELECTION-TOOLBAR-WIDTH BEGIN -->
 > **2026-12-14 用户指令（附截图）：Markdown 编辑器里框选文字弹出的工具栏，不得因编辑器过窄被挤压，必须始终维持固定宽度；编辑器宽度小于工具栏宽度时，工具栏作为弹出浮层超出编辑器左侧或右侧；若某一侧已是 App 应用边界之外，则向另一侧仍在 App 界面内的一侧突出，使工具栏宽度始终恒定。** 同轮确认（ask_user）：① 覆盖全部选区工具栏——文本类双层卡片（格式 + AI）、作品正文单行工具栏、表格单元格文字卡片；② 「固定宽度」= 全部格式工具常显（不再折叠进「更多格式」），「输入修改要求」保持文字，宽度恒定。本条覆盖 docs/630 已批准的「窄编辑器折叠 / 紧凑」行为（同一要求以后者为准）。方案 `docs/641-selection-toolbar-fixed-width-plan.md`（独立审核 `docs/641-selection-toolbar-fixed-width-plan-review.md`），用例 `docs/641-selection-toolbar-fixed-width-test-cases.md`（独立审核 `docs/641-selection-toolbar-fixed-width-test-cases-review.md`）。已知限制：界面缩放 200% + 最小窗口时卡片比视口宽，左缘贴 App 左边界、右端超出视口不可点击（宽度恒定优先，不做 max-width）。本条不代表实现或验收已完成。
 <!-- USER-2026-12-14-SELECTION-TOOLBAR-WIDTH END -->

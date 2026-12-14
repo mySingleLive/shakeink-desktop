@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="zh-CN" class="ink">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>玄印 · 世界线空态引导与创建弹窗设计审核</title>
+<style>
+/* 主题变量逐项取自 src/app/globals.css 与 src/app/desktop.css（.paper 宣纸 / .ink 玄墨），本稿未新增产品变量。 */
+.paper{--background:#f4edda;--foreground:#2b251b;--card:#faf5e8;--popover:#fcf8ee;--primary:#b03524;--primary-hover:#97301f;--primary-foreground:#faf3e3;--muted:#eae1c8;--muted-foreground:#7d7157;--border:#d8cba6;--input:#cfc29b;--destructive:#9b2c1f;--overlay:rgba(0,0,0,.10);--dialog-shadow:0 12px 32px rgba(96,74,38,.14),0 2px 8px rgba(96,74,38,.08)}
+.ink{--background:#0d0b0a;--foreground:#ece7e1;--card:#141110;--popover:#171312;--primary:#e07a5f;--primary-hover:#e99c87;--primary-foreground:#1d110b;--muted:#181413;--muted-foreground:#9a918a;--border:rgba(255,248,240,.09);--input:rgba(255,248,240,.13);--destructive:#e5534b;--overlay:rgba(0,0,0,.10);--dialog-shadow:0 12px 32px rgba(0,0,0,.28),0 2px 8px rgba(0,0,0,.18)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--background);color:var(--foreground);font:13px/1.5 -apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+
+/* ---------- 审核控制条：仅设计审核用，不属于产品 ---------- */
+.review{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-height:48px;padding:8px 18px;background:#161616;color:#b9b9b9;font-size:12px;border-bottom:1px solid #2a2a2a}
+.review .title{display:inline-flex;align-items:center;gap:8px;color:#fff;font-weight:600}
+.review .title .ver{color:#8a8a8a;font-weight:400}
+.review .grp{display:inline-flex;align-items:center;gap:6px}
+.review .grp b{color:#e6e6e6;font-weight:500}
+.review .seg{display:inline-flex;border:1px solid #3a3a3a;border-radius:7px;overflow:hidden}
+.review .seg button{padding:3px 11px;background:none;border:0;color:#b9b9b9;font:inherit;cursor:pointer}
+.review .seg button[aria-pressed=true]{background:#fff;color:#111}
+.review .note{margin-left:auto;color:#7d7d7d}
+
+/* ---------- 舞台与面板 ---------- */
+.stage{height:calc(100% - 49px);padding:22px;display:flex;justify-content:center}
+.panel{position:relative;width:var(--panel-width,1280px);max-width:100%;height:100%;display:flex;flex-direction:column;background:var(--background);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.panel-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 24px 14px}
+.panel-header h2{margin:0;font-size:18px;font-weight:500}
+.panel-header .right{display:flex;align-items:center;gap:10px}
+.badge{padding:1px 8px;border-radius:999px;font-size:11px;color:var(--muted-foreground);background:var(--muted);border:1px solid var(--border)}
+.ghost{height:28px;padding:0 10px;border-radius:7px;border:1px solid transparent;background:none;color:var(--muted-foreground);font:inherit;font-size:12px}
+.ghost[disabled]{opacity:.45}
+.panel-body{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:24px}
+
+/* ---------- 空态引导 ---------- */
+.empty-card{width:min(520px,100%);padding:36px 32px 30px;text-align:center;background:var(--card);border:1px solid var(--border);border-radius:12px}
+.glyph{width:56px;height:56px;margin:0 auto;border-radius:16px;display:grid;place-items:center;background:var(--muted);border:1px solid var(--border);color:var(--muted-foreground)}
+.empty-title{margin:18px 0 8px;font-size:20px;font-weight:600;letter-spacing:.01em;text-wrap:balance}
+.empty-text{margin:0 auto;max-width:380px;font-size:13px;line-height:1.7;color:var(--muted-foreground);text-wrap:balance}
+.empty-action{margin-top:22px;height:34px;padding:0 18px;border:0;border-radius:8px;background:var(--primary);color:var(--primary-foreground);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+.empty-action:hover{background:var(--primary-hover)}
+.empty-action[disabled]{opacity:.5;cursor:default}
+.empty-note{margin:14px 0 0;font-size:12px;color:var(--muted-foreground)}
+.empty-readonly{display:none;margin:10px 0 0;font-size:12px;color:var(--muted-foreground)}
+.panel[data-readonly=true] .empty-readonly{display:block}
+
+/* ---------- 世界线设置弹窗（本稿新增的设计对象） ---------- */
+.overlay{position:absolute;inset:0;z-index:20;display:grid;place-items:center;padding:24px;background:var(--overlay)}
+.overlay[hidden]{display:none}
+.dialog{width:min(560px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:var(--dialog-shadow)}
+.dialog-head{padding:22px 24px 0}
+.dialog-head h3{margin:0;font-size:17px;font-weight:600}
+.dialog-head p{margin:4px 0 0;font-size:12px;color:var(--muted-foreground)}
+.dialog-body{flex:1;min-height:0;overflow:auto;display:grid;gap:18px;padding:16px 24px 18px}
+.dialog-body .group:first-child{border-top:0;padding-top:0}
+.group{display:grid;gap:12px;padding-top:14px;border-top:1px solid var(--border)}
+.group h4{margin:0;font-size:12px;font-weight:500;letter-spacing:.04em;color:var(--muted-foreground)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.field{display:grid;gap:6px;min-width:0}
+.field > span{font-size:12px;color:var(--muted-foreground)}
+.field input,.field select{width:100%;height:32px;padding:0 10px;border:1px solid var(--input);border-radius:8px;background:transparent;color:var(--foreground);font:inherit;font-size:13px;outline:none}
+.field input::placeholder{color:color-mix(in srgb,var(--muted-foreground) 70%,transparent)}
+.field input:focus,.field select:focus{border-color:var(--primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 22%,transparent)}
+.bases{border:1px solid var(--border);border-radius:10px;padding:0 14px}
+.bases summary{display:flex;align-items:center;gap:8px;height:40px;cursor:pointer;font-size:13px;list-style:none}
+.bases summary::-webkit-details-marker{display:none}
+.bases summary::before{content:"";width:6px;height:6px;border-right:1.5px solid var(--muted-foreground);border-bottom:1.5px solid var(--muted-foreground);transform:rotate(-45deg);transition:transform .15s}
+.bases[open] summary::before{transform:rotate(45deg)}
+.bases .hint{margin:0 0 12px;font-size:12px;color:var(--muted-foreground)}
+.bases .body{display:grid;gap:12px;padding-bottom:14px}
+.dialog-foot{display:flex;align-items:center;gap:8px;padding:14px 24px 18px;border-top:1px solid var(--border);background:var(--card)}
+.dialog-foot .spacer{flex:1}
+.btn-primary{height:32px;padding:0 16px;border:0;border-radius:8px;background:var(--primary);color:var(--primary-foreground);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+.btn-primary:hover{background:var(--primary-hover)}
+.btn-primary[disabled]{opacity:.5;cursor:default}
+.btn-outline{height:32px;padding:0 16px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--foreground);font:inherit;font-size:13px;cursor:pointer}
+.btn-danger{height:32px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--destructive);font:inherit;font-size:12px;cursor:pointer}
+.dialog[data-scenario=new] .btn-danger{display:none}
+.dialog[data-scenario=new] .only-edit{display:none}
+.dialog[data-scenario=edit] .only-new{display:none}
+.check{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted-foreground)}
+.check input{width:14px;height:14px;margin:0;accent-color:var(--primary)}
+
+/* ---------- 设计说明：仅设计审核用 ---------- */
+.notes{margin:0;padding:14px 18px 18px;background:#161616;color:#a9a9a9;font-size:12px;line-height:1.7;border-top:1px solid #2a2a2a}
+.notes summary{cursor:pointer;color:#e6e6e6}
+.notes ul{margin:8px 0 0;padding-left:18px}
+</style>
+</head>
+<body>
+
+<header class="review" aria-label="设计审核工具，不属于产品">
+  <span class="title">世界线空态引导与创建弹窗 <span class="ver">设计稿 v2</span></span>
+  <span class="grp"><b>主题</b>
+    <span class="seg" data-group="theme">
+      <button type="button" data-theme="paper" aria-pressed="false">宣纸</button>
+      <button type="button" data-theme="ink" aria-pressed="true">玄墨</button>
+    </span>
+  </span>
+  <span class="grp"><b>状态</b>
+    <span class="seg" data-group="state">
+      <button type="button" data-state="editable" aria-pressed="true">可编辑</button>
+      <button type="button" data-state="readonly" aria-pressed="false">只读</button>
+    </span>
+  </span>
+  <span class="grp"><b>面板宽度</b>
+    <span class="seg" data-group="width">
+      <button type="button" data-width="1280" aria-pressed="true">宽</button>
+      <button type="button" data-width="900" aria-pressed="false">中</button>
+      <button type="button" data-width="560" aria-pressed="false">窄</button>
+    </span>
+  </span>
+  <span class="grp"><b>弹窗</b>
+    <span class="seg" data-group="dialog">
+      <button type="button" data-dialog="closed" aria-pressed="false">关</button>
+      <button type="button" data-dialog="open" aria-pressed="true">开</button>
+    </span>
+  </span>
+  <span class="grp"><b>场景</b>
+    <span class="seg" data-group="scenario">
+      <button type="button" data-scenario="new" aria-pressed="true">新建</button>
+      <button type="button" data-scenario="edit" aria-pressed="false">编辑</button>
+    </span>
+  </span>
+  <span class="grp"><b>时间基准</b>
+    <span class="seg" data-group="bases">
+      <button type="button" data-bases="collapsed" aria-pressed="true">收起</button>
+      <button type="button" data-bases="expanded" aria-pressed="false">展开</button>
+    </span>
+  </span>
+  <span class="note">审核控制条与本说明不属于产品</span>
+</header>
+
+<main class="stage">
+  <section class="panel" id="panel" data-readonly="false" aria-label="世界线面板预览">
+    <header class="panel-header">
+      <h2>世界线</h2>
+      <div class="right">
+        <span class="badge">v1</span>
+        <button class="ghost" type="button" disabled>撤销上次规划修改</button>
+      </div>
+    </header>
+
+    <div class="panel-body">
+      <section class="empty-card" aria-label="还没有世界线">
+        <div class="glyph" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M3 12h18"/>
+            <circle cx="7" cy="12" r="2.2" fill="currentColor" stroke="none"/>
+            <circle cx="13" cy="12" r="2.2" fill="currentColor" stroke="none"/>
+            <circle cx="19" cy="12" r="2.8" fill="var(--primary)" stroke="none"/>
+          </svg>
+        </div>
+        <h3 class="empty-title">还没有世界线</h3>
+        <p class="empty-text">世界线记录客观发生的历史。事件、时期与角色变化都挂在这条线上。</p>
+        <button class="empty-action" type="button" id="create">＋ 创建第一条世界线</button>
+        <p class="empty-note">创建后可设置历法、参考零点与时间基准。</p>
+        <p class="empty-readonly">当前作品为只读，无法新建世界线。</p>
+      </section>
+    </div>
+
+    <div class="overlay" id="overlay">
+      <form class="dialog" id="dialog" role="dialog" aria-modal="true" aria-label="世界线设置" data-scenario="new">
+        <header class="dialog-head">
+          <h3>世界线设置</h3>
+          <p class="only-new">名称与历法决定这条世界线上的时间怎么显示。</p>
+        </header>
+
+        <div class="dialog-body">
+        <section class="group">
+          <h4>基础</h4>
+          <label class="field">
+            <span>名称</span>
+            <input type="text" id="name" placeholder="世界线名称" value="">
+          </label>
+        </section>
+
+        <section class="group">
+          <h4>历法</h4>
+          <div class="grid2">
+            <label class="field">
+              <span>历法类型</span>
+              <select>
+                <option value="fixed">固定单位换算</option>
+                <option value="gregorian">公历（零点填写 ISO 日期）</option>
+                <option value="years">仅定义年</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>参考零点</span>
+              <input type="text" value="故事开始">
+            </label>
+          </div>
+          <div class="grid3">
+            <label class="field">
+              <span>一天的小时数</span>
+              <input type="number" min="1" value="24">
+            </label>
+            <label class="field">
+              <span>一月天数</span>
+              <input type="number" min="1" placeholder="留空未知">
+            </label>
+            <label class="field">
+              <span>一年月数</span>
+              <input type="number" min="1" placeholder="留空未知">
+            </label>
+          </div>
+        </section>
+
+        <details class="bases" id="bases">
+          <summary>添加或修改时间基准映射</summary>
+          <p class="hint">只改变刻度显示，不移动事件。对应值留空即保留未知。</p>
+          <div class="body">
+            <label class="field">
+              <span>时间基准</span>
+              <select><option>新增基准</option></select>
+            </label>
+            <label class="check only-edit"><input type="checkbox"> 删除此时间基准</label>
+            <div class="grid2">
+              <label class="field">
+                <span>参考点</span>
+                <select><option>本世界零点</option></select>
+              </label>
+              <label class="field">
+                <span>事件参考边界</span>
+                <select><option>开始</option><option>结束</option></select>
+              </label>
+            </div>
+            <div class="grid2">
+              <label class="field">
+                <span>基准名称</span>
+                <input type="text" placeholder="公元 / 大乾 / 星际 / 事件参考">
+              </label>
+              <label class="field">
+                <span>历法</span>
+                <select><option>相对小时</option><option>公历</option><option>年</option></select>
+              </label>
+            </div>
+            <div class="grid2">
+              <label class="field">
+                <span>显示零点</span>
+                <input type="text" placeholder="公历示例：2000-01-01T00:00:00Z">
+              </label>
+              <label class="field">
+                <span>参考点对应值（留空未知）</span>
+                <input type="number" step="any" placeholder="留空未知">
+              </label>
+            </div>
+            <label class="field">
+              <span>本线一单位对应多少显示单位</span>
+              <input type="number" step="any" min="0.000001" value="1">
+            </label>
+          </div>
+        </details>
+        </div>
+
+        <footer class="dialog-foot">
+          <button class="btn-danger" type="button">删除（有引用时先解除，可撤销）</button>
+          <span class="spacer"></span>
+          <button class="btn-outline" type="button" id="cancel">取消</button>
+          <button class="btn-primary" type="submit" id="confirm">确认</button>
+        </footer>
+      </form>
+    </div>
+  </section>
+</main>
+
+<details class="notes">
+  <summary>设计说明</summary>
+  <ul>
+    <li>空态：去掉横贯整幅面板的虚线大框，改为居中卡片（最大 520px）；顶部加时间线图形标记；文案三层（标题、说明、主按钮），按钮下一行说明创建后能设置什么。</li>
+    <li>弹窗：字段与现有「世界线设置」完全一致，没有新增或删除任何字段（含「时间基准」下拉与编辑时的「删除此时间基准」勾选）；标题仍是「世界线设置」，关闭方式仍是「取消」与 Esc。</li>
+    <li>弹窗结构：标题 + 一句说明；「基础」（名称）、「历法」（历法类型、参考零点、一天的小时数、一月天数、一年月数）两组，组间用细线分隔；「时间基准映射」收成可展开的次级面板，默认收起。</li>
+    <li>控件统一为 32px 高、8px 圆角、细边；聚焦时用主色描边加一圈柔光；标签在控件上方、12px 次要文字。</li>
+    <li>「一月天数」「一年月数」用占位文字「留空未知」，与现有字段含义一致。</li>
+    <li>底部：左下是危险操作（仅编辑已有世界线时出现），右下是「取消」与主色「确认」。</li>
+    <li>遮罩与阴影直接使用产品现有变量（--desktop-dialog-overlay / --desktop-dialog-shadow），玄墨主题只保留产品已有的那层投影。</li>
+    <li>只读作品：空态按钮禁用；弹窗若打开，确认按钮禁用。</li>
+  </ul>
+</details>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var panel = document.getElementById('panel');
+  var overlay = document.getElementById('overlay');
+  var dialog = document.getElementById('dialog');
+  var create = document.getElementById('create');
+  var confirmButton = document.getElementById('confirm');
+  var nameInput = document.getElementById('name');
+  var bases = document.getElementById('bases');
+  var readonly = false;
+
+  function press(group, value) {
+    var buttons = document.querySelectorAll('[data-group="' + group + '"] button');
+    for (var i = 0; i < buttons.length; i++) {
+      var match = buttons[i].getAttribute('data-' + group) === value;
+      buttons[i].setAttribute('aria-pressed', match ? 'true' : 'false');
+    }
+  }
+
+  function setDialog(open) {
+    overlay.hidden = !open;
+    press('dialog', open ? 'open' : 'closed');
+  }
+
+  function setScenario(scenario) {
+    dialog.setAttribute('data-scenario', scenario);
+    nameInput.value = scenario === 'edit' ? '主世界线' : '';
+    press('scenario', scenario);
+  }
+
+  function setBases(expanded) {
+    bases.open = expanded;
+    press('bases', expanded ? 'expanded' : 'collapsed');
+  }
+
+  function setReadonly(value) {
+    readonly = value;
+    panel.setAttribute('data-readonly', value ? 'true' : 'false');
+    create.disabled = value;
+    confirmButton.disabled = value;
+    press('state', value ? 'readonly' : 'editable');
+  }
+
+  document.querySelector('[data-group="theme"]').addEventListener('click', function (event) {
+    var theme = event.target.getAttribute && event.target.getAttribute('data-theme');
+    if (!theme) return;
+    root.className = theme;
+    press('theme', theme);
+  });
+
+  document.querySelector('[data-group="state"]').addEventListener('click', function (event) {
+    var state = event.target.getAttribute && event.target.getAttribute('data-state');
+    if (state) setReadonly(state === 'readonly');
+  });
+
+  document.querySelector('[data-group="width"]').addEventListener('click', function (event) {
+    var width = event.target.getAttribute && event.target.getAttribute('data-width');
+    if (!width) return;
+    panel.style.setProperty('--panel-width', width + 'px');
+    press('width', width);
+  });
+
+  document.querySelector('[data-group="dialog"]').addEventListener('click', function (event) {
+    var value = event.target.getAttribute && event.target.getAttribute('data-dialog');
+    if (value) setDialog(value === 'open');
+  });
+
+  document.querySelector('[data-group="scenario"]').addEventListener('click', function (event) {
+    var value = event.target.getAttribute && event.target.getAttribute('data-scenario');
+    if (value) setScenario(value);
+  });
+
+  document.querySelector('[data-group="bases"]').addEventListener('click', function (event) {
+    var value = event.target.getAttribute && event.target.getAttribute('data-bases');
+    if (value) setBases(value === 'expanded');
+  });
+
+  create.addEventListener('click', function () {
+    if (!readonly) setDialog(true);
+  });
+
+  document.getElementById('cancel').addEventListener('click', function () { setDialog(false); });
+
+  dialog.addEventListener('submit', function (event) {
+    event.preventDefault();
+    setDialog(false);
+  });
+
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && !overlay.hidden) setDialog(false);
+  });
+})();
+</script>
+</body>
+</html>

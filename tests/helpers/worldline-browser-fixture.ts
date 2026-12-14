@@ -31,6 +31,7 @@ import {useChatStore} from './src/stores/chat';
 import {useTabsStore,buildTabId} from './src/stores/tabs';
 import {DesktopCommandController} from './src/components/desktop/DesktopCommandController';
 import {useDesktopStore} from './src/stores/desktop';import {defaultState} from './desktop/core/settings';
+import {desktopCommandTargets} from './src/lib/desktop/command-runtime';
 globalThis.renders={};globalThis.__renderProbe=(id)=>{globalThis.renders[id]=(globalThis.renders[id]??0)+1};
 const onRender=(id)=>{globalThis.renders[id]=(globalThis.renders[id]??0)+1};
 globalThis.mountWorldline=(view,mount={})=>{
@@ -44,7 +45,7 @@ globalThis.mountWorldline=(view,mount={})=>{
  // has its own row, as a work created on the server does.
  const snapshots=new Map();
  if(!state.history.some(h=>h.version===state.version)){state={...state,history:[{id:'h'+state.version,version:state.version,reason:'初始'},...state.history]};snapshots.set('h'+state.version,state.data)}
- globalThis.posts=[];
+ globalThis.posts=[];globalThis.desktopCommandTargets=desktopCommandTargets;
  // docs/599 §15.5: holdNext() parks the next POST until release(); externalEdit(ops) is a change from elsewhere (AI).
  let held=null;
  globalThis.holdNext=()=>{let release;const gate=new Promise(r=>{release=r});held=gate;return release};
