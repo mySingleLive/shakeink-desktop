@@ -18,16 +18,18 @@ const bundle=build({stdin:{loader:'tsx',resolveDir:process.cwd(),contents:`
 import React from 'react';import {createRoot} from 'react-dom/client';import {flushSync} from 'react-dom';
 import {RootRelocationScreen} from './src/components/desktop/RootRelocationScreen';
 globalThis.mountRelocation=(initial,options={})=>{
- const listeners=new Set(),past=[],calls=[],commands=[],pending=new Map();let resolveState;
+ const listeners=new Set(),past=[],calls=[],commands=[],menuActions=[],pending=new Map();let resolveState;
  const first=new Promise(resolve=>resolveState=resolve);
  window.desktop={command:()=>{throw Error('workbench bridge forbidden')}};
  if(options.missing)delete window.desktopRootRelocation;else window.desktopRootRelocation={
  subscribe:listener=>{calls.push('subscribe');listeners.add(listener);past.push(listener);if(options.event)listener(options.event);return()=>{calls.push('unsubscribe');listeners.delete(listener)}},
  state:()=>{calls.push('state');return options.hold?first:Promise.resolve(initial)},
  command:command=>{commands.push(command);return new Promise((yes,no)=>pending.set(command,{yes,no}))},
+ menuAction:action=>{menuActions.push(action);return Promise.resolve()},
+ prompts:()=>Promise.resolve([]),replyPrompt:()=>Promise.resolve(true),subscribePrompts:()=>()=>{},
  };
  const root=createRoot(document.getElementById('app'));flushSync(()=>root.render(React.createElement(RootRelocationScreen)));
- return{calls,commands,emit:state=>flushSync(()=>listeners.forEach(listener=>listener(state))),late:state=>flushSync(()=>past.forEach(listener=>listener(state))),
+ return{calls,commands,menuActions,emit:state=>flushSync(()=>listeners.forEach(listener=>listener(state))),late:state=>flushSync(()=>past.forEach(listener=>listener(state))),
  resolveState,resolve:command=>pending.get(command).yes(),reject:command=>pending.get(command).no(Error('private Key /Users/private/root')),
  unmount:()=>flushSync(()=>root.unmount())};
 };`},bundle:true,platform:'browser',format:'iife',write:false,tsconfig:'tsconfig.json',plugins:process.env.ROOT_RELOCATION_MENU_BASELINE?[{name:'menu-baseline',setup(api){api.onLoad({filter:/RootRelocationScreen\.tsx$/},async()=>({contents:await readFile('docs/evidence/implementation-33/root-relocation-screen-before-menu.tsx.txt','utf8'),loader:'tsx',resolveDir:resolve('src/components/desktop')}))}}]:[]}).then(result=>result.outputFiles[0].text)
@@ -93,8 +95,38 @@ test('RU33-10 postcommit uncertainty is diagnosis plus the reset exit, cannot gu
  await mount(page,{...initial,phase:'blocked',notice:'write-unconfirmed',canChoose:false,canCancel:false,canRestart:false,canReset:true,defaultPath:'/旧目录/默认数据'})
  await page.getByText('目录记录的持久化尚未确认，请保留所有文件并退出后重新检查。',{exact:true}).waitFor();assert.equal(await page.getByRole('button').count(),2);await page.getByRole('button',{name:'重置配置数据',exact:true}).waitFor();await page.getByRole('button',{name:'退出应用',exact:true}).waitFor()
 }))
-test('RU33-11 Windows menu icon precedes system controls and sends only a single fixed menu action',async()=>scenario(async page=>{
- await mount(page,{...initial,platform:'win32'});const button=page.getByRole('button',{name:'应用菜单',exact:true});await button.waitFor();assert.equal(await button.evaluate(el=>getComputedStyle(el).getPropertyValue('-webkit-app-region')),'no-drag');await page.evaluate(()=>{const button=document.querySelector<HTMLButtonElement>('[data-relocation-command="menu"]')!;button.click();button.click()});assert.deepEqual(await page.evaluate(()=>(window as any).f.commands),['menu']);assert.equal(await button.isDisabled(),true);await page.evaluate(()=>(window as any).f.resolve('menu'));assert.equal(await button.isDisabled(),false);await emit(page,{revision:2,platform:'darwin'});assert.equal(await page.getByRole('button',{name:'应用菜单',exact:true}).count(),0)
+test('RU33-11 Windows menu icon opens the self-drawn fixed menu, sends no menu command and routes whitelisted actions',async()=>scenario(async page=>{
+ await mount(page,{...initial,platform:'win32'});const button=page.getByRole('button',{name:'应用菜单',exact:true});await button.waitFor()
+ assert.equal(await button.evaluate(el=>getComputedStyle(el).getPropertyValue('-webkit-app-region')),'no-drag')
+ assert.equal(await button.getAttribute('data-desktop-menu-button'),'true')
+ await button.click()
+ assert.deepEqual(await page.evaluate(()=>(window as any).f.commands),[])
+ const menu=page.getByRole('menu',{name:'应用菜单'});await menu.waitFor()
+ assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['文件','编辑','视图','窗口','帮助'])
+ // 编辑子菜单：撤销经白名单 menuAction，不发 command('menu')
+ await page.getByRole('menuitem',{name:'编辑',exact:true}).hover()
+ const undo=page.getByRole('menuitem',{name:'撤销',exact:true});await undo.waitFor();await undo.click()
+ assert.deepEqual(await page.evaluate(()=>(window as any).f.menuActions),['undo'])
+ assert.deepEqual(await page.evaluate(()=>(window as any).f.commands),[])
+ assert.equal(await page.locator('[data-menu-surface="true"]').count(),0)
+ // 禁用项保持禁用
+ await button.click();await page.getByRole('menuitem',{name:'文件',exact:true}).hover()
+ const newWork=page.getByRole('menuitem',{name:'新建作品',exact:true});await newWork.waitFor()
+ assert.equal(await newWork.getAttribute('data-disabled'),'');assert.equal(await newWork.getAttribute('aria-disabled'),'true')
+ await page.keyboard.press('Escape')
+ assert.equal(await page.locator('[data-menu-surface="true"]').count(),1)
+ await page.keyboard.press('Escape')
+ assert.equal(await page.locator('[data-menu-surface="true"]').count(),0)
+ // 帮助子菜单：关于经白名单 menuAction；帮助文档禁用
+ await button.click();await page.getByRole('menuitem',{name:'帮助',exact:true}).hover()
+ const about=page.getByRole('menuitem',{name:'关于玄印写作',exact:true});await about.waitFor();await about.click()
+ assert.deepEqual(await page.evaluate(()=>(window as any).f.menuActions),['undo','about'])
+ const docs=page.getByRole('menuitem',{name:'帮助文档',exact:true});assert.equal(await docs.count(),0)
+ await button.click();await page.getByRole('menuitem',{name:'帮助',exact:true}).hover()
+ await page.getByRole('menuitem',{name:'帮助文档',exact:true}).waitFor()
+ assert.equal(await page.getByRole('menuitem',{name:'帮助文档',exact:true}).getAttribute('aria-disabled'),'true')
+ await page.keyboard.press('Escape')
+ await emit(page,{revision:2,platform:'darwin'});assert.equal(await page.getByRole('button',{name:'应用菜单',exact:true}).count(),0)
 }))
 
 const blockedRecovery:RootRelocationState={...initial,revision:2,phase:'blocked',notice:'pointer-invalid',sourcePath:null,canChoose:false,canCancel:false,canRestart:false,canReset:true,defaultPath:'C:\Users\作者\.shakeink'}

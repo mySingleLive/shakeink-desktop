@@ -5,6 +5,7 @@ import { expect } from "@playwright/test"
 import { launch, revealTimelineCard, withWorldline, type WorldlineView } from "../helpers/worldline-browser-fixture"
 import { f60 } from "../helpers/worldline-f60"
 import { f885 } from "../helpers/worldline-f885"
+import { chooseSelectField } from "../helpers/select-field"
 
 /* docs/584: infinite timeline canvas (IC-10 … IC-17), left-click selection and box selection, the expand button and
  * batch time / delete / quote (IC-20 … IC-26). Synthetic data only. */
@@ -226,9 +227,9 @@ test("IC-17: y is remembered per world", () => withWorldline(browser, twoWorlds(
   await middleDrag(page, p.x, p.y, 0, 400, 6)
   const y1 = await viewY(page)
   assert.ok(Math.abs(y1 - y0 - 400) <= 2, `dragged y ${y0} → ${y1}`)
-  await page.getByRole("combobox", { name: "当前世界线" }).selectOption({ label: "第二世界线" })
+  await chooseSelectField(page, page.getByRole("combobox", { name: "当前世界线" }), "第二世界线")
   await expect(card(page, "第二世界线的起点")).toHaveCount(1)
-  await page.getByRole("combobox", { name: "当前世界线" }).selectOption({ label: "主世界线" })
+  await chooseSelectField(page, page.getByRole("combobox", { name: "当前世界线" }), "主世界线")
   await expect.poll(() => viewY(page)).toBe(y1)
 }))
 
@@ -399,8 +400,8 @@ test("IC-25: the menu quotes the selection to chat in time order", () => withWor
   await card(page, "王立大学建校").locator("h3").click()
   await card(page, "七王盟约签订").locator("h3").click({ modifiers: ["Meta"] })
   const c = card(page, "七王盟约签订")
-  await c.locator("summary").click()
-  await c.getByRole("button", { name: "引用所选 2 个事件到对话" }).click()
+  await c.locator("[data-card-menu]").click()
+  await page.getByRole("menuitem", { name: "引用所选 2 个事件到对话" }).click()
   const draft = await page.evaluate(() => (globalThis as any).chatDraft?.() as string)
   const lines = draft.split("\n").filter(Boolean)
   assert.equal(lines.length, 2)
@@ -414,11 +415,11 @@ test("IC-26: deleting a selected event and switching worlds clean the selection"
   await card(page, "钟楼守夜人在雾夜失踪").locator("h3").click({ modifiers: ["Meta"] })
   await expect(page.locator("[data-selection-count]")).toHaveText("已选 3 个事件")
   const c = card(page, "七王盟约签订")
-  await c.locator("summary").click()
-  await c.getByRole("button", { name: "删除", exact: true }).click()
+  await c.locator("[data-card-menu]").click()
+  await page.getByRole("menuitem", { name: "删除", exact: true }).click()
   await page.getByRole("dialog", { name: "删除事件" }).getByRole("button", { name: "确认" }).click()
   await expect(page.locator("[data-selection-count]")).toHaveText("已选 2 个事件")
-  await page.getByRole("combobox", { name: "当前世界线" }).selectOption({ label: "第二世界线" })
+  await chooseSelectField(page, page.getByRole("combobox", { name: "当前世界线" }), "第二世界线")
   await expect(page.locator("[data-selection-count]")).toHaveCount(0)
 }))
 
@@ -433,7 +434,7 @@ function forked(): WorldlineView {
   }
 }
 test("IC-27: a selection holding frozen prehistory cannot be batch deleted (key and menu)", () => withWorldline(browser, forked(), async page => {
-  await page.getByRole("combobox", { name: "当前世界线" }).selectOption("fk")
+  await chooseSelectField(page, page.getByRole("combobox", { name: "当前世界线" }), "分支 · 分支")
   await openTimeline(page)
   await card(page, "旧城失火").locator("h3").click()
   await card(page, "分支后的事件").locator("h3").click({ modifiers: ["Meta"] })
@@ -442,7 +443,7 @@ test("IC-27: a selection holding frozen prehistory cannot be batch deleted (key 
   await expect(page.getByRole("dialog", { name: "删除事件" })).toHaveCount(0)
   await expect(page.getByText("所选事件中有冻结前史，不能删除")).toBeVisible()
   const c = card(page, "旧城失火")
-  await c.locator("summary").click()
-  await expect(c.getByRole("button", { name: "删除所选 2 个事件" })).toBeDisabled()
+  await c.locator("[data-card-menu]").click()
+  await expect(page.getByRole("menuitem", { name: "删除所选 2 个事件" })).toBeDisabled()
   assert.equal(await posts(page), 0)
 }, { controller: true }))

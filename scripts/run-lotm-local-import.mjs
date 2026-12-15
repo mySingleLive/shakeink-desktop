@@ -1,6 +1,7 @@
 import {_electron as electron} from 'playwright'
 import {expect} from '@playwright/test'
 import assert from 'node:assert/strict'
+import { chooseSelectField } from '../tests/helpers/select-field.ts'
 import {createHash} from 'node:crypto'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
@@ -71,7 +72,7 @@ try{
  await screenshot('source')
  await page.getByRole('button',{name:/^核对(?:原文| .+)$/}).click()
  if(view.files[0].requiresEncodingConfirmation){
-  await page.getByLabel('文本编码',{exact:true}).selectOption('gb18030')
+  await chooseSelectField(page, page.getByLabel('文本编码',{exact:true}), 'GB18030')
   const beforeEncoding=(await current()).view.revision;await page.getByRole('button',{name:'应用编码',exact:true}).click();await waitRevision(beforeEncoding)
  }
  const first=await page.evaluate(({id,fileId})=>window.desktop.novelImport({type:'read-source',id,fileId,offset:0,limit:32768}),{id:view.id,fileId:view.files[0].id})

@@ -266,8 +266,8 @@
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
       "status": "adapted-desktop-boundary",
-      "currentSha256": "bf0b974957b934c68380dd5b7e42841dd7947bfb38ab6e99899c4395983e6d29",
-      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): the 创作要求 editor opts into the Markdown live preview without selection AI (live={{}}); Enter still starts the task. docs/630 phase 3/8 (plan §4.6): Shift+Enter inside a live-preview table cell does nothing (cells take no line breaks); Enter in a cell still starts the task."
+      "currentSha256": "70399bc26201c47acf3701fb05ee3670175aef9036150379f25f1801d63865ee",
+      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): the 创作要求 editor opts into the Markdown live preview without selection AI (live={{}}); Enter still starts the task. docs/630 phase 3/8 (plan §4.6): Shift+Enter inside a live-preview table cell does nothing (cells take no line breaks); Enter in a cell still starts the task. docs/644（菜单统一）：原生 <select> 替换为 SelectField 后刷新 currentSha256；适配内容、状态与 docs/630 的 live 预览行为未变。"
     },
     {
       "source": "src/components/chat/SubAgentRow.tsx",
@@ -682,8 +682,8 @@
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
       "status": "adapted-desktop-boundary",
-      "currentSha256": "8528ca32cbaa084aaf1e0b46e7f0ee80603757a4134e0cfd0264f0d65fcfaa2a",
-      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): foreshadow content and note editors opt into the Markdown live preview (live.ai kinds foreshadow-content / foreshadow-note); drafts and saving unchanged."
+      "currentSha256": "6a16767806e3dd1444ac7c027bbd61bf7a4055dd1d0aed65b30a7c051588200f",
+      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): foreshadow content and note editors opt into the Markdown live preview (live.ai kinds foreshadow-content / foreshadow-note); drafts and saving unchanged. docs/644（菜单统一）：原生 <select> 替换为 SelectField 后刷新 currentSha256；适配内容、状态与 docs/630 的 live 预览行为未变。"
     },
     {
       "source": "src/components/content/ImageCropEditor.tsx",
@@ -1047,8 +1047,8 @@
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
       "status": "adapted-desktop-boundary",
-      "currentSha256": "b8657b40db056a8f93a9ef210dc852cc772b031d85dbd51def612445f79a1657",
-      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): the perspective intent editor opts into the Markdown live preview (live.ai kind planning-intent); saving unchanged. Code review M2 (real-environment fixes): the editor takes the 218 px height itself (className), so its processing panel shows below it instead of being clipped by the fixed-height wrapper. docs/641 (USER-2026-12-14-SELECTION-TOOLBAR-WIDTH): the selection toolbar of an editor inside the card is a body-level floating layer, so a press on it counts as a press inside the card being edited. docs/639 (USER-2026-12-14-WORLDLINE-EMPTY): every calendar reader uses one safe calendar, a work without any worldline shows the guided empty state instead of the toolbar and views, and worldline.search reports itself unavailable while there is no search box. docs/643 (USER-2026-12-14-WORLDLINE-EMPTY-UI): the empty state is the approved centred card and the worldline dialog has its own branch with unique label ids."
+      "currentSha256": "50041cd1cc294c255e9d359d45629dbbade9c1745326d30fda40505452910107",
+      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): the perspective intent editor opts into the Markdown live preview (live.ai kind planning-intent); saving unchanged. Code review M2 (real-environment fixes): the editor takes the 218 px height itself (className), so its processing panel shows below it instead of being clipped by the fixed-height wrapper. docs/641 (USER-2026-12-14-SELECTION-TOOLBAR-WIDTH): the selection toolbar of an editor inside the card is a body-level floating layer, so a press on it counts as a press inside the card being edited. docs/639 (USER-2026-12-14-WORLDLINE-EMPTY): every calendar reader uses one safe calendar, a work without any worldline shows the guided empty state instead of the toolbar and views, and worldline.search reports itself unavailable while there is no search box. docs/643 (USER-2026-12-14-WORLDLINE-EMPTY-UI): the empty state is the approved centred card and the worldline dialog has its own branch with unique label ids. docs/644（菜单统一）：原生 <select> 替换为 SelectField 后刷新 currentSha256；适配内容、状态与 docs/630 的 live 预览行为未变。 docs/644（P1 菜单统一）：本文件在 P1 分片中再次改动后刷新 currentSha256；docs/630 的 live 预览适配与状态未变。"
     },
     {
       "source": "src/components/content/planning/planning.module.css",
@@ -1058,8 +1058,8 @@
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
       "status": "adapted-desktop-boundary",
-      "currentSha256": "c66c92c768fa9d9f212d930cac746863a94996e2e17767c40a3cbc66bda40706",
-      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG) code review M2 (real-environment fixes): .proseEdit drops its fixed 220 px height and overflow: hidden (the perspective editor now has the height), so the live editor's processing panel below the editor is not clipped; border and radius unchanged. docs/639 (USER-2026-12-14-WORLDLINE-EMPTY): .workspace .emptyAction keeps the empty-state action on the primary colour over the generic `.workspace button` background. docs/643 (USER-2026-12-14-WORLDLINE-EMPTY-UI): the empty-state card and the worldline dialog classes."
+      "currentSha256": "e9b75134521be3def457758a738b9500dd2ea61c31e12ee6b5ad91d88524df9f",
+      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG) code review M2 (real-environment fixes): .proseEdit drops its fixed 220 px height and overflow: hidden (the perspective editor now has the height), so the live editor's processing panel below the editor is not clipped; border and radius unchanged. docs/639 (USER-2026-12-14-WORLDLINE-EMPTY): .workspace .emptyAction keeps the empty-state action on the primary colour over the generic `.workspace button` background. docs/643 (USER-2026-12-14-WORLDLINE-EMPTY-UI): the empty-state card and the worldline dialog classes. docs/644（菜单统一）：原生 <select> 替换为 SelectField 后刷新 currentSha256；适配内容、状态与 docs/630 的 live 预览行为未变。 docs/644（P1 菜单统一）：本文件在 P1 分片中再次改动后刷新 currentSha256；docs/630 的 live 预览适配与状态未变。"
     },
     {
       "source": "src/components/content/registry.tsx",

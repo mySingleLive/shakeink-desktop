@@ -163,9 +163,9 @@ test("WB-270c: ForeshadowPanel 内容（foreshadow-content）与备注（foresha
   assert.equal(content, "伏笔内容。甲"); assert.equal(note, "伏笔备注。乙")
 }))
 
-test("WB-270d: PlanningWorkspace 视角讲述意图（planning-intent），保存卡片请求体不变", () => scenario(built, { mount: mount("planning"), ready: "!!document.querySelector('summary[aria-label=\"卡片一更多操作\"]')" }, async ctx => {
-  await ctx.page.locator('summary[aria-label="卡片一更多操作"]').click()
-  await ctx.page.getByRole("button", { name: "编辑", exact: true }).click()
+test("WB-270d: PlanningWorkspace 视角讲述意图（planning-intent），保存卡片请求体不变", () => scenario(built, { mount: mount("planning"), ready: "!!document.querySelector('button[aria-label=\"卡片一更多操作\"]')" }, async ctx => {
+  await ctx.page.locator('button[aria-label="卡片一更多操作"]').click()
+  await ctx.page.getByRole("menuitem", { name: "编辑", exact: true }).click()
   await ctx.page.locator(live).waitFor()
   assert.deepEqual(await facts(ctx), { ai: "planning-intent", editable: "true", monaco: 0, pressed: "true", shell: true })
   const intent = await typeAtEnd(ctx, 0, "续")

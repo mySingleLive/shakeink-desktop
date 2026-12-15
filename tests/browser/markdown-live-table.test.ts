@@ -160,6 +160,9 @@ test("WB-89: 窄编辑器卡片不超出编辑器，按规定顺序收进 ⋯，
   const toolbarOrder = ["row-above", "row-below", "col-left", "col-right", "transpose", "delete-row", "delete-col"]
   assert.deepEqual(c.folded, toolbarOrder.filter(t => c.folded.includes(t)), "the menu lists them in toolbar order")
   assert.ok(await ctx.ev("!!document.querySelector('.cm-md-table-more')"))
+  const foldStyle = await ctx.ev<{ ui: boolean; radius: string; itemRadius: string; destructive: string[]; separated: boolean; itemClass: boolean }>("(()=>{const menu=document.querySelector('.cm-md-table-menu'),s=getComputedStyle(menu),items=[...menu.querySelectorAll('.ui-menu-item')],del=menu.querySelector('.ui-menu-item[data-variant=\"destructive\"]'),sep=menu.querySelector('.ui-menu-separator');return {ui:menu.classList.contains('ui-menu'),radius:s.borderRadius,itemRadius:getComputedStyle(items[0]).borderRadius,itemClass:items.every(i=>i.classList.contains('ui-menu-item')),destructive:[...menu.querySelectorAll('[data-variant=\"destructive\"]')].map(e=>e.getAttribute('data-tool')),separated:!!(sep&&del&&(sep.compareDocumentPosition(del)&Node.DOCUMENT_POSITION_FOLLOWING))}})()")
+  assert.equal(foldStyle.ui, true); assert.equal(foldStyle.radius, "6px"); assert.equal(foldStyle.itemRadius, "4px"); assert.equal(foldStyle.itemClass, true)
+  assert.ok(foldStyle.destructive.length > 0 && foldStyle.destructive.every(id => id.startsWith("delete-")), JSON.stringify(foldStyle)); assert.equal(foldStyle.separated, true)
   await clickTool(ctx, "transpose")
   assert.equal(await doc(ctx), withSmall("| 甲 | **粗** | 四 |\n| --- | --- | --- |\n| 乙 | 二 | 五 |\n| 丙 | 三 | 六 |"), "a folded tool works")
 }))

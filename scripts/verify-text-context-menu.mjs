@@ -9,14 +9,15 @@ import {defaultState} from '../desktop/core/settings.ts'
 import {Workspaces} from '../desktop/service/workspaces.ts'
 import {prisma} from '../src/lib/db.ts'
 
-// The native popup is intentionally chosen through the Windows UI. This
-// harness prepares synthetic real repositories and reads real resulting state;
-// it never invokes a MenuItem.click callback or replaces a menu result.
+// The self-drawn DOM context menu is opened by a real right-click (or Shift+F10)
+// and its item is chosen by a real mouse click on the DOM menuitem; no native
+// menu or text/input context-menu IPC participates. This harness prepares
+// synthetic real repositories and reads real resulting state.
 export async function launchTextMenuAcceptance(executablePath){
  assert.equal(process.platform,'win32')
  const temporary=await mkdtemp(join(tmpdir(),'shakeink-text-context-menu-')),root=join(temporary,'data')
  const theme=process.env.SHAKEINK_TEXT_MENU_THEME==='ink'?'ink':'paper'
- const evidence=resolve('docs/evidence/text-context-menu'),report={status:'running',scope:executablePath?'Windows packaged offline executable':'Windows development Electron',theme,startedAt:new Date().toISOString(),checks:[],nativeMenus:[],errors:[],httpRequests:0,runtime:null,sourceHashes:{},unavailable:['macOS','physical IME']}
+ const evidence=resolve('docs/evidence/text-context-menu'),report={status:'running',scope:executablePath?'Windows packaged offline executable':'Windows development Electron',theme,startedAt:new Date().toISOString(),checks:[],menus:[],menuMechanism:'渲染层自绘 DOM 菜单（真实右键/Shift+F10 打开，主面板 [data-text-context-menu="true"]:not([data-submenu="true"])；自绘菜单项经真实鼠标点击（DOM））；主进程原生弹出菜单及其右键 IPC 已物理删除，不参与验收（本脚本不挂载任何主进程菜单钩子或 IPC 包装）',errors:[],httpRequests:0,runtime:null,sourceHashes:{},unavailable:['macOS','physical IME']}
  await mkdir(evidence,{recursive:true})
  const workspaces=new Workspaces(root,resolve('prisma/migrations'));let conversationId
  try{
@@ -38,12 +39,8 @@ export async function launchTextMenuAcceptance(executablePath){
  page.on('pageerror',error=>report.errors.push(error.message.replaceAll(temporary,'<isolated>')))
  page.on('request',request=>{if(/^https?:/i.test(request.url()))report.httpRequests++})
  await page.context().setOffline(true)
- await app.evaluate(({BrowserWindow,Menu,ipcMain})=>{
+ await app.evaluate(({BrowserWindow})=>{
   const window=BrowserWindow.getAllWindows()[0];window.setBounds({x:120,y:80,width:1440,height:900});window.setTitle('玄印写作 · 文本菜单隔离验收');window.focus()
-  globalThis.tcmMenus=[];globalThis.tcmChoices=[];globalThis.tcmReplies=[]
-  const popup=Menu.prototype.popup
-  Menu.prototype.popup=function(options){for(const item of this.items){const click=item.click;if(click)item.click=(...args)=>{globalThis.tcmChoices.push({id:item.id,focused:window.isFocused()});return click.apply(item,args)}}globalThis.tcmMenus.push({ids:this.items.map(item=>item.id||item.type),enabled:this.items.map(item=>item.enabled),x:options.x,y:options.y,zoom:window.webContents.getZoomFactor(),bounds:window.getContentBounds()});return popup.call(this,options)}
-  for(const channel of ['desktop:text-context-menu','desktop:text-context-menu-cancel']){const handler=ipcMain._invokeHandlers.get(channel);if(handler){ipcMain.removeHandler(channel);ipcMain.handle(channel,async(...args)=>{const result=await handler(...args);globalThis.tcmReplies.push({channel,result,focused:window.isFocused()});return result})}}
  })
  const skip=page.getByRole('button',{name:'暂不配置',exact:true});await skip.waitFor({timeout:45000});await skip.click()
  await page.locator('.workspace-sidebar').getByText('文本菜单隔离验收',{exact:true}).click()
@@ -51,14 +48,34 @@ export async function launchTextMenuAcceptance(executablePath){
  const bootstrap=await page.evaluate(()=>window.desktop.bootstrap());assert.equal(bootstrap.models.length,0);assert.equal(bootstrap.dataRoot,root);assert.equal(page.url(),'shakeink://app/')
  report.runtime=await app.evaluate(()=>({versions:process.versions,platform:process.platform,listeningServers:process._getActiveHandles().filter(handle=>handle.constructor.name==='Server'&&handle.listening).length}))
  for(const file of ['dist/main/index.cjs','dist/preload/index.cjs','src/lib/desktop/text-context-menu.ts','src/lib/desktop/text-context-selection.ts','src/components/layout/ChatPanel.tsx'])report.sourceHashes[file]=createHash('sha256').update(await readFile(file)).digest('hex')
- const save=async()=>{report.nativeMenus=await app.evaluate(()=>globalThis.tcmMenus);report.nativeChoices=await app.evaluate(()=>globalThis.tcmChoices);report.nativeReplies=await app.evaluate(()=>globalThis.tcmReplies);report.editorEvents=await page.evaluate(()=>globalThis.tcmEditorEvents??[]);report.clipboardCommands=await page.evaluate(()=>globalThis.tcmClipboardCommands??[]);await writeFile(join(evidence,executablePath?'windows-package.json':'windows-electron.json'),JSON.stringify(report,null,2)+'\n')}
+ const MENU_PANEL='[data-text-context-menu="true"]:not([data-submenu="true"])',MENU_SUBMENU='[data-text-context-menu="true"][data-submenu="true"]'
+ const LABELS={'text.quote':'引用到对话','text.undo':'撤销','text.redo':'重做','text.cut':'剪切','text.copy':'复制','text.paste':'粘贴','text.pastePlain':'粘贴为纯文本','text.delete':'删除','text.selectAll':'全选'}
+ const ID_BY_LABEL=Object.fromEntries(Object.entries(LABELS).map(([id,label])=>[label,id]))
+ const escapeRegExp=text=>String(text).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
+ const readMenu=()=>page.evaluate(()=>{
+  const main=document.querySelector('[data-text-context-menu="true"]:not([data-submenu="true"])')
+  if(!main)return null
+  const read=panel=>[...panel.querySelectorAll('[role="menuitem"]')].filter(el=>el.closest('[data-text-context-menu="true"]')===panel).map(el=>({label:(el.querySelector('.ui-menu-text')?.textContent??el.textContent??'').trim(),disabled:el.hasAttribute('data-disabled')||el.getAttribute('aria-disabled')==='true',sub:el.hasAttribute('data-sub')}))
+  const submenu=document.querySelector('[data-text-context-menu="true"][data-submenu="true"]')
+  return {main:read(main),submenu:submenu?read(submenu):null}
+ })
+ const menuItem=(label,panelSelector=MENU_PANEL)=>page.locator(panelSelector).locator('[role="menuitem"]').filter({has:page.locator('.ui-menu-text',{hasText:new RegExp(`^${escapeRegExp(label)}$`)})}).first()
+ const closeMenu=async()=>{
+  for(let n=0;n<3;n++){
+   if(!await page.locator(MENU_PANEL).count())break
+   await page.keyboard.press('Escape');await page.locator(MENU_PANEL).waitFor({state:'hidden',timeout:2000}).catch(()=>{})
+  }
+ }
+ const save=async()=>{report.editorEvents=await page.evaluate(()=>globalThis.tcmEditorEvents??[]);report.clipboardCommands=await page.evaluate(()=>globalThis.tcmClipboardCommands??[]);await writeFile(join(evidence,executablePath?'windows-package.json':'windows-electron.json'),JSON.stringify(report,null,2)+'\n')}
  const clipboard=()=>app.evaluate(({clipboard})=>clipboard.readText())
  const composer=()=>page.getByTestId('composer-editor')
  const draft=()=>composer().innerText()
  const copySource=role=>role==='user'?page.getByText('用户消息可以选取并复制。',{exact:true}):page.locator('.chatpane [data-text-preview] strong').first()
  let expectedCopy=''
+ // Choice per scenario: menu item label (exact .ui-menu-text) clicked with the real mouse. composer-history assumes 撤销;
+ // editor-context only expands 编辑器操作 and reads its child items instead of choosing an action.
+ const CHOICES={'user-copy':'复制','ai-copy':'复制','zoom':'复制','composer-copy':'复制','composer-cut':'剪切','composer-paste':'粘贴','composer-history':'撤销','keyboard':'复制','editor-copy':'复制','quote':'引用到对话','editor-quote':'引用到对话'}
  const prepare=async(kind)=>{
-  const before=await app.evaluate(()=>globalThis.tcmMenus.length)
   if(kind==='user-copy'||kind==='ai-copy'||kind==='quote'){
    if(kind==='quote')await composer().fill('已有隔离草稿')
    const source=copySource(kind==='ai-copy'?'ai':'user');await source.click({clickCount:3});expectedCopy=kind==='ai-copy'?'AI 回复的 选中文字 可以复制。':'用户消息可以选取并复制。';await source.click({button:'right'})
@@ -90,8 +107,31 @@ export async function launchTextMenuAcceptance(executablePath){
    })
    await source.click();await page.keyboard.press('Control+Home');await page.keyboard.press('Shift+End');expectedCopy='第一行隔离正文。';await source.locator('.view-line').first().click({button:'right',position:{x:30,y:8}})
   }else throw Error('Unknown stage')
-  const limit=Date.now()+10000;while(await app.evaluate(()=>globalThis.tcmMenus.length)===before){assert.ok(Date.now()<limit,'Native menu did not open');await new Promise(resolve=>setTimeout(resolve,40))}
-  await save();return report.nativeMenus.at(-1)
+  const panel=page.locator(MENU_PANEL)
+  try{await panel.waitFor({state:'visible',timeout:10000})}catch{assert.fail('Self-drawn text context menu did not open')}
+  const snapshot=await readMenu();assert.ok(snapshot,'Self-drawn text context menu snapshot unavailable')
+  const itemOf=row=>({id:ID_BY_LABEL[row.label]??null,label:row.label,disabled:row.disabled,sub:row.sub})
+  const record={kind,openedAt:new Date().toISOString(),items:snapshot.main.map(itemOf),submenu:null,chosen:null,windowFocused:await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isFocused()),documentFocused:await page.evaluate(()=>document.hasFocus())}
+  if(kind==='editor-context'){
+   const parent=record.items.find(item=>item.label==='编辑器操作')
+   const chosen={id:null,label:'编辑器操作',found:!!parent,disabled:parent?parent.disabled:null,clicked:false,expanded:false}
+   if(parent&&!parent.disabled){
+    await menuItem('编辑器操作').hover()
+    try{await page.locator(MENU_SUBMENU).waitFor({state:'visible',timeout:5000});chosen.expanded=true}catch{}
+    if(chosen.expanded){const withSub=await readMenu();record.submenu=withSub?.submenu?withSub.submenu.map(itemOf):[]}
+   }
+   await closeMenu();record.chosen=chosen
+  }else{
+   const label=CHOICES[kind];assert.ok(label,`Unknown menu choice for ${kind}`)
+   const target=record.items.find(item=>item.label===label)
+   const chosen={id:ID_BY_LABEL[label]??null,label,found:!!target,disabled:target?target.disabled:null,clicked:false,windowFocused:record.windowFocused,documentFocused:record.documentFocused}
+   if(target&&!target.disabled){
+    await menuItem(label).click();chosen.clicked=true
+    await panel.waitFor({state:'hidden',timeout:5000}).catch(()=>{})
+   }else await closeMenu()
+   record.chosen=chosen
+  }
+  report.menus.push(record);await save();return record
  }
  const verify=async(kind)=>{
   const limit=Date.now()+10000;let value
@@ -105,8 +145,8 @@ export async function launchTextMenuAcceptance(executablePath){
   if(kind==='composer-cut'){assert.equal((await draft()).trim(),'');await composer().press('Control+z');assert.equal((await draft()).trim(),'输入框隔离选区');await composer().press('Control+y');assert.equal((await draft()).trim(),'')}
   if(kind==='composer-paste'){const deadline=Date.now()+5000;while((await draft()).trim()!=='输入框隔离选区'){assert.ok(Date.now()<deadline,'Paste was not applied');await new Promise(resolve=>setTimeout(resolve,40))}await composer().press('Control+z');assert.equal((await draft()).trim(),'待替换的隔离草稿');await composer().press('Control+y');assert.equal((await draft()).trim(),'输入框隔离选区')}
   if(kind==='quote'){assert.equal(await composer().evaluate(el=>document.activeElement===el),true);await composer().press('Control+z');assert.equal((await draft()).trim(),'已有隔离草稿');await composer().press('Control+y');assert.match(await draft(),/> 用户消息可以选取并复制。/)}
-  const native=report.nativeMenus.at(-1)
-  if(['user-copy','ai-copy','quote','zoom'].includes(kind)){assert.ok(!native.ids.includes('text.undo'));assert.ok(!native.ids.includes('text.redo'))}
+  const menu=report.menus.at(-1);assert.ok(menu,`No self-drawn menu snapshot for ${kind}`)
+  if(['user-copy','ai-copy','quote','zoom'].includes(kind)){assert.ok(!menu.items.some(item=>item.id==='text.undo'));assert.ok(!menu.items.some(item=>item.id==='text.redo'))}
   report.checks.push({id:kind,status:'passed'});await save();return {kind,clipboard:await clipboard(),draft:await draft()}
  }
  const finish=async()=>{assert.deepEqual(report.errors,[]);assert.equal(report.httpRequests,0);assert.equal(report.runtime.listeningServers,0);report.status='passed-scoped';report.completedAt=new Date().toISOString();await save();await app.close();assert.equal(dirname(resolve(temporary)),resolve(tmpdir()));assert.ok(basename(temporary).startsWith('shakeink-text-context-menu-'));await rm(temporary,{recursive:true,force:true});report.cleanedIsolatedData=true;await writeFile(join(evidence,executablePath?'windows-package.json':'windows-electron.json'),JSON.stringify(report,null,2)+'\n');return report}

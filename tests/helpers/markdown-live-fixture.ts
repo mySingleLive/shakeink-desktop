@@ -14,7 +14,7 @@ import { chromium, type Browser, type CDPSession, type Page } from "playwright-c
 /**
  * Page prelude. `window.f` holds the stubs and helpers:
  * - `f.routes`: `(method, path, body, url) => Response | undefined` handlers tried before the defaults; `f.requests` logs calls.
- * - `f.clipboard`, `f.clipboardWrites`, `f.menus` (text context menu requests), `f.chooseMenu(command)`.
+ * - `f.clipboard`, `f.clipboardWrites`; the text context menu is the self-drawn `TextContextMenuHost` mounted with the controller.
  * - `f.render(element, { width, height })`: mounts inside the providers; `f.unmount()`.
  * - `f.view(i)`: the i-th CodeMirror view; `f.monaco()`: the first Monaco editor; `window.monacoType(offset, text)`.
  * - `f.setTheme`, `f.setPlatform`, `f.setBody(font, size, lineHeight)` (same CSS variables DesktopApp writes).
@@ -24,6 +24,7 @@ import React from 'react';import {createRoot} from 'react-dom/client';import {fl
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';import {ThemeProvider,useTheme} from 'next-themes';import {Toaster} from 'sonner';
 import {EditorView} from '@codemirror/view';import {undo as cmUndo,undoDepth} from '@codemirror/commands';
 import {DesktopCommandController} from './src/components/desktop/DesktopCommandController';
+import {TextContextMenuHost} from './src/components/desktop/TextContextMenuHost';
 import {CommentDraftAccount} from './src/components/comments/comment-drafts';
 import {useDesktopStore} from './src/stores/desktop';import {defaultState} from './desktop/core/settings';
 import {desktopFontFamily} from './src/lib/desktop/appearance';
@@ -34,7 +35,7 @@ initializeStartupCommandCatalog('darwin');
 self.MonacoEnvironment={getWorker:()=>new Worker('/monaco-worker.js',{type:'module'})};
 /* Monaco's public executeEdits fires the same change events as typing (headless CDP keys do not reach its EditContext). */
 window.monacoType=(offset,text)=>{const ed=monacoApi.editor.getEditors()[0],m=ed.getModel(),p=m.getPositionAt(offset);ed.focus();ed.executeEdits('test',[{range:{startLineNumber:p.lineNumber,startColumn:p.column,endLineNumber:p.lineNumber,endColumn:p.column},text}])};
-const f=window.f={requests:[],routes:[],clipboard:'',clipboardWrites:[],menus:[],pendingMenus:new Map(),models:[{id:'m1',name:'模型一',provider:'custom',modelId:'x1',tier:'NORMAL',contextWindow:0,free:false,thinkingEfforts:[]}],external:[]};
+const f=window.f={requests:[],routes:[],clipboard:'',clipboardWrites:[],models:[{id:'m1',name:'模型一',provider:'custom',modelId:'x1',tier:'NORMAL',contextWindow:0,free:false,thinkingEfforts:[]}],external:[]};
 f.monaco=()=>monacoApi.editor.getEditors()[0]??null;
 f.views=()=>[...document.querySelectorAll('.cm-editor')].map(el=>EditorView.findFromDOM(el));
 f.view=(i=0)=>f.views()[i]??null;
@@ -55,10 +56,7 @@ window.fetch=async(input,init={})=>{
 };
 window.desktop={command:async()=>{},onEvent:()=>()=>{},
  readClipboardText:async()=>f.clipboard,writeClipboardText:async t=>{f.clipboard=t;f.clipboardWrites.push(t)},
- writeClipboardContent:async c=>{f.clipboard=c.text;f.clipboardWrites.push(c)},
- showTextContextMenu:async r=>{f.menus.push(r);return await new Promise(done=>f.pendingMenus.set(r.requestId,done))},
- cancelTextContextMenu:async id=>{f.pendingMenus.get(id)?.({requestId:id,command:null});f.pendingMenus.delete(id)}};
-f.chooseMenu=command=>{const r=f.menus.at(-1);f.pendingMenus.get(r.requestId)?.({requestId:r.requestId,command});f.pendingMenus.delete(r.requestId)};
+ writeClipboardContent:async c=>{f.clipboard=c.text;f.clipboardWrites.push(c)}};
 installTextPreviewSelection(document);
 f.setPlatform=(platform,shortcuts={})=>useDesktopStore.setState({bootstrap:{...defaultState,platform,settings:{...defaultState.settings,shortcuts:{darwin:{},win32:{},linux:{},[platform]:shortcuts}}}});
 f.setPlatform('darwin');
@@ -68,7 +66,7 @@ f.render=(element,{width=900,height=600}={})=>{
  const client=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:Infinity},mutations:{retry:false}}});f.client=client;
  const root=createRoot(document.getElementById('app'));
  flushSync(()=>root.render(<ThemeProvider attribute='class' defaultTheme='paper' themes={['paper','ink']} enableSystem={false} disableTransitionOnChange>
-  <QueryClientProvider client={client}><CommentDraftAccount userId='local-author'><DesktopCommandController/><ThemeBridge/>
+  <QueryClientProvider client={client}><CommentDraftAccount userId='local-author'><TextContextMenuHost/><DesktopCommandController/><ThemeBridge/>
    <div id='panel' style={{width,height,display:'flex',flexDirection:'column'}}>{element}</div><Toaster/></CommentDraftAccount></QueryClientProvider></ThemeProvider>));
  f.unmount=()=>flushSync(()=>root.unmount());
 };

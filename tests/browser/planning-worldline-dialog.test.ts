@@ -3,6 +3,7 @@ import { test } from "node:test"
 import type { Browser, Page } from "playwright-core"
 import { expect } from "@playwright/test"
 import { launch, revealTimelineCard, withWorldline, type WorldlineView } from "../helpers/worldline-browser-fixture"
+import { chooseSelectField } from "../helpers/select-field"
 
 /* docs/643 WD-01..WD-14: the worldline settings dialog after the approved redesign. Real WorldlinePanel, real
  * PlanningWorkspace, in-page planning fixture. Synthetic data only. */
@@ -32,19 +33,19 @@ const withBases = (): WorldlineView => {
   return v
 }
 
-const more = (page: Page) => page.getByRole("button", { name: "更多操作" }).or(page.locator("summary[aria-label=\"更多操作\"]")).first()
+const more = (page: Page) => page.getByRole("button", { name: "更多操作", exact: true })
 const dialog = (page: Page) => page.getByRole("dialog", { name: "世界线设置" })
 const posts = (page: Page) => page.evaluate(() => (window as any).posts as { operations?: any[] }[])
 const worlds = (page: Page) => page.evaluate(() => (window as any).planningState().data.worlds as any[])
 
 async function openCreate(page: Page) {
   await more(page).click()
-  await page.getByRole("button", { name: "＋ 世界线" }).click()
+  await page.getByRole("menuitem", { name: "＋ 世界线" }).click()
   await dialog(page).waitFor()
 }
 async function openEdit(page: Page) {
   await more(page).click()
-  await page.getByRole("button", { name: "世界线设置" }).click()
+  await page.getByRole("menuitem", { name: "世界线设置" }).click()
   await dialog(page).waitFor()
 }
 /** The dialog unmounts when it closes, so a reopened details starts collapsed; the guard keeps the helper idempotent. */
@@ -105,8 +106,8 @@ test("WD-02: submitting only a name writes the same payload as before", () => wi
 
 test("WD-02b: a read-only work disables every entry into the worldline dialog", () => withWorldline(browser, view({ readonly: true }), async page => {
   await more(page).click()
-  for (const name of ["世界线设置", "＋ 世界线", "单位与对应"]) await expect(page.getByRole("button", { name, exact: true })).toBeDisabled()
-  await page.getByRole("button", { name: "＋ 世界线" }).click({ force: true })
+  for (const name of ["世界线设置", "＋ 世界线", "单位与对应"]) await expect(page.getByRole("menuitem", { name, exact: true })).toBeDisabled()
+  await page.getByRole("menuitem", { name: "＋ 世界线" }).click({ force: true })
   await expect(dialog(page)).toHaveCount(0)
   assert.equal((await posts(page)).length, 0)
 }))
@@ -147,11 +148,11 @@ test("WD-05: time-base mappings can be added, selected and removed", () => withW
   await expandBases(page)
   const d = dialog(page)
   const select = d.getByLabel("时间基准", { exact: true })
-  await select.selectOption({ label: "甲" })
+  await chooseSelectField(page, select, "甲")
   await expect(d.getByLabel("删除此时间基准")).toHaveCount(1)
-  await select.selectOption("")
+  await chooseSelectField(page, select, "新增基准")
   await expect(d.getByLabel("删除此时间基准")).toHaveCount(0)
-  await select.selectOption({ label: "甲" })
+  await chooseSelectField(page, select, "甲")
   await d.getByLabel("删除此时间基准").check()
   await d.getByRole("button", { name: "确认" }).click()
   await expect(d).toHaveCount(0)
@@ -163,9 +164,9 @@ test("WD-05b: switching between two existing bases clears the delete checkbox", 
   await expandBases(page)
   const d = dialog(page)
   const select = d.getByLabel("时间基准", { exact: true })
-  await select.selectOption({ label: "甲" })
+  await chooseSelectField(page, select, "甲")
   await d.getByLabel("删除此时间基准").check()
-  await select.selectOption({ label: "乙" })
+  await chooseSelectField(page, select, "乙")
   assert.equal(await d.getByLabel("删除此时间基准").isChecked(), false, "the checkbox must not carry over to another base")
   await d.getByRole("button", { name: "确认" }).click()
   await expect(d).toHaveCount(0)
@@ -210,10 +211,10 @@ test("WD-08: the other dialogs keep their structure", () => withWorldline(browse
     await expect(d).toHaveCount(0)
   }
   await more(page).click()
-  await page.getByRole("button", { name: "＋ 时期" }).click()
+  await page.getByRole("menuitem", { name: "＋ 时期" }).click()
   await check("时期设置")
   await more(page).click()
-  await page.getByRole("button", { name: "跨世界连接" }).click()
+  await page.getByRole("menuitem", { name: "跨世界连接" }).click()
   await check("跨世界连接")
   const card = page.locator("[data-timeline-plane] [data-event-card][aria-label=\"渡口相遇\"]")
   await revealTimelineCard(page, card)
@@ -259,10 +260,10 @@ test("WD-11: switching the time base re-initialises its fields", () => withWorld
   await expandBases(page)
   const d = dialog(page)
   const select = d.getByLabel("时间基准", { exact: true })
-  await select.selectOption({ label: "甲" })
+  await chooseSelectField(page, select, "甲")
   await expect(d.getByLabel("基准名称", { exact: true })).toHaveValue("甲")
   await expect(d.getByLabel("显示零点", { exact: true })).toHaveValue("零点甲")
-  await select.selectOption("")
+  await chooseSelectField(page, select, "新增基准")
   await expect(d.getByLabel("基准名称", { exact: true })).toHaveValue("")
   await expect(d.getByLabel("显示零点", { exact: true })).toHaveValue("")
 }))
@@ -298,7 +299,7 @@ test("WD-13: every field name and validation attribute is preserved", () => with
   await openEdit(page)
   await expandBases(page)
   const d = dialog(page)
-  await d.getByLabel("时间基准", { exact: true }).selectOption({ label: "甲" })
+  await chooseSelectField(page, d.getByLabel("时间基准", { exact: true }), "甲")
   const fields = await d.evaluate((root) => {
     const out: Record<string, { type: string | null; required: boolean; min: string | null; step: string | null }> = {}
     root.querySelectorAll("[name]").forEach((el) => {
@@ -318,15 +319,22 @@ test("WD-13: every field name and validation attribute is preserved", () => with
 }))
 
 test("WD-15: two mounted panels keep their dialog ids apart", () => withWorldline(browser, view(), async page => {
-  // The first dialog's fixed overlay covers the second panel, so its menu is opened programmatically.
-  await page.locator('[data-fixture-panel="p0"]').getByRole("button", { name: "更多操作" }).or(page.locator('[data-fixture-panel="p0"] summary[aria-label="更多操作"]')).first().click()
-  await page.locator('[data-fixture-panel="p0"]').getByRole("button", { name: "世界线设置" }).click()
+  // The first dialog's fixed overlay covers the second panel and menus portal to the body, so the second panel's
+  // menu is opened and its item clicked programmatically.
+  const moreMenu = page.getByRole("menu", { name: "更多操作" })
+  await page.locator('[data-fixture-panel="p0"]').getByRole("button", { name: "更多操作", exact: true }).click()
+  await moreMenu.getByRole("menuitem", { name: "世界线设置" }).click()
   await page.locator('[data-fixture-panel="p0"]').getByRole("dialog", { name: "世界线设置" }).waitFor()
   await page.evaluate(() => {
     const panel = document.querySelector('[data-fixture-panel="p1"]')
-    const summary = panel?.querySelector('summary[aria-label="更多操作"]') as HTMLElement | null
-    summary?.click()
-    const entry = [...(panel?.querySelectorAll("button") ?? [])].find(button => button.textContent?.trim() === "世界线设置") as HTMLElement | undefined
+    const trigger = panel?.querySelector('button[aria-label="更多操作"]') as HTMLElement | null
+    trigger?.click()
+  })
+  await page.waitForFunction(() => document.querySelectorAll('[data-menu-surface="true"][aria-label="更多操作"]').length >= 1)
+  await page.evaluate(() => {
+    const menus = [...document.querySelectorAll('[data-menu-surface="true"]')]
+    const menu = menus[menus.length - 1]
+    const entry = [...(menu?.querySelectorAll('[role="menuitem"]') ?? [])].find(el => el.textContent?.trim() === "世界线设置") as HTMLElement | undefined
     entry?.click()
   })
   await page.waitForFunction(() => document.querySelectorAll('[role="dialog"][aria-label="世界线设置"]').length === 2)

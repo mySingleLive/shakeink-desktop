@@ -3,6 +3,7 @@ import { test } from "node:test"
 import type { Browser, Page } from "playwright-core"
 import { expect } from "@playwright/test"
 import { launch, revealTimelineCard, withWorldline, type WorldlineView } from "../helpers/worldline-browser-fixture"
+import { chooseSelectField } from "../helpers/select-field"
 
 /* docs/643 ES-01..ES-06: a work without any worldline opens the worldline panel with the approved empty state. Real
  * WorldlinePanel, real PlanningWorkspace, in-page planning fixture. Synthetic data only. */
@@ -21,7 +22,7 @@ const emptyState = (page: Page) => page.locator("[data-worldline-empty]")
 const toolbar = (page: Page) => page.getByRole("toolbar", { name: "世界线工具栏" })
 const createButton = (page: Page) => page.getByRole("button", { name: "＋ 创建第一条世界线" })
 const worldSelect = (page: Page) => page.getByRole("combobox", { name: "当前世界线" })
-const more = (page: Page) => page.getByRole("button", { name: "更多操作" }).or(page.locator("summary[aria-label=\"更多操作\"]")).first()
+const more = (page: Page) => page.getByRole("button", { name: "更多操作", exact: true })
 /** "disabled" proves the panel still owns the command and only refuses it; "none" would mean no registration. */
 const searchOwner = (page: Page, selector: string) =>
   page.evaluate(sel => (window as any).desktopCommandTargets.owner("worldline.search", document.querySelector(sel)), selector)
@@ -30,7 +31,7 @@ const worlds = (page: Page) => page.evaluate(() => (window as any).planningState
 
 async function deleteCurrentWorldline(page: Page) {
   await more(page).click()
-  await page.getByRole("button", { name: "世界线设置" }).click()
+  await page.getByRole("menuitem", { name: "世界线设置" }).click()
   const dialog = page.getByRole("dialog", { name: "世界线设置" })
   await expect(dialog).toBeVisible()
   await dialog.getByRole("button", { name: "删除（有引用时先解除，可撤销）" }).click()
@@ -96,8 +97,10 @@ test("ES-05: the empty state create button makes the first worldline and switche
   const created = await worlds(page)
   assert.equal(created.length, 1)
   assert.equal(created[0].name, "主世界线")
-  await expect(worldSelect(page)).toHaveValue(created[0].id)
-  await expect(worldSelect(page).locator(`option[value="${created[0].id}"]`)).toHaveText("主世界线")
+  await expect(worldSelect(page)).toContainText("主世界线")
+  await worldSelect(page).click()
+  await expect(page.getByRole("option", { name: "主世界线", exact: true })).toHaveCount(1)
+  await page.keyboard.press("Escape")
   assert.equal(await searchOwner(page, "[data-worldline-search]"), "enabled")
   const operations = (await posts(page)).at(-1)?.operations ?? []
   assert.ok(operations.some(op => op.kind === "put" && op.collection === "worlds"), JSON.stringify(operations))
@@ -138,9 +141,9 @@ test("WE-06: one worldline with two events renders the timeline", () => withWorl
 }, PRODUCT_DEFAULT))
 
 test("WE-07: deleting the selected worldline falls back to the first one", () => withWorldline(browser, base({ data: withWorlds(["甲世界线", "乙世界线"]) }), async page => {
-  await worldSelect(page).selectOption("w2")
+  await chooseSelectField(page, worldSelect(page), "乙世界线")
   await deleteCurrentWorldline(page)
   await expect(toolbar(page)).toBeVisible()
-  await expect(worldSelect(page)).toHaveValue("w1")
+  await expect(worldSelect(page)).toContainText("甲世界线")
   assert.equal((await worlds(page)).length, 1)
 }, PRODUCT_DEFAULT))

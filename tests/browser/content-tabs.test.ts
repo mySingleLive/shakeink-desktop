@@ -121,6 +121,12 @@ test("TABS-05/07 extreme narrow viewport keeps all-label menu and compact fullsc
 }))
 test("TABS-05/06 overflow menu full labels/radio/close/keys/escape and local wheel/reveal", () => withContentTabs(browser, { count: 20, width: 440 }, async page => {
   await layout(page); await openMenu(page); assert.equal(await page.getByRole("menuitemradio").count(), 20)
+  const unified = await page.getByRole("menu", { name: "所有标签", exact: true }).evaluate(el => {
+    const s = getComputedStyle(el), item = el.querySelector<HTMLElement>('[role="menuitemradio"]')!, is = getComputedStyle(item)
+    return { radius: s.borderRadius, padding: s.paddingTop, border: s.borderTopWidth, shadow: s.boxShadow, minHeight: is.minHeight, fontSize: is.fontSize, hooks: !!document.querySelector(".content-tabs-menu-trigger") && !!document.querySelector(".content-tabs-menu-row") && !!document.querySelector(".content-tabs-menu-close"), uiItem: item.classList.contains("ui-menu-item") }
+  })
+  assert.equal(unified.radius, "6px"); assert.equal(unified.padding, "4px"); assert.equal(unified.border, "1px"); assert.notEqual(unified.shadow, "none")
+  assert.equal(unified.minHeight, "28px"); assert.equal(unified.fontSize, "14px"); assert.equal(unified.hooks, true); assert.equal(unified.uiItem, true)
   const first = page.getByRole("menuitemradio").first(); assert.equal(await first.getAttribute("aria-checked"), "true")
   assert.equal(await first.locator("button").count(), 0); assert((await first.innerText()).includes("用于测试文字渐隐"))
   const nonce = await page.evaluate(() => (window as any).tabsFixture.state().activationNonce)

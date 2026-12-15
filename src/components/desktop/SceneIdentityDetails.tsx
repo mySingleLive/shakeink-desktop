@@ -2,6 +2,7 @@
 
 import {useEffect,useRef,useState} from 'react'
 import {Button} from '@/components/ui/button'
+import {SelectField} from '@/components/ui/select-field'
 import type {ImportView,ImportWizardView} from '@desktop/shared/novel-import'
 import type {NamePart,SceneIdentityChange} from '@desktop/shared/novel-import-scene-identity'
 import {readNovelImportSceneIdentity,readNovelImportSceneSource,saveNovelImportSceneIdentity,sceneIdentityScope,type SceneIdentityDetailPage,type SceneIdentitySourcePage} from '@/lib/desktop/novel-import'
@@ -91,7 +92,7 @@ export function SceneIdentityDetails({view,identityId,busy}:Props){
    <label className="ni-field">修改说明<textarea aria-label="场景身份修改说明" maxLength={16000} value={explanation} disabled={!editable} onChange={event=>setExplanation(event.target.value)}/></label>
    <p>当前称呼：{page.name}</p>{chooseNames(nameParts,setNameParts,options,'从原文称呼与限定组成显示名')}<Button size="sm" variant="ghost" disabled={!editable} onClick={()=>setNameParts([])}>重新选择称呼</Button>
    <Button size="sm" variant="outline" disabled={!editable||!explanation.trim()||!nameParts.length} onClick={()=>void submit({op:'label',identityId,nameParts})}>保存称呼</Button>
-   <p>当前直接上级：{page.parent.state==='known'?page.parent.name:'原文未确定'}</p><label className="ni-field">直接上级地点<select aria-label="直接上级地点" disabled={!editable} value={parent} onChange={event=>setParent(event.target.value)}><option value="">原文未确定</option>{candidates.map(candidate=><option key={candidate.id} value={candidate.id}>{candidate.name} · {candidate.chapterCount}章</option>)}</select></label>
+   <p>当前直接上级：{page.parent.state==='known'?page.parent.name:'原文未确定'}</p><label className="ni-field">直接上级地点<SelectField ariaLabel="直接上级地点" disabled={!editable} value={parent} onValueChange={setParent} placeholder="原文未确定" options={[{value:'',label:'原文未确定'},...candidates.map(candidate=>({value:candidate.id,label:`${candidate.name} · ${candidate.chapterCount}章`}))]} /></label>
    {parent&&<Button size="sm" variant="ghost" disabled={loading||stale} onClick={()=>void run(async live=>{if(scope){const next=await readNovelImportSceneIdentity(scope,parent,0);if(live())setRelated(next)}})}>查看上级地点的提及</Button>}
    {related&&<p>{related.name}：{related.members.map(memberLabel).join('、')}{related.nextCursor!==undefined?'（还有其它提及，可在该地点详情查看）':''}</p>}
    <fieldset disabled={!editable}><legend>上级关系依据</legend>{evidenceOptions.map(option=><label className="ni-check-line" key={option.key}><input type="checkbox" checked={evidenceKeys.includes(option.key)} onChange={event=>setEvidenceKeys(previous=>event.target.checked?[...previous,option.key]:previous.filter(key=>key!==option.key))}/>{option.label}</label>)}</fieldset>
@@ -102,15 +103,15 @@ export function SceneIdentityDetails({view,identityId,busy}:Props){
     {allLoaded&&<><Button size="sm" variant="outline" disabled={!editable||parts.length>=5000} onClick={()=>setParts(previous=>[...previous,{state:'source-scoped',nameParts:[],parent:{state:'unknown'}}])}>添加一个地点</Button>
      {parts.map((part,index)=><fieldset key={index} disabled={!editable}>
       <legend>地点 {index+1} · {partMembers(index).length} 处提及</legend>
-      <label>归属状态<select aria-label={`地点 ${index+1} 归属状态`} value={part.state} onChange={event=>setPart(index,{state:event.target.value as Part['state']})}>{Object.entries(STATE_LABEL).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+      <label>归属状态<SelectField ariaLabel={`地点 ${index+1} 归属状态`} value={part.state} onValueChange={value=>setPart(index,{state:value as Part['state']})} options={Object.entries(STATE_LABEL).map(([value,label])=>({value,label}))} /></label>
       {chooseNames(part.nameParts,next=>setPart(index,{nameParts:next}),allowedOptions(index),`地点 ${index+1} 称呼`)}
-      <label>直接上级<select aria-label={`地点 ${index+1} 直接上级`} value={part.parent.state==='known'?part.parent.id:''} onChange={event=>setPart(index,{parent:event.target.value?{state:'known',id:event.target.value,evidenceKeys:[]}:{state:'unknown'}})}><option value="">原文未确定</option>{candidates.filter(candidate=>!groupIds.includes(candidate.id)).map(candidate=><option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}</select></label>
+      <label>直接上级<SelectField ariaLabel={`地点 ${index+1} 直接上级`} value={part.parent.state==='known'?part.parent.id:''} onValueChange={value=>setPart(index,{parent:value?{state:'known',id:value,evidenceKeys:[]}:{state:'unknown'}})} placeholder="原文未确定" options={[{value:'',label:'原文未确定'},...candidates.filter(candidate=>!groupIds.includes(candidate.id)).map(candidate=>({value:candidate.id,label:candidate.name}))]} /></label>
       {part.parent.state==='known'&&<fieldset><legend>地点 {index+1} 上级关系依据</legend>{partEvidence(index).map(option=><label className="ni-check-line" key={option.key}><input type="checkbox" checked={part.parent.state==='known'&&part.parent.evidenceKeys.includes(option.key)} onChange={event=>{if(part.parent.state==='known')setPart(index,{parent:{...part.parent,evidenceKeys:event.target.checked?[...part.parent.evidenceKeys,option.key]:part.parent.evidenceKeys.filter(key=>key!==option.key)}})}}/>{option.label}</label>)}</fieldset>}
       {index>0&&partMembers(index).length===0&&<Button size="sm" variant="ghost" onClick={()=>{setParts(previous=>previous.filter((_,at)=>at!==index));setAssignment(previous=>Object.fromEntries(Object.entries(previous).map(([key,at])=>[key,at>index?at-1:at])))}}>移除空地点</Button>}
      </fieldset>)}
      <ul>{members.slice(allocationCursor,allocationCursor+50).map((member,index)=><li key={member.key} aria-label={`第 ${allocationCursor+index+1} 处提及`}>
       <span>第 {allocationCursor+index+1} 处提及 · {member.contextKeys.map(key=>optionIndex.get('context:'+key)?.label).filter(Boolean).join('、')||(member.origin==='source-block'?`资料块 ${(member.blockIndex??0)+1}`:'未提供定位限定')}</span>
-      <label>{memberLabel(member)}<select aria-label={`分配 ${memberLabel(member)}（第 ${allocationCursor+index+1} 处提及）`} value={assignment[member.key]??0} disabled={!editable} onChange={event=>assignMember(member.key,Number(event.target.value))}>{parts.map((_,at)=><option key={at} value={at}>地点 {at+1}</option>)}</select></label>
+      <label>{memberLabel(member)}<SelectField ariaLabel={`分配 ${memberLabel(member)}（第 ${allocationCursor+index+1} 处提及）`} value={String(assignment[member.key]??0)} disabled={!editable} onValueChange={value=>assignMember(member.key,Number(value))} options={parts.map((_,at)=>({value:String(at),label:`地点 ${at+1}`}))} /></label>
       <Button size="sm" variant="ghost" disabled={loading||stale} onClick={()=>void readSource(member)}>查看这处原文</Button>
      </li>)}</ul>
      {members.length>50&&<div className="ni-w-toolbar"><Button size="sm" variant="outline" disabled={!editable||allocationCursor===0} onClick={()=>setAllocationCursor(previous=>Math.max(0,previous-50))}>上一页分配</Button><span>{allocationCursor+1}–{Math.min(allocationCursor+50,members.length)} / {members.length}</span><Button size="sm" variant="outline" disabled={!editable||allocationCursor+50>=members.length} onClick={()=>setAllocationCursor(previous=>previous+50)}>下一页分配</Button></div>}

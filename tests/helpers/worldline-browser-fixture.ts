@@ -30,12 +30,13 @@ import {applyPlanningOperations,planningSchema} from './src/lib/planning/domain'
 import {useChatStore} from './src/stores/chat';
 import {useTabsStore,buildTabId} from './src/stores/tabs';
 import {DesktopCommandController} from './src/components/desktop/DesktopCommandController';
+import {TextContextMenuHost} from './src/components/desktop/TextContextMenuHost';
 import {useDesktopStore} from './src/stores/desktop';import {defaultState} from './desktop/core/settings';
 import {desktopCommandTargets} from './src/lib/desktop/command-runtime';
 globalThis.renders={};globalThis.__renderProbe=(id)=>{globalThis.renders[id]=(globalThis.renders[id]??0)+1};
 const onRender=(id)=>{globalThis.renders[id]=(globalThis.renders[id]??0)+1};
 globalThis.mountWorldline=(view,mount={})=>{
- window.desktop=mount.controller?{command:async()=>{},readClipboardText:async()=>{globalThis.clipboardReads++;return mount.clipboard??''},showTextContextMenu:async()=>globalThis.nextContextCommand??null,settings:async()=>{throw Error('unexpected settings write')}}:{};
+ window.desktop=mount.controller?{command:async()=>{},readClipboardText:async()=>{globalThis.clipboardReads++;return mount.clipboard??''},settings:async()=>{throw Error('unexpected settings write')}}:{};
  if(mount.controller)useDesktopStore.setState({bootstrap:{...defaultState,platform:'darwin'}});
  globalThis.shortcutOverrides=overrides=>useDesktopStore.setState(state=>({bootstrap:{...state.bootstrap,settings:{...state.bootstrap.settings,shortcuts:{...state.bootstrap.settings.shortcuts,darwin:overrides}}}}));
  useChatStore.setState({draft:'',draftNovelId:null});
@@ -73,7 +74,7 @@ globalThis.mountWorldline=(view,mount={})=>{
  // docs/592 §7.1: zoom levels are off unless a case asks for them ('default' mounts without a Provider).
  const zoomed=(el)=>mount.zoomLevels==='default'?el:<TimelineZoomLevelsContext.Provider value={mount.zoomLevels===true}>{el}</TimelineZoomLevelsContext.Provider>;
  const panel=(key)=><div key={key} data-fixture-panel={key} style={{height:mount.panels>1?'50vh':'100vh',overflow:'auto'}}>{zoomed(<WorldlinePanel novelId='${NOVEL}' refId={mount.refId}/>)}</div>;
- flushSync(()=>root.render(<QueryClientProvider client={client}>{mount.controller?<DesktopCommandController/>:null}<Profiler id="workspace" onRender={onRender}>{Array.from({length:mount.panels??1},(_,i)=>panel('p'+i))}</Profiler></QueryClientProvider>));
+ flushSync(()=>root.render(<QueryClientProvider client={client}>{mount.controller?<><TextContextMenuHost/><DesktopCommandController/></>:null}<Profiler id="workspace" onRender={onRender}>{Array.from({length:mount.panels??1},(_,i)=>panel('p'+i))}</Profiler></QueryClientProvider>));
  globalThis.requestWorldFocus=(target)=>useTabsStore.getState().requestPanelFocus(buildTabId('worldline','${NOVEL}'),target);
  globalThis.disposeWorldline=()=>{flushSync(()=>root.unmount());client.clear()};
  globalThis.refetchWorldline=()=>client.invalidateQueries();

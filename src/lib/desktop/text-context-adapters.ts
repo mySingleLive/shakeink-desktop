@@ -1,7 +1,11 @@
-import type {TextContextCommand,TextContextCapabilities,TextContextRequest} from '@desktop/shared/text-context-menu'
+import type {TextContextCommand,TextContextCapabilities,TextContextEditorAction,TextContextRequest} from '@desktop/shared/text-context-menu'
 export interface TextContextCapture {
  root:HTMLElement;kind:TextContextRequest['kind'];text:string;commands:TextContextCapabilities
  isCurrent():boolean;restore():void;execute(id:TextContextCommand,assertCurrent:()=>void):void|Promise<void>
+ /** 编辑器操作子菜单的白名单动作（docs/644 §4.3）；仅编辑器来源提供。 */
+ editorActions?():TextContextEditorAction[]
+ /** 执行白名单内的编辑器动作；实现内必须再次校验白名单与 isSupported()。 */
+ executeAction?(id:string,assertCurrent:()=>void):void|Promise<void>
  /** Quote transfers focus/selection, while its original content must stay valid. */
  isContentCurrent?():boolean
  dispose?():void

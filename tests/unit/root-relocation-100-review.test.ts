@@ -15,6 +15,7 @@ import {RootRelocationController} from '../../desktop/main/root-relocation-contr
 import {RootMigrationRequests} from '../../desktop/main/root-migration-request'
 import {RootMaintenanceRunner} from '../../desktop/main/root-maintenance-runner'
 import {rootRelocationPreflight} from '../../desktop/main/root-relocation-preflight'
+import {ROOT_RELOCATION_MENU_ACTIONS,ROOT_RELOCATION_MENUS} from '../../desktop/shared/root-relocation'
 
 // Actual canonical FS/Core31/control records. These small database bytes prove
 // directory/receipt ownership only; no PGlite or database health is claimed.
@@ -101,12 +102,12 @@ async function windowFixture(platform:'darwin'|'win32'='darwin'){
  const f=await fixture(),ready=Promise.withResolvers<void>(),picker=Promise.withResolvers<{canceled:boolean;filePaths:string[]}>(),entered=Promise.withResolvers<void>(),handlers=new Map<string, (...args:any[])=>any>(),windows:any[]=[],paths=new Map<string,string>(),trace:string[]=[]
  await mkdir(join(f.base,'out'));await writeFile(join(f.base,'out/index.html'),'<main>restricted fixture</main>')
  const memory={storagePath:null,setPermissionRequestHandler(){},setPermissionCheckHandler(){},webRequest:{onBeforeRequest(){}},protocol:{handle(){}}}
- const app=Object.assign(new EventEmitter(),{hasSingleInstanceLock:()=>true,setPath:(key:string,value:string)=>paths.set(key,value),getPath:(key:string)=>paths.get(key),whenReady:()=>ready.promise,getAppPath:()=>f.base,getVersion:()=> '0.1.0',setAboutPanelOptions(options:{applicationName:string;applicationVersion:string}){assert.deepEqual(options,{applicationName:'玄印写作',applicationVersion:'0.1.0'})},showAboutPanel(){trace.push('about')},relaunch(){trace.push('relaunch')},quit(){trace.push('quit')}})
+ const app=Object.assign(new EventEmitter(),{hasSingleInstanceLock:()=>true,setPath:(key:string,value:string)=>paths.set(key,value),getPath:(key:string)=>paths.get(key)??(key==='logs'?join(f.base,'logs'):undefined),setAppLogsPath:(value?:string)=>paths.set('logs',value??join(f.base,'logs')),whenReady:()=>ready.promise,getAppPath:()=>f.base,getVersion:()=> '0.1.0',setAboutPanelOptions(options:{applicationName:string;applicationVersion:string}){assert.deepEqual(options,{applicationName:'玄印写作',applicationVersion:'0.1.0'})},showAboutPanel(){trace.push('about')},relaunch(){trace.push('relaunch')},quit(){trace.push('quit')}})
  class Window extends EventEmitter{
   static getAllWindows(){return windows.filter(window=>!window.isDestroyed())}
   preferences:any;webContents:any;destroyed=false
-  constructor(preferences:any){super();this.preferences=preferences;this.webContents=Object.assign(new EventEmitter(),{id:501,mainFrame:{url:'shakeink://app/'},session:preferences.webPreferences.session,send(){},setWindowOpenHandler(){}});windows.push(this)}
-  isDestroyed(){return this.destroyed}setMenu(){}show(){}focus(){}minimize(){trace.push('minimize')}setTitle(value:string){this.preferences.title=value}async loadURL(url:string){assert.equal(url,'shakeink://app/')}
+  constructor(preferences:any){super();this.preferences=preferences;this.webContents=Object.assign(new EventEmitter(),{id:501,mainFrame:{url:'shakeink://app/'},session:preferences.webPreferences.session,undo(){trace.push('web:undo')},redo(){trace.push('web:redo')},cut(){trace.push('web:cut')},copy(){trace.push('web:copy')},paste(){trace.push('web:paste')},selectAll(){trace.push('web:selectAll')},getZoomLevel(){return 0},setZoomLevel(value:number){trace.push('web:zoom:'+value)},send(){},setWindowOpenHandler(){}});windows.push(this)}
+  isDestroyed(){return this.destroyed}setMenu(){}show(){}focus(){}minimize(){trace.push('minimize')}isFullScreen(){return false}setFullScreen(value:boolean){trace.push('fullscreen:'+value)}setTitle(value:string){this.preferences.title=value}async loadURL(url:string){assert.equal(url,'shakeink://app/')}
  }
  const templates:any[][]=[],popupOwners:any[]=[],menu={buildFromTemplate(template:any[]){templates.push(template);return{items:template,popup(options:{window:unknown}){popupOwners.push(options.window);trace.push('popup')}}},setApplicationMenu(){}}
  const electron={app,BrowserWindow:Window,ipcMain:{handle:(key:string,run:(...args:any[])=>any)=>handlers.set(key,run)},Menu:menu,nativeTheme:{shouldUseDarkColors:false},session:{fromPartition:()=>memory,get defaultSession():never{throw Error('ORIGINAL_SESSION_FORBIDDEN')}},dialog:{async showOpenDialog(){entered.resolve();return picker.promise},async showMessageBox(){return{response:0}}}}
@@ -116,7 +117,8 @@ async function windowFixture(platform:'darwin'|'win32'='darwin'){
  const event=()=>({sender:windows[0].webContents,senderFrame:windows[0].webContents.mainFrame})
  const state=()=>handlers.get('desktop:relocation-state')!(event())
  const command=(command:string)=>handlers.get('desktop:relocation-command')!(event(),command)
- return{...f,ready,picker,entered,handlers,windows,trace,templates,popupOwners,app,launch,state,command,async started(){ready.resolve();await launch;for(let count=0;count<100&&state().phase==='checking';count++)await new Promise(resolve=>setTimeout(resolve,2));assert.equal(state().phase,'unavailable')},async close(){picker.resolve({canceled:true,filePaths:[]});ready.resolve();await launch.catch(()=>{});await new Promise(setImmediate);await f.close()}}
+ const menuAction=(action:unknown,ev?:unknown)=>handlers.get('desktop:relocation-menu-action')!(ev??event(),action)
+ return{...f,ready,picker,entered,handlers,windows,trace,templates,popupOwners,app,launch,state,command,menuAction,async started(){ready.resolve();await launch;for(let count=0;count<100&&state().phase==='checking';count++)await new Promise(resolve=>setTimeout(resolve,2));assert.equal(state().phase,'unavailable')},async close(){picker.resolve({canceled:true,filePaths:[]});ready.resolve();await launch.catch(()=>{});await new Promise(setImmediate);await f.close()}}
 }
 
 test('RL100-04 main-frame document navigation invalidates the old restricted bridge before a late picker settles',async()=>{
@@ -175,20 +177,30 @@ test('RL100-06 fixed mac menu keeps system roles and drains exactly once; old-fr
  }finally{await f.close()}
 })
 
-test('RL100-07 Windows-branch popup is fixed and owner-bound; renderer templates and expired main frames are denied',async()=>{
+test('RL100-07 Windows relocation menu is a fixed shared tree drawn in the renderer with whitelisted owner-bound actions and no native popup',async()=>{
  const f=await windowFixture('win32')
  try{
   // This is a controlled platform branch on the real macOS filesystem,
   // never Windows/native-menu/keyboard acceptance.
   await f.started();assert.equal(f.state().platform,'win32')
-  assert.deepEqual(f.templates[0].map(entry=>entry.label),['文件','编辑','视图','窗口','帮助'])
-  assert.equal(item(f.templates[0],'文件','新建作品').enabled,false)
-  await f.command('menu');assert.deepEqual(f.popupOwners,[f.windows[0]])
-  const owned=f.windows[0],handler=f.handlers.get('desktop:relocation-command')!
-  await assert.rejects(handler({sender:owned.webContents,senderFrame:owned.webContents.mainFrame},{type:'menu',path:f.moved,template:[{role:'quit'}]}))
-  await assert.rejects(handler({sender:owned.webContents,senderFrame:{url:'shakeink://app/'}},'menu'))
-  owned.webContents.emit('did-start-navigation',{isMainFrame:true})
+  assert.deepEqual(ROOT_RELOCATION_MENUS.map(group=>[group.label,group.items.map((entry:any)=>entry.separator?'---':entry.label+':'+(entry.disabled?'disabled':entry.action))]),[
+   ['文件',['新建作品:disabled','退出玄印:close']],
+   ['编辑',['撤销:undo','重做:redo','---','剪切:cut','复制:copy','粘贴:paste','全选:selectAll']],
+   ['视图',['实际大小:resetZoom','放大:zoomIn','缩小:zoomOut','---','进入全屏:toggleFullscreen']],
+   ['窗口',['最小化:minimize','关闭窗口:close']],
+   ['帮助',['关于玄印写作:about','帮助文档:disabled']],
+  ])
+  assert.deepEqual([...ROOT_RELOCATION_MENU_ACTIONS],['undo','redo','cut','copy','paste','selectAll','resetZoom','zoomIn','zoomOut','toggleFullscreen','minimize','close','about'])
+  assert.equal(f.templates.length,0);assert.equal(f.popupOwners.length,0)
   await assert.rejects(f.command('menu'))
-  assert.equal(f.popupOwners.length,1)
+  const owned=f.windows[0],handler=f.handlers.get('desktop:relocation-menu-action')!
+  await assert.rejects(handler({sender:owned.webContents,senderFrame:owned.webContents.mainFrame},{type:'menu',path:f.moved,template:[{role:'quit'}]}))
+  await assert.rejects(handler({sender:owned.webContents,senderFrame:{url:'shakeink://app/'}},'undo'),/UNTRUSTED/)
+  await assert.rejects(handler({sender:owned.webContents,senderFrame:owned.webContents.mainFrame},'menu'))
+  for(const action of['undo','redo','cut','copy','paste','selectAll','zoomIn','zoomOut','resetZoom','toggleFullscreen','minimize','about'])await f.menuAction(action)
+  assert.deepEqual(f.trace.filter(entry=>entry.startsWith('web:')||entry==='minimize'||entry.startsWith('fullscreen:')),['web:undo','web:redo','web:cut','web:copy','web:paste','web:selectAll','web:zoom:0.5','web:zoom:-0.5','web:zoom:0','fullscreen:true','minimize'])
+  owned.webContents.emit('did-start-navigation',{isMainFrame:true})
+  await assert.rejects(f.menuAction('undo'),/UNTRUSTED/)
+  assert.equal(f.popupOwners.length,0)
  }finally{await f.close()}
 })

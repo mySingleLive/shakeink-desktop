@@ -7,8 +7,7 @@
   font-size: 13px;
 }
 .workspace button,
-.workspace input,
-.workspace select {
+.workspace input {
   font: inherit;
 }
 .workspace button {
@@ -22,8 +21,7 @@
   opacity: 0.45;
   cursor: default;
 }
-.workspace input,
-.workspace select {
+.workspace input {
   border: 1px solid var(--border);
   border-radius: 5px;
   padding: 5px;
@@ -173,45 +171,23 @@
   color: var(--muted-foreground);
   font-size: 11px;
 }
-.cardHead details {
+.cardHead button[data-card-menu] {
   margin-left: auto;
-  position: relative;
-}
-.cardHead details > summary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
+  padding: 0;
+  border: 0;
   border-radius: 5px;
-  list-style: none;
+  background: transparent;
+  color: var(--muted-foreground);
 }
-.cardHead details > summary::marker {
-  content: "";
-}
-.cardHead details > summary::-webkit-details-marker {
-  display: none;
-}
-.cardHead details > summary:hover {
+.cardHead button[data-card-menu]:hover,
+.cardHead button[data-card-menu][aria-expanded="true"] {
   color: var(--foreground);
   background: var(--muted);
-}
-.menu {
-  position: absolute;
-  right: 0;
-  top: 25px;
-  z-index: 12;
-  display: grid;
-  min-width: 145px;
-  padding: 6px;
-  background: var(--popover);
-  box-shadow: var(--shadow-2);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-}
-.menu button {
-  border: 0;
-  text-align: left;
 }
 .pills {
   display: flex;
@@ -518,8 +494,7 @@
   font-size: 12px;
   color: var(--muted-foreground);
 }
-.workspace .worldField input,
-.workspace .worldField select {
+.workspace .worldField input {
   width: 100%;
   height: 32px;
   padding: 0 10px;
@@ -532,8 +507,7 @@
 .workspace .worldField input::placeholder {
   color: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
 }
-.workspace .worldField input:focus,
-.workspace .worldField select:focus {
+.workspace .worldField input:focus {
   outline: none;
   border-color: var(--primary);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
@@ -680,8 +654,7 @@
   }
 }
 
-.editor input:not([type="checkbox"]),
-.editor select {
+.editor input:not([type="checkbox"]) {
   background: transparent;
   border: 0;
   border-bottom: 1px solid var(--border);
@@ -729,7 +702,7 @@
     border-right: 0;
     border-bottom: 1px solid var(--border);
   }
-  .toolbar select {
+  .toolbar [data-slot="select-trigger"] {
     max-width: 100%;
   }
   .workspace {

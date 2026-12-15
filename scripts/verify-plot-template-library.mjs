@@ -35,23 +35,10 @@ async function launch() {
   await app.evaluate(({ app, BrowserWindow }) => { app.focus({ steal: true }); BrowserWindow.getAllWindows()[0].focus() })
 }
 async function manager() {
-  await app.evaluate(({ Menu }) => {
-    globalThis.__plotCapturedMenu = null
-    if (!globalThis.__plotMenuHook) {
-      const original = Menu.prototype.popup
-      Menu.prototype.popup = function(options) { globalThis.__plotCapturedMenu = this; return original.call(this, options) }
-      globalThis.__plotMenuHook = true
-    }
-  })
+  // Drive the self-drawn Windows application menu host: 应用程序菜单 → 文件 → 模板与提示词.
   await page.getByRole('button', { name: '应用程序菜单', exact: true }).click()
-  await expect.poll(() => app.evaluate(() => !!globalThis.__plotCapturedMenu)).toBe(true)
-  await app.evaluate(() => {
-    const menu = globalThis.__plotCapturedMenu
-    const item = menu?.items.find(row => row.label === '文件')?.submenu?.items.find(row => row.label === '模板与提示词')
-    if (!item) throw Error('Template native menu callback missing')
-    menu.closePopup()
-    item.click()
-  })
+  await page.locator('[role="menuitem"][data-menu-group="file"]').hover()
+  await page.locator('[role="menuitem"][data-command-id="file.templates"]').click()
   await expect(page.getByRole('dialog', { name: '模板与提示词', exact: true })).toBeVisible()
   await page.getByRole('tab', { name: '创作模板', exact: true }).click()
 }

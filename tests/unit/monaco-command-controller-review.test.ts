@@ -9,6 +9,8 @@ import { CommandTargets } from "../../src/lib/desktop/command-targets"
 import { commandScope } from "../../src/lib/desktop/command-scope"
 import { platformCommands } from "../../desktop/shared/command-registry"
 import * as textShortcutsModule from "../../src/lib/desktop/text-shortcuts"
+import * as textContextMenuStore from "../../src/lib/desktop/text-context-menu-store"
+import * as textContextMenuShared from "../../desktop/shared/text-context-menu"
 
 function fixture(overrides: Record<string, string[]> = {}, options: { now?: () => number; includeText?: boolean } = {}) {
   class Element extends EventTarget { isConnected = true; closest(selector: string) { return selector.includes(".monaco-editor") ? this : null }; matches() { return false } }
@@ -30,8 +32,10 @@ function fixture(overrides: Record<string, string[]> = {}, options: { now?: () =
     "@desktop/core/shortcut-dispatch": { ShortcutDispatcher: class extends ShortcutDispatcher { constructor() { super(options.now) } } }, "@desktop/core/shortcuts": keys,
     "@/lib/desktop/command-runtime": { desktopCommandCatalog: () => commands, desktopCommandTargets: bus, desktopCommandTarget: () => target, desktopEditorTarget: () => target, rememberDesktopCommandTarget() {} },
     "@/lib/desktop/use-command-target": { useDesktopCommands() {} },
-    "@/lib/desktop/input-commands": { installInputCommands: () => () => {}, installInputContextMenu: () => () => {}, isAPIKeyControl: () => false },
+    "@/lib/desktop/input-commands": { installInputCommands: () => () => {}, isAPIKeyControl: () => false },
     "@/lib/desktop/text-context-menu": { installTextContextMenu: () => () => {} },
+    "@/lib/desktop/text-context-menu-store": textContextMenuStore,
+    "@desktop/shared/text-context-menu": textContextMenuShared,
     "@/lib/desktop/text-shortcuts":textShortcutsModule,"@/lib/desktop/text-shortcut-source":{captureTextShortcut:()=>null,copySpanningSelection:()=>false},
     "@/lib/desktop/native-text-edits": { nativeTextEdits: () => ({ run() {}, dispose() {} }) },
     "@/lib/desktop/composer-text-commands": { installComposerTextCommands: () => () => {} },

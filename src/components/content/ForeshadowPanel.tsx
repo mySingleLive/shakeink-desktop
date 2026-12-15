@@ -31,6 +31,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { SelectField } from "@/components/ui/select-field"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { FORESHADOW_STATUS_LABELS, TOUCH_KIND_LABELS } from "@/lib/foreshadow"
@@ -133,20 +134,21 @@ function AddTouchDialog({
               </button>
             ))}
           </div>
-          <select
+          <SelectField
             value={chapterId}
-            onChange={(e) => setChapterId(e.target.value)}
-            className="h-9 rounded-md border bg-background px-2 text-sm"
-          >
-            <option value="">选择章节…</option>
-            {(outline?.volumes ?? []).flatMap((v) =>
-              v.chapters.map((c) => (
-                <option key={c.id} value={c.id}>
-                  第 {v.index} 卷第 {c.index} 章《{c.title}》
-                </option>
-              ))
-            )}
-          </select>
+            onValueChange={setChapterId}
+            placeholder="选择章节…"
+            className="h-9 rounded-md border bg-background px-2 text-sm data-[size=default]:h-9"
+            options={[
+              { value: "", label: "选择章节…" },
+              ...(outline?.volumes ?? []).flatMap((v) =>
+                v.chapters.map((c) => ({
+                  value: c.id,
+                  label: `第 ${v.index} 卷第 ${c.index} 章《${c.title}》`,
+                }))
+              ),
+            ]}
+          />
           <Textarea
             value={summary}
             onChange={(e) => setSummary(e.target.value)}

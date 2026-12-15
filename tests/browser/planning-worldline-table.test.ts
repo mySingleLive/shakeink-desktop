@@ -29,7 +29,7 @@ test("WU-31: a click expands to type, time, body, people and menu; a second clic
   await expect(c).toHaveAttribute("aria-expanded", "true")
   await expect(c.locator("[data-card-tag]")).toHaveText("揭示")
   await expect(c.locator("[data-markdown-preview]")).toContainText("目击者称当晚雾气异常浓重")
-  await expect(c.locator("summary")).toBeVisible()
+  await expect(c.locator("[data-card-menu]")).toBeVisible()
   await c.locator("[data-card-title]").click()
   await expect(c).toHaveAttribute("aria-expanded", "false")
 }))

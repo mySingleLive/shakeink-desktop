@@ -72,9 +72,6 @@ export interface DesktopBridge extends FileExportBridge,ImportBridge,SourcePicke
   writeClipboardText(text: string): Promise<void>
   /** docs/630 §4.7: plain text plus optional HTML (copied table cells). */
   writeClipboardContent(content: { text: string; html?: string }): Promise<void>
-  showInputContextMenu(state: import("./input-context-menu").InputContextState): Promise<import("./input-context-menu").InputContextCommand | null>
-  showTextContextMenu(request:import('./text-context-menu').TextContextRequest):Promise<import('./text-context-menu').TextContextResult>
-  cancelTextContextMenu(requestId:string):Promise<void>
   /** docs/613: OFL reader font downloads into the data root. install resolves with {id} or {error: code}. */
   readerFonts:{
     list():Promise<string[]>

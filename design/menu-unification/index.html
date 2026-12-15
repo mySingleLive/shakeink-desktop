@@ -1,0 +1,910 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>菜单 / 下拉框 / 弹出菜单 统一风格 · UI 设计稿（待审核）</title>
+<style>
+/* ============ 主题令牌（手抄 src/app/globals.css，宣纸 paper / 玄墨 ink） ============ */
+:root, .paper {
+  --background:#f4edda; --foreground:#2b251b;
+  --popover:#fcf8ee; --popover-foreground:#2b251b;
+  --card:#faf5e8; --border:#d8cba6; --input:#cfc29b;
+  --primary:#b03524; --primary-foreground:#faf3e3; --destructive:#9b2c1f;
+  --muted-foreground:#7d7157; --ring:rgba(176,53,36,.35);
+  --hover-wash:rgba(96,74,38,.06); --active-wash:rgba(176,53,36,.09);
+  --sidebar:#efe6cf; --sidebar-foreground:#2b251b; --sidebar-border:#ddd0ae;
+  --shadow-menu:0 2px 6px rgba(96,74,38,.10), 0 16px 40px -12px rgba(96,74,38,.30);
+  --hl:rgba(43,37,27,.08); --hl-press:rgba(43,37,27,.12);
+  --stage:#efe6cf; --stage-line:#ddd0ae;
+}
+.ink {
+  --background:#0d0b0a; --foreground:#ece7e1;
+  --popover:#171312; --popover-foreground:#ece7e1;
+  --card:#141110; --border:rgba(255,248,240,.09); --input:rgba(255,248,240,.13);
+  --primary:#e07a5f; --primary-foreground:#1d110b; --destructive:#e5534b;
+  --muted-foreground:#9a918a; --ring:rgba(224,122,95,.45);
+  --hover-wash:rgba(255,248,240,.05); --active-wash:rgba(224,122,95,.14);
+  --sidebar:#100d0c; --sidebar-foreground:#ece7e1; --sidebar-border:rgba(255,248,240,.07);
+  --shadow-menu:0 2px 6px rgba(0,0,0,.45), 0 16px 40px -12px rgba(0,0,0,.75);
+  --hl:rgba(255,248,240,.08); --hl-press:rgba(255,248,240,.12);
+  --stage:#100d0c; --stage-line:rgba(255,248,240,.07);
+}
+:root { --font-ui:"Noto Sans SC",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
+
+* { box-sizing:border-box; }
+html, body { margin:0; }
+body {
+  background:var(--background); color:var(--foreground);
+  font:14px/1.6 var(--font-ui);
+  -webkit-font-smoothing:antialiased;
+}
+.page { max-width:1180px; margin:0 auto; padding:28px 28px 72px; }
+
+/* ============ 页头 ============ */
+.top { display:flex; align-items:flex-end; gap:16px; flex-wrap:wrap; padding-bottom:16px; border-bottom:1px solid var(--border); }
+.top h1 { margin:0; font-size:20px; letter-spacing:.02em; }
+.top .sub { color:var(--muted-foreground); font-size:13px; }
+.top .ctl { margin-left:auto; display:flex; gap:8px; align-items:center; }
+.seg { display:inline-flex; border:1px solid var(--border); border-radius:8px; padding:2px; background:var(--popover); }
+.seg button { border:0; background:transparent; color:var(--muted-foreground); font:inherit; font-size:13px; padding:4px 12px; border-radius:6px; cursor:pointer; }
+.seg button.on { background:var(--active-wash); color:var(--foreground); }
+.note { margin:14px 0 0; padding:10px 14px; border:1px solid var(--border); border-radius:10px; background:var(--popover); color:var(--muted-foreground); font-size:13px; }
+.note b { color:var(--foreground); font-weight:600; }
+
+h2 { margin:36px 0 6px; font-size:16px; }
+h3 { margin:22px 0 8px; font-size:14px; color:var(--muted-foreground); font-weight:600; }
+.lede { margin:0 0 14px; color:var(--muted-foreground); font-size:13px; }
+
+/* ============ 统一菜单基元（唯一风格） ============ */
+.m {
+  background:var(--popover); color:var(--popover-foreground);
+  border:1px solid var(--border); border-radius:6px; padding:4px;
+  box-shadow:var(--shadow-menu);
+  min-width:120px; max-width:360px;
+  max-height:min(60vh,480px); overflow-y:auto; overscroll-behavior:contain;
+  font:14px/1.4 var(--font-ui);
+  scrollbar-width:thin;
+}
+.m[hidden] { display:none; }
+.m-item {
+  display:flex; align-items:center; gap:8px;
+  min-height:28px; padding:0 8px 0 6px; border-radius:4px;
+  cursor:default; user-select:none; white-space:nowrap; outline:none;
+}
+.m-item .ic { width:16px; height:16px; flex:none; color:inherit; }
+.m-item .tx { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.m-item .ind { width:16px; height:16px; flex:none; margin-left:auto; display:grid; place-items:center; }
+.m-item .sc { margin-left:auto; font-size:12px; color:var(--muted-foreground); letter-spacing:.02em; }
+.m-item:hover, .m-item[data-hl="true"] { background:var(--hl); }
+.m-item:active { background:var(--hl-press); }
+.m-item[data-selected="true"] { color:var(--primary); }
+.m-item[data-selected="true"] .ind { color:var(--primary); }
+.m-item[data-danger="true"] { color:var(--destructive); }
+.m-item[data-danger="true"]:hover, .m-item[data-danger="true"][data-hl="true"] { background:color-mix(in srgb, var(--destructive) 12%, transparent); }
+.m-item[data-disabled="true"] { opacity:.4; pointer-events:none; }
+.m-item[data-two="true"] { min-height:44px; align-items:flex-start; padding-top:7px; padding-bottom:7px; }
+.m-item[data-two="true"] .ic { margin-top:1px; }
+.m-item .desc { display:block; font-size:12px; color:var(--muted-foreground); line-height:1.35; }
+.m-item[data-sub="true"] .ind { color:var(--muted-foreground); }
+.m-sep { height:1px; margin:4px -4px; background:var(--border); }
+.m-label { padding:6px 8px 4px; font-size:12px; color:var(--muted-foreground); }
+.m-empty { padding:16px; text-align:center; font-size:13px; color:var(--muted-foreground); }
+.m-search { display:flex; align-items:center; gap:6px; height:28px; margin:0 0 4px; padding:0 8px; border:1px solid var(--input); border-radius:4px; color:var(--muted-foreground); }
+.m-search:focus-within { border-color:var(--ring); box-shadow:0 0 0 3px color-mix(in srgb, var(--ring) 35%, transparent); }
+.m-search input { flex:1; min-width:0; border:0; outline:0; background:transparent; color:var(--foreground); font:inherit; font-size:13px; }
+.m-search .ic { width:16px; height:16px; flex:none; }
+.m-row { display:flex; align-items:center; gap:8px; min-height:28px; padding:0 8px 0 6px; border-radius:4px; }
+.m-row .tx { flex:1; min-width:0; }
+.m-row:hover { background:var(--hl); }
+.sw { width:28px; height:16px; border-radius:999px; background:var(--input); position:relative; flex:none; }
+.sw::after { content:""; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:999px; background:var(--popover); }
+.sw[data-on="true"] { background:var(--primary); }
+.sw[data-on="true"]::after { left:14px; }
+.cbx { width:16px; height:16px; border:1px solid var(--input); border-radius:4px; flex:none; display:grid; place-items:center; color:var(--primary); }
+.cbx[data-on="true"] { border-color:var(--primary); background:color-mix(in srgb, var(--primary) 12%, transparent); }
+.mini { display:inline-flex; align-items:center; gap:4px; height:22px; padding:0 6px; border:1px solid var(--input); border-radius:4px; font-size:12px; color:var(--popover-foreground); background:transparent; }
+
+/* ============ 舞台与卡片 ============ */
+.grid { display:grid; gap:16px; }
+.g2 { grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); }
+.g3 { grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); }
+.card { border:1px solid var(--border); border-radius:12px; background:var(--popover); padding:16px; }
+.card > .ct { display:flex; align-items:baseline; gap:8px; margin-bottom:4px; }
+.card .ct b { font-size:14px; }
+.card .ct span { font-size:12px; color:var(--muted-foreground); }
+.card .cd { margin:0 0 12px; font-size:12.5px; color:var(--muted-foreground); }
+.stage {
+  position:relative; min-height:132px; border:1px dashed var(--stage-line); border-radius:10px;
+  background:var(--stage); padding:14px; display:flex; flex-wrap:wrap; gap:10px; align-items:flex-start; align-content:flex-start;
+}
+.stage.tall { min-height:300px; }
+.btn {
+  display:inline-flex; align-items:center; gap:6px; height:30px; padding:0 10px;
+  border:1px solid var(--input); border-radius:8px; background:transparent; color:var(--foreground);
+  font:inherit; font-size:13px; cursor:pointer;
+}
+.btn:hover { background:var(--hover-wash); }
+.btn.icon { width:30px; padding:0; justify-content:center; }
+.btn .ic { width:16px; height:16px; }
+.trigger { display:inline-flex; align-items:center; gap:6px; height:30px; padding:0 10px; border:1px solid var(--input); border-radius:8px; font-size:13px; cursor:pointer; background:transparent; color:var(--foreground); }
+.trigger .ph { color:var(--muted-foreground); }
+.tag { display:inline-flex; align-items:center; height:22px; padding:0 8px; border-radius:999px; border:1px solid var(--border); font-size:12px; color:var(--muted-foreground); }
+.log { margin-top:10px; font-size:12px; color:var(--muted-foreground); min-height:18px; }
+
+/* ============ 图一还原：侧栏 + 菜单 ============ */
+.ref { display:grid; grid-template-columns:minmax(280px,340px) 1fr; gap:20px; align-items:start; }
+@media (max-width:860px) { .ref { grid-template-columns:1fr; } }
+.side {
+  background:var(--sidebar); color:var(--sidebar-foreground); border:1px solid var(--sidebar-border);
+  border-radius:12px; padding:8px 6px; position:relative; min-height:420px;
+}
+.side .hd { display:flex; align-items:center; gap:6px; height:32px; padding:0 6px; font-size:13px; }
+.side .hd .ic { width:14px; height:14px; }
+.side .hd .dots { margin-left:auto; width:22px; height:22px; border-radius:6px; display:grid; place-items:center; color:var(--muted-foreground); background:var(--hover-wash); }
+.side .dots .ic { width:16px; height:16px; }
+.trow { display:flex; align-items:center; gap:5px; height:28px; padding:0 6px; border-radius:5px; font-size:13px; cursor:default; }
+.trow:hover { background:var(--hover-wash); }
+.trow.on { background:var(--active-wash); color:var(--primary); }
+.trow .ic { width:14px; height:14px; flex:none; }
+.trow .chev { width:14px; height:14px; flex:none; color:var(--muted-foreground); }
+.trow .sp { width:14px; flex:none; }
+.indent1 { padding-left:22px; } .indent2 { padding-left:40px; }
+.refmenu-wrap { position:relative; }
+.annot { position:absolute; pointer-events:none; font-size:11px; color:var(--primary); white-space:nowrap; }
+.annot .ln { position:absolute; background:var(--primary); opacity:.7; }
+body.no-annot .annot { display:none; }
+
+/* ============ 规格表 ============ */
+table.spec { width:100%; border-collapse:collapse; font-size:13px; }
+table.spec th, table.spec td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--border); vertical-align:top; }
+table.spec th { color:var(--muted-foreground); font-weight:600; font-size:12px; }
+table.spec code { font:12px/1.5 ui-monospace,"SF Mono",Menlo,monospace; background:var(--hover-wash); padding:1px 5px; border-radius:4px; }
+
+/* ============ 状态矩阵 ============ */
+.states { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:14px; }
+.state { border:1px solid var(--border); border-radius:10px; background:var(--stage); padding:12px; }
+.state .sn { font-size:12px; color:var(--muted-foreground); margin-bottom:8px; }
+.state .m { box-shadow:none; }
+
+/* ============ 问题表 ============ */
+.q { border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:10px; background:var(--popover); }
+.q b { font-size:13.5px; }
+.q p { margin:6px 0 0; font-size:13px; color:var(--muted-foreground); }
+.q .rec { color:var(--primary); }
+
+footer { margin-top:40px; padding-top:14px; border-top:1px solid var(--border); color:var(--muted-foreground); font-size:12px; }
+</style>
+</head>
+<body class="ink">
+
+<!-- ============ 图标库（线性描边，24 视框，16px 渲染） ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="i-pencil"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></g>
+    <g id="i-square-pen"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 1 1 3 3L12 15l-4 1 1-4Z"/></g>
+    <g id="i-user-plus"><circle cx="9" cy="7" r="4"/><path d="M16 19v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M19 8v6"/><path d="M22 11h-6"/></g>
+    <g id="i-package-plus"><path d="M21 8v8a2 2 0 0 1-1 1.73l-7 4a2 2 0 0 1-2 0l-7-4A2 2 0 0 1 3 16V8a2 2 0 0 1 1-1.73l7-4a2 2 0 0 1 2 0l7 4A2 2 0 0 1 21 8Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/><path d="M19 3v4"/><path d="M21 5h-4"/></g>
+    <g id="i-pin-plus"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/><path d="M19 3v4"/><path d="M21 5h-4"/></g>
+    <g id="i-flask"><path d="M10 2v7.3"/><path d="M14 9.3V2"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/><path d="M5.5 16h13"/></g>
+    <g id="i-globe"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></g>
+    <g id="i-flag"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></g>
+    <g id="i-list"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></g>
+    <g id="i-download"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></g>
+    <g id="i-trash"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></g>
+    <g id="i-chev-right"><path d="m9 18 6-6-6-6"/></g>
+    <g id="i-chev-down"><path d="m6 9 6 6 6-6"/></g>
+    <g id="i-chev-up"><path d="m18 15-6-6-6 6"/></g>
+    <g id="i-check"><path d="M20 6 9 17l-5-5"/></g>
+    <g id="i-search"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></g>
+    <g id="i-quote"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M10 8H8v3h2z"/><path d="M16 8h-2v3h2z"/></g>
+    <g id="i-undo"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></g>
+    <g id="i-redo"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/></g>
+    <g id="i-scissors"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88"/><path d="M14.47 14.48 20 20"/><path d="M8.12 8.12 12 12"/></g>
+    <g id="i-copy"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></g>
+    <g id="i-clipboard"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></g>
+    <g id="i-clipboard-text"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6"/><path d="M9 16h4"/></g>
+    <g id="i-select"><path d="M4 5h4"/><path d="M12 5h8"/><path d="M4 12h2"/><path d="M10 12h10"/><path d="M4 19h6"/><path d="M14 19h6"/></g>
+    <g id="i-more"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></g>
+    <g id="i-folder"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></g>
+    <g id="i-sliders"><path d="M4 6h10"/><path d="M18 6h2"/><path d="M4 12h4"/><path d="M12 12h8"/><path d="M4 18h12"/><path d="M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></g>
+    <g id="i-bulb"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.6 1 1.4 1 2.3h6c0-.9.4-1.7 1-2.3A7 7 0 0 0 12 2Z"/></g>
+    <g id="i-pen-tool"><path d="m12 19 7-7 3 3-7 7-3-3Z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5Z"/><path d="m2 2 7.6 7.6"/><circle cx="11" cy="11" r="2"/></g>
+    <g id="i-hand"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2a8 8 0 0 1-8-8v-1a2 2 0 1 1 4 0"/></g>
+    <g id="i-heart"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></g>
+    <g id="i-user"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></g>
+    <g id="i-box"><path d="M21 8v8a2 2 0 0 1-1 1.73l-7 4a2 2 0 0 1-2 0l-7-4A2 2 0 0 1 3 16V8a2 2 0 0 1 1-1.73l7-4a2 2 0 0 1 2 0l7 4A2 2 0 0 1 21 8Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></g>
+    <g id="i-pin"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></g>
+    <g id="i-branch"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></g>
+    <g id="i-locate"><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/><circle cx="12" cy="12" r="8"/></g>
+    <g id="i-plus"><path d="M12 5v14"/><path d="M5 12h14"/></g>
+    <g id="i-x"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></g>
+    <g id="i-file"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v5h5"/></g>
+    <g id="i-layers"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></g>
+    <g id="i-clock"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></g>
+    <g id="i-sparkle"><path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><path d="m6 6 2.5 2.5"/><path d="m15.5 15.5 2.5 2.5"/><path d="m6 18 2.5-2.5"/><path d="m15.5 8.5 2.5-2.5"/></g>
+    <g id="i-eye"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></g>
+    <g id="i-arrow-right"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></g>
+    <g id="i-at"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></g>
+  </defs>
+</svg>
+
+<div class="page">
+  <div class="top">
+    <div>
+      <h1>菜单 / 下拉框 / 弹出菜单 统一风格 · UI 设计稿</h1>
+      <div class="sub">阶段：待用户审核 · 依据 2026-12-15 用户指令与「图一」实测 · 未改动任何产品代码</div>
+    </div>
+    <div class="ctl">
+      <div class="seg" id="themeSeg">
+        <button data-theme="ink" class="on">玄墨</button>
+        <button data-theme="paper">宣纸</button>
+      </div>
+      <div class="seg" id="annotSeg">
+        <button data-annot="on" class="on">显示标注</button>
+        <button data-annot="off">隐藏标注</button>
+      </div>
+    </div>
+  </div>
+
+  <p class="note">
+    <b>唯一风格</b>：本页所有右键菜单、下拉框、弹出菜单只用同一套基元绘制（容器 + 列表项 + 状态），禁止系统原生菜单与原生 <code>&lt;select&gt;</code> 下拉。
+    尺寸取自「图一」像素实测（截图为 2×，侧栏行高 28px / 字号 13px / 图标 14px 为标尺）：<b>行高 28px、字号 14px、图标 16px、项左内边距 10px、图标与文字间距 8px、1px 通栏分隔线、容器圆角 6px、危险项文字与图标同为红色</b>。
+    悬停 / 键盘高亮 / 选中 / 禁用四态图一未呈现，按统一规则补齐（§3）。所有弹层可点击、可键盘操作：↑↓ 移动、Enter 触发、Esc 关闭、→ 展开子菜单。
+  </p>
+
+  <!-- ============ 1. 图一还原 ============ -->
+  <h2>1. 图一还原（实测规格）</h2>
+  <p class="lede">左侧为本应用侧栏的真实令牌复刻，右侧为按图一实测规格绘制的作品右键菜单。可在菜单上右键或点击「⋯」重新打开；点击任意项会在下方显示触发结果。</p>
+
+  <div class="ref">
+    <div class="side" id="refSide" data-ctx="menu-work">
+      <div class="hd">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev-down"/></svg>
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-folder"/></svg>
+        <span>未命名作品 6</span>
+        <span class="dots" id="refDots" data-open="menu-work" title="打开作品菜单"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-more"/></svg></span>
+      </div>
+      <div class="trow"><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev-down"/></svg><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-sliders"/></svg>设定</div>
+      <div class="trow indent1"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-bulb"/></svg>主题</div>
+      <div class="trow indent1"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-pen-tool"/></svg>文风</div>
+      <div class="trow"><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev-down"/></svg><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-globe"/></svg>世界观</div>
+      <div class="trow indent1"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-globe"/></svg>玄梁</div>
+      <div class="trow indent1"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-hand"/></svg>金手指</div>
+      <div class="trow indent1"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-flag"/></svg>伏笔</div>
+      <div class="trow indent1"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-heart"/></svg>爽点/泪点</div>
+      <div class="trow"><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev-down"/></svg><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-user"/></svg>角色</div>
+      <div class="trow indent1"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-user"/></svg>暂无角色</div>
+      <div class="trow indent1 on"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-box"/></svg>物品</div>
+      <div class="trow indent1"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-flask"/></svg>情景试验场</div>
+      <div class="trow indent1"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-pin"/></svg>场景</div>
+    </div>
+
+    <div>
+      <div class="refmenu-wrap" id="refWrap">
+        <div class="m" id="menu-ref">
+          <div class="m-item" data-act="重命名"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-pencil"/></svg><span class="tx">重命名</span></div>
+          <div class="m-item" data-act="编辑"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-square-pen"/></svg><span class="tx">编辑</span></div>
+          <div class="m-sep"></div>
+          <div class="m-item" data-act="创建角色"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-user-plus"/></svg><span class="tx">创建角色</span></div>
+          <div class="m-item" data-act="创建物品"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-package-plus"/></svg><span class="tx">创建物品</span></div>
+          <div class="m-item" data-act="创建场景"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-pin-plus"/></svg><span class="tx">创建场景</span></div>
+          <div class="m-item" data-act="创建情景"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-flask"/></svg><span class="tx">创建情景</span></div>
+          <div class="m-item" data-act="创建世界"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-globe"/></svg><span class="tx">创建世界</span></div>
+          <div class="m-item" data-act="创建伏笔"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-flag"/></svg><span class="tx">创建伏笔</span></div>
+          <div class="m-sep"></div>
+          <div class="m-item" data-sub="menu-export" data-act="导出大纲"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-list"/></svg><span class="tx">导出大纲</span><span class="ind"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev-right"/></svg></span></div>
+          <div class="m-item" data-sub="menu-export" data-act="导出正文"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-download"/></svg><span class="tx">导出正文</span><span class="ind"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev-right"/></svg></span></div>
+          <div class="m-sep"></div>
+          <div class="m-item" data-danger="true" data-act="删除"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-trash"/></svg><span class="tx">删除</span></div>
+        </div>
+        <div class="annot" id="annotBox"></div>
+      </div>
+      <div class="log" id="refLog">提示：在左侧侧栏任意行上点鼠标右键，或点「⋯」。</div>
+      <table class="spec" style="margin-top:14px">
+        <tr><th style="width:120px">实测项</th><th>图一（2× 像素）</th><th>设计取值（CSS px）</th></tr>
+        <tr><td>行高</td><td>56px</td><td><code>28px</code>（最小行高，文字单行）</td></tr>
+        <tr><td>字号</td><td>约 27px</td><td><code>14px</code>（<code>--font-ui</code>）</td></tr>
+        <tr><td>图标</td><td>30×30 墨迹</td><td><code>16px</code> 线性描边，图标槽固定 16px</td></tr>
+        <tr><td>项左内边距</td><td>图标墨迹距面板内缘 22px</td><td>容器 4px + 项 6px = <code>10px</code></td></tr>
+        <tr><td>图标—文字</td><td>15px</td><td><code>8px</code></td></tr>
+        <tr><td>分隔线</td><td>2px，通栏（贴面板左右边）</td><td><code>1px</code> 通栏（<code>margin: 4px -4px</code>），上下各 4px</td></tr>
+        <tr><td>容器圆角</td><td>弧线约 10–11px</td><td><code>6px</code>（与 <code>--radius</code> 同档）</td></tr>
+        <tr><td>容器底色 / 描边</td><td><code>#181413</code> / <code>#2d2928</code></td><td><code>var(--popover)</code> / <code>1px var(--border)</code></td></tr>
+        <tr><td>危险项</td><td>文字与图标 <code>#eb4f53</code></td><td><code>var(--destructive)</code>（玄墨 <code>#e5534b</code>）</td></tr>
+        <tr><td>子菜单箭头</td><td>右侧 <code>&gt;</code>，弱于文字</td><td>16px，<code>--muted-foreground</code></td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- ============ 2. 规格 ============ -->
+  <h2>2. 统一规格（容器 / 列表项 / 状态）</h2>
+  <p class="lede">所有弹出面（右键菜单、下拉框、弹出菜单、子菜单）共用以下规格，不再有第二套皮肤。</p>
+  <div class="grid g2">
+    <div class="card">
+      <div class="ct"><b>容器</b><span>menu / dropdown / submenu 同一套</span></div>
+      <table class="spec">
+        <tr><td style="width:96px">底色 / 文字</td><td><code>var(--popover)</code> / <code>var(--popover-foreground)</code></td></tr>
+        <tr><td>描边</td><td><code>1px solid var(--border)</code></td></tr>
+        <tr><td>圆角</td><td><code>6px</code></td></tr>
+        <tr><td>内边距</td><td><code>4px</code>（分隔线通栏出血）</td></tr>
+        <tr><td>阴影</td><td>两层中性投影（宣纸 <code>rgba(96,74,38,.10/.30)</code>，玄墨 <code>rgba(0,0,0,.45/.75)</code>），无彩色发光</td></tr>
+        <tr><td>宽度</td><td>最小 <code>120px</code>（随内容），最大 <code>360px</code>；下拉默认贴合触发器宽度且不小于最小宽</td></tr>
+        <tr><td>高度</td><td><code>max-height: min(可用高度, 60vh)</code>，超出纵向滚动，<code>overscroll-behavior: contain</code></td></tr>
+        <tr><td>动效</td><td>100ms 淡入 + 95%→100% 缩放</td></tr>
+        <tr><td>层级</td><td>菜单 <code>3100</code> / 子菜单 <code>3110</code> / 菜单内提示 <code>3120</code>（取代现有 8 档散值）。<b>2026-12-15 修订</b>：初稿 100/110/120 低于 Monaco 浮层 2576 与悬停卡 3000，会被遮挡；见方案 §1.2 R1</td></tr>
+        <tr><td>定位</td><td>portal + 碰撞翻转 + 滚动跟随；子菜单与父项间距 4px</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <div class="ct"><b>列表项</b><span>同一菜单内统一布局</span></div>
+      <table class="spec">
+        <tr><td style="width:96px">行高</td><td>最小 <code>28px</code>，单行文字垂直居中</td></tr>
+        <tr><td>内边距</td><td><code>0 8px 0 6px</code>（含容器 4px → 图标距面板边 10px）</td></tr>
+        <tr><td>图标槽</td><td><code>16px</code>；同一菜单内任一项有图标，则全部保留图标槽（无图标项留空，文字左缘对齐）；整份菜单无图标则不保留</td></tr>
+        <tr><td>间距 / 圆角</td><td>图标—文字 <code>8px</code>；项圆角 <code>4px</code></td></tr>
+        <tr><td>文字</td><td><code>14px</code>，不可选中，光标 default，超长省略</td></tr>
+        <tr><td>两行项</td><td>主标题 14px + 说明 12px <code>--muted-foreground</code>，最小行高 44px，图标顶对齐</td></tr>
+        <tr><td>分组标题</td><td>12px <code>--muted-foreground</code>，内边距 <code>6px 8px 4px</code>，不可点击</td></tr>
+        <tr><td>快捷键</td><td>右侧 12px <code>--muted-foreground</code>（只显示，不注册全局加速键）</td></tr>
+        <tr><td>菜单内搜索</td><td>高 28px，圆角 4px，边框 <code>--input</code>，聚焦 <code>--ring</code></td></tr>
+        <tr><td>菜单内控件行</td><td>与列表项同高（28px），控件右对齐（开关 / 复选 / 内嵌下拉）</td></tr>
+        <tr><td>空态 / 加载态</td><td>居中 13px <code>--muted-foreground</code>，内边距 16px</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- ============ 3. 状态矩阵 ============ -->
+  <h2>3. 状态矩阵（悬停 / 键盘 / 选中 / 危险 / 禁用）</h2>
+  <p class="lede">图一未呈现这四态，以下为统一规则；所有菜单、下拉、弹出菜单一律按此渲染，不再各自定义。悬停与键盘高亮同一表现。</p>
+  <div class="states">
+    <div class="state"><div class="sn">默认</div>
+      <div class="m"><div class="m-item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-pencil"/></svg><span class="tx">重命名</span></div></div>
+    </div>
+    <div class="state"><div class="sn">悬停 / 键盘高亮（前景色 8%）</div>
+      <div class="m"><div class="m-item" data-hl="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-pencil"/></svg><span class="tx">重命名</span></div></div>
+    </div>
+    <div class="state"><div class="sn">按下（前景色 12%）</div>
+      <div class="m"><div class="m-item" style="background:var(--hl-press)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-pencil"/></svg><span class="tx">重命名</span></div></div>
+    </div>
+    <div class="state"><div class="sn">选中（当前值 / 单选 / 多选同一表现）</div>
+      <div class="m"><div class="m-item" data-selected="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-bulb"/></svg><span class="tx">主题</span><span class="ind"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"/></svg></span></div></div>
+    </div>
+    <div class="state"><div class="sn">危险项（文字 + 图标同红）</div>
+      <div class="m"><div class="m-item" data-danger="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-trash"/></svg><span class="tx">删除</span></div></div>
+    </div>
+    <div class="state"><div class="sn">危险项悬停（红色 12% 底）</div>
+      <div class="m"><div class="m-item" data-danger="true" data-hl="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-trash"/></svg><span class="tx">删除</span></div></div>
+    </div>
+    <div class="state"><div class="sn">禁用（40% 不透明度，无高亮）</div>
+      <div class="m"><div class="m-item" data-disabled="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-undo"/></svg><span class="tx">撤销</span></div></div>
+    </div>
+    <div class="state"><div class="sn">子菜单箭头 + 快捷键</div>
+      <div class="m">
+        <div class="m-item" data-sub="x"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-list"/></svg><span class="tx">导出大纲</span><span class="ind"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev-right"/></svg></span></div>
+        <div class="m-item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-copy"/></svg><span class="tx">复制</span><span class="sc">⌘C</span></div>
+      </div>
+    </div>
+    <div class="state"><div class="sn">两行项 + 分组标题 + 分隔线</div>
+      <div class="m">
+        <div class="m-label">创建方式</div>
+        <div class="m-item" data-two="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-sparkle"/></svg><span class="tx">AI 起名<span class="desc">由模型生成作品标题</span></span></div>
+        <div class="m-sep"></div>
+        <div class="m-item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-pencil"/></svg><span class="tx">自己写</span></div>
+      </div>
+    </div>
+    <div class="state"><div class="sn">菜单内搜索 + 控件行</div>
+      <div class="m">
+        <div class="m-search"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg><input placeholder="搜索模型" readonly></div>
+        <div class="m-row"><span class="tx">显示时间轴</span><span class="sw" data-on="true"></span></div>
+        <div class="m-row"><span class="tx">显示家族框</span><span class="cbx" data-on="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"/></svg></span></div>
+      </div>
+    </div>
+    <div class="state"><div class="sn">空态 / 加载态</div>
+      <div class="m"><div class="m-empty">没有匹配项</div></div>
+    </div>
+    <div class="state"><div class="sn">无图标菜单（不保留图标槽）</div>
+      <div class="m">
+        <div class="m-item"><span class="tx">引用到对话</span></div>
+        <div class="m-item"><span class="tx">复制</span><span class="sc">⌘C</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 4. 场景库 ============ -->
+  <h2>4. 场景库（可交互）</h2>
+  <p class="lede">覆盖本次统一范围的全部弹出面类型。点击触发器或在其上点右键打开；↑↓ 移动、Enter 触发、Esc 关闭、→ 展开子菜单。触发结果显示在卡片底部。</p>
+
+  <h3>4.1 右键菜单</h3>
+  <div class="grid g2">
+    <div class="card">
+      <div class="ct"><b>文本右键菜单（输入框 / 编辑器 / 预览）</b><span>替换 Electron 原生菜单</span></div>
+      <p class="cd">能力驱动：不可用项显示为禁用而不是隐藏；「编辑器操作」展开为同风格子菜单，不再调起 Monaco 自带菜单。</p>
+      <div class="stage" data-ctx="menu-text">
+        <div class="trigger" data-ctx="menu-text"><span class="ph">在此处点鼠标右键（或点我）</span></div>
+      </div>
+      <div class="log"></div>
+    </div>
+    <div class="card">
+      <div class="ct"><b>侧栏项目右键菜单</b><span>作品 / 设定项</span></div>
+      <p class="cd">与 §1 同一菜单；此处演示在任意行上右键。</p>
+      <div class="stage" data-ctx="menu-work">
+        <div class="trigger" data-ctx="menu-work"><span class="ph">在此处点鼠标右键（或点我）</span></div>
+      </div>
+      <div class="log"></div>
+    </div>
+  </div>
+
+  <h3>4.2 下拉框（单选 / 多选 / 分组 / 标签 / 联想）</h3>
+  <div class="grid g3">
+    <div class="card">
+      <div class="ct"><b>单选下拉</b><span>替换原生 &lt;select&gt;</span></div>
+      <p class="cd">选中项：文字与图标 <code>--primary</code> + 右侧 ✓。</p>
+      <div class="stage"><button class="btn" data-open="menu-single">界面字体</button></div>
+      <div class="log"></div>
+    </div>
+    <div class="card">
+      <div class="ct"><b>多选下拉</b><span>勾选态与单选一致</span></div>
+      <p class="cd">多项选中时全部显示 ✓，不改变行高与底色。</p>
+      <div class="stage"><button class="btn" data-open="menu-multi">思考强度</button></div>
+      <div class="log"></div>
+    </div>
+    <div class="card">
+      <div class="ct"><b>分组下拉</b><span>原生 &lt;optgroup&gt; 替代</span></div>
+      <p class="cd">分组标题不可点击；禁用项 40% 不透明度。</p>
+      <div class="stage"><button class="btn" data-open="menu-group">所属势力</button></div>
+      <div class="log"></div>
+    </div>
+    <div class="card">
+      <div class="ct"><b>标签列表下拉</b><span>与列表项同一套样式</span></div>
+      <p class="cd">不再使用 chip 样式；选中态与其它下拉一致。</p>
+      <div class="stage"><button class="btn" data-open="menu-tags">标签</button></div>
+      <div class="log"></div>
+    </div>
+    <div class="card">
+      <div class="ct"><b>输入联想 · @ 提及</b><span>智能提示下拉</span></div>
+      <p class="cd">带搜索框；匹配片段高亮；空态居中。</p>
+      <div class="stage"><button class="btn" data-open="menu-mention">输入 @</button></div>
+      <div class="log"></div>
+    </div>
+    <div class="card">
+      <div class="ct"><b>搜索型下拉</b><span>模型 / 供应商选择</span></div>
+      <p class="cd">菜单内搜索框 + 分组 + 选中态。</p>
+      <div class="stage"><button class="btn" data-open="menu-model">选择模型</button></div>
+      <div class="log"></div>
+    </div>
+  </div>
+
+  <h3>4.3 弹出菜单（导航项 / ⋯ 按钮 / 世界线与叙事线）</h3>
+  <div class="grid g2">
+    <div class="card">
+      <div class="ct"><b>导航项 ⋯ 菜单</b><span>侧栏 / 内容页签</span></div>
+      <p class="cd">图标 + 文字 + 快捷键 + 危险项，危险项上方必有一条分隔线。</p>
+      <div class="stage">
+        <button class="btn icon" data-open="menu-dots" aria-label="更多"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-more"/></svg></button>
+        <button class="btn" data-open="menu-dots">作品操作</button>
+      </div>
+      <div class="log"></div>
+    </div>
+    <div class="card">
+      <div class="ct"><b>世界线 · 事件卡片 ⋯ 菜单</b><span>叙事线卡片同款</span></div>
+      <p class="cd">含子菜单（定位子事件 / 新建子事件）与危险项。</p>
+      <div class="stage"><button class="btn icon" data-open="menu-event" aria-label="事件菜单"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-more"/></svg></button></div>
+      <div class="log"></div>
+    </div>
+    <div class="card">
+      <div class="ct"><b>世界线 · 右上角 ⋯ 菜单栏</b><span>含内嵌控件行</span></div>
+      <p class="cd">菜单项与控件行（开关 / 复选 / 内嵌下拉）同高同风格；内嵌下拉再次使用同一基元。</p>
+      <div class="stage"><button class="btn icon" data-open="menu-rail" aria-label="世界线菜单"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-more"/></svg></button></div>
+      <div class="log"></div>
+    </div>
+    <div class="card">
+      <div class="ct"><b>菜单内再开下拉</b><span>弹层嵌套</span></div>
+      <p class="cd">内嵌下拉与父菜单同为一套基元，层级 3110。</p>
+      <div class="stage"><button class="btn" data-open="menu-nested">时间基准</button></div>
+      <div class="log"></div>
+    </div>
+  </div>
+
+  <!-- ============ 5. 交互契约 ============ -->
+  <h2>5. 交互契约（所有弹出面一致）</h2>
+  <div class="card">
+    <table class="spec">
+      <tr><th style="width:140px">键盘</th><td>↑↓ 循环移动、Home/End 首尾、Enter/Space 激活、→ 展开子菜单、← 收起子菜单、Esc 关闭并把焦点还给触发器；文本区 <code>ContextMenu</code> 键与 <code>Shift+F10</code> 打开</td></tr>
+      <tr><th>鼠标</th><td>悬停即高亮（与键盘高亮同一表现）；单击激活；子菜单悬停展开；外部 <code>pointerdown</code> 关闭</td></tr>
+      <tr><th>关闭源</th><td>Esc、外部按下、窗口失焦、页面滚动、路由 / 会话切换、模态对话框屏障</td></tr>
+      <tr><th>焦点与选区</th><td>打开时保留触发前焦点与文本选区（现有 <code>protectTextContextMouseDown</code>、<code>assertCurrent</code>、IME 组合态禁用规则原样保留）</td></tr>
+      <tr><th>快捷键</th><td>菜单内只显示用户绑定，不注册全局加速键</td></tr>
+      <tr><th>无障碍</th><td>容器 <code>role="menu"</code> / 下拉 <code>role="listbox"</code>，保留 <code>data-desktop-menu-button</code> 标记（命令运行时据此判断菜单焦点）</td></tr>
+    </table>
+  </div>
+
+  <!-- ============ 6. 范围 ============ -->
+  <h2>6. 统一范围与改造面（详见调研文档）</h2>
+  <div class="card">
+    <table class="spec">
+      <tr><th style="width:180px">类别</th><th>规模</th><th>处理</th></tr>
+      <tr><td>Electron 原生菜单</td><td>文本右键菜单（主链路）、旧输入框菜单（未挂载）、应用菜单栏与 <code>app.menu</code> / <code>menu.*</code> 弹出、3 个辅助窗口菜单</td><td>窗口内全部改为自绘；系统菜单栏见 Q1</td></tr>
+      <tr><td>原生 <code>&lt;select&gt;</code> / <code>&lt;datalist&gt;</code></td><td>57 个 <code>&lt;select&gt;</code>（14 个文件）+ 1 个 <code>&lt;datalist&gt;</code></td><td>全部替换为自绘下拉（支持分组标题、禁用项、富文本选项、弹层内再开下拉）</td></tr>
+      <tr><td>Base UI 基元</td><td>右键 3 处、下拉菜单 25 处、Select 19 处、Combobox、Popover</td><td>三套皮肤收敛为一套令牌</td></tr>
+      <tr><td>手写自绘浮层</td><td>24 处（22 处属菜单 / 下拉）</td><td>全部接入统一基元</td></tr>
+      <tr><td>编辑器内置弹层</td><td>Monaco 右键 / suggest / hover / 参数提示</td><td>用主题 colors + CSS 覆盖套用统一令牌（Q2）</td></tr>
+      <tr><td>范围外</td><td>Tooltip、对话框、Toast、悬停信息卡、原生文件 / 消息对话框、<code>window.confirm</code></td><td>本次不改（Q3 / Q7）</td></tr>
+    </table>
+  </div>
+
+  <!-- ============ 7. 待确认 ============ -->
+  <h2>7. 待确认问题（设计稿已按推荐项绘制）</h2>
+  <div class="q"><b>Q1 · macOS 系统顶部菜单栏、Linux 窗口原生菜单栏是否纳入自绘？</b>
+    <p><span class="rec">推荐：不纳入。</span>二者位于系统层，DOM 无法绘制且承担系统角色（服务 / 隐藏 / 最小化 / 退出）。窗口内全部自绘；Windows 的 <code>app.menu</code> / <code>menu.*</code> 弹出改为窗口内自绘菜单。</p></div>
+  <div class="q"><b>Q2 · Monaco 内置弹层（智能提示、hover、参数提示）如何统一？</b>
+    <p><span class="rec">推荐：用 <code>defineTheme</code> colors + CSS 覆盖套用统一令牌</span>（容器圆角 / 描边 / 阴影 / 行高 / 悬停与选中态），保留 Monaco 内部 DOM，不替换为 React 自绘（会丢失补全与 hover 能力）。</p></div>
+  <div class="q"><b>Q3 · 悬停信息卡 / 预览卡是否纳入？</b>
+    <p><span class="rec">推荐：不纳入。</span>它们是信息卡不是菜单；仅其内部的列表菜单纳入。</p></div>
+  <div class="q"><b>Q4 · 文本右键菜单的「编辑器操作」项如何处理？</b>
+    <p><span class="rec">推荐：保留该项，展开为统一风格子菜单</span>（列出编辑器操作），不再调起 Monaco 自带菜单，避免出现第二种风格。</p></div>
+  <div class="q"><b>Q5 · 是否强制图标列？</b>
+    <p><span class="rec">推荐：同一菜单内任一项有图标则全部保留 16px 图标槽</span>（无图标项留空，文字左缘对齐）；整份菜单无图标则不保留槽位。</p></div>
+  <div class="q"><b>Q6 · 实施是否分阶段？</b>
+    <p><span class="rec">推荐：三阶段。</span>P0 统一令牌 + 基元 + 文本右键菜单 + 原生 <code>&lt;select&gt;</code>；P1 全部下拉菜单 / 右键菜单 / Select / 手写浮层 / 世界线叙事线；P2 Monaco 内置层与辅助窗口。每阶段独立验证。</p></div>
+  <div class="q"><b>Q7 · 原生文件 / 消息对话框与 <code>window.confirm</code> 是否纳入本次？</b>
+    <p><span class="rec">推荐：不纳入</span>，另行处理。</p></div>
+  <div class="q"><b>Q8 · 行高与密度是否按图一实测（28px 行高 / 14px 字号）？</b>
+    <p><span class="rec">推荐：按实测。</span>图一实测行高 28px、字号 14px、图标 16px；调研初稿曾按目测估计为 36px 行高 / 18px 图标槽，本设计稿以像素实测为准。若你希望更宽松的密度，可在审核意见中指定。</p></div>
+
+  <footer>
+    本页为设计审核稿：离线单文件、无外部资源、不启动 HTTP 服务；所有弹层为设计演示，不读写系统剪贴板、不接触真实数据。示例作品名与菜单项为演示文案。
+    调研文档：<code>docs/644-menu-unification-research.md</code>。
+  </footer>
+</div>
+
+<!-- ============ 菜单定义（统一基元） ============ -->
+<div class="m" id="menu-text" hidden>
+  <div class="m-item" data-act="引用到对话"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-quote"/></svg><span class="tx">引用到对话</span></div>
+  <div class="m-sep"></div>
+  <div class="m-item" data-act="撤销"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-undo"/></svg><span class="tx">撤销</span><span class="sc">⌘Z</span></div>
+  <div class="m-item" data-act="重做" data-disabled="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-redo"/></svg><span class="tx">重做</span><span class="sc">⇧⌘Z</span></div>
+  <div class="m-sep"></div>
+  <div class="m-item" data-act="剪切"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-scissors"/></svg><span class="tx">剪切</span><span class="sc">⌘X</span></div>
+  <div class="m-item" data-act="复制"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-copy"/></svg><span class="tx">复制</span><span class="sc">⌘C</span></div>
+  <div class="m-item" data-act="粘贴"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-clipboard"/></svg><span class="tx">粘贴</span><span class="sc">⌘V</span></div>
+  <div class="m-item" data-act="粘贴为纯文本"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-clipboard-text"/></svg><span class="tx">粘贴为纯文本</span><span class="sc">⇧⌘V</span></div>
+  <div class="m-item" data-act="删除"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-trash"/></svg><span class="tx">删除</span></div>
+  <div class="m-item" data-act="全选"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-select"/></svg><span class="tx">全选</span><span class="sc">⌘A</span></div>
+  <div class="m-sep"></div>
+  <div class="m-item" data-sub="menu-editor-ops" data-act="编辑器操作"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-sliders"/></svg><span class="tx">编辑器操作</span><span class="ind"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev-right"/></svg></span></div>
+</div>
+
+<div class="m" id="menu-editor-ops" hidden>
+  <div class="m-label">编辑器操作</div>
+  <div class="m-item" data-act="格式化文档"><span class="tx">格式化文档</span></div>
+  <div class="m-item" data-act="切换行注释"><span class="tx">切换行注释</span><span class="sc">⌘/</span></div>
+  <div class="m-item" data-act="向上移动行"><span class="tx">向上移动行</span><span class="sc">⌥↑</span></div>
+  <div class="m-item" data-act="向下移动行"><span class="tx">向下移动行</span><span class="sc">⌥↓</span></div>
+  <div class="m-sep"></div>
+  <div class="m-item" data-act="重命名符号" data-disabled="true"><span class="tx">重命名符号</span></div>
+</div>
+
+<div class="m" id="menu-export" hidden>
+  <div class="m-item" data-act="导出为 Markdown"><span class="tx">Markdown（.md）</span></div>
+  <div class="m-item" data-act="导出为 Word"><span class="tx">Word（.docx）</span></div>
+  <div class="m-item" data-act="导出为 PDF"><span class="tx">PDF（.pdf）</span></div>
+</div>
+
+<div class="m" id="menu-single" hidden>
+  <div class="m-item" data-act="界面字体：思源黑体" data-selected="true"><span class="tx">思源黑体</span><span class="ind"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"/></svg></span></div>
+  <div class="m-item" data-act="界面字体：思源宋体"><span class="tx">思源宋体</span></div>
+  <div class="m-item" data-act="界面字体：楷体"><span class="tx">楷体</span></div>
+  <div class="m-sep"></div>
+  <div class="m-item" data-act="界面字体：跟随系统"><span class="tx">跟随系统</span></div>
+</div>
+
+<div class="m" id="menu-multi" hidden>
+  <div class="m-item" data-act="思考强度：低" data-selected="true"><span class="tx">低</span><span class="ind"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"/></svg></span></div>
+  <div class="m-item" data-act="思考强度：中"><span class="tx">中</span></div>
+  <div class="m-item" data-act="思考强度：高" data-selected="true"><span class="tx">高</span><span class="ind"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"/></svg></span></div>
+  <div class="m-sep"></div>
+  <div class="m-item" data-act="思考强度：极高" data-disabled="true"><span class="tx">极高（当前模型不支持）</span></div>
+</div>
+
+<div class="m" id="menu-group" hidden>
+  <div class="m-label">主角势力</div>
+  <div class="m-item" data-act="所属势力：玄梁"><span class="tx">玄梁</span></div>
+  <div class="m-item" data-act="所属势力：北境盟" data-selected="true"><span class="tx">北境盟</span><span class="ind"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"/></svg></span></div>
+  <div class="m-label">中立势力</div>
+  <div class="m-item" data-act="所属势力：行脚商"><span class="tx">行脚商</span></div>
+  <div class="m-item" data-act="所属势力：无名" data-disabled="true"><span class="tx">无名（已归档）</span></div>
+</div>
+
+<div class="m" id="menu-tags" hidden>
+  <div class="m-item" data-act="标签：伏笔" data-selected="true"><span class="tx">伏笔</span><span class="ind"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"/></svg></span></div>
+  <div class="m-item" data-act="标签：爽点"><span class="tx">爽点</span></div>
+  <div class="m-item" data-act="标签：泪点" data-selected="true"><span class="tx">泪点</span><span class="ind"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"/></svg></span></div>
+  <div class="m-item" data-act="标签：世界观"><span class="tx">世界观</span></div>
+  <div class="m-sep"></div>
+  <div class="m-item" data-act="新建标签"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-plus"/></svg><span class="tx">新建标签…</span></div>
+</div>
+
+<div class="m" id="menu-mention" hidden>
+  <div class="m-search"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg><input placeholder="搜索角色 / 设定" readonly></div>
+  <div class="m-label">角色</div>
+  <div class="m-item" data-act="提及：沈砚" data-hl="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-user"/></svg><span class="tx">沈砚</span></div>
+  <div class="m-item" data-act="提及：陆知微"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-user"/></svg><span class="tx">陆知微</span></div>
+  <div class="m-label">设定</div>
+  <div class="m-item" data-act="提及：玄梁"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-globe"/></svg><span class="tx">玄梁</span></div>
+  <div class="m-sep"></div>
+  <div class="m-empty">没有更多匹配项</div>
+</div>
+
+<div class="m" id="menu-model" hidden>
+  <div class="m-search"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg><input placeholder="搜索模型" readonly></div>
+  <div class="m-label">已配置</div>
+  <div class="m-item" data-act="模型：本地模型" data-selected="true"><span class="tx">本地模型</span><span class="ind"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"/></svg></span></div>
+  <div class="m-item" data-act="模型：自定义供应商"><span class="tx">自定义供应商</span></div>
+  <div class="m-sep"></div>
+  <div class="m-item" data-act="新增模型"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-plus"/></svg><span class="tx">新增模型…</span></div>
+</div>
+
+<div class="m" id="menu-dots" hidden>
+  <div class="m-item" data-act="重命名"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-pencil"/></svg><span class="tx">重命名</span></div>
+  <div class="m-item" data-act="编辑"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-square-pen"/></svg><span class="tx">编辑</span></div>
+  <div class="m-item" data-act="复制"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-copy"/></svg><span class="tx">复制</span><span class="sc">⌘D</span></div>
+  <div class="m-sep"></div>
+  <div class="m-item" data-act="关闭页签"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-x"/></svg><span class="tx">关闭页签</span><span class="sc">⌘W</span></div>
+  <div class="m-item" data-act="关闭其他页签"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-layers"/></svg><span class="tx">关闭其他页签</span></div>
+  <div class="m-sep"></div>
+  <div class="m-item" data-danger="true" data-act="删除"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-trash"/></svg><span class="tx">删除</span></div>
+</div>
+
+<div class="m" id="menu-event" hidden>
+  <div class="m-item" data-act="引用到对话"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-quote"/></svg><span class="tx">引用到对话</span></div>
+  <div class="m-item" data-act="引用所选"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-select"/></svg><span class="tx">引用所选</span></div>
+  <div class="m-sep"></div>
+  <div class="m-item" data-act="详情"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-file"/></svg><span class="tx">详情</span></div>
+  <div class="m-item" data-act="编辑"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-square-pen"/></svg><span class="tx">编辑</span></div>
+  <div class="m-item" data-sub="menu-event-sub" data-act="子事件"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-branch"/></svg><span class="tx">子事件</span><span class="ind"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev-right"/></svg></span></div>
+  <div class="m-item" data-act="复制"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-copy"/></svg><span class="tx">复制</span></div>
+  <div class="m-sep"></div>
+  <div class="m-item" data-act="从此分叉"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-branch"/></svg><span class="tx">从此分叉</span></div>
+  <div class="m-sep"></div>
+  <div class="m-item" data-danger="true" data-act="删除"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-trash"/></svg><span class="tx">删除</span></div>
+  <div class="m-item" data-danger="true" data-act="删除所选"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-trash"/></svg><span class="tx">删除所选</span></div>
+</div>
+
+<div class="m" id="menu-event-sub" hidden>
+  <div class="m-item" data-act="定位子事件"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-locate"/></svg><span class="tx">定位子事件</span></div>
+  <div class="m-item" data-act="新建子事件"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-plus"/></svg><span class="tx">新建子事件</span></div>
+</div>
+
+<div class="m" id="menu-rail" hidden>
+  <div class="m-item" data-act="世界线设置"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-sliders"/></svg><span class="tx">世界线设置</span></div>
+  <div class="m-item" data-act="新增世界线"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-plus"/></svg><span class="tx">新增世界线</span></div>
+  <div class="m-item" data-act="新增时期"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-clock"/></svg><span class="tx">新增时期</span></div>
+  <div class="m-item" data-act="时期列表"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-list"/></svg><span class="tx">时期列表</span></div>
+  <div class="m-sep"></div>
+  <div class="m-row"><span class="tx">时间基准</span><button class="mini" data-open="menu-nested">事件时间<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev-down"/></svg></button></div>
+  <div class="m-row"><span class="tx">显示时间轴</span><span class="sw" data-on="true" data-toggle></span></div>
+  <div class="m-row"><span class="tx">显示家族框</span><span class="cbx" data-on="true" data-toggle><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"/></svg></span></div>
+  <div class="m-row"><span class="tx">跨世界连接</span><span class="sw" data-toggle></span></div>
+</div>
+
+<div class="m" id="menu-nested" hidden>
+  <div class="m-item" data-act="时间基准：事件时间" data-selected="true"><span class="tx">事件时间</span><span class="ind"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"/></svg></span></div>
+  <div class="m-item" data-act="时间基准：章节时间"><span class="tx">章节时间</span></div>
+  <div class="m-item" data-act="时间基准：相对时间"><span class="tx">相对时间</span></div>
+</div>
+
+<script>
+(() => {
+  const body = document.body;
+  const open = [];           // 打开中的菜单栈
+  let hlIndex = -1;
+
+  const items = (menu) => [...menu.querySelectorAll('.m-item')].filter((el) => el.dataset.disabled !== 'true');
+
+  function clearHl(menu) { menu.querySelectorAll('[data-hl]').forEach((el) => { if (el.dataset.hl === 'true') delete el.dataset.hl; }); }
+
+  function setHl(menu, index) {
+    const list = items(menu);
+    if (!list.length) return;
+    clearHl(menu);
+    hlIndex = (index + list.length) % list.length;
+    list[hlIndex].dataset.hl = 'true';
+    list[hlIndex].scrollIntoView({ block: 'nearest' });
+  }
+
+  function place(menu, anchorRect, point) {
+    const pad = 8, gap = 4;
+    menu.hidden = false;
+    const w = menu.offsetWidth, h = menu.offsetHeight;
+    let x, y;
+    if (point) { x = point.x; y = point.y; }
+    else { x = anchorRect.left; y = anchorRect.bottom + gap; }
+    if (x + w > innerWidth - pad) x = point ? Math.max(pad, point.x - w) : Math.max(pad, anchorRect.right - w);
+    if (y + h > innerHeight - pad) {
+      y = point ? Math.max(pad, innerHeight - pad - h) : Math.max(pad, anchorRect.top - h - gap);
+    }
+    menu.style.position = 'fixed';
+    menu.style.left = Math.round(x) + 'px';
+    menu.style.top = Math.round(y) + 'px';
+    menu.style.zIndex = String(100 + open.length * 10);
+  }
+
+  // §1 的图一还原菜单常驻显示；右键/⋯ 触发时克隆一份可定位的副本
+  function ensureMenu(id) {
+    let menu = document.getElementById(id);
+    if (!menu && id === 'menu-work') {
+      const src = document.getElementById('menu-ref');
+      if (!src) return null;
+      menu = src.cloneNode(true);
+      menu.id = 'menu-work';
+      menu.hidden = true;
+      document.body.appendChild(menu);
+    }
+    return menu;
+  }
+
+  function openMenu(id, anchorEl, point) {
+    const menu = ensureMenu(id);
+    if (!menu) return;
+    if (open.length && open[open.length - 1].id === id) { closeAll(); return; }
+    closeAll();
+    const rect = anchorEl ? anchorEl.getBoundingClientRect() : null;
+    place(menu, rect, point);
+    open.push(menu);
+    hlIndex = -1;
+    if (anchorEl) anchorEl.setAttribute('data-desktop-menu-button', 'true');
+    menu._anchor = anchorEl || null;
+  }
+
+  function openSub(id, parentItem) {
+    const menu = document.getElementById(id);
+    if (!menu) return;
+    const r = parentItem.getBoundingClientRect();
+    place(menu, { left: r.right + 4, right: r.right + 4, top: r.top - 4, bottom: r.top - 4 }, { x: r.right + 4, y: r.top - 4 });
+    open.push(menu);
+    hlIndex = -1;
+  }
+
+  function closeFrom(index) {
+    while (open.length > index) {
+      const menu = open.pop();
+      menu.hidden = true;
+      menu.style.left = menu.style.top = '';
+      clearHl(menu);
+      if (menu._anchor) menu._anchor.removeAttribute('data-desktop-menu-button');
+      menu._anchor = null;
+    }
+  }
+  function closeAll() { closeFrom(0); }
+
+  function log(target, text) {
+    const card = target ? target.closest('.card') : null;
+    const el = card ? card.querySelector('.log') : document.getElementById('refLog');
+    if (el) el.textContent = '已触发：' + text;
+  }
+
+  // 触发器
+  document.addEventListener('click', (e) => {
+    const trigger = e.target.closest('[data-open]');
+    if (trigger) {
+      e.stopPropagation();
+      const id = trigger.dataset.open;
+      const inside = open.find((m) => m.id === id);
+      if (inside) { closeAll(); return; }
+      openMenu(id, trigger, null);
+      return;
+    }
+    const toggle = e.target.closest('[data-toggle]');
+    if (toggle) { toggle.dataset.on = toggle.dataset.on === 'true' ? 'false' : 'true'; return; }
+    const item = e.target.closest('.m-item');
+    if (item && open.length) {
+      if (item.dataset.sub) { openSub(item.dataset.sub, item); return; }
+      log(item, item.dataset.act || item.textContent.trim());
+      closeAll();
+      return;
+    }
+    if (open.length && !e.target.closest('.m')) closeAll();
+  });
+
+  // 右键
+  document.addEventListener('contextmenu', (e) => {
+    const zone = e.target.closest('[data-ctx]');
+    if (!zone) return;
+    e.preventDefault();
+    openMenu(zone.dataset.ctx, null, { x: e.clientX, y: e.clientY });
+  });
+
+  // 悬停高亮 + 子菜单
+  document.addEventListener('mouseover', (e) => {
+    if (!open.length) return;
+    const item = e.target.closest('.m-item');
+    if (!item) return;
+    const owner = open.find((m) => m.contains(item));
+    if (!owner) return;
+    const list = items(owner);
+    clearHl(owner);
+    hlIndex = list.indexOf(item);
+    item.dataset.hl = 'true';
+    closeFrom(open.indexOf(owner) + 1);
+    if (item.dataset.sub) openSub(item.dataset.sub, item);
+  });
+
+  // 键盘
+  document.addEventListener('keydown', (e) => {
+    if (!open.length) return;
+    const menu = open[open.length - 1];
+    const list = items(menu);
+    if (e.key === 'Escape') { e.preventDefault(); closeFrom(open.length - 1); return; }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setHl(menu, hlIndex + 1); return; }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setHl(menu, hlIndex - 1); return; }
+    if (e.key === 'Home') { e.preventDefault(); setHl(menu, 0); return; }
+    if (e.key === 'End') { e.preventDefault(); setHl(menu, list.length - 1); return; }
+    if (e.key === 'ArrowLeft' && open.length > 1) { e.preventDefault(); closeFrom(open.length - 1); return; }
+    if (e.key === 'ArrowRight') {
+      const cur = list[hlIndex];
+      if (cur && cur.dataset.sub) { e.preventDefault(); openSub(cur.dataset.sub, cur); }
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      const cur = list[hlIndex];
+      if (!cur) return;
+      e.preventDefault();
+      if (cur.dataset.sub) { openSub(cur.dataset.sub, cur); return; }
+      log(cur, cur.dataset.act || cur.textContent.trim());
+      closeAll();
+    }
+  });
+
+  window.addEventListener('scroll', (e) => { if (open.some((m) => m.contains(e.target))) return; closeAll(); }, true);
+  window.addEventListener('resize', closeAll);
+  window.addEventListener('blur', closeAll);
+
+  // 主题 / 标注
+  document.getElementById('themeSeg').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    body.classList.toggle('ink', btn.dataset.theme === 'ink');
+    body.classList.toggle('paper', btn.dataset.theme === 'paper');
+    document.querySelectorAll('#themeSeg button').forEach((b) => b.classList.toggle('on', b === btn));
+  });
+  document.getElementById('annotSeg').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    body.classList.toggle('no-annot', btn.dataset.annot === 'off');
+    document.querySelectorAll('#annotSeg button').forEach((b) => b.classList.toggle('on', b === btn));
+  });
+
+  // 标注（仅图一还原区）
+  function drawAnnot() {
+    const menu = document.getElementById('menu-ref');
+    const box = document.getElementById('annotBox');
+    if (!menu || !box) return;
+    box.innerHTML = '';
+    const mr = menu.getBoundingClientRect(), wrap = box.getBoundingClientRect();
+    const first = menu.querySelector('.m-item').getBoundingClientRect();
+    const sep = menu.querySelector('.m-sep').getBoundingClientRect();
+    const ic = menu.querySelector('.m-item .ic').getBoundingClientRect();
+    const tx = menu.querySelector('.m-item .tx').getBoundingClientRect();
+    const add = (text, x, y) => {
+      const el = document.createElement('div');
+      el.className = 'annot';
+      el.style.left = (x - wrap.left) + 'px';
+      el.style.top = (y - wrap.top) + 'px';
+      el.textContent = text;
+      box.appendChild(el);
+    };
+    const rows = [...menu.querySelectorAll('.m-item')].map((el) => el.getBoundingClientRect());
+    const x = mr.right + 12;
+    add('行高 28px', x, rows[0].top + 6);
+    add('图标 16px · 图标—文字 8px', x, rows[1].top + 6);
+    add('字号 14px', x, rows[2].top + 6);
+    add('分隔线 1px 通栏 · 上下 4px', x, sep.top - 2);
+    add('容器圆角 6px · 描边 1px · 内边距 4px', x, mr.bottom - 14);
+  }
+  window.addEventListener('load', () => { drawAnnot(); });
+  window.addEventListener('resize', () => { if (!body.classList.contains('no-annot')) drawAnnot(); });
+})();
+</script>
+</body>
+</html>

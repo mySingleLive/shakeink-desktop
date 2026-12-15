@@ -217,7 +217,7 @@ export function RevisionComposer({ novelId, targets, picked, onPick, text, onTex
       if (mention) closeMention()
       else collapse(true)
     }}>
-    {mention && <MentionPopup groups={filtered} activeIndex={mentionIndex} onActiveChange={setMentionIndex} onSelect={selectMention} />}
+    {mention && <MentionPopup groups={filtered} activeIndex={mentionIndex} onActiveChange={setMentionIndex} onSelect={selectMention} onClose={() => setMention(null)} onDismiss={closeMention} />}
     <ComposerChipHoverCard containerRef={editorRef} novelId={novelId} index={entityIndex} />
     <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2 text-xs">
       {many ? <><b className="mr-1 font-medium">修改范围</b>{targets.map(target => {
@@ -283,9 +283,9 @@ export function RevisionComposer({ novelId, targets, picked, onPick, text, onTex
           {groups.length === 0 ? <DropdownMenuItem disabled>暂无可引用资源</DropdownMenuItem> : groups.map(g => {
             const GroupIcon = MENTION_GROUP_ICONS[g.key] ?? AtSign
             return <DropdownMenuSub key={g.key}>
-              <DropdownMenuSubTrigger><GroupIcon className="size-3.5" /><span className="min-w-0 flex-1 truncate">{g.label}</span><span className="text-[10.5px] text-muted-foreground">{g.items.length}</span></DropdownMenuSubTrigger>
+              <DropdownMenuSubTrigger><GroupIcon className="ui-menu-icon" /><span className="ui-menu-text">{g.label}</span><span className="ui-menu-shortcut">{g.items.length}</span></DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="w-64"><DropdownMenuGroup><DropdownMenuLabel>{g.label}</DropdownMenuLabel>
-                {g.items.map(item => <DropdownMenuItem key={item.key} onClick={() => insertAtCaret(item)}><MentionItemVisual item={item} /><span className="min-w-0 flex-1 truncate">{item.name}</span></DropdownMenuItem>)}
+                {g.items.map(item => <DropdownMenuItem key={item.key} onClick={() => insertAtCaret(item)}><MentionItemVisual item={item} className="ui-menu-icon" /><span className="ui-menu-text">{item.name}</span></DropdownMenuItem>)}
               </DropdownMenuGroup></DropdownMenuSubContent>
             </DropdownMenuSub>
           })}

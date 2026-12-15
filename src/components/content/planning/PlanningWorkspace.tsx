@@ -29,7 +29,23 @@ import {
   dispatchChatUiEvent,
 } from "@/components/chat/ui-events";
 import { Slider } from "@base-ui/react/slider";
-import { BookOpen, ChevronRight, MoreHorizontal } from "lucide-react";
+import {
+  BookOpen,
+  CalendarPlus,
+  ChevronRight,
+  Clock,
+  Copy,
+  FolderOpen,
+  Link2,
+  List,
+  ListTree,
+  MessageSquare,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Settings,
+  Trash2,
+} from "lucide-react";
 import { MarkdownEditor } from "@/components/editor/MarkdownEditor";
 import { wholeUnit } from "@/lib/planning/event-time-strip";
 import { sameEvent } from "@/lib/planning/event-draft";
@@ -70,7 +86,7 @@ import type { ContentPanelProps } from "../registry";
 import s from "./planning.module.css";
 import { Button } from "@/components/ui/button";
 import { WorldlineHeader, type WorldlineSaveState } from "./worldline/WorldlineHeader";
-import { EventCard, EventEditorContext, WorldlineCardContext, type WorldlineCardContextValue } from "./worldline/EventCard";
+import { EventCard, EventEditorContext, WorldlineCardContext, useMenuTriggerPointerGuard, type WorldlineCardContextValue } from "./worldline/EventCard";
 import { EventTable, type RailMode } from "./worldline/EventTable";
 import { EventTimeline, TimelineTreeNav, TimelineZoomLevelsContext, TimelineZoomNoteContext, ViewportRange, ViewportValue, ZoomNoteLine } from "./worldline/EventTimeline";
 import { createViewportStore, createZoomNoteStore, type ViewportStore, type ZoomNoteStore } from "@/lib/planning/worldline-viewport";
@@ -82,6 +98,32 @@ import wl from "./worldline/worldline.module.css";
 import { adapterFor, descendants, eventTree, filterEvents, matchEvent, searchTerms as toSearchTerms, railLevel, shiftSelection, tableLabelClasses, tableZoomBounds, tableZoomLevelAt, tableZoomModel, tableZoomStep, tableZoomView, TABLE_BUTTON_STEP, TABLE_WHEEL_STEP, type RailLevel, type ZoomLevel } from "@/lib/planning/worldline-layout";
 import { materialRefSchema, MATERIAL_LABELS, MATERIAL_ROLE_LABELS, type MaterialRef } from "@/lib/material-reference";
 import { useDesktopStore } from "@/stores/desktop";
+import { SelectField, type SelectFieldOption, type SelectFieldProps } from "@/components/ui/select-field";
+import { MenuItem, MenuRow, MenuSeparator, MenuSurface } from "@/components/ui/menu-surface";
+
+type FormSelectProps = Omit<SelectFieldProps, "value" | "onValueChange"> & {
+  name: string;
+  defaultValue?: string;
+  value?: string;
+  onValueChange?(value: string): void;
+};
+/** SelectField for form-driven dialogs: keeps FormData and native required validation through the primitive, and matches native default selection. */
+function FormSelect({ name, defaultValue, value: controlled, onValueChange, options, ...props }: FormSelectProps) {
+  const [local, setLocal] = useState(defaultValue ?? options[0]?.value ?? "");
+  const value = controlled ?? local;
+  return (
+    <SelectField
+      {...props}
+      name={name}
+      options={options}
+      value={value}
+      onValueChange={(next) => {
+        if (controlled === undefined) setLocal(next);
+        onValueChange?.(next);
+      }}
+    />
+  );
+}
 
 
 type View = {
@@ -110,7 +152,7 @@ const IMPORTANCE_LABELS = ["一般", "重要", "关键"] as const;
 const buttonTarget = (target: EventTarget | null) =>
   target instanceof Element &&
   !!target.closest(
-    "button,input,select,textarea,summary,a,label,.monaco-editor",
+    'button,input,select,textarea,summary,a,label,[role="menuitem"],[data-menu-surface],.monaco-editor',
   );
 export function WorldlinePanel(props: ContentPanelProps) {
   return <PlanningWorkspace {...props} mode="world" />;
@@ -123,6 +165,67 @@ export function OutlineProjectionPanel(props: ContentPanelProps) {
 }
 /** docs/583: an open card collapses after the double-click interval so the second click still finds it. */
 const COLLAPSE_DELAY_MS = 260;
+
+/** Narrative card "⋯" menu: unified MenuSurface with its own open state and focus return. */
+function NarrativeCardMenu({
+  title,
+  readonly,
+  onQuote,
+  onEdit,
+  onExpand,
+  onCopy,
+  onMove,
+  onDelete,
+}: {
+  title: string;
+  readonly: boolean;
+  onQuote(): void;
+  onEdit(): void;
+  onExpand(): void;
+  onCopy(): void;
+  onMove(): void;
+  onDelete(): void;
+}) {
+  const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  useMenuTriggerPointerGuard(open, btn);
+  const close = (next: boolean) => {
+    setOpen(next);
+    if (!next && document.activeElement instanceof Element && document.activeElement.closest("[data-menu-surface]"))
+      btn.current?.focus({ preventScroll: true });
+  };
+  return (
+    <>
+      <button
+        ref={btn}
+        type="button"
+        data-card-menu=""
+        aria-label={`${title}更多操作`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <MoreHorizontal size={18} />
+      </button>
+      <MenuSurface
+        open={open}
+        onOpenChange={close}
+        anchor={btn.current}
+        side="bottom"
+        align="end"
+        aria-label={`${title}操作`}
+      >
+        <MenuItem icon={<MessageSquare />} onSelect={onQuote}>引用到对话</MenuItem>
+        <MenuItem icon={<Pencil />} disabled={readonly} onSelect={onEdit}>编辑</MenuItem>
+        <MenuItem icon={<FolderOpen />} onSelect={onExpand}>展开子卡片</MenuItem>
+        <MenuItem icon={<Copy />} disabled={readonly} onSelect={onCopy}>复制</MenuItem>
+        <MenuItem icon={<ListTree />} disabled={readonly} onSelect={onMove}>移动 / 调整层级</MenuItem>
+        <MenuSeparator />
+        <MenuItem icon={<Trash2 />} destructive disabled={readonly} onSelect={onDelete}>删除 / 取消分组</MenuItem>
+      </MenuSurface>
+    </>
+  );
+}
 
 function PlanningWorkspace({
   novelId,
@@ -179,6 +282,7 @@ function PlanningWorkspace({
     [worldPopover, setWorldPopover] = useState<
       "periods" | "pending" | "continuing" | null
     >(null),
+    [worldMoreOpen, setWorldMoreOpen] = useState(false),
     [table, setTable] = useState(false),
     [periods, setPeriods] = useState(true),
     [timeBase, setTimeBase] = useState(""),
@@ -412,31 +516,6 @@ function PlanningWorkspace({
       document.removeEventListener("click", click, true);
     };
   }, []);
-  // 卡片「…」菜单（data-card-menu 的 details）：点击菜单外或 Escape 时关闭；
-  // 菜单项点击由 details 自身 onClick 在按钮回调之后冒泡关闭。
-  useEffect(() => {
-    const menus = () =>
-      document.querySelectorAll<HTMLElement>("details[data-card-menu][open]");
-    const down = (e: PointerEvent) => {
-      for (const menu of menus())
-        if (!menu.contains(e.target as Node)) menu.removeAttribute("open");
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (menus().length) e.preventDefault();
-      for (const menu of menus()) {
-        menu.removeAttribute("open");
-        if (menu.contains(document.activeElement))
-          menu.querySelector<HTMLElement>("summary")?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", down, true);
-    document.addEventListener("keydown", key, true);
-    return () => {
-      document.removeEventListener("pointerdown", down, true);
-      document.removeEventListener("keydown", key, true);
-    };
-  }, []);
   useEffect(() => {
     const tabId = buildTabId(
       mode === "world"
@@ -509,7 +588,7 @@ function PlanningWorkspace({
     if (!dialog) return;
     const prior = document.activeElement as HTMLElement | null;
     const frame = requestAnimationFrame(() =>
-      document.querySelector<HTMLElement>('[role="dialog"] button')?.focus(),
+      document.querySelector<HTMLElement>('[role="dialog"] button:not([role="combobox"])')?.focus(),
     );
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -544,6 +623,7 @@ function PlanningWorkspace({
   // docs/580 §7.5 / 581 WU-66i, WU-92: worldline.search belongs to the panel that holds the focus; each mounted panel
   // registers itself, so ⌘F in panel A only focuses A's search box.
   const worldPanel = useRef<HTMLDivElement>(null);
+  const worldMoreBtn = useRef<HTMLButtonElement>(null);
   // Narrow panels (≤ 640px, worldline.module.css) show the tree as an overlay: it starts closed when the panel becomes
   // narrow and closes after it locates an event, so it never covers the cards or the editor by default.
   const narrowPanel = useRef(false);
@@ -978,64 +1058,29 @@ function PlanningWorkspace({
             {data.chapters.find((ch) => ch.id === cardChapter(data, c))
               ?.title || "未分章"}
           </span>
-          <details
-            data-card-menu=""
-            onClick={(e) => {
-              if ((e.target as Element).closest("button"))
-                e.currentTarget.open = false;
+          <NarrativeCardMenu
+            title={c.title}
+            readonly={readonly}
+            onQuote={() => quotePlanning(c.title, c.id, "叙事卡片")}
+            onEdit={() => setDraft(structuredClone(c))}
+            onExpand={() => {
+              setParent(c.id);
+              setSelected([]);
             }}
-          >
-            <summary aria-label={`${c.title}更多操作`}>
-              <MoreHorizontal size={18} />
-            </summary>
-            <div className={s.menu}>
-              <button onClick={() => quotePlanning(c.title, c.id, "叙事卡片")}>
-                引用到对话
-              </button>
-              <button
-                disabled={readonly}
-                onClick={() => setDraft(structuredClone(c))}
-              >
-                编辑
-              </button>
-              <button
-                onClick={() => {
-                  setParent(c.id);
-                  setSelected([]);
-                }}
-              >
-                展开子卡片
-              </button>
-              <button
-                disabled={readonly}
-                onClick={() =>
-                  void save([
-                    {
-                      kind: "copy",
-                      id: c.id,
-                      newId: uid(),
-                      line: lineId,
-                      parent,
-                    },
-                  ])
-                }
-              >
-                复制
-              </button>
-              <button
-                disabled={readonly}
-                onClick={() => setDialog({ kind: "move", id: c.id })}
-              >
-                移动 / 调整层级
-              </button>
-              <button
-                disabled={readonly}
-                onClick={() => setDialog({ kind: "delete-card", id: c.id })}
-              >
-                删除 / 取消分组
-              </button>
-            </div>
-          </details>
+            onCopy={() =>
+              void save([
+                {
+                  kind: "copy",
+                  id: c.id,
+                  newId: uid(),
+                  line: lineId,
+                  parent,
+                },
+              ])
+            }
+            onMove={() => setDialog({ kind: "move", id: c.id })}
+            onDelete={() => setDialog({ kind: "delete-card", id: c.id })}
+          />
         </div>
         <h3>{c.title}</h3>
         <div className={s.pills}>
@@ -1125,20 +1170,21 @@ function PlanningWorkspace({
         data-planning-editor="narrative"
       >
         <div className={s.row}>
-          <select
-            aria-label="卡片类型"
+          <SelectField
+            ariaLabel="卡片类型"
             value={draft.type}
-            onChange={(e) =>
+            onValueChange={(value) =>
               setDraft({
                 ...draft,
-                type: e.target.value as NarrativeCard["type"],
+                type: value as NarrativeCard["type"],
               })
             }
-          >
-            <option value="event">事件描述</option>
-            <option value="jump">时间跳转</option>
-            <option value="writing">行文叙述</option>
-          </select>
+            options={[
+              { value: "event", label: "事件描述" },
+              { value: "jump", label: "时间跳转" },
+              { value: "writing", label: "行文叙述" },
+            ]}
+          />
           <small>编辑中</small>
         </div>
         <input
@@ -1197,35 +1243,32 @@ function PlanningWorkspace({
         </div>
         <label>
           本视角
-          <select
+          <SelectField
             value={t.character || ""}
-            onChange={(e) =>
+            onValueChange={(value) =>
               update({
-                character: e.target.value || null,
+                character: value || null,
                 narrator:
-                  query.data?.characters.find((p) => p.id === e.target.value)
+                  query.data?.characters.find((p) => p.id === value)
                     ?.name || "全知旁白",
               })
             }
-          >
-            <option value="">全知旁白 / 待定</option>
-            {query.data?.characters.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="本次表述"
+            options={[
+              { value: "", label: "全知旁白 / 待定" },
+              ...(query.data?.characters ?? []).map((p) => ({
+                value: p.id,
+                label: p.name,
+              })),
+            ]}
+          />
+          <SelectField
+            ariaLabel="本次表述"
             value={t.reliability}
-            onChange={(e) =>
-              update({ reliability: e.target.value as typeof t.reliability })
+            onValueChange={(value) =>
+              update({ reliability: value as typeof t.reliability })
             }
-          >
-            {["客观事实", "角色有限事实", "人物推测", "可能不可靠"].map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
+            options={["客观事实", "角色有限事实", "人物推测", "可能不可靠"].map((v) => ({ value: v, label: v }))}
+          />
           <button
             disabled={draft.tellings.length < 2}
             onClick={() =>
@@ -1266,28 +1309,23 @@ function PlanningWorkspace({
           {t.refs.map((r, i) => (
             <fieldset key={i}>
               <legend>{findEvent(data, r.line, r.event)?.title}</legend>
-              <select
-                aria-label="本次引用表述"
+              <SelectField
+                ariaLabel="本次引用表述"
                 value={r.reliability || t.reliability}
-                onChange={(e) =>
+                onValueChange={(value) =>
                   update({
                     refs: t.refs.map((v, j) =>
                       j === i
                         ? {
                             ...v,
-                            reliability: e.target.value as typeof t.reliability,
+                            reliability: value as typeof t.reliability,
                           }
                         : v,
                     ),
                   })
                 }
-              >
-                {["客观事实", "角色有限事实", "人物推测", "可能不可靠"].map(
-                  (k) => (
-                    <option key={k}>{k}</option>
-                  ),
-                )}
-              </select>
+                options={["客观事实", "角色有限事实", "人物推测", "可能不可靠"].map((k) => ({ value: k, label: k }))}
+              />
               <label>
                 本次披露
                 <input
@@ -1323,11 +1361,12 @@ function PlanningWorkspace({
               </button>
             </fieldset>
           ))}
-          <select
-            aria-label="引用共享事件"
+          <SelectField
+            ariaLabel="引用共享事件"
             value=""
-            onChange={(e) => {
-              const [line, event] = e.target.value.split("|");
+            placeholder="＋ 引用事件"
+            onValueChange={(value) => {
+              const [line, event] = value.split("|");
               if (event)
                 update({
                   refs: [
@@ -1342,48 +1381,45 @@ function PlanningWorkspace({
                   ],
                 });
             }}
-          >
-            <option value="">＋ 引用事件</option>
-            {data.worlds.flatMap((w) =>
-              worldEvents(data, w.id).map((ev) => (
-                <option key={`${w.id}|${ev.id}`} value={`${w.id}|${ev.id}`}>
-                  {w.name} · {ev.title}
-                </option>
-              )),
-            )}
-          </select>
+            options={[
+              { value: "", label: "＋ 引用事件" },
+              ...data.worlds.flatMap((w) =>
+                worldEvents(data, w.id).map((ev) => ({
+                  value: `${w.id}|${ev.id}`,
+                  label: `${w.name} · ${ev.title}`,
+                })),
+              ),
+            ]}
+          />
         </details>
         {draft.type === "jump" && (
           <fieldset>
             <legend>时间跳转</legend>
-            <select
+            <SelectField
               value={draft.jump?.kind || "回忆"}
-              onChange={(e) =>
+              onValueChange={(value) =>
                 setDraft({
                   ...draft,
                   jump: {
-                    kind: e.target.value as NonNullable<
+                    kind: value as NonNullable<
                       NarrativeCard["jump"]
                     >["kind"],
                     destination: draft.jump?.destination || "",
                     connection: null,
                     returnContext: !["穿越 / 虫洞", "同一历史回返"].includes(
-                      e.target.value,
+                      value,
                     ),
                   },
                 })
               }
-            >
-              {[
+              options={[
                 "回忆",
                 "预叙",
                 "日记 / 史书",
                 "穿越 / 虫洞",
                 "同一历史回返",
-              ].map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-            </select>
+              ].map((k) => ({ value: k, label: k }))}
+            />
             <input
               aria-label="跳转目的地"
               value={draft.jump?.destination || ""}
@@ -1399,51 +1435,50 @@ function PlanningWorkspace({
                 })
               }
             />
-            <select
-              aria-label="真实连接"
+            <SelectField
+              ariaLabel="真实连接"
               value={draft.jump?.connection || ""}
-              onChange={(e) =>
+              onValueChange={(value) =>
                 setDraft({
                   ...draft,
                   jump: {
                     kind: draft.jump?.kind || "穿越 / 虫洞",
                     destination: draft.jump?.destination || "",
-                    connection: e.target.value || null,
+                    connection: value || null,
                     returnContext: false,
                   },
                 })
               }
-            >
-              <option value="">未关联真实连接</option>
-              {data.connections.map((c) => (
-                <option value={c.id} key={c.id}>
-                  {c.title}
-                </option>
-              ))}
-            </select>
+              placeholder="未关联真实连接"
+              options={[
+                { value: "", label: "未关联真实连接" },
+                ...data.connections.map((c) => ({
+                  value: c.id,
+                  label: c.title,
+                })),
+              ]}
+            />
           </fieldset>
         )}
         <label>
           归属章节
-          <select
+          <SelectField
             value={draft.chapter || ""}
-            onChange={(e) =>
+            onValueChange={(value) =>
               setDraft({
                 ...draft,
-                chapter: e.target.value || null,
-                wordBudget: e.target.value ? draft.wordBudget : null,
+                chapter: value || null,
+                wordBudget: value ? draft.wordBudget : null,
               })
             }
-          >
-            <option value="">未分章</option>
-            {data.chapters
-              .filter((c) => c.line === draft.line)
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title}
-                </option>
-              ))}
-          </select>
+            placeholder="未分章"
+            options={[
+              { value: "", label: "未分章" },
+              ...data.chapters
+                .filter((c) => c.line === draft.line)
+                .map((c) => ({ value: c.id, label: c.title })),
+            ]}
+          />
         </label>
         <label>
           <input
@@ -1685,24 +1720,22 @@ function PlanningWorkspace({
               .map((c) => (
                 <div key={c.id} className={s.chapterRow}>
                   <span>{c.title}</span>
-                  <select
-                    aria-label={`为${c.title}分配章节`}
+                  <SelectField
+                    ariaLabel={`为${c.title}分配章节`}
                     value=""
+                    placeholder="分配卷章…"
                     disabled={readonly}
-                    onChange={(e) =>
+                    onValueChange={(value) => {
                       void put("cards", {
                         id: c.id,
-                        chapter: e.target.value || null,
-                      })
-                    }
-                  >
-                    <option value="">分配卷章…</option>
-                    {chapters.map((ch) => (
-                      <option key={ch.id} value={ch.id}>
-                        {ch.title}
-                      </option>
-                    ))}
-                  </select>
+                        chapter: value || null,
+                      });
+                    }}
+                    options={[
+                      { value: "", label: "分配卷章…" },
+                      ...chapters.map((ch) => ({ value: ch.id, label: ch.title })),
+                    ]}
+                  />
                   <button onClick={() => selectCard(c, false, true)}>
                     定位卡片
                   </button>
@@ -2051,11 +2084,14 @@ function PlanningWorkspace({
     if (!editorPicker) return;
     const down = (e: PointerEvent) => {
       const t = e.target as Element | null;
+      if (t?.closest?.("[data-menu-surface]")) return;
       const card = editingCardRef.current;
       if (!card || !t?.closest) return;
       if (t.closest('[role="dialog"],[role="alertdialog"]')) return;
       const pop = card.querySelector('[aria-haspopup="true"][aria-expanded="true"]')?.parentElement;
       if (pop?.contains(t)) return;
+      // SelectField opens its listbox in a body portal; a press inside it belongs to the picker that owns the trigger.
+      if (t.closest('[data-slot="select-content"]') && card.querySelector('[role="combobox"][aria-expanded="true"]')) return;
       setEditorPicker(null);
     };
     document.addEventListener("pointerdown", down, true);
@@ -2079,8 +2115,8 @@ function PlanningWorkspace({
     if (stripDrag.active()) { stripDrag.cancel(); return true; }
     if (dragLive()) { cancelTemporalDrag(); return true; }
     if (characterHover.isOpen()) { characterHover.close(); return true; }
-    const menus = worldPanel.current?.querySelectorAll<HTMLDetailsElement>("details[data-card-menu][open]") ?? [];
-    if (menus.length) { for (const m of menus) { m.removeAttribute("open"); if (m.contains(document.activeElement)) m.querySelector<HTMLElement>("summary")?.focus(); } return true; }
+    // A menu surface closes itself on Escape through its own capture listener; do not fall through to cancelling the edit.
+    if (document.querySelector("[data-menu-surface]")) return true;
     if (editorPicker) {
       const host = editingCardRef.current?.querySelector<HTMLElement>('[aria-haspopup="true"][aria-expanded="true"]');
       setEditorPicker(null);
@@ -2094,7 +2130,7 @@ function PlanningWorkspace({
   };
   const wantsEscape = (target: HTMLElement) =>
     stripDrag.active() || dragLive() || characterHover.isOpen() || !!editorPicker || !!draftRef.current ||
-    !!worldPanel.current?.querySelector("details[data-card-menu][open]") ||
+    !!document.querySelector("[data-menu-surface]") ||
     (!!target.closest("[data-worldline-search]") && !!searchQuery);
   const wantsRef = useRef(wantsEscape);
   wantsRef.current = wantsEscape;
@@ -2121,7 +2157,8 @@ function PlanningWorkspace({
     const inside = (t: EventTarget | null) => {
       const el = t as Element | null;
       if (!el?.closest) return false;
-      if (el.closest('[role="dialog"],[role="alertdialog"],[data-character-hover]')) return true;
+      if (el.closest('[role="dialog"],[role="alertdialog"],[data-character-hover],[data-menu-surface]')) return true;
+      if (el.closest('[data-slot="select-content"]') && editingCardRef.current?.querySelector('[role="combobox"][aria-expanded="true"]')) return true;
       return !!editingCardRef.current?.contains(el as Node);
     };
     // §13.9: a press on a scrollbar of a scrolling element is not a click outside.
@@ -2415,54 +2452,52 @@ function PlanningWorkspace({
           treeOn={treeOn}
           onTree={() => setTreeOn((v) => !v)}
           worldSelect={
-                <select
-                  aria-label="当前世界线"
+                <SelectField
+                  ariaLabel="当前世界线"
                   value={worldId}
-                  onChange={(e) => {
-                    navigateWorldParent(null, e.target.value);
+                  onValueChange={(value) => {
+                    navigateWorldParent(null, value);
                   }}
-                >
-                  {data.worlds.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name}
-                      {w.fork ? " · 分支" : ""}
-                    </option>
-                  ))}
-                </select>
+                  options={data.worlds.map((w) => ({
+                    value: w.id,
+                    label: `${w.name}${w.fork ? " · 分支" : ""}`,
+                  }))}
+                />
           }
           periodPicker={
-            <select
-              aria-label="时期"
+            <SelectField
+              ariaLabel="时期"
               value=""
-              onChange={(e) => {
+              placeholder="时期"
+              onValueChange={(value) => {
                 // docs/577 §9: 全部时期（全貌） fits every placed event with fitTimelineWindow (§4, M8).
-                if (e.target.value === "__all") {
+                if (value === "__all") {
                   resetTimeline();
                   setMessage("已显示全貌");
                   return;
                 }
-                const p = allPeriods.find((x) => x.id === e.target.value);
+                const p = allPeriods.find((x) => x.id === value);
                 if (!p) return;
                 const inside = wViewEvents.filter((x) => { const t = wTree.byId.get(x.id)?.start; return t != null && t >= p.start && (p.end === null || t <= p.end) }).sort((x, y) => (wTree.byId.get(x.id)!.start! - wTree.byId.get(y.id)!.start!));
                 if (table && inside[0]) locateWorldEvent(inside[0].id);
                 else setWindowRange({ start: p.start - 2, span: Math.max(24, ((p.end ?? p.start + 24) - p.start) * 1.2), y: 0 });
                 setMessage(`已定位到时期「${p.title}」· ${inside.length} 件事件`);
               }}
-            >
-              <option value="">时期</option>
-              <option value="__all">全部时期（全貌）</option>
-              {allPeriods.map((p) => {
-                // docs/577 §9 / 581 WU-40c: swatch, range and event count; periods inside another one are indented.
-                const nested = allPeriods.some((o) => o.id !== p.id && o.start <= p.start && (o.end === null || (p.end !== null && p.end <= o.end)) && !(o.start === p.start && o.end === p.end));
-                const count = wViewEvents.filter((x) => { const s = wTree.byId.get(x.id)?.start; return s != null && s >= p.start && (p.end === null || s <= p.end) }).length;
-                const color = `var(--chart-${([...p.id].reduce((n, c) => n + c.charCodeAt(0), 0) % 5) + 1})`;
-                return (
-                  <option key={p.id} value={p.id} style={{ color }}>
-                    {nested ? "\u3000" : ""}■ {p.title} · {labelTime(p.start)} — {p.end === null ? (p.ongoing ? "持续中" : "未定") : labelTime(p.end)} · {count} 件
-                  </option>
-                );
-              })}
-            </select>
+              options={[
+                { value: "", label: "时期" },
+                { value: "__all", label: "全部时期（全貌）" },
+                ...allPeriods.map((p) => {
+                  // docs/577 §9 / 581 WU-40c: swatch, range and event count; periods inside another one are indented.
+                  const nested = allPeriods.some((o) => o.id !== p.id && o.start <= p.start && (o.end === null || (p.end !== null && p.end <= o.end)) && !(o.start === p.start && o.end === p.end));
+                  const count = wViewEvents.filter((x) => { const s = wTree.byId.get(x.id)?.start; return s != null && s >= p.start && (p.end === null || s <= p.end) }).length;
+                  const color = `var(--chart-${([...p.id].reduce((n, c) => n + c.charCodeAt(0), 0) % 5) + 1})`;
+                  return {
+                    value: p.id,
+                    label: <span style={{ color }}>{nested ? "\u3000" : ""}■ {p.title} · {labelTime(p.start)} — {p.end === null ? (p.ongoing ? "持续中" : "未定") : labelTime(p.end)} · {count} 件</span>,
+                  };
+                }),
+              ]}
+            />
           }
           allExpanded={worldAllEvents.length > 0 && worldAllEvents.every((e) => openCards.has(e.id))}
           onToggleAll={() => { takePendingCollapse(); setOpenCards((v) => (worldAllEvents.length > 0 && worldAllEvents.every((e) => v.has(e.id)) ? new Set() : new Set(worldAllEvents.map((e) => e.id)))); }}
@@ -2492,26 +2527,62 @@ function PlanningWorkspace({
           onContinuing={() => setWorldPopover((v) => (v === "continuing" ? null : "continuing"))}
           searchRef={worldSearch}
           more={
-            <details data-card-menu="" className="relative">
-              <summary aria-label="更多操作" className="grid size-7 cursor-pointer list-none place-items-center rounded-md text-muted-foreground hover:bg-muted">⋯</summary>
-              <div className="absolute right-0 top-8 z-30 grid min-w-48 gap-0.5 rounded-lg border bg-popover p-1 shadow-lg" onClick={(e) => { if ((e.target as Element).closest("button")) (e.currentTarget.parentElement as HTMLDetailsElement).open = false }}>
-                <button className="rounded px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50" disabled={readonly || !activeWorld} onClick={() => setDialog({ kind: "world", id: worldId })}>世界线设置</button>
-                <button className="rounded px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50" disabled={readonly} onClick={() => setDialog({ kind: "world" })}>＋ 世界线</button>
-                <button className="rounded px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50" disabled={readonly || !!eventDraft || !worldId} onClick={() => setDialog({ kind: "period" })}>＋ 时期</button>
-                <button className="rounded px-2 py-1.5 text-left text-sm hover:bg-muted" onClick={() => setWorldPopover("periods")}>时期列表（{allPeriods.length}）</button>
-                <button className="rounded px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50" disabled={readonly} onClick={() => setDialog({ kind: "connection" })}>跨世界连接</button>
-                <button className="rounded px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50" disabled={readonly} onClick={() => { setMappingEdit(timeBase); setDialog({ kind: "world", id: worldId }); }}>单位与对应</button>
-                <label className="flex items-center gap-2 rounded px-2 py-1.5 text-sm">
+            <>
+              <button
+                ref={worldMoreBtn}
+                type="button"
+                data-card-menu=""
+                className={`${wl.tb} ${wl.icon}`}
+                aria-label="更多操作"
+                aria-haspopup="menu"
+                aria-expanded={worldMoreOpen}
+                onClick={() => setWorldMoreOpen((v) => !v)}
+              >
+                ⋯
+              </button>
+              <MenuSurface
+                open={worldMoreOpen}
+                onOpenChange={(next) => {
+                  setWorldMoreOpen(next);
+                  if (!next && document.activeElement instanceof Element && document.activeElement.closest("[data-menu-surface]"))
+                    worldMoreBtn.current?.focus({ preventScroll: true });
+                }}
+                anchor={worldMoreBtn.current}
+                side="bottom"
+                align="end"
+                aria-label="更多操作"
+              >
+                <MenuItem icon={<Settings />} disabled={readonly || !activeWorld} onSelect={() => setDialog({ kind: "world", id: worldId })}>世界线设置</MenuItem>
+                <MenuItem icon={<Plus />} disabled={readonly} onSelect={() => setDialog({ kind: "world" })}>＋ 世界线</MenuItem>
+                <MenuItem icon={<CalendarPlus />} disabled={readonly || !!eventDraft || !worldId} onSelect={() => setDialog({ kind: "period" })}>＋ 时期</MenuItem>
+                <MenuItem icon={<List />} onSelect={() => setWorldPopover("periods")}>时期列表（{allPeriods.length}）</MenuItem>
+                <MenuItem icon={<Link2 />} disabled={readonly} onSelect={() => setDialog({ kind: "connection" })}>跨世界连接</MenuItem>
+                <MenuItem icon={<ListTree />} disabled={readonly} onSelect={() => { setMappingEdit(timeBase); setDialog({ kind: "world", id: worldId }); }}>单位与对应</MenuItem>
+                <MenuItem
+                  icon={<Clock />}
+                  sub={
+                    <>
+                      <MenuItem selected={timeBase === ""} onSelect={() => { setTimeBase(""); setWorldMoreOpen(false); }}>{activeWorld?.calendar.epoch ?? ""}</MenuItem>
+                      {(activeWorld?.timeBases ?? []).map((b) => (
+                        <MenuItem key={b.id} selected={timeBase === b.id} onSelect={() => { setTimeBase(b.id); setWorldMoreOpen(false); }}>
+                          {`${b.name}${b.offset === null ? " · 未映射" : ""}`}
+                        </MenuItem>
+                      ))}
+                    </>
+                  }
+                >
                   时间基准
-                  <select aria-label="时间基准" value={timeBase} onChange={(e) => setTimeBase(e.target.value)}>
-                    <option value="">{activeWorld?.calendar.epoch}</option>
-                    {activeWorld?.timeBases?.map((b) => (<option key={b.id} value={b.id}>{b.name}{b.offset === null ? " · 未映射" : ""}</option>))}
-                  </select>
-                </label>
-                <label className="flex items-center gap-2 rounded px-2 py-1.5 text-sm"><input type="checkbox" checked={periods} onChange={(e) => setPeriods(e.target.checked)} />显示时期</label>
-                <label className="flex items-center gap-2 rounded px-2 py-1.5 text-sm"><input type="checkbox" checked={changes} onChange={(e) => setChanges(e.target.checked)} />显示角色变化</label>
-              </div>
-            </details>
+                </MenuItem>
+                <MenuRow>
+                  <label htmlFor={`${dialogUid}-show-periods`}>显示时期</label>
+                  <input id={`${dialogUid}-show-periods`} type="checkbox" checked={periods} onChange={(e) => setPeriods(e.target.checked)} />
+                </MenuRow>
+                <MenuRow>
+                  <label htmlFor={`${dialogUid}-show-changes`}>显示角色变化</label>
+                  <input id={`${dialogUid}-show-changes`} type="checkbox" checked={changes} onChange={(e) => setChanges(e.target.checked)} />
+                </MenuRow>
+              </MenuSurface>
+            </>
           }
           onNewEvent={
             <Button
@@ -3295,11 +3366,18 @@ function PlanningWorkspace({
                 <div className={s.worldRow2}>
                   <div className={s.worldField}>
                     <label htmlFor={fid("calendar")}>历法类型</label>
-                    <select id={fid("calendar")} name="calendarKind" defaultValue={previous?.calendar.kind || "fixed"}>
-                      <option value="fixed">固定单位换算</option>
-                      <option value="gregorian">公历（零点填写 ISO 日期）</option>
-                      <option value="years">仅定义年</option>
-                    </select>
+                    <FormSelect
+                      key={`calendar:${previous?.id ?? "new"}`}
+                      id={fid("calendar")}
+                      name="calendarKind"
+                      defaultValue={previous?.calendar.kind || "fixed"}
+                      className="w-full"
+                      options={[
+                        { value: "fixed", label: "固定单位换算" },
+                        { value: "gregorian", label: "公历（零点填写 ISO 日期）" },
+                        { value: "years", label: "仅定义年" },
+                      ]}
+                    />
                   </div>
                   <div className={s.worldField}>
                     <label htmlFor={fid("epoch")}>参考零点</label>
@@ -3327,10 +3405,17 @@ function PlanningWorkspace({
                 <div className={s.worldBasesBody}>
                   <div className={s.worldField}>
                     <label htmlFor={fid("base")}>时间基准</label>
-                    <select id={fid("base")} name="baseId" value={mappingEdit} onChange={(e) => setMappingEdit(e.target.value)}>
-                      <option value="">新增基准</option>
-                      {previous?.timeBases?.map((b) => (<option key={b.id} value={b.id}>{b.name}</option>))}
-                    </select>
+                    <FormSelect
+                      id={fid("base")}
+                      name="baseId"
+                      value={mappingEdit}
+                      onValueChange={setMappingEdit}
+                      className="w-full"
+                      options={[
+                        { value: "", label: "新增基准" },
+                        ...(previous?.timeBases ?? []).map((b) => ({ value: b.id, label: b.name })),
+                      ]}
+                    />
                   </div>
                   <div key={mapping?.id || "new"} className={s.worldBasesFields}>
                     {mapping && (
@@ -3342,17 +3427,31 @@ function PlanningWorkspace({
                     <div className={s.worldRow2}>
                       <div className={s.worldField}>
                         <label htmlFor={fid("base-anchor")}>参考点</label>
-                        <select id={fid("base-anchor")} name="baseAnchor" defaultValue={mapping?.anchor || ""}>
-                          <option value="">本世界零点</option>
-                          {previous && worldEvents(data, previous.id).map((e) => (<option key={e.id} value={e.id}>{e.title}</option>))}
-                        </select>
+                        <FormSelect
+                          key={`anchor:${mapping?.id ?? "new"}`}
+                          id={fid("base-anchor")}
+                          name="baseAnchor"
+                          defaultValue={mapping?.anchor || ""}
+                          className="w-full"
+                          options={[
+                            { value: "", label: "本世界零点" },
+                            ...(previous ? worldEvents(data, previous.id).map((e) => ({ value: e.id, label: e.title })) : []),
+                          ]}
+                        />
                       </div>
                       <div className={s.worldField}>
                         <label htmlFor={fid("base-boundary")}>事件参考边界</label>
-                        <select id={fid("base-boundary")} name="baseBoundary" defaultValue={mapping?.boundary || "start"}>
-                          <option value="start">开始</option>
-                          <option value="end">结束</option>
-                        </select>
+                        <FormSelect
+                          key={`boundary:${mapping?.id ?? "new"}`}
+                          id={fid("base-boundary")}
+                          name="baseBoundary"
+                          defaultValue={mapping?.boundary || "start"}
+                          className="w-full"
+                          options={[
+                            { value: "start", label: "开始" },
+                            { value: "end", label: "结束" },
+                          ]}
+                        />
                       </div>
                     </div>
                     <div className={s.worldRow2}>
@@ -3362,11 +3461,18 @@ function PlanningWorkspace({
                       </div>
                       <div className={s.worldField}>
                         <label htmlFor={fid("base-kind")}>历法</label>
-                        <select id={fid("base-kind")} name="baseKind" defaultValue={mapping?.calendar.kind || "fixed"}>
-                          <option value="fixed">相对小时</option>
-                          <option value="gregorian">公历</option>
-                          <option value="years">年</option>
-                        </select>
+                        <FormSelect
+                          key={`kind:${mapping?.id ?? "new"}`}
+                          id={fid("base-kind")}
+                          name="baseKind"
+                          defaultValue={mapping?.calendar.kind || "fixed"}
+                          className="w-full"
+                          options={[
+                            { value: "fixed", label: "相对小时" },
+                            { value: "gregorian", label: "公历" },
+                            { value: "years", label: "年" },
+                          ]}
+                        />
                       </div>
                     </div>
                     <div className={s.worldRow2}>
@@ -3478,13 +3584,10 @@ function PlanningWorkspace({
             <>
               <label>
                 所属世界线
-                <select name="world">
-                  {data.worlds.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name}
-                    </option>
-                  ))}
-                </select>
+                <FormSelect
+                  name="world"
+                  options={data.worlds.map((w) => ({ value: w.id, label: w.name }))}
+                />
               </label>
               <label>
                 开始时间（留空待定）
@@ -3500,14 +3603,15 @@ function PlanningWorkspace({
             <>
               <label>
                 历法类型
-                <select
+                <FormSelect
                   name="calendarKind"
                   defaultValue={previous?.calendar.kind || "fixed"}
-                >
-                  <option value="fixed">固定单位换算</option>
-                  <option value="gregorian">公历（零点填写 ISO 日期）</option>
-                  <option value="years">仅定义年</option>
-                </select>
+                  options={[
+                    { value: "fixed", label: "固定单位换算" },
+                    { value: "gregorian", label: "公历（零点填写 ISO 日期）" },
+                    { value: "years", label: "仅定义年" },
+                  ]}
+                />
               </label>
               <label>
                 参考零点
@@ -3555,44 +3659,38 @@ function PlanningWorkspace({
               <p>只改变刻度显示，不移动事件。对应值留空即保留未知。</p>
               <label>
                 时间基准
-                <select
+                <FormSelect
                   name="baseId"
                   value={mappingEdit}
-                  onChange={(e) => setMappingEdit(e.target.value)}
-                >
-                  <option value="">新增基准</option>
-                  {previous?.timeBases?.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={setMappingEdit}
+                  options={[
+                    { value: "", label: "新增基准" },
+                    ...(previous?.timeBases ?? []).map((b) => ({ value: b.id, label: b.name })),
+                  ]}
+                />
               </label>
               <div key={mapping?.id || "new"}>
                 <label>
                   参考点
-                  <select
+                  <FormSelect
                     name="baseAnchor"
                     defaultValue={mapping?.anchor || ""}
-                  >
-                    <option value="">本世界零点</option>
-                    {previous &&
-                      worldEvents(data, previous.id).map((e) => (
-                        <option key={e.id} value={e.id}>
-                          {e.title}
-                        </option>
-                      ))}
-                  </select>
+                    options={[
+                      { value: "", label: "本世界零点" },
+                      ...(previous ? worldEvents(data, previous.id).map((e) => ({ value: e.id, label: e.title })) : []),
+                    ]}
+                  />
                 </label>
                 <label>
                   事件参考边界
-                  <select
+                  <FormSelect
                     name="baseBoundary"
                     defaultValue={mapping?.boundary || "start"}
-                  >
-                    <option value="start">开始</option>
-                    <option value="end">结束</option>
-                  </select>
+                    options={[
+                      { value: "start", label: "开始" },
+                      { value: "end", label: "结束" },
+                    ]}
+                  />
                 </label>
                 {mapping && (
                   <label>
@@ -3611,14 +3709,15 @@ function PlanningWorkspace({
                 </label>
                 <label>
                   历法
-                  <select
+                  <FormSelect
                     name="baseKind"
                     defaultValue={mapping?.calendar.kind || "fixed"}
-                  >
-                    <option value="fixed">相对小时</option>
-                    <option value="gregorian">公历</option>
-                    <option value="years">年</option>
-                  </select>
+                    options={[
+                      { value: "fixed", label: "相对小时" },
+                      { value: "gregorian", label: "公历" },
+                      { value: "years", label: "年" },
+                    ]}
+                  />
                 </label>
                 <label>
                   显示零点
@@ -3654,16 +3753,16 @@ function PlanningWorkspace({
             <>
               <label>
                 来源卡片
-                <select name="sourceCard" required>
-                  {data.cards
+                <FormSelect
+                  name="sourceCard"
+                  required
+                  options={data.cards
                     .filter((c) => c.line !== lineId)
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {data.lines.find((l) => l.id === c.line)?.name} ·{" "}
-                        {c.title}
-                      </option>
-                    ))}
-                </select>
+                    .map((c) => ({
+                      value: c.id,
+                      label: `${data.lines.find((l) => l.id === c.line)?.name} · ${c.title}`,
+                    }))}
+                />
               </label>
               <p>
                 复制为本线当前层的独立卡片并保留子树，共用原事件事实。不会改变来源线，也不继承来源卷章。
@@ -3697,19 +3796,17 @@ function PlanningWorkspace({
             <>
               <label>
                 所属卷
-                <select
+                <FormSelect
                   name="volume"
                   defaultValue={ch?.volume ?? dialog.volume ?? ""}
-                >
-                  <option value="">未分卷</option>
-                  {data.volumes
-                    .filter((v) => v.line === lineId)
-                    .map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.title}
-                      </option>
-                    ))}
-                </select>
+                  placeholder="未分卷"
+                  options={[
+                    { value: "", label: "未分卷" },
+                    ...data.volumes
+                      .filter((v) => v.line === lineId)
+                      .map((v) => ({ value: v.id, label: v.title })),
+                  ]}
+                />
               </label>
               <ChapterRangeFields
                 key={ch?.id || "new"}
@@ -3727,35 +3824,38 @@ function PlanningWorkspace({
           {dialog.kind === "assign" && (
             <label>
               归属章节
-              <select name="chapter">
-                <option value="">未分章</option>
-                {data.chapters
-                  .filter((c) => c.line === lineId)
-                  .map((ch) => (
-                    <option key={ch.id} value={ch.id}>
-                      {ch.title}
-                    </option>
-                  ))}
-              </select>
+              <FormSelect
+                name="chapter"
+                placeholder="未分章"
+                options={[
+                  { value: "", label: "未分章" },
+                  ...data.chapters
+                    .filter((c) => c.line === lineId)
+                    .map((ch) => ({ value: ch.id, label: ch.title })),
+                ]}
+              />
             </label>
           )}
           {dialog.kind === "move" && (
             <>
-              <select aria-label="目标叙事线" name="line" defaultValue={lineId}>
-                {data.lines.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </select>
-              <select aria-label="目标父卡片" name="parent">
-                <option value="">根层</option>
-                {data.cards.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {data.lines.find((l) => l.id === c.line)?.name} · {c.title}
-                  </option>
-                ))}
-              </select>
+              <FormSelect
+                ariaLabel="目标叙事线"
+                name="line"
+                defaultValue={lineId}
+                options={data.lines.map((l) => ({ value: l.id, label: l.name }))}
+              />
+              <FormSelect
+                ariaLabel="目标父卡片"
+                name="parent"
+                placeholder="根层"
+                options={[
+                  { value: "", label: "根层" },
+                  ...data.cards.map((c) => ({
+                    value: c.id,
+                    label: `${data.lines.find((l) => l.id === c.line)?.name} · ${c.title}`,
+                  })),
+                ]}
+              />
               <p>跨线移动保留子树和引用，清除原线卷章归属。</p>
             </>
           )}
@@ -3803,31 +3903,33 @@ function PlanningWorkspace({
               </label>
               <label>
                 或共用事件范围
-                <select name="event" defaultValue={p?.event || ""}>
-                  <option value="">独立时期</option>
-                  {worldEvents(data, worldId).map((e) => (
-                    <option value={e.id} key={e.id}>
-                      {e.title}
-                    </option>
-                  ))}
-                </select>
+                <FormSelect
+                  name="event"
+                  defaultValue={p?.event || ""}
+                  placeholder="独立时期"
+                  options={[
+                    { value: "", label: "独立时期" },
+                    ...worldEvents(data, worldId).map((e) => ({ value: e.id, label: e.title })),
+                  ]}
+                />
               </label>
             </>
           )}
           {dialog.kind === "connection" && (
             <>
-              <select
+              <FormSelect
                 name="kind"
-                aria-label="连接类型"
+                ariaLabel="连接类型"
                 defaultValue={connection?.kind}
-              >
-                <option>穿越 / 虫洞</option>
-                <option>同一历史回返</option>
-              </select>
+                options={[
+                  { value: "穿越 / 虫洞", label: "穿越 / 虫洞" },
+                  { value: "同一历史回返", label: "同一历史回返" },
+                ]}
+              />
               {["from", "to"].map((key) => (
                 <label key={key}>
                   {key === "from" ? "离开事件" : "抵达事件"}
-                  <select
+                  <FormSelect
                     name={key}
                     required
                     defaultValue={
@@ -3835,18 +3937,13 @@ function PlanningWorkspace({
                         ? `${connection[key as "from" | "to"].line}|${connection[key as "from" | "to"].event}`
                         : undefined
                     }
-                  >
-                    {data.worlds.flatMap((w) =>
-                      worldEvents(data, w.id).map((e) => (
-                        <option
-                          key={`${w.id}|${e.id}`}
-                          value={`${w.id}|${e.id}`}
-                        >
-                          {w.name} · {e.title}
-                        </option>
-                      )),
+                    options={data.worlds.flatMap((w) =>
+                      worldEvents(data, w.id).map((e) => ({
+                        value: `${w.id}|${e.id}`,
+                        label: `${w.name} · ${e.title}`,
+                      })),
                     )}
-                  </select>
+                  />
                 </label>
               ))}
             </>
@@ -3929,22 +4026,19 @@ function PlanningWorkspace({
       ) : (
         <>
           <div className={s.toolbar}>
-            <select
-              aria-label="当前叙事线"
+            <SelectField
+              ariaLabel="当前叙事线"
               value={lineId}
-              onChange={(e) => {
-                setLine(e.target.value);
+              onValueChange={(value) => {
+                setLine(value);
                 setParent(null);
                 setSelected([]);
               }}
-            >
-              {data.lines.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                  {l.primary ? " · 主" : ""}
-                </option>
-              ))}
-            </select>
+              options={data.lines.map((l) => ({
+                value: l.id,
+                label: `${l.name}${l.primary ? " · 主" : ""}`,
+              }))}
+            />
             {mode !== "projection" && (
               <>
                 <button

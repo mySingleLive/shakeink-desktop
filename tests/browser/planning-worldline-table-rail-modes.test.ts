@@ -271,24 +271,35 @@ test("RM-B8: aligned locate brings a header and a grandchild to the upper third;
       return c ? Math.abs(c.getBoundingClientRect().top - sc.getBoundingClientRect().top - sc.clientHeight / 3) : Infinity
     }, name)).toBeLessThanOrEqual(4)
   }
-  // Open a card's menu, then scroll so the open menu passes under the toggle (code review M2: the overlap must happen).
+  // The unified MenuSurface portals to a fixed layer and closes on scroll, so the old "open, then scroll under the
+  // toggle" flow no longer applies. Scroll the first card's trigger so its lower edge sits 10px below the sticky
+  // toggle's top, then open its menu (anchored below the trigger, over the toggle) and check the menu covers it.
   await setScroll(page, 0)
   const first = page.locator("[data-event-table] [data-event-card]").first()
   await first.locator("[data-card-title]").click(); await settle(page)
-  await first.locator("[data-card-menu] summary").click()
-  const menuSel = "[data-card-menu][open] > :not(summary)"
-  await page.locator(menuSel).first().waitFor()
-  const shift = await page.evaluate(sel => {
-    const t = document.querySelector("[data-rail-mode-toggle]")!.getBoundingClientRect(), m = document.querySelector(sel)!.getBoundingClientRect()
-    return { dy: m.top - t.top + 4, overlapX: m.left < t.right && m.right > t.left, mRight: m.right, tLeft: t.left }
-  }, menuSel)
-  assert.ok(shift.overlapX, `menu and toggle share columns: ${JSON.stringify(shift)}`)
+  const firstId = await first.getAttribute("data-event-id")
+  const trigger = page.locator(`[data-event-table] [data-event-card][data-event-id="${firstId}"] [data-card-menu]`)
+  const shift = await page.evaluate(id => {
+    const t = document.querySelector("[data-rail-mode-toggle]")!.getBoundingClientRect()
+    const b = document.querySelector(`[data-event-table] [data-event-card][data-event-id="${id}"] [data-card-menu]`)!.getBoundingClientRect()
+    return { dy: b.bottom - (t.top + 10), overlapX: b.left < t.right && b.right > t.left }
+  }, firstId)
+  assert.ok(shift.overlapX, `menu trigger and toggle share columns: ${JSON.stringify(shift)}`)
   await scroller(page).evaluate((e, dy) => { e.scrollTop += dy }, shift.dy); await settle(page)
+  // A plain mouse click on the trigger's visible strip above the toggle (Playwright's click would scroll it into view).
+  const at = await page.evaluate(id => {
+    const t = document.querySelector("[data-rail-mode-toggle]")!.getBoundingClientRect()
+    const b = document.querySelector(`[data-event-table] [data-event-card][data-event-id="${id}"] [data-card-menu]`)!.getBoundingClientRect()
+    return { x: b.left + 10, y: Math.min(b.bottom - 2, t.top - 2) }
+  }, firstId)
+  await page.mouse.click(at.x, at.y)
+  const menuSel = '[data-menu-surface="true"]'
+  await page.locator(menuSel).first().waitFor()
   const onTop = await page.evaluate(sel => {
     const t = document.querySelector("[data-rail-mode-toggle]")!.getBoundingClientRect(), menu = document.querySelector(sel)!
     const m = menu.getBoundingClientRect()
     const x = (Math.max(t.left, m.left) + Math.min(t.right, m.right)) / 2, y = (Math.max(t.top, m.top) + Math.min(t.bottom, m.bottom)) / 2
-    if (Math.max(t.left, m.left) >= Math.min(t.right, m.right) || Math.max(t.top, m.top) >= Math.min(t.bottom, m.bottom)) return "no overlap"
+    if (Math.max(t.left, m.left) >= Math.min(t.right, m.right) || Math.max(t.top, m.top) >= Math.min(t.bottom, m.bottom)) return `no overlap t=${JSON.stringify(t.toJSON())} m=${JSON.stringify(m.toJSON())}`
     return menu.contains(document.elementFromPoint(x, y)) ? "menu" : "toggle"
   }, menuSel)
   assert.equal(onTop, "menu")

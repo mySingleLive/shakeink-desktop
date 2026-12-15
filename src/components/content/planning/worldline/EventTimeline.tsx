@@ -824,7 +824,7 @@ export function EventTimeline({
         onPointerDown={(e) => {
           // docs/584 R2: a left press on the canvas or on a card outside its title / controls may become a box selection
           // (≥ 5px) or stays a click (cards select themselves; empty canvas clears). No preventDefault: focus moves here.
-          if (e.button !== 0 || (e.target as Element).closest("button,summary,input,select,textarea,a,[data-minimap],[data-card-title],[data-card-menu],[data-editing]")) return;
+          if (e.button !== 0 || (e.target as Element).closest("button,summary,input,select,textarea,a,[data-minimap],[data-card-title],[data-card-menu],[data-menu-surface],[data-editing]")) return;
           const additive = e.metaKey || e.ctrlKey || e.shiftKey, mods = { toggle: e.metaKey || e.ctrlKey, add: e.shiftKey };
           // docs/592 §2.6 (review round 2 #3): a press on a point selects it; it turns into a card next frame. A second press
           // within POINT_DOUBLE_MS near the first is that point's double click, wherever it lands (its new card, or the

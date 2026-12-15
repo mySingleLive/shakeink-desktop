@@ -8,7 +8,7 @@
     "src/lib/desktop/command-scope.ts": "7c6eff907af9cd09216d862d55968b0656d8c3280ffe2e0463629961239af0af",
     "desktop/shared/command-registry.ts": "8fc12de2b7c1bb1d3abfba608a051df747a2859bfc5366e96eb6cecba8aae1e3",
     "desktop/shared/commands.json": "4ea05ee6028b34f7b1967620d8f770a653c319c55ea0d4331ec535ddc2aabca9",
-    "src/components/editor/monaco-setup.ts": "8361a4c9c2d9e705715782dd7019b5731912f0605c3a49db3b3d438ca0ad4191",
+    "src/components/editor/monaco-setup.ts": "c5baedc55a23c5d920b94359da71dbe80f17c5433d852cf191f6067e51fbe2a2",
     "desktop/core/shortcuts.ts": "d21f1f9df42112169f5ed50ba9e31991482d4bc3b33585adea8c0337999d9d45",
     "desktop/core/shortcut-context.ts": "61b18c806ddceaffdbd4f1f270a67862ea873eda529e4430e55b4d43d17f0be2",
     "node_modules/monaco-editor/package.json": "3555e3e0bc0d5f8c22be8f26164c11778dff0feabf564c67185726636f4b15c7"

@@ -228,10 +228,10 @@ test("WE-84/85/92c/92d hover menu, keyboard menu, brief popup", () => scenario({
   await pick(page, probes.empty)
   const ai = dialog(page).locator(".we-ai-button")
   await ai.hover()
-  await dialog(page).getByRole("menuitem", { name: /快速起名/ }).waitFor()
+  await page.getByRole("menuitem", { name: /快速起名/ }).waitFor()
   assert.equal(await ai.getAttribute("aria-expanded"), "true")
   await page.mouse.move(5, 5)
-  await page.waitForFunction(() => !document.querySelector(".we-menu"))
+  await page.waitForFunction(() => !document.querySelector("#we-ai-menu"))
   await ai.focus(); await page.keyboard.press("ArrowDown")
   await page.waitForFunction(() => document.activeElement?.textContent?.startsWith("快速起名"))
   await page.keyboard.press("ArrowDown"); assert.match(await page.evaluate(() => document.activeElement?.textContent ?? ""), /^按要求起名/)
@@ -239,10 +239,10 @@ test("WE-84/85/92c/92d hover menu, keyboard menu, brief popup", () => scenario({
   await page.keyboard.press("ArrowDown"); assert.match(await page.evaluate(() => document.activeElement?.textContent ?? ""), /^暂不起名/)
   await page.keyboard.press("ArrowDown"); assert.match(await page.evaluate(() => document.activeElement?.textContent ?? ""), /^快速起名/)
   await page.keyboard.press("Escape")
-  await page.waitForFunction(() => !document.querySelector(".we-menu"))
+  await page.waitForFunction(() => !document.querySelector("#we-ai-menu"))
   assert.equal(await page.evaluate(() => document.activeElement?.className.includes("we-ai-button")), true)
   assert.equal((await state(page)).open, true, "Esc in the menu keeps the dialog")
-  await ai.hover(); await dialog(page).getByRole("menuitem", { name: /按要求起名/ }).click()
+  await ai.hover(); await page.getByRole("menuitem", { name: /按要求起名/ }).click()
   const area = dialog(page).getByLabel("起名要求")
   await area.waitFor()
   const go = dialog(page).locator(".we-pop").getByRole("button", { name: "起名" })
@@ -251,7 +251,7 @@ test("WE-84/85/92c/92d hover menu, keyboard menu, brief popup", () => scenario({
   await page.keyboard.press("Escape")
   await page.waitForFunction(() => !document.querySelector(".we-pop"))
   assert.equal((await state(page)).open, true, "Esc in the popup keeps the dialog")
-  await ai.hover(); await dialog(page).getByRole("menuitem", { name: /按要求起名/ }).click()
+  await ai.hover(); await page.getByRole("menuitem", { name: /按要求起名/ }).click()
   assert.equal(await area.inputValue(), "东方玄幻\n四个字", "the brief is kept")
   await area.focus(); await area.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length)); await page.keyboard.press("Enter")
   assert.equal(await area.inputValue(), "东方玄幻\n四个字\n", "Enter is a newline")
@@ -334,7 +334,7 @@ test("WE-63/105 a token stays live only while it matches the creation request", 
 // ── docs/626 创作向导 / 对话创建 menu on the 创建作品 button ──
 const TARGET = "3d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a"
 const goButton = (page: Page) => dialog(page).locator("[data-create-button]")
-const menuShown = (page: Page) => page.evaluate(() => !!document.querySelector(".we-menu-up"))
+const menuShown = (page: Page) => page.evaluate(() => !!document.getElementById("we-go-menu"))
 async function readyEmpty(page: Page, name = "雾港来信") { await open(page); await pick(page, probes.empty); await dialog(page).getByLabel("作品名称").fill(name) }
 
 test("CM-10/11/12 the menu exists only for a confirmable empty folder", () => scenario({}, async page => {
@@ -360,23 +360,23 @@ test("CM-10/11/12 the menu exists only for a confirmable empty folder", () => sc
 test("CM-13/14/14a/14b hover opens an upward right-aligned menu; the gap keeps it; leaving closes after 160ms; clearing the name closes it", () => scenario({}, async page => {
   await readyEmpty(page)
   await goButton(page).hover()
-  await dialog(page).getByRole("menuitem", { name: /创作向导/ }).waitFor()
+  await page.getByRole("menuitem", { name: /创作向导/ }).waitFor()
   assert.equal(await goButton(page).getAttribute("aria-expanded"), "true")
-  const items = await dialog(page).getByRole("menuitem").allTextContents()
+  const items = await page.getByRole("menuitem").allTextContents()
   assert.deepEqual(items, ["创作向导选择题材和模板，逐步生成提示词", "对话创建直接在对话中和 AI 商量"])
-  const box = await page.evaluate(() => { const m = document.querySelector(".we-menu-up")!.getBoundingClientRect(), b = document.querySelector("[data-create-button]")!.getBoundingClientRect(); return { mb: m.bottom, bt: b.top, mr: m.right, br: b.right, rows: [...document.querySelectorAll(".we-menu-up .we-menu-row")].map(r => ({ svg: !!r.querySelector("svg"), lines: r.querySelectorAll(":scope > span > *").length })) } })
+  const box = await page.evaluate(() => { const m = document.getElementById("we-go-menu")!.getBoundingClientRect(), b = document.querySelector("[data-create-button]")!.getBoundingClientRect(); return { mb: m.bottom, bt: b.top, mr: m.right, br: b.right, rows: [...document.querySelectorAll("#we-go-menu .ui-menu-item")].map(r => ({ svg: !!r.querySelector(".ui-menu-icon svg"), lines: r.querySelectorAll(".ui-menu-text--two > span").length })) } })
   assert.ok(box.mb <= box.bt, "menu above the button"); assert.ok(Math.abs(box.mr - box.br) <= 1, "right aligned")
   assert.deepEqual(box.rows, [{ svg: true, lines: 2 }, { svg: true, lines: 2 }])
   // Move through the 4px gap to the first item.
-  const b = (await goButton(page).boundingBox())!, first = (await dialog(page).getByRole("menuitem").first().boundingBox())!
+  const b = (await goButton(page).boundingBox())!, first = (await page.getByRole("menuitem").first().boundingBox())!
   await page.mouse.move(b.x + b.width - 10, b.y + 1); await page.mouse.move(b.x + b.width - 10, b.y - 2); await page.waitForTimeout(200)
   assert.equal(await menuShown(page), true, "the gap keeps the menu")
   await page.mouse.move(first.x + 20, first.y + first.height / 2); await page.waitForTimeout(200); assert.equal(await menuShown(page), true)
   await page.mouse.move(5, 5); await page.waitForTimeout(100); assert.equal(await menuShown(page), true, "still open at 100ms")
   await page.waitForTimeout(150); assert.equal(await menuShown(page), false, "closed at 250ms")
-  await goButton(page).hover(); await dialog(page).getByRole("menuitem").first().waitFor()
+  await goButton(page).hover(); await page.getByRole("menuitem").first().waitFor()
   await page.evaluate(() => { const input = document.querySelector<HTMLInputElement>("[aria-label=作品名称]")!; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!; set.call(input, ""); input.dispatchEvent(new Event("input", { bubbles: true })) })
-  await page.waitForFunction(() => !document.querySelector(".we-menu-up"))
+  await page.waitForFunction(() => !document.getElementById("we-go-menu"))
   assert.equal(await goButton(page).isDisabled(), true); assert.equal(await dialog(page).locator(".we-chev").count(), 0)
 }))
 
@@ -385,7 +385,7 @@ for (const how of ["click", "enter", "menu"] as const) test(`CM-15/16/17 创作�
   await page.evaluate(t => (window as any).f.queue.confirm.push({ kind: "empty", target: t }), TARGET)
   if (how === "click") await goButton(page).click()
   else if (how === "enter") { await dialog(page).getByLabel("作品名称").focus(); await page.keyboard.press("Enter") }
-  else { await goButton(page).hover(); await dialog(page).getByRole("menuitem", { name: /创作向导/ }).click() }
+  else { await goButton(page).hover(); await page.getByRole("menuitem", { name: /创作向导/ }).click() }
   await page.waitForFunction(() => !(window as any).f.state().open)
   const s = await state(page)
   assert.deepEqual({ route: s.wizardRequest.route, title: s.wizardRequest.title, target: s.wizardRequest.target, origin: s.wizardRequest.origin }, { route: "wizard", title: "雾港来信", target: TARGET, origin: "sidebar" })
@@ -396,7 +396,7 @@ test("CM-18 对话创建 with an empty composer confirms at once with route chat
   await readyEmpty(page)
   await page.evaluate(() => (window as any).f.chat.setState({ draft: "   " })) // CM-24c: whitespace is empty
   await page.evaluate(t => (window as any).f.queue.confirm.push({ kind: "empty", target: t }), TARGET)
-  await goButton(page).hover(); await dialog(page).getByRole("menuitem", { name: /对话创建/ }).click()
+  await goButton(page).hover(); await page.getByRole("menuitem", { name: /对话创建/ }).click()
   await page.waitForFunction(() => !(window as any).f.state().open)
   const s = await state(page)
   assert.deepEqual({ route: s.wizardRequest.route, preset: s.wizardRequest.preset, title: s.wizardRequest.title }, { route: "chat", preset: "仙侠", title: "雾港来信" })
@@ -411,7 +411,7 @@ test("CM-19/19a/20 keyboard: ↓ opens, ↑↓ cycle, Esc closes only the menu, 
   await page.keyboard.press("ArrowDown"); assert.match(await activeText(), /^创作向导/)
   await page.keyboard.press("ArrowUp"); assert.match(await activeText(), /^对话创建/)
   await page.keyboard.press("Escape")
-  await page.waitForFunction(() => !document.querySelector(".we-menu-up"))
+  await page.waitForFunction(() => !document.getElementById("we-go-menu"))
   assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute("data-create-button")), true)
   assert.equal((await state(page)).open, true, "Esc in the menu keeps the dialog")
   await page.evaluate(t => (window as any).f.queue.confirm.push({ kind: "empty", target: t }), TARGET)
@@ -434,7 +434,7 @@ test("CM-19a space on 创作向导 chooses the wizard", () => scenario({}, async
 test("CM-21/22/23/24/24a/24b a composer draft asks before 对话创建 replaces it", () => scenario({}, async page => {
   await readyEmpty(page)
   await page.evaluate(() => (window as any).f.chat.setState({ draft: "写到一半的话" }))
-  const ask = async () => { await goButton(page).hover(); await dialog(page).getByRole("menuitem", { name: /对话创建/ }).click(); await dialog(page).getByText("将替换输入框已有内容，确认？", { exact: true }).waitFor() }
+  const ask = async () => { await goButton(page).hover(); await page.getByRole("menuitem", { name: /对话创建/ }).click(); await dialog(page).getByText("将替换输入框已有内容，确认？", { exact: true }).waitFor() }
   const confirms = async () => (await calls(page)).filter((c: any) => c.type === "confirm").length
   await ask()
   assert.equal(await confirms(), 0)
@@ -468,7 +468,7 @@ test("CM-25/25a/26 while confirming the same button stays mounted without the me
   await page.evaluate(() => { (window as any).btn = document.querySelector("[data-create-button]") })
   // The test resolves confirm itself after Esc, so slow steps cannot let the result arrive first.
   await page.evaluate(() => (window as any).f.queue.confirm.push(() => new Promise(done => { (window as any).finishConfirm = () => done({ kind: "empty", target: "4e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b" }) })))
-  await goButton(page).hover(); await dialog(page).getByRole("menuitem", { name: /对话创建/ }).click()
+  await goButton(page).hover(); await page.getByRole("menuitem", { name: /对话创建/ }).click()
   await page.waitForFunction(() => (window as any).f.state().phase === "confirming")
   assert.equal(await page.evaluate(() => (window as any).btn === document.querySelector("[data-create-button]")), true, "not remounted")
   assert.equal(await goButton(page).getAttribute("aria-haspopup"), null); assert.equal(await dialog(page).locator(".we-chev").count(), 0)
@@ -485,23 +485,23 @@ test("CM-25/25a/26 while confirming the same button stays mounted without the me
 test("CM-27a 对话创建 with a changed folder or a failure keeps the dialog", () => scenario({}, async page => {
   await readyEmpty(page)
   await page.evaluate(() => (window as any).f.queue.confirm.push(new Error("WORK_ENTRY_CHANGED:所选文件夹的内容已变化，请重新选择。")))
-  await goButton(page).hover(); await dialog(page).getByRole("menuitem", { name: /对话创建/ }).click()
+  await goButton(page).hover(); await page.getByRole("menuitem", { name: /对话创建/ }).click()
   await dialog(page).getByText("已变化", { exact: true }).waitFor()
   assert.equal((await state(page)).open, true); assert.equal((await state(page)).wizardRequest, null)
   await pick(page, probes.empty)
   await page.evaluate(() => (window as any).f.queue.confirm.push(new Error("UNUSABLE:这个文件夹现在不能使用，请重新选择。")))
-  await goButton(page).hover(); await dialog(page).getByRole("menuitem", { name: /对话创建/ }).click()
+  await goButton(page).hover(); await page.getByRole("menuitem", { name: /对话创建/ }).click()
   await dialog(page).locator(".we-error").waitFor()
   assert.equal((await state(page)).open, true); assert.equal((await state(page)).wizardRequest, null)
 }))
 
 for (const theme of ["paper", "ink"] as const) test(`CM-27 menu uses theme tokens (${theme})`, () => scenario({ theme }, async page => {
   await readyEmpty(page)
-  await goButton(page).hover(); await dialog(page).getByRole("menuitem").first().waitFor()
+  await goButton(page).hover(); await page.getByRole("menuitem").first().waitFor()
   // No named helpers inside evaluate: the test bundler would wrap them with __name, which the page lacks.
   const c = await page.evaluate(() => {
     const [popover, foreground] = ([["--popover", "backgroundColor"], ["--foreground", "color"]] as const).map(([v, prop]) => { const el = document.createElement("span"); el.style[prop] = `var(${v})`; document.querySelector(".we-dialog")!.append(el); const out = getComputedStyle(el)[prop]; el.remove(); return out })
-    const menu = document.querySelector(".we-menu-up")!, title = menu.querySelector("b")!
+    const menu = document.getElementById("we-go-menu")!, title = menu.querySelector(".ui-menu-text--two > span")!
     return { bg: getComputedStyle(menu).backgroundColor, popover, fg: getComputedStyle(title).color, foreground } })
   assert.equal(c.bg, c.popover); assert.equal(c.fg, c.foreground)
   await dialog(page).screenshot({ path: `docs/626-create-mode-menu-evidence/browser-menu-${theme}.png` })
@@ -513,24 +513,25 @@ test("CM-19b Tab out of the open menu closes it; items are not Tab stops; the bu
   await goButton(page).focus(); await page.keyboard.press("ArrowDown")
   await page.waitForFunction(() => document.activeElement?.textContent?.startsWith("创作向导"))
   assert.equal(await goButton(page).getAttribute("aria-controls"), "we-go-menu")
-  assert.deepEqual(await dialog(page).getByRole("menuitem").evaluateAll(els => els.map(el => el.getAttribute("tabindex"))), ["-1", "-1"])
+  assert.deepEqual(await page.getByRole("menuitem").evaluateAll(els => els.map(el => el.getAttribute("tabindex"))), ["-1", "-1"])
   await page.keyboard.press("Shift+Tab")
-  await page.waitForFunction(() => !document.querySelector(".we-menu-up"))
+  await page.waitForFunction(() => !document.getElementById("we-go-menu"))
   assert.equal(await page.evaluate(() => !!document.activeElement?.closest(".we-dialog")), true, "focus stays in the dialog")
 }))
 
 // ---- docs/627 暂不起名 and list hover ----
 const DEFER_HINT = "创作中由 AI 根据主题、设定和剧情起名"
-const aiItems = async (page: Page) => { await dialog(page).locator(".we-ai-button").hover(); await dialog(page).getByRole("menuitem").first().waitFor(); return dialog(page).locator(".we-ai .we-menu").getByRole("menuitem") }
+const aiItems = async (page: Page) => { await dialog(page).locator(".we-ai-button").hover(); await page.getByRole("menuitem").first().waitFor(); return page.locator("#we-ai-menu").getByRole("menuitem") }
 async function defer(page: Page) { await (await aiItems(page)).filter({ hasText: "暂不起名" }).click(); await dialog(page).locator(".we-deferred").waitFor() }
 const nameBox = (page: Page) => dialog(page).locator(".we-name input")
 
 test("DT-30/31 the AI naming menu offers 暂不起名 for new works only", () => scenario({}, async page => {
   await open(page)
   assert.deepEqual(await (await aiItems(page)).allTextContents(), ["快速起名直接生成一个书名", "按要求起名写下要求后生成", `暂不起名${DEFER_HINT}`], "no folder yet")
+  await page.mouse.move(5, 5); await page.locator("#we-ai-menu").waitFor({ state: "detached" })
   await pick(page, probes.empty)
   assert.equal(await (await aiItems(page)).count(), 3, "empty folder")
-  await page.mouse.move(5, 5); await dialog(page).locator(".we-ai .we-menu").waitFor({ state: "detached" })
+  await page.mouse.move(5, 5); await page.locator("#we-ai-menu").waitFor({ state: "detached" })
   await pick(page, probes.novel)
   assert.deepEqual(await (await aiItems(page)).allTextContents(), ["快速起名直接生成一个书名", "按要求起名写下要求后生成"], "import has no 暂不起名")
 }))
@@ -539,7 +540,7 @@ test("DT-32/33/34/38 暂不起名 makes the name read-only with a hint, focuses 
   await open(page); await pick(page, probes.empty)
   await dialog(page).getByText("填写作品名称后即可继续。").waitFor()
   await defer(page)
-  assert.equal(await dialog(page).locator(".we-ai .we-menu").count(), 0, "menu closed")
+  assert.equal(await page.locator("#we-ai-menu").count(), 0, "menu closed")
   const box = nameBox(page)
   assert.deepEqual([await box.getAttribute("readonly"), await box.getAttribute("aria-label"), await box.inputValue(), await box.getAttribute("placeholder")], ["", "作品名称：暂不起名", "", null])
   assert.equal(await page.evaluate(() => document.getElementById(document.querySelector(".we-name input")!.getAttribute("aria-describedby")!)?.textContent), DEFER_HINT)
@@ -584,7 +585,7 @@ test("DT-39/40 confirming 暂不起名 marks the request for the wizard and the 
     await page.evaluate(t => (window as any).f.queue.confirm.push({ kind: "empty", target: t }), TARGET)
     if (how === "click") await goButton(page).click()
     else if (how === "enter") { await nameBox(page).focus(); await page.keyboard.press("Enter") }
-    else { await goButton(page).hover(); await dialog(page).getByRole("menuitem", { name: how === "wizard" ? /创作向导/ : /对话创建/ }).click() }
+    else { await goButton(page).hover(); await page.getByRole("menuitem", { name: how === "wizard" ? /创作向导/ : /对话创建/ }).click() }
     await page.waitForFunction(() => !(window as any).f.state().open)
     const request = (await state(page)).wizardRequest
     assert.deepEqual([request.title, request.deferredTitle, request.route], ["未命名作品", true, how === "chat" ? "chat" : "wizard"], how)
@@ -606,7 +607,7 @@ test("DT-41/42 a novel folder leaves 暂不起名; other folders keep it", () =>
 test("DT-43 switching 暂不起名 leaves the replace question", () => scenario({}, async page => {
   await readyEmpty(page)
   await page.evaluate(() => (window as any).f.chat.setState({ draft: "写到一半的话" }))
-  await goButton(page).hover(); await dialog(page).getByRole("menuitem", { name: /对话创建/ }).click()
+  await goButton(page).hover(); await page.getByRole("menuitem", { name: /对话创建/ }).click()
   await dialog(page).getByText("将替换输入框已有内容，确认？", { exact: true }).waitFor()
   await defer(page)
   await dialog(page).getByText("将替换输入框已有内容，确认？").waitFor({ state: "detached", timeout: 2000 }).catch(() => {})
@@ -639,15 +640,15 @@ for (const theme of ["paper", "ink"] as const) {
   test(`DT-45 hovered list items are highlighted in ${theme}`, () => scenario({ theme }, async page => {
     await readyEmpty(page)
     const look = (selector: string) => page.evaluate(selector => {
-      const item = document.querySelector(selector) as HTMLElement, menu = item.closest(".we-menu") as HTMLElement
-      const probe = document.createElement("div"); probe.style.background = "color-mix(in oklch, var(--foreground), transparent 92%)"; menu.append(probe)
+      const item = document.querySelector(selector) as HTMLElement, menu = item.closest(".ui-menu") as HTMLElement
+      const probe = document.createElement("div"); probe.style.background = "var(--menu-highlight)"; menu.append(probe)
       const expected = getComputedStyle(probe).backgroundColor; probe.remove()
-      const siblings = [...menu.querySelectorAll("button")].filter(b => b !== item).map(b => getComputedStyle(b).backgroundColor)
+      const siblings = [...menu.querySelectorAll('[role="menuitem"]')].filter(b => b !== item).map(b => getComputedStyle(b).backgroundColor)
       return { item: getComputedStyle(item).backgroundColor, menu: getComputedStyle(menu).backgroundColor, expected, siblings }
     }, selector)
     for (const [open, selector] of [
-      [async () => { await aiItems(page) }, ".we-ai .we-menu button:nth-child(2)"],
-      [async () => { await goButton(page).hover(); await dialog(page).getByRole("menuitem", { name: /对话创建/ }).waitFor() }, ".we-menu-up button:nth-child(2)"],
+      [async () => { await aiItems(page) }, "#we-ai-menu [role=menuitem]:nth-child(2)"],
+      [async () => { await goButton(page).hover(); await page.getByRole("menuitem", { name: /对话创建/ }).waitFor() }, "#we-go-menu [role=menuitem]:nth-child(2)"],
     ] as const) {
       await open()
       await page.hover(selector); await page.waitForTimeout(150)
@@ -665,12 +666,13 @@ for (const theme of ["paper", "ink"] as const) test(`GLOW-01 no outer glow on th
   await readyEmpty(page)
   const shadow = (selector: string) => page.evaluate(s => getComputedStyle(document.querySelector(s)!).boxShadow, selector)
   const ringOnly = (value: string) => value.replace(/\([^)]*\)/g, "").split(",").length === 1 && / 0px 0px 0px 1px/.test(value)
-  await goButton(page).hover(); await dialog(page).getByRole("menuitem", { name: /对话创建/ }).waitFor()
-  const up = await shadow(".we-menu-up"); assert.ok(ringOnly(up), `创建作品 menu: ${up}`)
-  await page.mouse.move(5, 5); await dialog(page).locator(".we-menu-up").waitFor({ state: "detached" })
+  await goButton(page).hover(); await page.getByRole("menuitem", { name: /对话创建/ }).waitFor()
+  const menuShadow = await page.evaluate(() => { const probe = document.createElement("div"); probe.style.boxShadow = "var(--menu-shadow)"; document.body.append(probe); const out = getComputedStyle(probe).boxShadow; probe.remove(); return out })
+  const up = await shadow("#we-go-menu"); assert.equal(up, menuShadow, `创建作品 menu: ${up}`)
+  await page.mouse.move(5, 5); await page.locator("#we-go-menu").waitFor({ state: "detached" })
   await aiItems(page)
-  const ai = await shadow(".we-ai .we-menu"); assert.ok(ringOnly(ai), `AI naming menu: ${ai}`)
-  await dialog(page).getByRole("menuitem", { name: /按要求起名/ }).click(); await dialog(page).locator(".we-pop").waitFor()
+  const ai = await shadow("#we-ai-menu"); assert.equal(ai, menuShadow, `AI naming menu: ${ai}`)
+  await page.getByRole("menuitem", { name: /按要求起名/ }).click(); await dialog(page).locator(".we-pop").waitFor()
   const pop = await shadow(".we-pop"); assert.ok(ringOnly(pop), `按要求起名 popup: ${pop}`)
 }))
 
@@ -682,7 +684,7 @@ const fireDrop = (page: Page, names: string[], type: "dragenter" | "dragover" | 
 }, [names, type] as const)
 const zoneOver = (page: Page) => page.evaluate(() => document.querySelector(".we-folder")!.classList.contains("we-folder-over"))
 const titleText = (page: Page) => dialog(page).locator("[data-slot=dialog-title]").textContent()
-const titleMenu = (page: Page) => dialog(page).locator("#we-title-menu")
+const titleMenu = (page: Page) => page.locator("#we-title-menu")
 const chooseMode = async (page: Page, mode: string) => { await dialog(page).locator(".we-title-anchor").hover(); await titleMenu(page).locator(`[data-mode="${mode}"]`).click() }
 
 test("WD-50/51/52/53 the title lists the three modes on hover and on click", () => scenario({}, async page => {
@@ -691,7 +693,7 @@ test("WD-50/51/52/53 the title lists the three modes on hover and on click", () 
   assert.equal(await dialog(page).locator(".we-title-button").getAttribute("aria-haspopup"), "menu")
   await dialog(page).locator(".we-title-anchor").hover()
   await titleMenu(page).waitFor()
-  assert.deepEqual(await titleMenu(page).locator("[role=menuitemradio]").allTextContents(), ["创建作品新建一部作品", "打开作品打开已有的玄印作品", "导入作品从文件夹或作品文件导入"])
+  assert.deepEqual(await titleMenu(page).locator("[role=menuitem]").allTextContents(), ["创建作品新建一部作品", "打开作品打开已有的玄印作品", "导入作品从文件夹或作品文件导入"])
   assert.equal(await titleMenu(page).locator('[aria-checked="true"]').getAttribute("data-mode"), "create")
   await page.mouse.move(5, 5); await page.waitForTimeout(100)
   assert.equal(await titleMenu(page).count(), 1, "still open 100ms after leaving")

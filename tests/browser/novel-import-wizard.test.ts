@@ -5,11 +5,12 @@ import {execFileSync} from 'node:child_process'
 import {build} from 'esbuild'
 import {chromium,type Browser,type Page} from 'playwright-core'
 import type {} from '../helpers/novel-import-wizard-ui-fixture'
+import { chooseSelectField } from '../helpers/select-field'
 
 let browser:Browser,bundle:string,css:string
 test.before(async()=>{
  const result=await build({entryPoints:['tests/helpers/novel-import-wizard-ui-fixture.tsx'],bundle:true,platform:'browser',format:'iife',write:false,tsconfig:'tsconfig.json',loader:{'.css':'empty'},logLevel:'silent'});bundle=result.outputFiles[0].text
- css=await readFile('design/assets/web-tokens.css','utf8')+'\n.desktop-dialog-surface{translate:-50% -50%}\n'+await readFile('src/components/desktop/novel-import.css','utf8')
+ css=await readFile('design/assets/web-tokens.css','utf8')+'\n:root{--z-menu:3100}\n.desktop-dialog-surface{translate:-50% -50%}\n'+await readFile('src/components/desktop/novel-import.css','utf8')
  browser=await chromium.launch({headless:true,executablePath:process.env.SHAKEINK_TEST_CHROMIUM??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'})
 })
 test.after(async()=>{await browser?.close()})
@@ -100,7 +101,7 @@ test('NIW-B01: an in-flight directory picker suppresses duplicate clicks but not
 test('NIW-B01/B03: step titles; files show automatic encoding without a confirm button',()=>mount({step:'files'},async page=>{
  const d=dialog(page);await d.getByRole('heading',{name:'确认文件'}).waitFor()
  assert.match(await d.innerText(),/GB18030（自动识别）/);assert.equal(await d.getByRole('button',{name:'确认编码'}).count(),0)
- await d.getByRole('button',{name:'编码不对？'}).click();const select=d.getByRole('combobox',{name:'正文.txt 编码'});assert.deepEqual(await select.locator('option').allInnerTexts(),['UTF-8','UTF-16LE','UTF-16BE','GB18030'])
+ await d.getByRole('button',{name:'编码不对？'}).click();const select=d.getByRole('combobox',{name:'正文.txt 编码'});await select.click();await page.waitForFunction(()=>document.querySelectorAll('[role="option"]').length===4);assert.deepEqual(await page.getByRole('option').allInnerTexts(),['UTF-8','UTF-16LE','UTF-16BE','GB18030']);await page.keyboard.press('Escape')
 }))
 test('NIW-B01: the files step has no verbatim-copy notice',()=>mount({step:'files'},async page=>{
  const d=dialog(page);await d.getByRole('heading',{name:'确认文件'}).waitFor();const text=await d.innerText()
@@ -145,12 +146,12 @@ test('NIW-B05: character rows show only name and type; details and role editing'
  const d=dialog(page),row=d.locator('.ni-w-list .ni-w-node').first()
  assert.ok(!/章|资料/u.test(await row.innerText()));assert.match(await d.innerText(),/已选 3 \/ 3/)
  await d.getByRole('button',{name:'详情'}).first().click();assert.match(await d.innerText(),/别名：砚哥 · 出场 3 章 · 来源：资料 \+ 正文/)
- await d.getByRole('button',{name:'林舟：配角，点击修改类型'}).click();await d.getByRole('combobox',{name:'林舟 类型'}).selectOption('ANTAGONIST')
+ await d.getByRole('button',{name:'林舟：配角，点击修改类型'}).click();await chooseSelectField(page, d.getByRole('combobox',{name:'林舟 类型'}), '反派')
  const set=(await calls(page)).at(-1)!;assert.equal(set.type,'wizard-set-role');assert.equal(set.roleType,'ANTAGONIST')
  assert.equal(await row.getByRole('checkbox').count(),1,'one selection checkbox per row');assert.equal(await d.getByRole('button',{name:'合并为同一角色'}).count(),0)
  const into=d.getByRole('combobox',{name:/^将 .+ 合并到$/}).first(),merge=d.getByRole('button',{name:'合并',exact:true}).first()
- assert.equal(await merge.isDisabled(),true);const target=await into.locator('option').nth(1).getAttribute('value');await into.selectOption(target!);await merge.click()
- const merged=(await calls(page)).at(-1)!;assert.equal(merged.type,'wizard-merge-candidates');assert.equal(merged.keepId,target);assert.equal((merged.mergeIds as string[]).length,1);assert.notEqual((merged.mergeIds as string[])[0],target)
+ assert.equal(await merge.isDisabled(),true);await chooseSelectField(page,into,'顾三');await merge.click()
+ const merged=(await calls(page)).at(-1)!;assert.equal(merged.type,'wizard-merge-candidates');assert.equal(merged.keepId,'c-0000000000000003');assert.equal((merged.mergeIds as string[]).length,1);assert.notEqual((merged.mergeIds as string[])[0],'c-0000000000000003')
 }))
 test('NIW-B06: image options default unchecked, change the button and need an image model',()=>mount({step:'detect-char'},async page=>{
  const d=dialog(page),avatar=d.getByRole('checkbox',{name:'生成头像'}),portrait=d.getByRole('checkbox',{name:'生成立绘'})

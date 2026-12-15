@@ -138,12 +138,13 @@ export function ReaderFontPicker({ value, onChange, local, listOpenRef }: {
       : state === "downloadable" ? <><span className="reader-font-tag">未安装</span><span className="reader-font-size">{sizeLabel(font!.download!.bytes)}</span><span className="reader-font-dl"><Download aria-hidden="true" /></span></>
       : state === "bundled" ? <span className="reader-font-tag">内置</span> : null
     return <div key={key} role="option" id={`${id}-${key}`} data-key={key} aria-selected={isSelected}
-      className={cn("reader-font-option", active === key && "active", isInstalling && "installing", isNew && "just-installed", isFailed && "failed")}
+      data-selected={isSelected ? "true" : undefined} data-highlighted={active === key ? "true" : undefined}
+      className={cn("reader-font-option ui-menu-item", active === key && "active", isInstalling && "installing", isNew && "just-installed", isFailed && "failed")}
       title={state === "downloadable" ? "点击下载并安装" : undefined}
       onMouseDown={e => e.preventDefault()} onMouseEnter={() => setActive(key)} onClick={() => void choose(key, font)}>
-      <span className="reader-font-check">{isSelected ? <Check aria-hidden="true" /> : null}</span>
-      <span className="reader-font-name" style={{ fontFamily: state === "downloadable" || isInstalling ? undefined : readerFontFamily(key, downloaded) || undefined }}>{label}</span>
+      <span className="reader-font-name ui-menu-text" style={{ fontFamily: state === "downloadable" || isInstalling ? undefined : readerFontFamily(key, downloaded) || undefined }}>{label}</span>
       {right}
+      <span className="reader-font-check ui-menu-indicator" aria-hidden="true">{isSelected ? <Check /> : null}</span>
     </div>
   }
 
@@ -159,11 +160,11 @@ export function ReaderFontPicker({ value, onChange, local, listOpenRef }: {
       <span className="reader-font-bar"><i data-part="bar" /></span>
       <button type="button" onClick={() => downloads.cancel(installing)}>取消</button>
     </div>}
-    {open && <div ref={listRef} id={`${id}-list`} role="listbox" aria-label="正文字体" tabIndex={-1} className="reader-font-list"
+    {open && <div ref={listRef} id={`${id}-list`} role="listbox" aria-label="正文字体" tabIndex={-1} className="reader-font-list ui-menu"
       aria-activedescendant={active ? `${id}-${active}` : undefined} onKeyDown={onListKey}>
       {row("inherit", "跟随设置")}
-      {groups.map(g => <div key={g.label} role="group" aria-label={g.label}><div className="reader-font-group" aria-hidden="true">{g.label}</div>{g.fonts.map(f => row(f.id, f.label, f))}</div>)}
-      {others.length > 0 && <div role="group" aria-label="本机字体"><div className="reader-font-group" aria-hidden="true">本机字体</div>{others.map(f => row(LOCAL_PREFIX + f, f))}</div>}
+      {groups.map(g => <div key={g.label} role="group" aria-label={g.label}><div className="reader-font-group ui-menu-label" aria-hidden="true">{g.label}</div>{g.fonts.map(f => row(f.id, f.label, f))}</div>)}
+      {others.length > 0 && <div role="group" aria-label="本机字体"><div className="reader-font-group ui-menu-label" aria-hidden="true">本机字体</div>{others.map(f => row(LOCAL_PREFIX + f, f))}</div>}
     </div>}
     <Dialog open={!!failed && !installing} onOpenChange={o => { if (!o) downloads.clearFailure() }}>
       <DialogContent data-reader-font-dialog="" className="reader-font-dialog" role="alertdialog">

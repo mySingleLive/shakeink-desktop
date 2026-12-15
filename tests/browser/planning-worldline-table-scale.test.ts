@@ -5,6 +5,7 @@ import { expect } from "@playwright/test"
 import { launch, withWorldline } from "../helpers/worldline-browser-fixture"
 import { f60 } from "../helpers/worldline-f60"
 import { f885, fCount } from "../helpers/worldline-f885"
+import { chooseSelectField } from "../helpers/select-field"
 
 /* docs/581 §3.2 WU-44–WU-47c and §5 WU-80/WU-81 (B layer, production build) / WU-83 on the event table, fixtures F60 and
  * F885 (synthetic). Timings are browser-fixture numbers, not the real Electron (E layer) measurement. */
@@ -179,7 +180,7 @@ test("WU-47: F885 renders fewer than 200 cards; tree, search and period locate o
   await search.press("Escape")
   // Period: 钟楼风波 (第五纪1349-03-01 … 06-01) locates its first event.
   await setScroll(page, 0); await settle(page)
-  await page.getByRole("combobox", { name: "时期" }).selectOption("p-1349")
+  await chooseSelectField(page, page.getByRole("combobox", { name: "时期" }), "钟楼风波")
   const selected = page.locator("[data-event-table] [data-event-card][data-selected]")
   await expect(selected).toHaveCount(1)
   const id = (await selected.getAttribute("data-event-id"))!

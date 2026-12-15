@@ -8,6 +8,8 @@ import { platformCommands } from "../../desktop/shared/command-registry"
 import { CommandTargets, type CommandHandler } from "../../src/lib/desktop/command-targets"
 import { commandScope } from "../../src/lib/desktop/command-scope"
 import * as textShortcutsModule from "../../src/lib/desktop/text-shortcuts"
+import * as textContextMenuStore from "../../src/lib/desktop/text-context-menu-store"
+import * as textContextMenuShared from "../../desktop/shared/text-context-menu"
 
 // Execute the real Controller's event listeners with bounded DOM/hooks and
 // target ownership. This is not browser event ordering or native menu proof.
@@ -50,8 +52,10 @@ function fixture(overrides: Record<string, string[]> = {}, platform: "darwin" | 
     "@/stores/chat": { useChatStore: { getState: () => ({ accountId: "local", conversationId: null, draftId: "shortcut-fixture", draftNovelId: null, recoveryStatus: "ready", creatingNovel: false, requestedConversationId: null, newConversationRequested: false }), subscribe: () => () => {} } },
     "@desktop/core/shortcut-dispatch": { ShortcutDispatcher },
     "@desktop/core/shortcuts": shortcutKeys,
-    "@/lib/desktop/input-commands": { installInputCommands: () => () => {}, installInputContextMenu: () => () => {}, isAPIKeyControl: () => false },
+    "@/lib/desktop/input-commands": { installInputCommands: () => () => {}, isAPIKeyControl: () => false },
     "@/lib/desktop/text-context-menu": { installTextContextMenu: () => () => {} },
+    "@/lib/desktop/text-context-menu-store": textContextMenuStore,
+    "@desktop/shared/text-context-menu": textContextMenuShared,
     "@/lib/desktop/text-shortcuts":textShortcutsModule,"@/lib/desktop/text-shortcut-source":{captureTextShortcut:()=>sourceStub.capture(),copySpanningSelection:(_d:unknown,id:string)=>sourceStub.spanning(id)},
     "@/lib/desktop/native-text-edits": { nativeTextEdits: () => ({ run() {}, dispose() {} }) },
     "@/lib/desktop/composer-text-commands": { installComposerTextCommands: () => () => {} },

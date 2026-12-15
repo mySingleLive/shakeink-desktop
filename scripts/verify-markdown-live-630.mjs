@@ -9,9 +9,10 @@
 //     position-616) serves WE-06/10/12/13 and the three-stage save of world/setting edits (WE-02/WE-20 persistence).
 // Simulated parts (also written to report.simulated): window focus (BrowserWindow.prototype.isFocused stub + CDP
 // Emulation.setFocusEmulationEnabled); application menu items are clicked with
-// Menu.getApplicationMenu().getMenuItemById(id).click(); context menu items are chosen inside a Menu.prototype.popup
-// hook with item.click() (no closePopup first, no native popup shown). Menu evidence is
-// 「主进程菜单项处理器触发（非操作系统点击）」. Keys: webContents.sendInputEvent. Text: webContents.insertText.
+// Menu.getApplicationMenu().getMenuItemById(id).click(); context menu items are chosen in the renderer's self-drawn
+// DOM menu ([data-text-context-menu="true"]:not([data-submenu="true"])) with a real mouse click after a real right-click
+// (no native menu, no context-menu IPC). Context-menu evidence is 「自绘菜单项经真实鼠标点击（DOM）」.
+// Keys: webContents.sendInputEvent. Text: webContents.insertText.
 // Mouse: Playwright CDP mouse. Wheel: sendInputEvent mouseWheel.
 // Evidence: docs/630-markdown-wysiwyg-evidence/<label>/report.json + PNGs. No keys, no state.json; the clipboard is
 // saved in memory before the run and restored at the end, and only the test's own strings are recorded.
@@ -161,25 +162,11 @@ async function seed(root) {
   return JSON.parse(await readFile(`${root}-fixture.json`, "utf8"))
 }
 async function installHooks() {
-  await app.evaluate(({ BrowserWindow, Menu, ipcMain }, [w, h]) => {
+  await app.evaluate(({ BrowserWindow }, [w, h]) => {
     const win = BrowserWindow.getAllWindows()[0]
     if (win.isMaximized()) win.unmaximize()
     win.setContentSize(w, h); win.setTitle("玄印写作 · 630 隔离验收")
     BrowserWindow.prototype.isFocused = function () { return true }
-    globalThis.__weMenus = []; globalThis.__wePlan = []; globalThis.__weReplies = []
-    const popup = Menu.prototype.popup
-    Menu.prototype.popup = function (options) {
-      const entry = { items: this.items.map(i => ({ id: i.id || i.type, label: i.label, enabled: i.enabled })), chosen: null }
-      globalThis.__weMenus.push(entry)
-      const pick = globalThis.__wePlan.shift() ?? null
-      if (!pick) return popup.call(this, options)
-      const item = this.items.find(i => i.id === pick)
-      entry.chosen = { id: pick, found: !!item, enabled: !!item?.enabled }
-      setTimeout(() => { if (item && item.enabled) item.click(); else options?.callback?.() }, 0)
-    }
-    const channel = "desktop:text-context-menu", handler = ipcMain._invokeHandlers?.get(channel)
-    if (handler) { ipcMain.removeHandler(channel); ipcMain.handle(channel, async (event, ...args) => { const result = await handler(event, ...args); globalThis.__weReplies.push({ kind: args[0]?.kind ?? null, commands: args[0]?.commands ?? null, command: result?.command ?? null }); return result }) }
-    return !!handler
   }, [WIDTH, HEIGHT])
   const cdp = await page.context().newCDPSession(page); await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true })
 }
@@ -256,16 +243,39 @@ const clip = () => app.evaluate(async ({ clipboard }) => { const text = await cl
 const setClip = text => app.evaluate(async ({ clipboard }, t) => { await clipboard.writeText(t) }, text)
 const SENTINEL = "SENTINEL-630"
 async function appMenu(id) { const ok = await app.evaluate(({ Menu }, id) => { const item = Menu.getApplicationMenu()?.getMenuItemById(id); if (!item) return false; item.click(); return true }, id); await sleep(450); if (!ok) throw Error(`application menu item ${id} not found`) }
-/** Right-click at (x, y); the popup hook clicks menu item `choose`. Returns what the main process saw. */
+const TEXT_MENU_PANEL = '[data-text-context-menu="true"]:not([data-submenu="true"])'
+const TEXT_MENU_LABELS = { "text.quote": "引用到对话", "text.undo": "撤销", "text.redo": "重做", "text.cut": "剪切", "text.copy": "复制", "text.paste": "粘贴", "text.pastePlain": "粘贴为纯文本", "text.delete": "删除", "text.selectAll": "全选", "editor.context": "编辑器操作" }
+const TEXT_MENU_IDS = Object.fromEntries(Object.entries(TEXT_MENU_LABELS).map(([id, label]) => [label, id]))
+/** Reads the self-drawn DOM menu's main panel items (submenu items live in a nested [data-submenu="true"] panel). */
+async function readTextMenu() {
+  return page.evaluate(() => {
+    const main = document.querySelector('[data-text-context-menu="true"]:not([data-submenu="true"])')
+    if (!main) return null
+    const read = panel => [...panel.querySelectorAll('[role="menuitem"]')].filter(el => el.closest('[data-text-context-menu="true"]') === panel).map(el => ({ label: (el.querySelector('.ui-menu-text')?.textContent ?? el.textContent ?? '').trim(), disabled: el.hasAttribute('data-disabled') || el.getAttribute('aria-disabled') === 'true' }))
+    return { main: read(main) }
+  })
+}
+/** Right-click at (x, y), then click menu item `choose` in the self-drawn DOM menu with a real mouse click. Returns the DOM snapshot. */
 async function contextMenu(x, y, choose) {
-  const before = await app.evaluate(() => globalThis.__weMenus.length)
-  await app.evaluate((_, c) => { globalThis.__wePlan.length = 0; globalThis.__wePlan.push(c) }, choose)
+  const panel = page.locator(TEXT_MENU_PANEL)
   await page.mouse.click(x, y, { button: "right" })
-  for (let i = 0; i < 60 && await app.evaluate(() => globalThis.__weMenus.length) === before; i++) await sleep(80)
+  try { await panel.waitFor({ state: "visible", timeout: 8000 }) } catch { throw Error("context menu did not open") }
+  const snap = await readTextMenu()
+  if (!snap) { await page.keyboard.press("Escape").catch(() => {}); throw Error("context menu did not open") }
+  const items = snap.main.map(row => ({ id: TEXT_MENU_IDS[row.label] ?? row.label, label: row.label, enabled: !row.disabled }))
+  const label = TEXT_MENU_LABELS[choose] ?? choose, index = snap.main.findIndex(row => row.label === label)
+  const target = index >= 0 ? items[index] : null
+  const chosen = { id: choose, found: !!target, enabled: !!target?.enabled, clicked: false }
+  if (target && target.enabled) {
+    await panel.locator('[role="menuitem"]').nth(index).click()
+    chosen.clicked = true
+    await panel.waitFor({ state: "hidden", timeout: 5000 }).catch(() => {})
+  } else {
+    await page.keyboard.press("Escape")
+    await panel.waitFor({ state: "hidden", timeout: 5000 }).catch(() => {})
+  }
   await sleep(450)
-  const [menus, replies] = await app.evaluate(() => [globalThis.__weMenus, globalThis.__weReplies])
-  if (menus.length === before) { await app.evaluate(() => { globalThis.__wePlan.length = 0 }); throw Error("context menu did not open") }
-  return { items: menus.at(-1).items, chosen: menus.at(-1).chosen, reply: replies.at(-1) ?? null }
+  return { items, chosen, reply: null }
 }
 // ---- navigation in the real sidebar ----
 const tabpanel = () => page.locator('[role="tabpanel"][id*="-panel-"]:not([hidden])').first()
@@ -301,8 +311,8 @@ async function openForeshadow() {
   return { content: await editorWith(FX.sources.foreshadowContent.slice(0, 8), "foreshadow content"), note: await editorWith(FX.sources.foreshadowNote.slice(0, 6), "foreshadow note") }
 }
 async function openPlanning(needle = FX.sources.intent.slice(0, 8)) {
-  await sideClick("叙事线"); const more = page.locator(`summary[aria-label="${FX.cardTitle}更多操作"]`).first()
-  await more.waitFor({ timeout: 20000 }); await more.click(); await page.getByRole("button", { name: "编辑", exact: true }).first().click()
+  await sideClick("叙事线"); const more = page.locator(`button[aria-label="${FX.cardTitle}更多操作"]`).first()
+  await more.waitFor({ timeout: 20000 }); await more.click(); await page.getByRole("menuitem", { name: "编辑", exact: true }).first().click()
   return editorWith(needle, "planning intent")
 }
 async function openProse(needle = FX.sources.prose.slice(0, 8)) {
@@ -745,7 +755,7 @@ async function splitTable(id) {
   check(id, "（切分状态）全程无页面错误", out.pageErrors.length === errors0, out.pageErrors.slice(errors0))
   C(id).splitTable = rows; await shot(id, "split-table"); await revertStaged()
 }
-/** WE-19 sub-step: right-click a rendered cell, choose 粘贴 / 全选 / 复制 through the popup hook; split vs unsplit. */
+/** WE-19 sub-step: right-click a rendered cell, choose 粘贴 / 全选 / 复制 in the self-drawn DOM menu (real mouse click); split vs unsplit. */
 async function splitContextMenu(id) {
   const errors0 = out.pageErrors.length, results = []
   const failToast = t => /文本菜单操作未完成|文本操作未完成/.test(t)
@@ -919,15 +929,17 @@ async function we09(id) {
   await root.getByRole("button", { name: "预览", exact: true }).click(); await sleep(500)
 }
 // ---- WE-14: read-only brief, ⌘C and context-menu 复制 give the Markdown source ----
-const menuSummary = m => ({ kind: m.reply?.kind ?? null, chosen: m.chosen, command: m.reply?.command ?? null, enabled: m.items.filter(i => i.id !== "separator" && i.enabled).map(i => i.id) })
+/** Summarizes the self-drawn DOM menu snapshot. No IPC kind/command remains, so kind is inferred: preview source omits 撤销/重做. */
+const menuSummary = m => ({ kind: m.items.some(i => i.id === "text.undo" || i.id === "text.redo") ? "editable" : "preview", chosen: m.chosen, command: null, enabled: m.items.filter(i => i.id !== "separator" && i.enabled).map(i => i.id), items: m.items })
 async function we14(id) {
   const bi = await openBrief(), line = "这是一段测试用的创作简报，带有 **粗体** 与 `代码` 标记。", a = (await doc(bi)).indexOf(line)
   await drag(bi, a, a + line.length); const s = await ev(`W.sel(${bi})`)
   await setClip(SENTINEL); await cmd("C"); await sleep(300); const k = await clip()
   check(id, "⌘C：剪贴板为所选范围的 Markdown 源码（含隐藏标记）", s.text.length > 0 && k.text === s.text && k.text.includes("**粗体**"), { selection: s.text, clipboard: k.text })
   await setClip(SENTINEL); const p = await pt(bi, a + 4), m = await contextMenu(p.x, p.y, "text.copy"), k2 = await clip(), sum = menuSummary(m)
-  check(id, "右键「复制」（主进程菜单项处理器）：剪贴板为 Markdown 源码", k2.text === s.text, { clipboard: k2.text, ...sum })
-  check(id, "右键请求 kind=preview：复制、全选启用，剪切、粘贴、删除不启用", sum.kind === "preview" && ["text.copy", "text.selectAll"].every(x => sum.enabled.includes(x)) && !["text.cut", "text.paste", "text.delete", "text.undo"].some(x => sum.enabled.includes(x)), sum)
+  check(id, "右键「复制」（自绘菜单项经真实鼠标点击，DOM）：剪贴板为 Markdown 源码", k2.text === s.text && m.chosen?.clicked === true, { clipboard: k2.text, ...sum })
+  const ids = m.items.map(i => i.id)
+  check(id, "右键菜单（自绘 DOM，preview 来源无撤销/重做）：复制、全选启用，剪切、粘贴、删除不启用", sum.kind === "preview" && !ids.includes("text.undo") && !ids.includes("text.redo") && ["text.copy", "text.selectAll"].every(x => sum.enabled.includes(x)) && !["text.cut", "text.paste", "text.delete", "text.undo"].some(x => sum.enabled.includes(x)), { ...sum, ids })
   await shot(id, "brief")
 }
 
@@ -1380,8 +1392,8 @@ guardDir = await mkdtemp(join(tmpdir(), "shakeink-630-guard-")); guardReport = j
 await writeFile(join(guardDir, "offline-guard.cjs"), GUARD); await writeFile(guardReport, "")
 out.simulated.push(
   "窗口焦点为模拟：BrowserWindow.prototype.isFocused 恒为 true，并开启 CDP Emulation.setFocusEmulationEnabled（无界面会话不能激活窗口，原生编辑键需要焦点；按键本身为真实 sendInputEvent）",
-  "应用菜单：Menu.getApplicationMenu().getMenuItemById(id).click() —— 主进程菜单项处理器触发（非操作系统点击）",
-  "右键菜单：Menu.prototype.popup 钩子内按 id 调用菜单项 click()，不先 closePopup、不显示原生菜单 —— 主进程菜单项处理器触发（非操作系统点击）；desktop:text-context-menu 处理器被包装以记录请求 kind、能力与返回的命令",
+  "应用菜单：Menu.getApplicationMenu().getMenuItemById(id).click() —— 主进程应用菜单由 API 触发（非操作系统点击）",
+  "右键菜单：真实右键后在渲染层自绘 DOM 菜单（[data-text-context-menu=\"true\"]:not([data-submenu=\"true\"])）读取菜单项快照，并按标签用真实鼠标点击目标菜单项 —— 自绘菜单项经真实鼠标点击（DOM）；旧主进程右键菜单及其 IPC 已物理删除、不参与；kind 由菜单项推断（无撤销/重做即 preview）",
   "鼠标为 Playwright CDP 鼠标事件；滚轮为 webContents.sendInputEvent mouseWheel；文字为 webContents.insertText（无输入法组合）",
 )
 if (OFFLINE) out.simulated.push("离线守卫（照 smoke-onboarding/smoke-byok）：主进程与工作线程拒绝 http(s)/net.fetch/TCP，渲染层 http(s) 由包装后的产品 onBeforeRequest 取消并记录")

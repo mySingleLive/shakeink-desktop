@@ -17,25 +17,25 @@ import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {SidebarTree} from './src/components/layout/SidebarTree';
 import {ContentTabs} from './src/components/layout/ContentTabs';
 import {useTabsStore} from './src/stores/tabs';
-import {appendCreatedNovel} from './src/lib/novel-list';import {Toaster} from './src/components/ui/sonner';import {useChatStore} from './src/stores/chat';import {useDesktopStore} from './src/stores/desktop';import {DesktopCommandController} from './src/components/desktop/DesktopCommandController';
+import {appendCreatedNovel} from './src/lib/novel-list';import {Toaster} from './src/components/ui/sonner';import {useChatStore} from './src/stores/chat';import {useDesktopStore} from './src/stores/desktop';import {DesktopCommandController} from './src/components/desktop/DesktopCommandController';import {TextContextMenuHost} from './src/components/desktop/TextContextMenuHost';
 window.mountWorksFixture=({healthy=false,reason='stale-lease',bridge=true,empty=false,globalError=false,extra=[],controller=false,conversationError=false}={})=>{
  const workId='b3bd663e-0b87-480c-b6ad-6eaa1488d6cb';
  const summary={id:'healthy',title:'可用作品',coverUrl:null,status:'DRAFT',currentStage:'PLANNING',createdAt:'2026-01-01',updatedAt:'2026-01-01'};
  let body={novels:healthy?[summary]:[],unavailableWorks:empty?[]:[{workId,novelId:'unavailable',title:'待恢复作品',reason},...extra]};
- const calls=[],repairs=[],errors=[],requests=[],textMenus=[];let reads=0,removeReply={status:200,body:null},removeGate=null,locationReply={},locationGate=null;
+ const calls=[],repairs=[],errors=[],requests=[];let reads=0,removeReply={status:200,body:null},removeGate=null,locationReply={},locationGate=null;
  window.fetch=async (input,init)=>{const path=String(input),method=init?.method??'GET';requests.push(init?.body?{path,method,body:JSON.parse(String(init.body))}:{path,method});
  if(path.startsWith('/api/works/location?')){if(locationGate)await locationGate.promise;if(locationReply.fail)return Response.json({error:'x'},{status:500});const q=new URLSearchParams(path.split('?')[1]),byWork=q.get('workId'),row=byWork?body.unavailableWorks.find(w=>w.workId===byWork):body.novels.find(n=>n.id===q.get('novelId'));if(!row)return Response.json({error:'x',code:'WORK_NOT_FOUND'},{status:404});return Response.json({workId:byWork??'c2f1e8a4-1111-4111-8111-111111111111',novelId:row.novelId??row.id,path:'/Users/作者/作品/'+row.title})}if(path==='/api/novels'){reads++;if(globalError)throw Error('private-native-path-key');return Response.json(body)}
  if(path.startsWith('/api/works/')&&method==='DELETE'){if(removeGate)await removeGate.promise;const id=path.slice('/api/works/'.length),row=body.unavailableWorks.find(w=>w.workId===id);if(removeReply.reject)throw Error('private-native-path-key');if(removeReply.raw)return new Response(removeReply.raw,{status:removeReply.status});const healthyRow=id==='c2f1e8a4-1111-4111-8111-111111111111',files=init?.body&&JSON.parse(String(init.body)).deleteFiles?'removed':'kept-by-choice';if(removeReply.status===200&&row)body={...body,unavailableWorks:body.unavailableWorks.filter(w=>w.workId!==id)};if(removeReply.status===200&&healthyRow)body={...body,novels:body.novels.filter(n=>n.id!=='healthy')};return Response.json(removeReply.body??(removeReply.status===200?{ok:true,workId:id,novelId:row?.novelId??'healthy',files}:{error:'x'}),{status:removeReply.status})}
  if(path.includes('/conversations')){if(conversationError)throw Error("Error invoking remote method 'desktop:request': Error: ENOENT: no such file or directory, stat '/private/var/folders/private-native-path-key/w-1'");return Response.json({conversations:[]})}
  if(path.includes('/worlds'))return Response.json({worlds:[]});
  return Response.json({novel:{...summary,volumes:[],characters:[],theme:null},characters:[],scenarios:[],scenes:[],settings:[]})};
- window.desktop=bridge?{repairWorkLease:action=>{calls.push(action);const p=Promise.withResolvers();repairs.push(p);return p.promise},showTextContextMenu:async request=>{textMenus.push(request);return {requestId:request.requestId,command:null}},cancelTextContextMenu:async()=>{},command:async()=>{},onEvent:()=>()=>{},readClipboardText:async()=>'',writeClipboardText:async()=>{}}:undefined;
+ window.desktop=bridge?{repairWorkLease:action=>{calls.push(action);const p=Promise.withResolvers();repairs.push(p);return p.promise},command:async()=>{},onEvent:()=>()=>{},readClipboardText:async()=>'',writeClipboardText:async()=>{}}:undefined;
  useDesktopStore.setState({bootstrap:{platform:'darwin',dataRoot:'root-a',settings:{appearance:{zoom:1},shortcuts:{win32:{},darwin:{}}}}});
  useChatStore.setState({draftNovelId:null,conversationId:null,newConversationRequested:false});
  const query=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:Infinity}}});
  useTabsStore.setState({tabs:[{id:'faulted-tab',type:'theme',novelId:'unavailable',title:'异常作品面板'},{id:'workid-tab',type:'theme',novelId:workId,title:'误用编号面板'}],activeTabId:'workid-tab'});const root=createRoot(document.getElementById('app'));
- flushSync(()=>root.render(<QueryClientProvider client={query}><div style={{width:280}}><SidebarTree user={{id:'local-author',name:'隔离作者',email:''}}/></div><input id='text-control' aria-label='文本输入' defaultValue='可编辑'/>{controller?<DesktopCommandController/>:null}<Toaster/><ContentTabs fullscreen={false} onToggleFullscreen={()=>{}} onToggleContent={()=>{}}/></QueryClientProvider>));
- window.worksFixture={calls,repairs,workId,requests,textMenus,reads:()=>reads,tabs:()=>useTabsStore.getState().tabs.map(t=>t.id),chat:()=>useChatStore.getState(),setChat:value=>useChatStore.setState(value),setRemove:value=>removeReply=value,holdRemove:()=>{removeGate=Promise.withResolvers()},releaseRemove:()=>{removeGate?.resolve();removeGate=null},setLocation:value=>locationReply=value,holdLocation:()=>{locationGate=Promise.withResolvers()},releaseLocation:()=>{locationGate?.resolve();locationGate=null},setRoot:value=>useDesktopStore.setState(s=>({bootstrap:{...s.bootstrap,dataRoot:value}})),query,healthy:summary,append:()=>query.setQueryData(['novels'],current=>appendCreatedNovel(current,{...summary,id:'created',title:'新建作品'})),setBody:value=>body=value,setError:value=>globalError=value,resolve:value=>repairs.at(-1).resolve(value),reject:()=>repairs.at(-1).reject(Error('private-native-path-key')),unmount:()=>root.unmount()};
+ flushSync(()=>root.render(<QueryClientProvider client={query}><TextContextMenuHost/><div style={{width:280}}><SidebarTree user={{id:'local-author',name:'隔离作者',email:''}}/></div><input id='text-control' aria-label='文本输入' defaultValue='可编辑'/>{controller?<DesktopCommandController/>:null}<Toaster/><ContentTabs fullscreen={false} onToggleFullscreen={()=>{}} onToggleContent={()=>{}}/></QueryClientProvider>));
+ window.worksFixture={calls,repairs,workId,requests,reads:()=>reads,tabs:()=>useTabsStore.getState().tabs.map(t=>t.id),chat:()=>useChatStore.getState(),setChat:value=>useChatStore.setState(value),setRemove:value=>removeReply=value,holdRemove:()=>{removeGate=Promise.withResolvers()},releaseRemove:()=>{removeGate?.resolve();removeGate=null},setLocation:value=>locationReply=value,holdLocation:()=>{locationGate=Promise.withResolvers()},releaseLocation:()=>{locationGate?.resolve();locationGate=null},setRoot:value=>useDesktopStore.setState(s=>({bootstrap:{...s.bootstrap,dataRoot:value}})),query,healthy:summary,append:()=>query.setQueryData(['novels'],current=>appendCreatedNovel(current,{...summary,id:'created',title:'新建作品'})),setBody:value=>body=value,setError:value=>globalError=value,resolve:value=>repairs.at(-1).resolve(value),reject:()=>repairs.at(-1).reject(Error('private-native-path-key')),unmount:()=>root.unmount()};
 };` }, bundle: true, platform: 'browser', format: 'iife', write: false, tsconfig: 'tsconfig.json', plugins: [{ name: 'unrelated-tab-bodies', setup(api) {
   api.onResolve({ filter: /^@\/components\/content\/(registry|StagedSaveSurface|StoryWorkflowPanel)$/ }, args => ({ path: args.path, namespace: 'works-fixture' }))
   api.onLoad({ filter: /.*/, namespace: 'works-fixture' }, () => ({ loader: 'tsx', contents: `export const renderTabContent=()=>null;export const StagedSaveSurface=({children})=>children;export const StagedInterceptionBootstrap=()=>null;export const StorySources=()=>null;export const StoryActivityBanner=()=>null;export const StoryLivePreview=()=>null;` }))
@@ -365,13 +365,19 @@ test("WN-56': a healthy work keeps its menu; right-click opens the same items an
 
 test("WN-57': navigation rows never open the text context menu; inputs still do", () => scenario({ healthy: true, controller: true }, async page => {
   await node(page).waitFor()
-  await page.locator('#text-control').click({ button: 'right' })
-  await page.waitForFunction(() => (window as any).worksFixture.textMenus.length === 1)
+  const textMenu = page.locator('[data-text-context-menu="true"]:not([data-submenu="true"])')
+  const input = page.locator('#text-control')
+  await input.scrollIntoViewIfNeeded(); await input.focus(); await page.waitForTimeout(100)
+  await input.click({ button: 'right' })
+  await textMenu.locator('.ui-menu-item').first().waitFor()
+  assert.equal(await textMenu.locator('.ui-menu-item').count() > 0, true, 'input opens the self-drawn text menu')
+  await page.keyboard.press('Escape'); await textMenu.waitFor({ state: 'detached' })
   for (const target of [node(page), node(page, '可用作品'), node(page).locator('.nav-label')]) {
     await target.click({ button: 'right' }); await menu(page).waitFor(); await page.waitForTimeout(150)
+    assert.equal(await textMenu.count(), 0, 'navigation row must not open the text context menu')
     await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('[role=menu][data-open]'))
   }
-  assert.equal(await page.evaluate(() => (window as any).worksFixture.textMenus.length), 1)
+  assert.equal(await textMenu.count(), 0)
 }))
 
 test('WN-42b: closing a row-opened menu returns focus to the visible row, not the hidden … trigger', () => scenario({}, async page => {

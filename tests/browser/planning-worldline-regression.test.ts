@@ -4,6 +4,7 @@ import type { Browser, Page } from "playwright-core"
 import { expect } from "@playwright/test"
 import { launch, revealTimelineCard, withWorldline, type WorldlineView } from "../helpers/worldline-browser-fixture"
 import { f60 } from "../helpers/worldline-f60"
+import { chooseSelectField } from "../helpers/select-field"
 
 /* docs/581 §3.5–§3.8: card widths, time drags, periods, deep links, panels, motion and contrast, forks, time bases and
  * calendars on the real WorldlinePanel. Synthetic data only. */
@@ -206,13 +207,13 @@ test("WU-71: frozen prehistory events cannot be dragged or double-click edited; 
     lines: [], periods: [], cards: [], volumes: [], chapters: [], connections: [] },
   characters: [], materials: [], readonly: false, history: [], proposals: [],
 }, async page => {
-  await page.getByRole("combobox", { name: "当前世界线" }).selectOption("fk")
+  await chooseSelectField(page, page.getByRole("combobox", { name: "当前世界线" }), "分支 · 分支")
   await tab(page, "时间线")
   const c = tlCard(page, "旧城失火")
   await c.locator("h3").dblclick()
   await expect(page.getByRole("button", { name: "保存", exact: true })).toHaveCount(0)
-  await c.locator("summary").click()
-  for (const n of ["编辑", "复制", "删除"]) await expect(page.getByRole("button", { name: n, exact: true })).toBeDisabled()
+  await c.locator("[data-card-menu]").click()
+  for (const n of ["编辑", "复制", "删除"]) await expect(page.getByRole("menuitem", { name: n, exact: true })).toBeDisabled()
   const h = (await c.locator("h3").boundingBox())!
   await page.keyboard.press("Escape")
   await page.mouse.move(h.x + 10, h.y + h.height / 2); await page.mouse.down(); await page.mouse.move(h.x + 120, h.y + h.height / 2, { steps: 6 }); await page.mouse.up()
@@ -229,8 +230,10 @@ test("WU-72: a time base relabels the ruler, card time and tree short time; fami
   const tree = () => page.getByRole("tree", { name: "事件目录" }).innerText()
   const lefts = () => page.locator("[data-timeline-plane] [data-event-card]").evaluateAll(l => l.map(e => Math.round(e.getBoundingClientRect().left)))
   const [r0, t0, l0] = [await ruler(), await tree(), await lefts()]
-  await page.locator('summary[aria-label="更多操作"]').click()
-  await page.getByRole("combobox", { name: "时间基准" }).selectOption("tb")
+  await page.getByRole("button", { name: "更多操作", exact: true }).click()
+  // 时间基准 is a submenu inside the unified world more menu.
+  await page.getByRole("menuitem", { name: "时间基准" }).hover()
+  await page.getByRole("menuitem", { name: /^王历/ }).click()
   await expect.poll(ruler).not.toBe(r0)
   await expect.poll(tree).not.toBe(t0)
   assert.deepEqual(await lefts(), l0)
@@ -278,7 +281,7 @@ test("E-WU90 narrow panel: at the 470px content width beside chat, table cards k
   await page.locator("[data-event-table] [data-event-card][data-selected] h3").dblclick()
   // docs/599: importance is chosen in the card's 重要程度 picker.
   await page.getByRole("button", { name: "重要程度" }).click()
-  await page.getByRole("radio", { name: "关键" }).click()
+  await page.getByRole("menuitem", { name: "关键", exact: true }).click()
   await tab(page, "时间线")
   assert.ok(await page.locator("[data-timeline-plane] [data-event-card]").count() > 0)
   const mm = (await page.getByRole("slider", { name: /全局缩略/ }).boundingBox())!, lane = (await page.locator("[data-timeline-lane]").boundingBox())!

@@ -310,7 +310,9 @@ for (const theme of ["paper", "ink"] as const) {
     assert.equal(await excluded(page.locator('[data-slot="tooltip-content"]'), "actual Tooltip"), "none")
     await page.mouse.move(1300, 900); await settle(page)
     await page.locator(".desktop-choice-trigger").click()
-    assert.equal(await excluded(page.locator(".desktop-choice-popup"), "actual ModelChoiceSelect/Combobox"), await normalizedShadow(page, "0 8px 24px rgba(0,0,0,.2)"))
+    // ModelChoiceSelect is a unified .ui-menu popup now: its shadow is the shared --menu-shadow.
+    const menuShadow = theme === "paper" ? "0 2px 6px rgba(96,74,38,.1), 0 16px 40px -12px rgba(96,74,38,.3)" : "0 2px 6px rgba(0,0,0,.45), 0 16px 40px -12px rgba(0,0,0,.75)"
+    assert.equal(await excluded(page.locator(".desktop-choice-popup"), "actual ModelChoiceSelect/Combobox"), await normalizedShadow(page, menuShadow))
   }))
 }
 

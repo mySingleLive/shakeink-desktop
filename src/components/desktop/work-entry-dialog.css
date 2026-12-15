@@ -45,16 +45,6 @@
 .we-ai-button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .we-ai-button:disabled { opacity: .4; cursor: default; }
 .we-ai-button svg { width: 17px; height: 17px; stroke-width: 1.6; }
-.we-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; display: flex; flex-direction: column; min-width: 196px; padding: 4px; border-radius: 10px; background: var(--popover); box-shadow: 0 0 0 1px var(--chat-line-strong); }
-/* Bridges the 4px gap so moving from the icon to the menu does not close it. */
-.we-menu::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }
-.we-menu button { display: flex; flex-direction: column; align-items: flex-start; padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
-/* docs/627: --muted is almost the popover colour in 玄墨; a light foreground wash shows in both themes. */
-.we-menu button:hover, .we-menu button:focus-visible { background: color-mix(in oklch, var(--foreground), transparent 92%); outline: none; }
-/* The wash alone is about 1.2:1; a keyboard focus also gets the primary ring. */
-.we-menu button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.we-menu b { font-size: 13px; font-weight: 500; }
-.we-menu span { font-size: 11.5px; color: var(--muted-foreground); }
 .we-pop { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 6; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--popover); box-shadow: 0 0 0 1px var(--chat-line-strong); }
 .we-pop strong { font-size: 13.5px; font-weight: 600; }
 .we-pop textarea { width: 100%; min-height: 88px; max-height: 200px; resize: vertical; padding: 8px 10px; border: 1px solid var(--input); border-radius: 8px; outline: none; background: transparent; color: var(--foreground); font: inherit; font-size: 13px; line-height: 1.6; }
@@ -90,19 +80,11 @@
 .we-go-host, .we-go { position: relative; display: inline-flex; }
 .we-chev { width: 14px; height: 14px; margin: 0 -4px 0 2px; opacity: .85; transition: transform .15s; }
 .we-go [aria-expanded="true"] .we-chev { transform: rotate(180deg); }
-/* 2026-12-10: no outer glow on any list in this dialog; the 1px ring comes from .we-menu. */
-.we-menu.we-menu-up { top: auto; bottom: calc(100% + 4px); right: 0; min-width: 232px; }
-.we-menu.we-menu-up::before { top: auto; bottom: -8px; }
-.we-menu-row { display: flex; align-items: flex-start; gap: 10px; }
-.we-menu-row > svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 3px; stroke-width: 1.6; color: var(--muted-foreground); }
-.we-menu-row > span { display: flex; flex-direction: column; align-items: flex-start; }
-/* .we-menu span is the grey hint line; the row wrappers keep the item colour so only the second line is grey. */
-.we-menu .we-menu-row, .we-menu .we-menu-row > span { color: inherit; font-size: inherit; }
-.we-menu .we-menu-row > span > span { color: var(--muted-foreground); font-size: 11.5px; }
+/* 创建方式与标题模式菜单均由统一 MenuSurface（.ui-menu*）渲染，不再保留局部列表样式。 */
 .we-footer.we-confirm { align-items: center; flex-wrap: wrap; }
 .we-confirm > span { font-size: 12.5px; color: var(--muted-foreground); }
 @media (prefers-reduced-motion: reduce) { .we-chev { transition: none; } }
-/* docs/631 标题下拉：标题本身是按钮，右侧 ▾ 提示可下拉；列表沿用 .we-menu 的样式与交互，左对齐。 */
+/* docs/631 标题下拉：标题本身是按钮，右侧 ▾ 提示可下拉；列表为统一 MenuSurface，左对齐。 */
 .we-title-anchor { position: relative; display: inline-flex; }
 .we-title { margin: 0; }
 .we-title-button { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; margin: -3px -8px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
@@ -112,12 +94,6 @@
 .we-title-chev { width: 15px; height: 15px; color: var(--muted-foreground); transition: transform .15s; }
 .we-title-button[aria-expanded="true"] .we-title-chev { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .we-title-chev { transition: none; } }
-.we-menu.we-menu-left { top: calc(100% + 6px); right: auto; left: 0; min-width: 216px; }
-.we-menu.we-menu-left::before { top: -10px; height: 10px; }
-.we-menu button[role="menuitemradio"] { flex-direction: row; align-items: center; gap: 10px; }
-.we-menu .we-title-item { display: flex; flex-direction: column; font-size: inherit; color: inherit; }
-.we-title-item > span { font-size: 11.5px; color: var(--muted-foreground); }
-.we-title-check { margin-left: auto; width: 15px; height: 15px; flex: none; color: var(--primary); }
 
 /* docs/631 放置区：拖入未松开时整块高亮（边框主色 + 底色主色 8%，无外发光）。 */
 .we-folder { position: relative; }

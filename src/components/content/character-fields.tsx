@@ -7,12 +7,12 @@
  * RelationshipsEditor（人物关系行 + 「TA 们与我的关系」反查）、FieldCard（字段卡片容器）。
  * 所有控件只通过 onChange/onBlurSave 上抛变更，由调用方并入表单状态并走统一自动保存。
  */
-import { useId } from "react"
 import { Plus, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { SuggestField } from "@/components/ui/suggest-field"
 import {
   Select,
   SelectContent,
@@ -310,9 +310,7 @@ export function RelationshipsEditor({
   allCharacters: CharacterRecord[]
   showInbound?: boolean
 }) {
-  const datalistId = useId()
-
-  /** 关系对象下拉候选（datalist）：排除自己 */
+  /** 关系对象下拉候选：排除自己 */
   const relationshipCandidates = allCharacters.filter((c) => c.id !== selfId)
 
   /** 「TA 们与我的关系」：其他角色资料里指向本角色的关系条目（characterId 命中，或自由文本名命中） */
@@ -337,18 +335,13 @@ export function RelationshipsEditor({
 
   return (
     <>
-      <datalist id={datalistId}>
-        {relationshipCandidates.map((c) => (
-          <option key={c.id} value={c.name} />
-        ))}
-      </datalist>
       <div className="flex flex-col gap-2">
         {value.map((rel, i) => (
           <div key={i} className="flex items-start gap-2">
-            <Input
-              list={datalistId}
+            <SuggestField
               value={rel.target}
-              onChange={(e) => setRelationshipTarget(i, e.target.value)}
+              onValueChange={(target) => setRelationshipTarget(i, target)}
+              options={relationshipCandidates.map((c) => ({ value: c.name, label: c.name }))}
               onBlur={onBlurSave}
               placeholder="关系对象"
               className="w-40 shrink-0"

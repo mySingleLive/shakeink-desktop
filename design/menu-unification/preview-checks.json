@@ -1,0 +1,11 @@
+{
+  "url": "file:///Users/dt_flys/Projects/shakeink-desktop/design/menu-unification/index.html",
+  "checks": {
+    "refMenuItems": 11,
+    "refSeparators": 3,
+    "openMenus": 15,
+    "submenuOpen": 1,
+    "externalResources": []
+  },
+  "errors": []
+}

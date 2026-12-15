@@ -6,6 +6,7 @@ import { dayKnownAllowed, fitStrip, moveStrip, stripEnds, stripStep, timeUnits, 
 import type { EventEditorValue } from "./EventCardEditor";
 import { useFitPopover } from "./popover-fit";
 import s from "./worldline.module.css";
+import { SelectField } from "@/components/ui/select-field";
 
 /** docs/599 §4: time picker (review rounds 4–6). Two questions — 开始, 结束 (only for a known start) — each a choice and
  * one sentence; a live preview with a draggable strip on top. Same field rules as the old editor
@@ -52,9 +53,7 @@ export function NumberStepper({ label, value, min, onChange }: { label: string; 
 
 function UnitSelect({ label, value, units, onChange }: { label: string; value: number; units: { label: string; value: number }[]; onChange(v: number): void }) {
   return (
-    <select className={s.edField} aria-label={label} value={value} onChange={(e) => onChange(Number(e.target.value))}>
-      {units.map((u) => <option key={u.label} value={u.value}>{u.label}</option>)}
-    </select>
+    <SelectField className={s.edField} ariaLabel={label} value={String(value)} onValueChange={(next) => onChange(Number(next))} options={units.map((u) => ({ value: String(u.value), label: u.label }))} />
   );
 }
 
@@ -187,14 +186,9 @@ export function EventTimePicker({ editor, preview, onDone }: { editor: EventEdit
   const epoch = cal.epoch || "故事开始";
   const anchor = (
     <>
-      <select className={`${s.edField} ${s.edAnchor}`} aria-label="时间参考" value={d.time.anchor ?? ""} onChange={(e) => set((x) => ({ ...x, time: { ...x.time, anchor: e.target.value || null } }))}>
-        <option value="">{epoch}</option>
-        {editor.anchors.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
-      </select>
+      <SelectField className={`${s.edField} ${s.edAnchor}`} ariaLabel="时间参考" value={d.time.anchor ?? ""} onValueChange={(value) => set((x) => ({ ...x, time: { ...x.time, anchor: value || null } }))} placeholder={epoch} options={[{ value: "", label: epoch }, ...editor.anchors.map((a) => ({ value: a.id, label: a.title }))]} />
       {d.time.anchor && (
-        <select className={s.edField} aria-label="参考边界" value={d.time.boundary} onChange={(e) => set((x) => ({ ...x, time: { ...x.time, boundary: e.target.value as "start" | "end" } }))}>
-          <option value="start">开始</option><option value="end">结束</option>
-        </select>
+        <SelectField className={s.edField} ariaLabel="参考边界" value={d.time.boundary} onValueChange={(value) => set((x) => ({ ...x, time: { ...x.time, boundary: value as "start" | "end" } }))} options={[{ value: "start", label: "开始" }, { value: "end", label: "结束" }]} />
       )}
     </>
   );

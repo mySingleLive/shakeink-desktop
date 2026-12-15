@@ -14,6 +14,7 @@ import { inheritedChatChoices } from "@/lib/desktop/chat-defaults"
 import type { ModelRequiredNotice } from "@desktop/shared/ipc"
 import { ModelRequiredDialog } from "./ModelRequiredDialog"
 import { DesktopCommandController } from "./DesktopCommandController"
+import { TextContextMenuHost } from "./TextContextMenuHost"
 import { DesktopNavigation } from "./DesktopNavigation"
 import {setDesktopCatalogStatus} from "@/lib/desktop/command-runtime"
 import {DesktopDraftSession} from "@/lib/desktop/draft-session"
@@ -203,7 +204,7 @@ export default function DesktopApp() {
   const profile = bootstrap.settings.user
   const onboardingVisible=onboardingCanShow({ready:true,closing,migration:migrationPending,lease:leasePending,recovery:recoveryOpen})
   const normalDialogs=onboardingVisible&&!guideRequest
-  return <>{promptHost}{leaseDialog}<DesktopCommandController /><DesktopNavigation />
+  return <>{promptHost}{leaseDialog}<TextContextMenuHost /><DesktopCommandController /><DesktopNavigation />
    <div inert={leasePending} className="contents"><DashboardShell user={{ id: "local-author", name: profile.penName, email: profile.email, avatarUrl: profile.avatarAssetId ? `shakeink://asset/global/${profile.avatarAssetId}` : undefined }} /></div>
    <WindowsMenuControl /><TemplateManagementDialog open={normalDialogs&&templatesOpen} onOpenChange={setTemplatesOpen}/><SettingsDialog open={normalDialogs&&settingsOpen} onOpenChange={setSettingsOpen} initialSection={settingsSection} />
    <WorkEntryDialog suspended={!normalDialogs||settingsOpen||closing}/>

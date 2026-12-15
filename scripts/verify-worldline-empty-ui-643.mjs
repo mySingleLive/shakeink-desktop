@@ -98,7 +98,7 @@ try {
     await page.waitForFunction(expected => document.documentElement.classList.contains(expected), value)
   }
   const bounds = size => app.evaluate(({ BrowserWindow }, next) => BrowserWindow.getAllWindows()[0].setBounds(next), size)
-  const more = () => page.getByRole('button', { name: '更多操作' }).or(page.locator('summary[aria-label="更多操作"]')).first()
+  const more = () => page.getByRole('button', { name: '更多操作', exact: true }).first()
   const dialog = () => page.getByRole('dialog', { name: '世界线设置' })
 
   // The app starts on the paper theme; the first evidence set is the ink theme.
@@ -134,7 +134,7 @@ try {
   // ---- edit dialog with the time-base section expanded ----
   const openEdit = async () => {
     await more().click()
-    await page.getByRole('button', { name: '世界线设置' }).click()
+    await page.getByRole('menuitem', { name: '世界线设置' }).click()
     await dialog().waitFor({ timeout: 15000 })
   }
   const expandBases = async () => {

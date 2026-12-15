@@ -51,7 +51,7 @@ try{
  await rename(root,moved);await launch()
  await page.getByRole('heading',{name:'定位原数据目录',exact:true}).waitFor({timeout:30000})
  await expect(page.getByRole('heading',{name:'原数据目录无法访问',exact:true})).toBeVisible()
- assert.deepEqual(await page.evaluate(()=>({business:typeof window.desktop,restricted:Object.keys(window.desktopRootRelocation).sort()})),{business:'undefined',restricted:['command','state','subscribe']})
+ assert.deepEqual(await page.evaluate(()=>({business:typeof window.desktop,restricted:Object.keys(window.desktopRootRelocation).sort()})),{business:'undefined',restricted:['command','menuAction','state','subscribe']})
  assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].webContents.session.storagePath),null)
  await missing(root);assert.deepEqual(await readFile(join(moved,'drafts.json')),drafts)
  await page.screenshot({path:join(evidence,'unavailable.png')})

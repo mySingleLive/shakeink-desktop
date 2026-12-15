@@ -1,7 +1,7 @@
 "use client"
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { Combobox } from "@base-ui/react/combobox"
-import { Check, ChevronDown } from "lucide-react"
+import { Check, ChevronDown, Search } from "lucide-react"
 import { ProviderLogo } from "@/components/chat/provider-logos"
 export interface ModelChoiceOption { id: string; label: string; provider?: string; hint?: string; disabled?: boolean; disabledLabel?: string }
 export function ModelChoiceSelect({ label, value, options, selectedOption, onChange, onOpen, disabled, provider = false, placeholder = "请选择" }: { label: string; value: string | null; options: ModelChoiceOption[]; selectedOption?: ModelChoiceOption; onChange(value: string): void; onOpen?(): void; disabled?: boolean; provider?: boolean; placeholder?: string }) {
@@ -20,13 +20,17 @@ export function ModelChoiceSelect({ label, value, options, selectedOption, onCha
       {selected?.provider && <ProviderLogo provider={selected.provider} variant={provider ? "provider" : "model"} className="size-5" />}
       <span className="min-w-0 flex-1 truncate text-left">{selected?.label ?? placeholder}{selected?.disabled && `（${selected.disabledLabel ?? "不可用"}）`}</span><ChevronDown size={15} />
     </Combobox.Trigger>
-    <Combobox.Portal><Combobox.Positioner sideOffset={5} align="start" className="z-50"><Combobox.Popup data-desktop-settings-surface className="desktop-choice-popup" onKeyDownCapture={dismissMenu}>
-      <Combobox.Input aria-label={`搜索${label}`} placeholder={`搜索${label}…`} className="desktop-choice-search" onKeyDown={event => { if (event.key === " " && !event.nativeEvent.isComposing && highlighted.current && !highlighted.current.disabled) { event.preventDefault(); onChange(highlighted.current.id); highlighted.current = null; setOpen(false) } }} />
-      <Combobox.Empty className="p-4 text-sm text-muted-foreground">没有匹配项</Combobox.Empty>
-      <Combobox.List aria-label={label} className="desktop-choice-list">{(option: ModelChoiceOption) => <Combobox.Item key={option.id} value={option} disabled={option.disabled} className="desktop-choice-item">
-        {option.provider && <ProviderLogo provider={option.provider} variant={provider ? "provider" : "model"} className="size-5" />}
-        <span className="min-w-0 flex-1"><span className="block truncate">{option.label}</span>{option.hint && <small className="block truncate text-muted-foreground">{option.hint}</small>}</span>
-        {option.disabled && <small>{option.disabledLabel ?? "不可用"}</small>}<Combobox.ItemIndicator><Check size={14} /></Combobox.ItemIndicator>
+    <Combobox.Portal><Combobox.Positioner sideOffset={5} align="start" style={{ zIndex: "var(--z-menu, 3100)" }}><Combobox.Popup data-desktop-settings-surface className="ui-menu desktop-choice-popup" onKeyDownCapture={dismissMenu}>
+      <div className="ui-menu-search">
+        <Search aria-hidden="true" />
+        <Combobox.Input aria-label={`搜索${label}`} placeholder={`搜索${label}…`} onKeyDown={event => { if (event.key === " " && !event.nativeEvent.isComposing && highlighted.current && !highlighted.current.disabled) { event.preventDefault(); onChange(highlighted.current.id); highlighted.current = null; setOpen(false) } }} />
+      </div>
+      <Combobox.Empty className="ui-menu-empty">没有匹配项</Combobox.Empty>
+      <Combobox.List aria-label={label}>{(option: ModelChoiceOption) => <Combobox.Item key={option.id} value={option} disabled={option.disabled} className="ui-menu-item">
+        {option.provider && <span className="ui-menu-icon"><ProviderLogo provider={option.provider} variant={provider ? "provider" : "model"} /></span>}
+        <span className="ui-menu-text ui-menu-text--two"><span>{option.label}</span>{option.hint && <span className="ui-menu-desc">{option.hint}</span>}</span>
+        {option.disabled && <span className="ui-menu-shortcut">{option.disabledLabel ?? "不可用"}</span>}
+        <Combobox.ItemIndicator className="ui-menu-indicator"><Check /></Combobox.ItemIndicator>
       </Combobox.Item>}</Combobox.List>
     </Combobox.Popup></Combobox.Positioner></Combobox.Portal>
   </Combobox.Root>

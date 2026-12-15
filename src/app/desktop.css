@@ -11,7 +11,7 @@
   -webkit-user-select:var(--desktop-text-selection);
   user-select:var(--desktop-text-selection);
 }
-:root :is(button, summary, label, select, option, [role="button"], [role="tab"],
+:root :is(button, summary, label, option, [role="button"], [role="tab"],
   [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"],
   [role="checkbox"], [role="radio"], [role="switch"], [contenteditable="false"],
   [data-text-ui], .chat-caret) { --desktop-text-selection:none; }
@@ -180,7 +180,7 @@ body { margin: 0; overflow: hidden; }
 .desktop-markdown-editor .markdown-body { font-family:var(--desktop-body-font); font-size:var(--desktop-body-size); line-height:var(--desktop-body-line-height); }
 .desktop-markdown-editor .markdown-body :is(h1,h2,h3,h4) { font-family:inherit; }
 .desktop-drag { -webkit-app-region: drag; app-region: drag; user-select: none; }
-button, input, select, textarea, a, [role="button"], [role="tab"], [contenteditable="true"], [data-slot="dialog-content"] { -webkit-app-region: no-drag; app-region: no-drag; }
+button, input, textarea, a, [role="button"], [role="tab"], [contenteditable="true"], [data-slot="dialog-content"] { -webkit-app-region: no-drag; app-region: no-drag; }
 /* Scrolled message controls keep layout boxes above their clipped viewport.
    Exclude the stable non-caption hosts, not each hidden button or link; the
    caption's own restore controls retain their individual no-drag regions. */
@@ -235,16 +235,12 @@ button, input, select, textarea, a, [role="button"], [role="tab"], [contentedita
 .content-tab[data-active="true"] .content-tab-close { opacity:.6; }
 .content-tab:hover .content-tab-close,.content-tab:focus-within .content-tab-close { opacity:.85; }
 .content-tab-close:hover { background:var(--hover-wash); opacity:1; }
-.content-tabs > .desktop-drag button,.content-tab *, .content-tabs-menu [role^="menuitem"] { cursor:default; }
+.content-tabs > .desktop-drag button,.content-tab * { cursor:default; }
 .content-tab:focus-visible,.content-tabs > .desktop-drag button:focus-visible { outline:2px solid color-mix(in srgb,var(--foreground) 45%,transparent); outline-offset:-3px; }
 .content-tabs-tools { height:calc(44px / var(--content-tab-scale)); display:flex; align-items:flex-start; gap:calc(4px / var(--content-tab-scale)); flex-shrink:0; margin-left:auto; padding-top:calc(4px / var(--content-tab-scale)); }
 .content-tabs-tools .content-tabs-tool { display:grid; place-items:center; width:calc(24px / var(--content-tab-scale)); height:calc(24px / var(--content-tab-scale)); border:0; padding:0; border-radius:5px; flex-shrink:0; color:var(--muted-foreground); }
 .content-tabs-tool:hover { background:var(--hover-wash); color:var(--foreground); }
 .content-tabs-tool svg { width:calc(16px / var(--content-tab-scale)); height:calc(16px / var(--content-tab-scale)); }
-.content-tabs-menu { width:min(340px,calc(100vw - 16px)); max-height:min(320px,var(--available-height)); }
-.content-tabs-menu-row { display:flex; align-items:center; gap:4px; }
-.content-tabs-menu-select { flex:1; min-width:0; white-space:normal; overflow-wrap:anywhere; font-size:.75rem; }
-.content-tabs-menu-close { flex-shrink:0; padding:5px; }
 .content-tab-drag-source { opacity:.35; }
 .content-tab-drag-preview { position:fixed; z-index:60; pointer-events:none; box-shadow:0 4px 12px #0002; }
 .content-tabs-drop-marker { position:absolute; top:calc(3px / var(--content-tab-scale)); bottom:calc(3px / var(--content-tab-scale)); width:2px; border-radius:1px; background:color-mix(in srgb,var(--foreground) 55%,transparent); pointer-events:none; z-index:70; }
@@ -289,7 +285,6 @@ body[data-platform="win32"] .dashboard-shell > nav[aria-label="创作工作区"]
 .desktop-setting-row small { display:block; color:var(--muted-foreground); font-size:0.6875rem; margin-top:4px; }
 .desktop-setting-control { flex-shrink:0; max-width:58%; font-size:0.8125rem; }
 .desktop-setting-control input[type=number] { width:86px; }
-.desktop-setting-control select { border:1px solid var(--border); border-radius:7px; background:var(--background); padding:6px 9px; max-width:230px; }
 .desktop-settings-status { padding:8px 26px; font-size:0.75rem; color:var(--muted-foreground); }
 .desktop-project-star { font-size:0.8125rem; }
 .desktop-project-star-copy { min-width:0; }
@@ -328,13 +323,11 @@ body[data-platform="win32"] .dashboard-shell > nav[aria-label="创作工作区"]
 .desktop-model-editor { display:flex!important; flex-direction:column; width:min(560px,calc(100vw - 36px))!important; max-width:none!important; max-height:calc(100dvh - 48px); overflow:hidden; padding:24px!important; }
 .desktop-model-editor > :not(fieldset) { flex-shrink:0; }
 .desktop-model-fields { display:flex; flex:1; flex-direction:column; gap:18px; min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain; padding:1px 4px 1px 1px; }
-.desktop-model-field { min-width:0; }.desktop-model-field input,.desktop-model-field select { width:100%; }.desktop-model-field select { padding:8px 10px; border:1px solid var(--input); border-radius:8px; background:var(--background); }
+.desktop-model-field { min-width:0; }.desktop-model-field input { width:100%; }
 .desktop-model-field small { display:block; margin-top:7px; font-size:.6875rem; line-height:1.5; color:var(--muted-foreground); }
 .desktop-choice-trigger { display:flex; width:100%; min-width:160px; align-items:center; gap:10px; padding:9px 11px; border:1px solid var(--input); border-radius:8px; background:var(--background); font-size:.8125rem; }
 .desktop-choice-trigger:disabled { opacity:.5; }
-.desktop-choice-popup { width:var(--anchor-width); min-width:240px; max-width:calc(100vw - 32px); max-height:var(--available-height); overflow:hidden; background:var(--popover); color:var(--popover-foreground); border:1px solid var(--border); border-radius:10px; box-shadow:0 8px 24px #0003; padding:5px; }
-.desktop-choice-search { width:100%; padding:9px; outline:none; border-bottom:1px solid var(--border); font-size:.8125rem; }
-.desktop-choice-list { max-height:min(280px,calc(var(--available-height) - 50px)); overflow:auto; overscroll-behavior:contain; }
+.desktop-choice-popup { width:var(--anchor-width); min-width:240px; }
 
 /* The same profile/model editors serve settings and the approved first-run flow. */
 .desktop-profile-editor { display:flex!important; flex-direction:column; max-height:calc(100dvh - 48px); overflow:hidden; }
@@ -364,7 +357,7 @@ body[data-platform="win32"] .dashboard-shell > nav[aria-label="创作工作区"]
 .desktop-onboarding-optional { margin-left:4px; color:var(--muted-foreground); font-size:10px; }
 .desktop-onboarding-form-hint { margin-top:17px; color:var(--muted-foreground); font-size:10px; line-height:1.7; }
 .desktop-onboarding-editor .desktop-profile-form label,.desktop-onboarding-editor .desktop-model-field > div:first-child { font-size:12px; }
-.desktop-onboarding-editor input,.desktop-onboarding-editor select,.desktop-onboarding-editor .desktop-choice-trigger { min-height:37px; font-size:12px; }
+.desktop-onboarding-editor input,.desktop-onboarding-editor .desktop-choice-trigger,.desktop-onboarding-editor [data-slot="select-trigger"] { min-height:37px; font-size:12px; }
 .desktop-onboarding-editor .desktop-model-field small,.desktop-onboarding-editor .desktop-model-test-note { font-size:10px; line-height:1.7; }
 .desktop-onboarding-editor .desktop-model-body { overflow:hidden; }
 .desktop-onboarding-editor .desktop-model-fields { gap:17px; }
@@ -456,9 +449,6 @@ body[data-platform="win32"] .dashboard-shell > nav[aria-label="创作工作区"]
   .choice-art-trigger .choice-collage { transform:none; transition:none; }.choice-art-shade,.choice-art-caption { transition:none; }.choice-art-caption { transform:none; }
   .desktop-onboarding .animate-spin { animation:none; }
 }
-.desktop-choice-item { display:flex; align-items:center; gap:10px; padding:10px; font-size:.8125rem; border-radius:6px; outline:none; cursor:default; }
-.desktop-choice-item[data-highlighted] { background:var(--accent); }
-.desktop-choice-item[data-disabled] { opacity:.45; }
 
 .desktop-shortcut-search{display:flex;gap:10px;margin-bottom:16px;position:sticky;top:0;background:var(--background);z-index:1;padding:4px 0}
 .desktop-shortcut-list{border:1px solid var(--border);border-radius:12px;overflow:hidden}
@@ -617,7 +607,7 @@ body[data-platform="win32"] .dashboard-shell > nav[aria-label="创作工作区"]
   .chapter-reader-trigger .chapter-reader-trigger-text { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 }
 .chapter-reader-trigger:hover, .chapter-reader-trigger[data-popup-open] { color:var(--foreground); background:var(--hover-wash); }
-.chapter-reader-popup { width:280px; padding:12px; border-radius:8px; border:1px solid var(--border); background:var(--popover); color:var(--popover-foreground); box-shadow:var(--shadow-2); font-family:var(--font-ui); outline:none; }
+.chapter-reader-popup { width:280px; max-width:360px; padding:12px; border-radius:var(--menu-radius); border:1px solid var(--border); background:var(--popover); color:var(--popover-foreground); box-shadow:var(--menu-shadow); font-family:var(--font-ui); outline:none; }
 .chapter-reader-popup .chapter-reader-label { font-size:11.5px; color:var(--muted-foreground); margin:0 0 6px; }
 .chapter-reader-popup .chapter-reader-row { display:flex; gap:6px; margin-bottom:12px; }
 .chapter-reader-popup .chapter-reader-row:last-child { margin-bottom:0; }
@@ -640,12 +630,7 @@ body[data-platform="win32"] .dashboard-shell > nav[aria-label="创作工作区"]
 .reader-font-bar i { display:block; height:100%; width:0; background:var(--primary); border-radius:2px; }
 .reader-font-status [data-part="pct"], .reader-font-prog [data-part="pct"] { min-width:30px; text-align:right; font-variant-numeric:tabular-nums; }
 .reader-font-status button { border:0; background:transparent; color:var(--primary); font:inherit; cursor:pointer; padding:0 2px; }
-.reader-font-list { position:absolute; left:0; right:0; top:34px; z-index:5; max-height:330px; overflow-y:auto; padding:4px; border-radius:8px; border:1px solid var(--border); background:var(--popover); box-shadow:var(--shadow-2); outline:none; }
-.reader-font-group { padding:6px 8px 2px; font-size:11px; color:var(--muted-foreground); font-family:var(--font-ui); }
-.reader-font-option { display:flex; align-items:center; gap:8px; min-height:30px; padding:4px 8px; border-radius:6px; color:var(--foreground); font-size:13.5px; cursor:pointer; user-select:none; }
-.reader-font-option:hover, .reader-font-option.active { background:var(--accent); }
-.reader-font-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.reader-font-check { flex:none; width:14px; color:var(--primary); }
+.reader-font-list { position:absolute; left:0; right:0; top:34px; max-height:min(330px,60vh); }
 .reader-font-check svg, .reader-font-dl svg { width:14px; height:14px; }
 .reader-font-tag, .reader-font-size { flex:none; font:11px var(--font-ui); color:var(--muted-foreground); font-variant-numeric:tabular-nums; }
 .reader-font-tag.ok { color:var(--success, var(--primary)); }

@@ -408,9 +408,9 @@ test("WB-207: 无评论目标的编辑器（Harness、伏笔、叙事规划、�
   })
   const panels: { kind: string; text: string; open?: (ctx: Ctx) => Promise<void>; ready?: string }[] = [
     { kind: "foreshadow", text: "伏笔内容甲乙丙丁" },
-    { kind: "planning", text: "讲述意图甲乙丙丁", ready: "!!document.querySelector('summary[aria-label=\"卡片一更多操作\"]')", open: async ctx => {
-      await ctx.page.locator('summary[aria-label="卡片一更多操作"]').click()
-      await ctx.page.getByRole("button", { name: "编辑", exact: true }).click()
+    { kind: "planning", text: "讲述意图甲乙丙丁", ready: "!!document.querySelector('button[aria-label=\"卡片一更多操作\"]')", open: async ctx => {
+      await ctx.page.locator('button[aria-label="卡片一更多操作"]').click()
+      await ctx.page.getByRole("menuitem", { name: "编辑", exact: true }).click()
     } },
     { kind: "prose", text: "样文正文甲乙丙丁" },
   ]

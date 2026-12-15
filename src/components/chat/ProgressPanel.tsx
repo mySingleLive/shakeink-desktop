@@ -207,7 +207,7 @@ function TaskDot({ status }: { status: TaskStatus }) {
 
 function TaskItemRow({ item }: { item: TaskItem }) {
   return (
-    <div className="flex items-center gap-2 text-[12.5px] leading-[1.5]">
+    <div data-testid="progress-task-item" className="ui-menu-item text-[12.5px] leading-[1.5]">
       <TaskDot status={item.status} />
       <span
         className={cn(
@@ -267,13 +267,14 @@ function FoldedSection({ label, children }: { label: string; children: ReactNode
       </button>
       {open && anchor && (
         <div
+          data-testid="progress-fold-popover"
           onMouseEnter={enter}
           onMouseLeave={leave}
-          className="fixed z-[3000] max-h-[70dvh] w-[min(280px,80vw)] overflow-y-auto rounded-card border border-(--chat-line-strong) bg-chat-overlay surface-plain p-2.5 shadow-2"
-          style={{ top: anchor.top, right: anchor.right }}
+          className="fixed max-h-[70dvh] w-[min(280px,80vw)] overflow-y-auto rounded-[var(--menu-radius)] border border-border bg-popover p-1 shadow-[var(--menu-shadow)]"
+          style={{ top: anchor.top, right: anchor.right, zIndex: 3000 }}
         >
-          <div className="mb-1 text-[11px] text-muted-foreground">{label}</div>
-          <div className="flex flex-col gap-1">{children}</div>
+          <div className="ui-menu-label">{label}</div>
+          <div className="flex flex-col">{children}</div>
         </div>
       )}
     </div>
@@ -318,9 +319,10 @@ export function ProgressPanel({
   const agents = splitAgents(progress.agents)
   return (
     <div
-      className="chat-enter w-[340px] max-w-full rounded-card border border-(--chat-line-strong) bg-chat-overlay surface-plain shadow-2"
+      data-testid="progress-panel"
+      className="chat-enter w-[340px] max-w-full rounded-[var(--menu-radius)] border border-border bg-popover p-1 shadow-[var(--menu-shadow)]"
     >
-      <div className="flex items-center gap-1.5 px-3 py-2 select-none">
+      <div className="flex items-center gap-1.5 px-2 py-2 select-none">
         <span className="text-xs font-medium text-foreground">进程</span>
         {progress.totalCount > 0 && (
           <span
@@ -352,7 +354,7 @@ export function ProgressPanel({
       </div>
       {/* 面板一直被内容撑开、不出滚动条：过长由「已完成/已结束」折叠吸收，不设 max-height */}
       <Collapse open={open}>
-        <div className="flex flex-col gap-1 px-3 pb-2.5">
+        <div className="flex flex-col gap-1 px-2 pb-2.5">
           {progress.lists.map((list) => (
             <TaskListSection key={list.key} list={list} showTitle={multiLists} />
           ))}

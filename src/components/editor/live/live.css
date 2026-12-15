@@ -155,22 +155,20 @@
 .cm-editor.cm-live .cm-md-table-wrap:focus-within .cm-md-table-bar { display: flex; }
 .cm-editor.cm-live .cm-md-table-tools { box-sizing: border-box; height: 34px; display: flex; align-items: center; justify-content: space-between; gap: 2px; padding: 0 4px; }
 .cm-editor.cm-live .cm-md-table-sep { width: 1px; height: 16px; margin: 0 3px; flex: none; background: var(--border); }
-.cm-editor.cm-live .cm-md-table-bar button[data-tool] { display: inline-flex; align-items: center; justify-content: center; height: 26px; min-width: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--foreground); font: inherit; cursor: pointer; }
-.cm-editor.cm-live .cm-md-table-bar button[data-tool].text { padding: 0 8px; color: var(--muted-foreground); }
+.cm-editor.cm-live .cm-md-table-bar button[data-tool]:not(.cm-md-table-mitem) { display: inline-flex; align-items: center; justify-content: center; height: 26px; min-width: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--foreground); font: inherit; cursor: pointer; }
+.cm-editor.cm-live .cm-md-table-bar button[data-tool]:not(.cm-md-table-mitem).text { padding: 0 8px; color: var(--muted-foreground); }
 .cm-editor.cm-live .cm-md-table-bar svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.cm-editor.cm-live .cm-md-table-bar button[data-tool]:hover:not(:disabled) { background: var(--hover-wash); color: var(--foreground); }
-.cm-editor.cm-live .cm-md-table-bar button[data-tool].on, .cm-editor.cm-live .cm-md-range-tools button[aria-pressed="true"] { background: color-mix(in oklab, var(--primary) 14%, transparent); color: var(--primary); }
-.cm-editor.cm-live .cm-md-table-bar button[data-tool]:disabled { opacity: .4; cursor: not-allowed; }
-.cm-editor.cm-live .cm-md-table-bar button[data-tool="delete-table"]:hover { color: var(--primary); }
+.cm-editor.cm-live .cm-md-table-bar button[data-tool]:not(.cm-md-table-mitem):hover:not(:disabled) { background: var(--hover-wash); color: var(--foreground); }
+.cm-editor.cm-live .cm-md-table-bar button[data-tool]:not(.cm-md-table-mitem).on, .cm-editor.cm-live .cm-md-range-tools button[aria-pressed="true"] { background: color-mix(in oklab, var(--primary) 14%, transparent); color: var(--primary); }
+.cm-editor.cm-live .cm-md-table-bar button[data-tool]:not(.cm-md-table-mitem):disabled { opacity: .4; cursor: not-allowed; }
+.cm-editor.cm-live .cm-md-table-bar button[data-tool="delete-table"]:not(.cm-md-table-mitem):hover { color: var(--primary); }
 .cm-editor.cm-live .cm-md-table-more { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 26px; flex: none; border: 0; border-radius: 6px; background: none; color: var(--foreground); cursor: pointer; }
 .cm-editor.cm-live .cm-md-table-more svg { width: 14px; height: 14px; }
 .cm-editor.cm-live .cm-md-table-more:hover { background: var(--hover-wash); }
-.cm-editor.cm-live .cm-md-table-menu { position: absolute; display: none; top: 38px; right: 4px; width: 148px; z-index: 2; padding: 4px; background: var(--popover); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px -8px var(--shadow-color); }
+.cm-editor.cm-live .cm-md-table-menu { position: absolute; display: none; top: 38px; right: 4px; width: 148px; z-index: 2; }
 .cm-editor.cm-live .cm-md-table-menu.open { display: block; }
-.cm-editor.cm-live .cm-md-table-bar .cm-md-table-menu button.cm-md-table-mitem { display: flex; width: 100%; height: auto; min-width: 0; justify-content: flex-start; gap: 8px; padding: 6px 8px; align-items: center; border: 0; border-radius: 6px; background: none; color: var(--foreground); font: inherit; cursor: pointer; }
-.cm-editor.cm-live .cm-md-table-bar .cm-md-table-menu button.cm-md-table-mitem:hover:not(:disabled) { background: var(--hover-wash); }
-.cm-editor.cm-live .cm-md-table-mitem svg { width: 14px; height: 14px; }
-.cm-editor.cm-live .cm-md-table-mitem:disabled { opacity: .4; cursor: not-allowed; }
+.cm-editor.cm-live .cm-md-table-bar .cm-md-table-menu button.cm-md-table-mitem { width: 100%; border: 0; text-align: left; }
+.cm-editor.cm-live .cm-md-table-menu .ui-menu-item svg { width: var(--menu-icon); height: var(--menu-icon); }
 .cm-editor.cm-live .cm-md-table-bar .sai-divider { height: 1px; margin: 0 8px; background: var(--border); flex: none; }
 /* v10: rectangular cell range; the anchor cell keeps an invisible text selection (v12). */
 .cm-editor.cm-live .cm-md-table.ranging { caret-color: transparent; }
@@ -212,7 +210,7 @@
 .selection-ai-card > .selection-ai-toolbar { box-sizing: border-box; justify-content: space-between; animation: none; }
 .selection-ai-fmt { position: relative; box-sizing: border-box; height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 4px; white-space: nowrap; }
 .selection-ai-fmt .selection-ai-tbtn { flex: none; }
-.selection-ai-fmt svg, .selection-ai-mitem svg, .selection-ai-linkbox svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.selection-ai-fmt svg, .selection-ai-linkbox svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .selection-ai-fmt .selection-ai-tbtn svg { width: 15px; height: 15px; }
 .selection-ai-fmt .selection-ai-hbtn { width: 36px; gap: 1px; }
 /* The heading tool's static chevron. Not .selection-ai-caret: that class is the processing panel's blinking stream
@@ -222,15 +220,6 @@
 .ink .selection-ai-fmt .selection-ai-tbtn[aria-pressed="true"] { background: color-mix(in oklab, var(--primary) 20%, transparent); }
 .selection-ai-divider { height: 1px; margin: 0 8px; background: var(--border); flex: none; }
 .selection-ai-toolbar.fill .selection-ai-ask { flex: 1 0 148px; }
-.selection-ai-menu { position: absolute; z-index: 2; top: calc(100% + 4px); left: 4px; padding: 4px; background: var(--popover); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px -8px var(--shadow-color); }
-.selection-ai-menu.selection-ai-hmenu { width: 132px; }
-.selection-ai-mitem { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: var(--foreground); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-.selection-ai-mitem svg { width: 14px; height: 14px; flex: none; }
-.selection-ai-mitem:hover { background: var(--hover-wash); }
-.selection-ai-mitem.on { color: var(--primary); background: color-mix(in oklab, var(--primary) 13%, transparent); }
-.selection-ai-mitem.h1 span { font-size: 16px; font-weight: 600; }
-.selection-ai-mitem.h2 span { font-size: 14.5px; font-weight: 600; }
-.selection-ai-mitem.h3 span { font-size: 13.5px; font-weight: 600; }
 .selection-ai-linkbox { box-sizing: border-box; height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 10px; animation: selection-ai-pop .12s ease-out; }
 .selection-ai-linkbox > svg { width: 14px; height: 14px; flex: none; color: var(--muted-foreground); }
 .selection-ai-linkbox input { flex: 1; min-width: 0; height: 26px; border: 0; outline: none; background: transparent; color: var(--foreground); font: 12.5px var(--font-ui, system-ui); }

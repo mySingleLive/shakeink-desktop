@@ -2,9 +2,10 @@
 
 import {useEffect,useRef,useState} from "react"
 import {Button} from "@/components/ui/button"
+import {MenuItem,MenuSeparator,MenuSurface} from "@/components/ui/menu-surface"
 import {Menu} from "lucide-react"
 import {DesktopPromptHost,type PromptHostBridge} from "./DesktopPromptHost"
-import type {RootRelocationBridge,RootRelocationCommand,RootRelocationNotice,RootRelocationPhase,RootRelocationState} from "@desktop/shared/root-relocation"
+import {ROOT_RELOCATION_MENUS,type RootRelocationBridge,type RootRelocationCommand,type RootRelocationMenuAction,type RootRelocationNotice,type RootRelocationPhase,type RootRelocationState} from "@desktop/shared/root-relocation"
 
 const labels:Record<RootRelocationPhase,string>={checking:"正在检查数据目录…",unavailable:"原数据目录无法访问",picking:"正在选择目录…",confirming:"等待确认原数据目录…",writing:"正在保存目录记录…",cancelled:"定位已取消",complete:"已定位原数据目录",blocked:"需要检查数据目录","reset-confirm":"确认重置配置数据",resetting:"正在重置数据目录…","reset-failed":"重置未完成"}
 const notices:Record<Exclude<RootRelocationNotice,null>,string>={
@@ -45,6 +46,7 @@ export function RootRelocationScreen(){
  const [promptBridge]=useState(()=>relocationPromptBridge(typeof window==="undefined"?undefined:window.desktopRootRelocation))
  const [state,setState]=useState<RootRelocationState|null>(null),[error,setError]=useState<string|null>(null)
  const [pending,setPending]=useState<RootRelocationCommand[]>([]),[available,setAvailable]=useState(false)
+ const [menuOpen,setMenuOpen]=useState(false),menuButton=useRef<HTMLButtonElement>(null)
  const connection=useRef<Connection|null>(null)
  // The confirm view arrives with notice null; the pre-reset notice is retained
  // so in-flight migration/restore history keeps its extra warning line.
@@ -81,11 +83,17 @@ export function RootRelocationScreen(){
   try{await current.bridge.command(action)}catch{if(current.alive&&connection.current===current)setError("操作未完成，请重试。")}
   finally{if(current.alive&&connection.current===current){current.pending.delete(action);setPending([...current.pending])}}
  }
+ const menuAction=(action:RootRelocationMenuAction)=>{
+  const current=connection.current
+  if(!current?.alive)return
+  void current.bridge.menuAction(action).catch(()=>{if(current.alive&&connection.current===current)setError("操作未完成，请重试。")})
+ }
  const exiting=pending.includes("quit")||pending.includes("restart"),cancelling=pending.includes("cancel")
+ useEffect(()=>{if(state?.platform!=="win32"||!available||exiting)setMenuOpen(false)},[state?.platform,available,exiting])
  const recovery=state?recoveryView(state):false
  return <><DesktopPromptHost bridge={promptBridge} themeClass={state?.theme??"paper"}/><main className={`${state?.theme??"paper"} flex h-dvh min-h-0 flex-col overflow-auto bg-background font-sans text-foreground`}>
   <div className="desktop-drag flex h-11 w-full shrink-0 items-center justify-end pr-[144px]">
-   {state?.platform==="win32"&&available&&<Button data-relocation-command="menu" aria-label="应用菜单" size="icon" variant="ghost" disabled={pending.includes("menu")||exiting} onClick={()=>{void command("menu")}}><Menu className="size-4"/></Button>}
+   {state?.platform==="win32"&&available&&<Button ref={menuButton} data-relocation-command="menu" data-desktop-menu-button aria-label="应用菜单" aria-haspopup="menu" aria-expanded={menuOpen} size="icon" variant="ghost" disabled={exiting} onClick={()=>setMenuOpen(open=>!open)}><Menu className="size-4"/></Button>}
   </div>
   <div className="flex flex-1 items-center justify-center px-5 pb-8 pt-3">
    <section aria-labelledby="root-relocation-title" className="w-full min-w-0 max-w-xl rounded-xl border border-border bg-card p-6 sm:p-8">
@@ -129,5 +137,9 @@ export function RootRelocationScreen(){
     </div>}
    </section>
   </div>
- </main></>
-}
+ </main>
+ {state?.platform==="win32"&&available&&<MenuSurface open={menuOpen} onOpenChange={setMenuOpen} anchor={menuButton.current} side="bottom" align="end" aria-label="应用菜单" data-open="true" data-relocation-menu="true">
+  {ROOT_RELOCATION_MENUS.map(group=><MenuItem key={group.label} data-relocation-menu-group={group.label} sub={group.items.map((item,index)=>item.separator?<MenuSeparator key={`separator-${index}`}/>:<MenuItem key={item.key??item.label} data-relocation-menu-action={item.action} disabled={item.disabled||!item.action} onSelect={()=>{if(item.action){setMenuOpen(false);menuAction(item.action)}}}>{item.label}</MenuItem>)}>{group.label}</MenuItem>)}
+ </MenuSurface>}
+ </>}
+

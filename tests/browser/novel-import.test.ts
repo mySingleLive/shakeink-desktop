@@ -4,12 +4,13 @@ import { readFile } from 'node:fs/promises'
 import { build } from 'esbuild'
 import { chromium, type Browser, type Page } from 'playwright-core'
 import { verifyImportPopupPosition } from '../helpers/novel-import-css-check.mjs'
+import { chooseSelectField } from '../helpers/select-field'
 
 let browser:Browser,bundle:string,css:string
 test.before(async()=>{
  const result=await build({entryPoints:['tests/helpers/novel-import-ui-fixture.tsx'],bundle:true,platform:'browser',format:'iife',write:false,tsconfig:'tsconfig.json',loader:{'.css':'empty'},logLevel:'silent'})
  bundle=result.outputFiles[0].text
- css=await readFile('design/assets/web-tokens.css','utf8')+'\n.desktop-dialog-surface{translate:-50% -50%}\n'+await readFile('src/components/desktop/novel-import.css','utf8')
+ css=await readFile('design/assets/web-tokens.css','utf8')+'\n:root{--z-menu:3100}\n.desktop-dialog-surface{translate:-50% -50%}\n'+await readFile('src/components/desktop/novel-import.css','utf8')
  browser=await chromium.launch({headless:true,executablePath:process.env.SHAKEINK_TEST_CHROMIUM??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'})
 })
 test.after(async()=>{await browser?.close()})
@@ -27,8 +28,8 @@ test('NI-U01: source inclusion, real file icons, order, complete paged text and 
  await dialog.getByRole('checkbox',{name:'纳入 正文.txt',exact:true}).check()
  await dialog.getByRole('button',{name:'上移 角色.md',exact:true}).click();assert.equal((await calls(page)).at(-1).type,'move')
  await dialog.getByRole('button',{name:'核对 正文.txt',exact:true}).click();await dialog.getByText('林舟十七岁，来到渡口。',{exact:false}).waitFor()
- await dialog.getByLabel('片段类别',{exact:true}).selectOption('character');await dialog.getByRole('button',{name:'确认片段分类',exact:true}).click();assert.equal((await calls(page)).filter((c:any)=>c.type==='set-range').at(-1).kind,'character')
- await dialog.getByLabel('文本编码',{exact:true}).selectOption('gb18030');await dialog.getByRole('button',{name:'应用编码',exact:true}).click();assert.equal((await calls(page)).filter((c:any)=>c.type==='set-encoding').at(-1).encoding,'gb18030')
+ await chooseSelectField(page, dialog.getByLabel('片段类别',{exact:true}), '角色');await dialog.getByRole('button',{name:'确认片段分类',exact:true}).click();assert.equal((await calls(page)).filter((c:any)=>c.type==='set-range').at(-1).kind,'character')
+ await chooseSelectField(page, dialog.getByLabel('文本编码',{exact:true}), 'GB18030');await dialog.getByRole('button',{name:'应用编码',exact:true}).click();assert.equal((await calls(page)).filter((c:any)=>c.type==='set-encoding').at(-1).encoding,'gb18030')
  await dialog.getByRole('button',{name:'返回来源',exact:true}).click();await dialog.getByRole('button',{name:'核对卷章',exact:true}).click()
  await dialog.getByRole('button',{name:'确认卷章边界',exact:true}).click();assert.equal((await calls(page)).at(-1).type,'set-chapters')
 }))

@@ -37,9 +37,6 @@ const bridge: DesktopBridge = {
   readClipboardText: () => ipcRenderer.invoke("desktop:clipboard-read"),
   writeClipboardText: text => ipcRenderer.invoke("desktop:clipboard-write", text),
   writeClipboardContent: content => ipcRenderer.invoke("desktop:clipboard-write-content", content),
-  showInputContextMenu: state => ipcRenderer.invoke("desktop:input-context-menu", state),
-  showTextContextMenu: request => ipcRenderer.invoke('desktop:text-context-menu',request),
-  cancelTextContextMenu: requestId => ipcRenderer.invoke('desktop:text-context-menu-cancel',requestId),
   readerFonts: {
     list: () => ipcRenderer.invoke("desktop:reader-font-list"),
     install: id => ipcRenderer.invoke("desktop:reader-font-install", id),

@@ -109,7 +109,7 @@ async function scenario(mode: "world" | "narrative", run: (page: Page) => Promis
     await page.evaluate(options => (window as any).mountPlanning(options.mode, options.fixture), { mode, fixture: FIXTURE })
     // docs/581 §7 (redesign run): expand the world card under test before waiting for its menu.
     if (mode === "world") await expandWorldCard(page, "东溪看水与抬高的桥址")
-    await page.locator(`summary[aria-label="${mode === "world" ? "东溪看水与抬高的桥址" : "序列一·穷县"}更多操作"]`).waitFor()
+    await page.locator(`button[aria-label="${mode === "world" ? "东溪看水与抬高的桥址" : "序列一·穷县"}更多操作"]`).waitFor()
     await run(page)
     assert.deepEqual(errors, [], "planning card menu fixture must run without page errors")
   } finally {
@@ -118,46 +118,50 @@ async function scenario(mode: "world" | "narrative", run: (page: Page) => Promis
   }
 }
 
-/** docs/581 §7 (H1, I3): in the redesign, world cards start collapsed and their menu is outside the DOM until expanded. */
+/** docs/584 R2: a timeline title click selects the card; expansion uses its expand button. The event table toggles on title click. */
 async function expandWorldCard(page: Page, title: string) {
   const card = page.locator(`article[aria-label="${title}"]`).first()
-  if ((await card.getAttribute("aria-expanded")) === "false") await card.locator("h3").click()
+  if ((await card.getAttribute("aria-expanded")) !== "false") return
+  const expand = card.locator("[data-card-expand]")
+  if (await expand.count()) await expand.click()
+  else await card.locator("[data-card-title]").click()
   await expect(card).toHaveAttribute("aria-expanded", "true")
 }
 function cardMenu(page: Page, title: string) {
-  const summary = page.locator(`summary[aria-label="${title}更多操作"]`)
-  const details = summary.locator("xpath=..")
-  const menu = details.locator("div").first()
-  return { summary, details, menu }
+  const trigger = page.locator(`button[aria-label="${title}更多操作"]`)
+  // MenuSurface portals to the body: the menu is not inside the card or its trigger.
+  const menu = page.locator(`[data-menu-surface="true"][aria-label="${title}操作"]`)
+  return { trigger, menu }
 }
 
-async function expectMenuOpen(details: ReturnType<typeof cardMenu>["details"], menu: ReturnType<typeof cardMenu>["menu"]) {
-  await expect(details).toHaveJSProperty("open", true)
+async function expectMenuOpen(trigger: ReturnType<typeof cardMenu>["trigger"], menu: ReturnType<typeof cardMenu>["menu"]) {
+  await expect(trigger).toHaveAttribute("aria-expanded", "true")
   await expect(menu).toBeVisible()
 }
-async function expectMenuClosed(details: ReturnType<typeof cardMenu>["details"], menu: ReturnType<typeof cardMenu>["menu"]) {
-  await expect(details).toHaveJSProperty("open", false)
-  await expect(menu).not.toBeVisible()
+async function expectMenuClosed(trigger: ReturnType<typeof cardMenu>["trigger"], menu: ReturnType<typeof cardMenu>["menu"]) {
+  await expect(trigger).toHaveAttribute("aria-expanded", "false")
+  await expect(menu).toHaveCount(0)
 }
 
 test("CM-01 叙事线卡片菜单：点击菜单外区域关闭", () => scenario("narrative", async page => {
-  const { summary, details, menu } = cardMenu(page, "序列一·穷县")
-  await summary.click()
-  await expectMenuOpen(details, menu)
+  const { trigger, menu } = cardMenu(page, "序列一·穷县")
+  await trigger.click()
+  await expectMenuOpen(trigger, menu)
   await page.getByRole("heading", { name: "叙事线", exact: true }).click()
-  await expectMenuClosed(details, menu)
+  await expectMenuClosed(trigger, menu)
 }))
 
-test("CM-02 世界线时间线事件菜单：点击菜单外区域关闭，z-index 联动回落", () => scenario("world", async page => {
+test("CM-02 世界线时间线事件菜单：点击菜单外区域关闭，菜单层用统一 z-index", () => scenario("world", async page => {
   const holder = page.locator('[data-event="ev-a"]')
   const baseline = await holder.evaluate(el => getComputedStyle(el).zIndex)
-  const { summary, details, menu } = cardMenu(page, "东溪看水与抬高的桥址")
-  await summary.click()
-  await expectMenuOpen(details, menu)
-  assert.equal(await holder.evaluate(el => getComputedStyle(el).zIndex), "9", "打开菜单的卡片经 .eventCard:has(details[open]) 抬升")
+  const { trigger, menu } = cardMenu(page, "东溪看水与抬高的桥址")
+  await trigger.click()
+  await expectMenuOpen(trigger, menu)
+  assert.equal(await menu.evaluate(el => getComputedStyle(el).zIndex), "3100", "菜单层使用统一 --z-menu")
+  assert.equal(await holder.evaluate(el => getComputedStyle(el).zIndex), baseline, "菜单 portal 到 body，不抬升卡片 z-index")
   await page.getByRole("heading", { name: "世界线", exact: true }).click()
-  await expectMenuClosed(details, menu)
-  assert.equal(await holder.evaluate(el => getComputedStyle(el).zIndex), baseline, "关闭后 z-index 回落到布局基线")
+  await expectMenuClosed(trigger, menu)
+  assert.equal(await holder.evaluate(el => getComputedStyle(el).zIndex), baseline)
 }))
 
 test("CM-03 世界线事件表事件菜单：点击菜单外区域关闭", () => scenario("world", async page => {
@@ -165,47 +169,47 @@ test("CM-03 世界线事件表事件菜单：点击菜单外区域关闭", () =>
   await page.getByRole("tab", { name: "事件表" }).click()
   await expect(page.getByRole("tab", { name: "事件表" })).toHaveAttribute("aria-selected", "true")
   await expandWorldCard(page, "东宫失言案")
-  const { summary, details, menu } = cardMenu(page, "东宫失言案")
-  await summary.click()
-  await expectMenuOpen(details, menu)
+  const { trigger, menu } = cardMenu(page, "东宫失言案")
+  await trigger.click()
+  await expectMenuOpen(trigger, menu)
   await page.getByRole("heading", { name: "世界线", exact: true }).click()
-  await expectMenuClosed(details, menu)
+  await expectMenuClosed(trigger, menu)
 }))
 
 test("CM-04 打开另一卡片菜单时互斥关闭", () => scenario("narrative", async page => {
   const first = cardMenu(page, "序列一·穷县"), second = cardMenu(page, "渡口的水")
-  await first.summary.click()
-  await expectMenuOpen(first.details, first.menu)
-  await second.summary.click()
-  await expectMenuClosed(first.details, first.menu)
-  await expectMenuOpen(second.details, second.menu)
+  await first.trigger.click()
+  await expectMenuOpen(first.trigger, first.menu)
+  await second.trigger.click()
+  await expectMenuClosed(first.trigger, first.menu)
+  await expectMenuOpen(second.trigger, second.menu)
 }))
 
 test("CM-05 菜单项「引用到对话」执行后菜单关闭且业务回调先执行", () => scenario("narrative", async page => {
-  const { summary, details, menu } = cardMenu(page, "序列一·穷县")
-  await summary.click()
-  await expectMenuOpen(details, menu)
-  await menu.getByRole("button", { name: "引用到对话", exact: true }).click()
-  await expectMenuClosed(details, menu)
+  const { trigger, menu } = cardMenu(page, "序列一·穷县")
+  await trigger.click()
+  await expectMenuOpen(trigger, menu)
+  await menu.getByRole("menuitem", { name: "引用到对话", exact: true }).click()
+  await expectMenuClosed(trigger, menu)
   assert.ok((await page.evaluate(() => (window as any).chatDraft())).includes(`【叙事卡片：序列一·穷县；ID=card-a；作品=${NOVEL}】`), "菜单项 onClick 先于关闭执行")
 }))
 
-test("CM-06 Escape 关闭菜单并归还焦点给 summary", () => scenario("world", async page => {
-  const { summary, details, menu } = cardMenu(page, "东溪看水与抬高的桥址")
-  await summary.click()
-  await expectMenuOpen(details, menu)
-  await menu.getByRole("button", { name: "引用到对话", exact: true }).focus()
+test("CM-06 Escape 关闭菜单并归还焦点给触发按钮", () => scenario("world", async page => {
+  const { trigger, menu } = cardMenu(page, "东溪看水与抬高的桥址")
+  await trigger.click()
+  await expectMenuOpen(trigger, menu)
+  await menu.getByRole("menuitem", { name: "引用到对话", exact: true }).focus()
   await page.keyboard.press("Escape")
-  await expectMenuClosed(details, menu)
+  await expectMenuClosed(trigger, menu)
   await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("东溪看水与抬高的桥址更多操作")
 }))
 
-test("CM-07 summary 二次点击原生开合保持", () => scenario("narrative", async page => {
-  const { summary, details, menu } = cardMenu(page, "序列一·穷县")
-  await summary.click()
-  await expectMenuOpen(details, menu)
-  await summary.click()
-  await expectMenuClosed(details, menu)
+test("CM-07 触发按钮二次点击开合保持", () => scenario("narrative", async page => {
+  const { trigger, menu } = cardMenu(page, "序列一·穷县")
+  await trigger.click()
+  await expectMenuOpen(trigger, menu)
+  await trigger.click()
+  await expectMenuClosed(trigger, menu)
 }))
 
 test("CM-08 卡片内披露区（含嵌套）不受外部点击影响", () => scenario("narrative", async page => {
@@ -222,23 +226,23 @@ test("CM-08 卡片内披露区（含嵌套）不受外部点击影响", () => sc
 }))
 
 test("CM-09 菜单层内非按钮空白点击不关闭", () => scenario("narrative", async page => {
-  const { summary, details, menu } = cardMenu(page, "渡口的水")
-  await summary.click()
-  await expectMenuOpen(details, menu)
+  const { trigger, menu } = cardMenu(page, "渡口的水")
+  await trigger.click()
+  await expectMenuOpen(trigger, menu)
   const box = await menu.boundingBox()
   assert.ok(box, "菜单层有布局框")
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 3)
-  await expectMenuOpen(details, menu)
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 1)
+  await expectMenuOpen(trigger, menu)
 }))
 
 test("CM-10 菜单项「详情」打开对话框时菜单关闭且焦点入对话框", () => scenario("world", async page => {
   await page.getByRole("tab", { name: "事件表" }).click() // docs/581 §7
   await expandWorldCard(page, "东宫失言案")
-  const { summary, details, menu } = cardMenu(page, "东宫失言案")
-  await summary.click()
-  await expectMenuOpen(details, menu)
-  await menu.getByRole("button", { name: "详情", exact: true }).click()
-  await expectMenuClosed(details, menu)
+  const { trigger, menu } = cardMenu(page, "东宫失言案")
+  await trigger.click()
+  await expectMenuOpen(trigger, menu)
+  await menu.getByRole("menuitem", { name: "详情", exact: true }).click()
+  await expectMenuClosed(trigger, menu)
   await expect(page.getByRole("dialog")).toBeVisible()
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true)
 }))

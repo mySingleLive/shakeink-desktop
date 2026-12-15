@@ -7,6 +7,7 @@ import ts from "typescript"
 import postcss from "postcss"
 import tailwindcss from "@tailwindcss/postcss"
 import { chromium, type Browser, type Page } from "playwright-core"
+import { desktopMenu } from "../../desktop/shared/command-registry"
 
 // Real header JSX, controls, ContentTabs and Group/Shell. Only unrelated
 // business bodies, AI/recovery effects and command registration are omitted.
@@ -61,6 +62,18 @@ window.mountCaption=({platform,zoom,font,count,shell})=>{
   api.onResolve({ filter: /^(caption-chat|\.\/(ChatPanel|SidebarTree)|@\/lib\/desktop\/use-command-target|@\/components\/content\/(registry|StagedSaveSurface|StoryWorkflowPanel))$/ }, args => ({ path: args.path, namespace: "caption-fixture" }))
   api.onLoad({ filter: /.*/, namespace: "caption-fixture" }, args => ({ loader: "tsx", resolveDir: process.cwd(), contents: args.path === "caption-chat" || args.path === "./ChatPanel" ? chat : args.path === "./SidebarTree" ? sidebar : args.path.endsWith("use-command-target") ? "export function useDesktopCommands(){}" : `import React from 'react';export const renderTabContent=tab=><p data-panel-body>{tab.title}</p>;export const StagedSaveSurface=({children})=>children;export const StagedInterceptionBootstrap=()=>null;export const StorySources=()=>null;export const StoryActivityBanner=()=>null;export const StoryLivePreview=()=>null;` }))
 } }] }).then(r => r.outputFiles![0].text)
+const controllerBundle = build({ stdin: { loader: "tsx", resolveDir: process.cwd(), contents: `
+import React from 'react';import {createRoot} from 'react-dom/client';import {flushSync} from 'react-dom';
+import {useDesktopStore} from './src/stores/desktop';
+import {WindowsMenuControl} from './src/components/desktop/WindowControls';
+import {DesktopCommandController} from './src/components/desktop/DesktopCommandController';
+(window as any).mountController=(platform,shortcuts={})=>{
+ const calls: string[]=[];(window as any).desktop={command:(id:string)=>{calls.push(id);return Promise.resolve()},readClipboardText:async()=>'',writeClipboardText:async()=>true};
+ useDesktopStore.setState({bootstrap:{platform,settings:{appearance:{zoom:1},shortcuts:{darwin:shortcuts,win32:shortcuts}}} as any});
+ const input=document.createElement('textarea');input.id='menu-target';input.value='abcdef';document.body.appendChild(input);
+ const root=createRoot(document.getElementById('app')!);flushSync(()=>root.render(<><WindowsMenuControl/><DesktopCommandController/></>));
+ input.focus();(window as any).controllerFixture={calls,input};
+};` }, bundle: true, platform: "browser", format: "iife", write: false, tsconfig: "tsconfig.json" }).then(r => r.outputFiles![0].text)
 let browser: Browser
 test.before(async () => { browser = await chromium.launch({ headless: true, ...(process.env.SHAKEINK_TEST_CHROMIUM ? { executablePath: process.env.SHAKEINK_TEST_CHROMIUM } : {}) }) })
 test.after(async () => { await browser?.close() })
@@ -73,6 +86,18 @@ async function scenario(platform: "win32" | "darwin" | null, zoom: number, font:
     await page.evaluate(args => (window as any).mountCaption(args), { platform, zoom, font, count, shell })
     await page.evaluate(() => new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))))
     assert.deepEqual(errors, [], "Real caption fixture renders without page errors")
+    await run(page); assert.deepEqual(errors, [])
+  } finally { await page.close() }
+}
+async function controllerScenario(platform: "win32" | "darwin", run: (page: Page) => Promise<void>) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 800 } }), errors: string[] = []
+  page.on("pageerror", e => errors.push(e.message))
+  try {
+    await page.route("**/*", r => r.abort()); await page.setContent('<div id="app"></div>')
+    await page.addStyleTag({ content: await stylesheet }); await page.addScriptTag({ content: await controllerBundle })
+    await page.evaluate(platform => (window as any).mountController(platform), platform)
+    await page.evaluate(() => new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))))
+    assert.deepEqual(errors, [], "Real command controller fixture renders without page errors")
     await run(page); assert.deepEqual(errors, [])
   } finally { await page.close() }
 }
@@ -119,17 +144,98 @@ test("ALIGN-02 original narrow Shell switches workspaces without pushing the vis
   })
 })
 test("ALIGN-03 aligned controls retain navigation, menu, fullscreen, panel hide and Tab close handlers", () => scenario("win32", 1.5, 24, 1, false, 1440, async page => {
-  for (const label of ["后退", "前进", "展开或收起左侧导航栏", "显示左侧导航栏", "显示内容面板", "进入全屏", "显示 / 隐藏内容面板", "应用程序菜单"])
+  for (const label of ["后退", "前进", "展开或收起左侧导航栏", "显示左侧导航栏", "显示内容面板", "进入全屏", "显示 / 隐藏内容面板"])
     await page.getByRole("button", { name: label, exact: true }).click()
-  await page.getByRole("button", { name: "应用程序菜单", exact: true }).press("Enter")
-  await page.getByRole("button", { name: "应用程序菜单", exact: true }).press("Space")
-  assert.deepEqual(await page.evaluate(() => (window as any).captionFixture.calls), [-1, 1, "sidebar", "restore-sidebar", "restore-content", "fullscreen", "hide-content", "app.menu", "app.menu", "app.menu"])
+  const menuButton = page.getByRole("button", { name: "应用程序菜单", exact: true })
+  await menuButton.click()
+  assert.equal(await page.getByRole("menu", { name: "应用程序菜单" }).count(), 1)
+  assert.equal(await menuButton.getAttribute("data-desktop-menu-button"), "true")
+  // Enter/Space on the focused trigger toggle the self-drawn menu; no app.menu bridge call.
+  await menuButton.press("Enter")
+  assert.equal(await page.locator('[data-menu-surface="true"]').count(), 0)
+  await menuButton.press("Space")
+  assert.equal(await page.locator('[data-menu-surface="true"]').count(), 1)
+  assert.deepEqual(await page.evaluate(() => (window as any).captionFixture.calls), [-1, 1, "sidebar", "restore-sidebar", "restore-content", "fullscreen", "hide-content"])
+  await page.keyboard.press("Escape")
+  assert.equal(await page.locator('[data-menu-surface="true"]').count(), 0)
   await page.getByRole("button", { name: "关闭 隔离面板 0", exact: true }).click()
   assert.equal(await page.getByRole("tab").count(), 0)
   await aligned(page, 1.5, controls)
   const regions = await page.locator("button").evaluateAll(els => els.map(el => getComputedStyle(el).getPropertyValue("-webkit-app-region")))
   assert(regions.every(r => r === "no-drag"))
 }))
+test("ALIGN-05 Windows app menu is self-drawn from desktopMenu, matches menuTemplate fields and dispatches renderer commands", () => scenario("win32", 1, 14, 0, false, 1440, async page => {
+  const expected = desktopMenu("win32", {})
+  await page.evaluate(() => { (window as any).__dispatched = []; window.addEventListener("desktop:command", event => (window as any).__dispatched.push((event as CustomEvent).detail)) })
+  assert.equal(await page.locator("[data-desktop-menu-button]").count(), 1)
+  const button = page.getByRole("button", { name: "应用程序菜单", exact: true })
+  await button.click()
+  assert.deepEqual(await page.evaluate(() => (window as any).captionFixture.calls), [])
+  const menu = page.getByRole("menu", { name: "应用程序菜单" })
+  await menu.waitFor()
+  assert.equal(await menu.getAttribute("role"), "menu")
+  assert.deepEqual(await menu.getByRole("menuitem").allTextContents(), expected.map(group => group.label))
+  for (const group of expected) {
+    await menu.getByRole("menuitem", { name: group.label, exact: true }).hover()
+    await page.waitForTimeout(170)
+    const submenu = page.locator('[data-menu-surface="true"][data-submenu="true"]')
+    assert.equal(await submenu.count(), 1)
+    await submenu.waitFor()
+    const rows = await submenu.locator('[role="menuitem"]').evaluateAll(els => els.map(el => ({
+      label: el.querySelector(".ui-menu-text")?.textContent ?? "",
+      shortcut: el.querySelector(".ui-menu-shortcut")?.textContent ?? "",
+      disabled: el.hasAttribute("data-disabled"),
+    })))
+    assert.deepEqual(rows, group.items.map(item => ({ label: item.label, shortcut: item.binding ?? "", disabled: !item.enabled })), `Tree mismatch for ${group.id}`)
+  }
+  await menu.locator('[role="menuitem"][data-menu-group="file"]').hover()
+  await page.locator('[role="menuitem"][data-command-id="file.templates"]').click()
+  assert.deepEqual(await page.evaluate(() => (window as any).__dispatched), ["file.templates"])
+  assert.deepEqual(await page.evaluate(() => (window as any).captionFixture.calls), [])
+  await button.click()
+  await menu.locator('[role="menuitem"][data-menu-group="edit"]').hover()
+  await page.locator('[role="menuitem"][data-command-id="text.undo"]').click()
+  assert.deepEqual(await page.evaluate(() => (window as any).__dispatched), ["file.templates", "text.undo"])
+  assert.deepEqual(await page.evaluate(() => (window as any).captionFixture.calls), [])
+  await button.click()
+  await menu.locator('[role="menuitem"][data-menu-group="window"]').hover()
+  await page.locator('[role="menuitem"][data-command-id="window.minimize"]').click()
+  assert.deepEqual(await page.evaluate(() => (window as any).__dispatched), ["file.templates", "text.undo", "window.minimize"])
+}))
+test("ALIGN-06 Windows menu commands open host groups and menu items route text.* in renderer / native commands through the bridge", async () => {
+  await controllerScenario("win32", async page => {
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("desktop:command", { detail: "menu.file" })))
+    const menu = page.getByRole("menu", { name: "应用程序菜单" }); await menu.waitFor()
+    assert.equal(await menu.getAttribute("data-app-menu-group"), "file")
+    assert.deepEqual(await menu.locator('[role="menuitem"]').evaluateAll(els => els.map(el => el.getAttribute("data-command-id"))), desktopMenu("win32", {}).find(group => group.id === "file")!.items.map(item => item.id))
+    await page.locator('[role="menuitem"][data-command-id="file.templates"]').click()
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 30)))
+    assert.deepEqual(await page.evaluate(() => (window as any).controllerFixture.calls), ["file.templates"])
+    // Alt+E opens the edit group; text.selectAll executes in the input, not via window.desktop.command.
+    await page.evaluate(() => { const input = (window as any).controllerFixture.input; input.focus(); input.setSelectionRange(0, 0); window.dispatchEvent(new KeyboardEvent("keydown", { key: "e", code: "KeyE", altKey: true, bubbles: true, cancelable: true })) })
+    const editMenu = page.getByRole("menu", { name: "应用程序菜单" }); await editMenu.waitFor()
+    assert.equal(await editMenu.getAttribute("data-app-menu-group"), "edit")
+    await page.locator('[role="menuitem"][data-command-id="text.selectAll"]').click()
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 30)))
+    assert.deepEqual(await page.evaluate(() => { const fixture = (window as any).controllerFixture; return { sel: [fixture.input.selectionStart, fixture.input.selectionEnd], calls: fixture.calls } }), { sel: [0, 6], calls: ["file.templates"] })
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("desktop:command", { detail: "menu.window" })))
+    await page.locator('[role="menuitem"][data-command-id="window.minimize"]').click()
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 30)))
+    assert.deepEqual(await page.evaluate(() => (window as any).controllerFixture.calls), ["file.templates", "window.minimize"])
+    await page.mouse.move(1300, 700)
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("desktop:command", { detail: "app.menu" })))
+    const rootMenu = page.getByRole("menu", { name: "应用程序菜单" }); await rootMenu.waitFor()
+    assert.equal(await rootMenu.getAttribute("data-app-menu-group"), "all")
+    await page.keyboard.press("Escape")
+    assert.equal(await page.locator('[data-menu-surface="true"]').count(), 0)
+  })
+  await controllerScenario("darwin", async page => {
+    await page.evaluate(() => { window.dispatchEvent(new CustomEvent("desktop:command", { detail: "menu.file" })); window.dispatchEvent(new CustomEvent("desktop:command", { detail: "app.menu" })) })
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 30)))
+    assert.equal(await page.locator('[data-menu-surface="true"]').count(), 0)
+    assert.deepEqual(await page.evaluate(() => (window as any).controllerFixture.calls), [])
+  })
+})
 for (const platform of [null, "darwin"] as const) test(`ALIGN-04 ${platform ?? "Web"} retains original 44 CSS px rows`, () => scenario(platform, 1, 14, 0, false, 1440, async page => {
   const heights = await page.locator(".desktop-sidebar-controls,#chat-header,.content-tabs > .desktop-drag").evaluateAll(els => els.map(el => el.getBoundingClientRect().height))
   assert.deepEqual(heights, [44, 44, 44]); assert.equal(await page.locator("[data-desktop-menu-button]").count(), 0)

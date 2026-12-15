@@ -1,6 +1,7 @@
 "use client";
-import { createContext, memo, useContext, useLayoutEffect, useRef, type ReactNode } from "react";
-import { ChevronDown, MoreHorizontal } from "lucide-react";
+import { createContext, memo, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, Copy, GitBranch, Info, LocateFixed, MessageSquare, MoreHorizontal, Pencil, Plus, Quote, Trash2 } from "lucide-react";
+import { MenuItem, MenuSeparator, MenuSurface } from "@/components/ui/menu-surface";
 import { EventCardEditor, EditorTitle, type EventEditorValue } from "./EventCardEditor";
 import { characterHover } from "./CharacterHover";
 import { MarkdownPreview } from "@/components/editor/MarkdownPreview";
@@ -135,8 +136,21 @@ export interface EventCardProps {
   onFold?(id: string): void;
 }
 
-/** One event card, collapsed (34px pill) or expanded (577 §2). The 「…」 menu keeps the `details[data-card-menu]`
- * structure so the existing CM tests and outside-click/Escape handling keep working (581 §7). */
+/** Clicking an open menu's own trigger must toggle it closed: keep MenuSurface's document pointerdown close source
+ * from running first, so the trigger click reaches the toggle. */
+export function useMenuTriggerPointerGuard(open: boolean, trigger: React.RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    if (!open) return;
+    const listener = (event: PointerEvent) => {
+      const el = trigger.current;
+      if (el && event.target instanceof Node && el.contains(event.target)) event.stopImmediatePropagation();
+    };
+    document.addEventListener("pointerdown", listener, true);
+    return () => document.removeEventListener("pointerdown", listener, true);
+  }, [open, trigger]);
+}
+
+/** One event card, collapsed (34px pill) or expanded (577 §2); the 「…」 menu is the unified MenuSurface. */
 export const EventCard = memo(function EventCard(p: EventCardProps) {
   renderProbe("EventCard");
   return p.editing ? <EditingEventCard {...p} /> : <CardView {...p} editor={null} />;
@@ -154,6 +168,14 @@ function CardView(p: EventCardProps & { editor: EventEditorValue | null; savedTi
   const stacked = !!p.stacked && !p.expanded && !p.editing;
   const titleRef = useFade<HTMLHeadingElement>(`${e.title}/${p.expanded}/${lines}`);
   const press = useRef<{ x: number; y: number } | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuBtn = useRef<HTMLButtonElement>(null);
+  useMenuTriggerPointerGuard(menuOpen, menuBtn);
+  const closeMenu = (next: boolean) => {
+    setMenuOpen(next);
+    if (!next && document.activeElement instanceof Element && document.activeElement.closest("[data-menu-surface]"))
+      menuBtn.current?.focus({ preventScroll: true });
+  };
   const factRef = useBodyMarks<HTMLDivElement>(ctx.searchTerms, `${e.fact}/${p.expanded}/${p.editing}`);
   const frozen = ctx.frozen.has(e.id);
   const people = e.people.map((id) => ctx.characters.find((c) => c.id === id)).filter((c): c is NonNullable<typeof c> => !!c);
@@ -177,7 +199,7 @@ function CardView(p: EventCardProps & { editor: EventEditorValue | null; savedTi
       style={{ "--ec": `var(${CATEGORY_VAR[e.category]})` } as React.CSSProperties}
       onPointerDownCapture={(ev) => { press.current = { x: ev.clientX, y: ev.clientY }; }}
       onClick={(ev) => {
-        if ((ev.target as Element).closest("button,summary,a,input,select,textarea,label,[data-card-menu]")) return;
+        if ((ev.target as Element).closest("button,summary,a,input,select,textarea,label,[data-card-menu],[data-menu-surface]")) return;
         if (p.editing) return;
         // 581 WU-39c: a press that travelled past 4px was a time drag, not a click.
         const at = press.current;
@@ -250,25 +272,40 @@ function CardView(p: EventCardProps & { editor: EventEditorValue | null; savedTi
             <ChevronDown size={16} strokeWidth={2} aria-hidden className={p.expanded ? s.expandUp : undefined} />
           </button></span>
         )}
-        <span className={s.ln}><details data-card-menu="" className={s.menuHost} onClick={(ev) => {
-          if ((ev.target as Element).closest("button")) (ev.currentTarget as HTMLDetailsElement).open = false;
-        }}>
-          <summary aria-label={`${e.title}更多操作`}>
+        <span className={s.ln}>
+          <button
+            ref={menuBtn}
+            type="button"
+            data-card-menu=""
+            className={s.menuHost}
+            aria-label={`${e.title}更多操作`}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
             <MoreHorizontal size={16} />
-          </summary>
-          <div className={s.menu}>
-            <button onClick={() => ctx.onMenu("quote", e.id)}>引用到对话</button>
-            {(p.selectionSize ?? 0) >= 2 && <button onClick={() => ctx.onMenu("quoteSelection", e.id)}>引用所选 {p.selectionSize} 个事件到对话</button>}
-            <button onClick={() => ctx.onMenu("detail", e.id)}>详情</button>
-            <button disabled={ctx.readonly || frozen || !!p.editor} onClick={() => ctx.onMenu("edit", e.id)}>编辑</button>
-            {p.childCount > 0 && <button onClick={() => ctx.onMenu("locateChildren", e.id)}>定位子事件</button>}
-            <button disabled={ctx.readonly || frozen || !!p.editor} onClick={() => ctx.onMenu("newChild", e.id)}>新建子事件</button>
-            <button disabled={ctx.readonly || frozen || !!p.editor} onClick={() => ctx.onMenu("copy", e.id)}>复制</button>
-            <button disabled={ctx.readonly || frozen || !!p.editor || p.childCount > 0} title={p.childCount > 0 ? "先删除子事件" : undefined} onClick={() => ctx.onMenu("delete", e.id)}>删除</button>
-            {(p.selectionSize ?? 0) >= 2 && <button disabled={ctx.readonly || frozen || !!p.editor} onClick={() => ctx.onMenu("deleteSelection", e.id)}>删除所选 {p.selectionSize} 个事件</button>}
-            <button disabled={ctx.readonly} onClick={() => ctx.onMenu("fork", e.id)}>从此分叉</button>
-          </div>
-        </details></span>
+          </button>
+          <MenuSurface
+            open={menuOpen}
+            onOpenChange={closeMenu}
+            anchor={menuBtn.current}
+            side="bottom"
+            align="end"
+            aria-label={`${e.title}操作`}
+          >
+            <MenuItem icon={<MessageSquare />} onSelect={() => ctx.onMenu("quote", e.id)}>引用到对话</MenuItem>
+            {(p.selectionSize ?? 0) >= 2 && <MenuItem icon={<Quote />} onSelect={() => ctx.onMenu("quoteSelection", e.id)}>引用所选 {p.selectionSize} 个事件到对话</MenuItem>}
+            <MenuItem icon={<Info />} onSelect={() => ctx.onMenu("detail", e.id)}>详情</MenuItem>
+            <MenuItem icon={<Pencil />} disabled={ctx.readonly || frozen || !!p.editor} onSelect={() => ctx.onMenu("edit", e.id)}>编辑</MenuItem>
+            {p.childCount > 0 && <MenuItem icon={<LocateFixed />} onSelect={() => ctx.onMenu("locateChildren", e.id)}>定位子事件</MenuItem>}
+            <MenuItem icon={<Plus />} disabled={ctx.readonly || frozen || !!p.editor} onSelect={() => ctx.onMenu("newChild", e.id)}>新建子事件</MenuItem>
+            <MenuItem icon={<Copy />} disabled={ctx.readonly || frozen || !!p.editor} onSelect={() => ctx.onMenu("copy", e.id)}>复制</MenuItem>
+            <MenuSeparator />
+            <MenuItem icon={<Trash2 />} destructive disabled={ctx.readonly || frozen || !!p.editor || p.childCount > 0} title={p.childCount > 0 ? "先删除子事件" : undefined} onSelect={() => ctx.onMenu("delete", e.id)}>删除</MenuItem>
+            {(p.selectionSize ?? 0) >= 2 && <MenuItem icon={<Trash2 />} destructive disabled={ctx.readonly || frozen || !!p.editor} onSelect={() => ctx.onMenu("deleteSelection", e.id)}>删除所选 {p.selectionSize} 个事件</MenuItem>}
+            <MenuItem icon={<GitBranch />} disabled={ctx.readonly} onSelect={() => ctx.onMenu("fork", e.id)}>从此分叉</MenuItem>
+          </MenuSurface>
+        </span>
       </div>
       {p.editor ? (
         <EventCardEditor editor={p.editor} variant={p.variant} renderRefs={() => ctx.renderRefs(e)} />

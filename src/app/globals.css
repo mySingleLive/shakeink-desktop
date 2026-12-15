@@ -2175,3 +2175,273 @@
     max-width: none !important;
   }
 }
+/* ============================================================
+   统一菜单基元（docs/644）：右键菜单 / 下拉框 / 弹出菜单的唯一风格
+   容器 + 列表项 + 状态全部取自此处；禁止第二套皮肤。
+   ============================================================ */
+:root,
+.paper {
+  --menu-shadow: 0 2px 6px rgba(96, 74, 38, 0.1), 0 16px 40px -12px rgba(96, 74, 38, 0.3);
+}
+.ink {
+  --menu-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), 0 16px 40px -12px rgba(0, 0, 0, 0.75);
+}
+:root {
+  /* 悬停与键盘高亮 = 前景色 8%，按下 = 前景色 12%（docs/644 批准配置） */
+  --menu-highlight: color-mix(in srgb, var(--foreground) 8%, transparent);
+  --menu-pressed: color-mix(in srgb, var(--foreground) 12%, transparent);
+  --menu-radius: 6px;
+  --menu-item-radius: 4px;
+  --menu-item-height: 28px;
+  --menu-icon: 16px;
+  --z-menu: 3100;
+  --z-submenu: 3110;
+  --z-menu-tooltip: 3120;
+}
+
+@layer components {
+  .ui-menu {
+    background: var(--popover);
+    color: var(--popover-foreground);
+    border: 1px solid var(--border);
+    border-radius: var(--menu-radius);
+    padding: 4px;
+    box-shadow: var(--menu-shadow);
+    min-width: 120px;
+    max-width: 360px;
+    max-height: min(var(--available-height, 100vh), 60vh);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    font-size: 14px;
+    line-height: 1.4;
+    z-index: var(--z-menu);
+    outline: none;
+  }
+  /* 进入动效：100ms 淡入 + 95%→100% 缩放；尊重 reduced-motion */
+  @keyframes ui-menu-in {
+    from { opacity: 0; transform: scale(0.95); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  .ui-menu[data-open] {
+    animation: ui-menu-in 100ms ease-out;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-menu[data-open] { animation: none; }
+  }
+
+  .ui-menu[data-submenu="true"] {
+    z-index: var(--z-submenu);
+  }
+  .ui-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--menu-item-height);
+    padding: 0 8px 0 6px;
+    border-radius: var(--menu-item-radius);
+    cursor: default;
+    user-select: none;
+    -webkit-user-select: none;
+    white-space: nowrap;
+    overflow: hidden;
+    outline: none;
+    font-size: 14px;
+  }
+  .ui-menu-item svg,
+  .ui-menu-item img,
+  .ui-menu-row svg,
+  .ui-menu-row img {
+    width: var(--menu-icon);
+    height: var(--menu-icon);
+    flex: none;
+  }
+  .ui-menu-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--menu-icon);
+    height: var(--menu-icon);
+    flex: none;
+  }
+  /* 图标槽：同一菜单内任一项有图标，则无图标项保留 16px 槽位保持文字左缘对齐 */
+  .ui-menu:has(.ui-menu-item > svg:first-child, .ui-menu-item > img:first-child, .ui-menu-icon)
+    .ui-menu-item:not(:has(> svg:first-child, > img:first-child, .ui-menu-icon))::before {
+    content: "";
+    width: var(--menu-icon);
+    flex: none;
+  }
+  .ui-menu-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ui-menu-text--row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .ui-menu-text--row > svg,
+  .ui-menu-text--row > img {
+    width: var(--menu-icon);
+    height: var(--menu-icon);
+    flex: none;
+  }
+  .ui-menu-text--two {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow: visible;
+    white-space: normal;
+  }
+  .ui-menu-desc {
+    display: block;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--muted-foreground);
+  }
+  .ui-menu-item:hover,
+  .ui-menu-item[data-highlighted],
+  .ui-menu-item[data-popup-open] {
+    background: var(--menu-highlight);
+  }
+  .ui-menu-item:active {
+    background: var(--menu-pressed);
+  }
+  .ui-menu-item[data-selected],
+  .ui-menu-item[data-checked] {
+    color: var(--primary);
+  }
+  .ui-menu-item[data-variant="destructive"] {
+    color: var(--destructive);
+  }
+  .ui-menu-item[data-variant="destructive"]:hover,
+  .ui-menu-item[data-variant="destructive"][data-highlighted] {
+    background: color-mix(in srgb, var(--destructive) 12%, transparent);
+  }
+  .ui-menu-item[data-disabled] {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+  .ui-menu-item[data-two],
+  .ui-menu-item:has(.ui-menu-desc) {
+    min-height: 44px;
+    align-items: flex-start;
+    padding-top: 7px;
+    padding-bottom: 7px;
+    white-space: normal;
+  }
+  .ui-menu-item[data-two] > svg:first-child,
+  .ui-menu-item[data-two] > img:first-child,
+  .ui-menu-item[data-two] .ui-menu-icon,
+  .ui-menu-item:has(.ui-menu-desc) > svg:first-child,
+  .ui-menu-item:has(.ui-menu-desc) .ui-menu-icon {
+    margin-top: 1px;
+  }
+  .ui-menu-label {
+    padding: 6px 8px 4px;
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+  .ui-menu-separator {
+    height: 1px;
+    margin: 4px -4px;
+    background: var(--border);
+  }
+  /* 首尾与相邻重复的分隔线由 CSS 归一化，调用点无需自律 */
+  .ui-menu > .ui-menu-separator:first-child,
+  .ui-menu > .ui-menu-separator:last-child,
+  .ui-menu-separator + .ui-menu-separator {
+    display: none;
+  }
+  .ui-menu-shortcut {
+    margin-left: auto;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    color: var(--muted-foreground);
+  }
+  .ui-menu-sub-arrow {
+    margin-left: auto;
+    width: var(--menu-icon);
+    height: var(--menu-icon);
+    flex: none;
+    color: var(--muted-foreground);
+  }
+  .ui-menu-indicator {
+    margin-left: auto;
+    width: var(--menu-icon);
+    height: var(--menu-icon);
+    flex: none;
+    display: grid;
+    place-items: center;
+    color: var(--primary);
+  }
+  .ui-menu-search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    margin: 0 0 4px;
+    padding: 0 8px;
+    border: 1px solid var(--input);
+    border-radius: 4px;
+    color: var(--muted-foreground);
+  }
+  .ui-menu-search:focus-within {
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 35%, transparent);
+  }
+  .ui-menu-search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--foreground);
+    font: inherit;
+    font-size: 13px;
+  }
+  .ui-menu-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--menu-item-height);
+    padding: 0 8px 0 6px;
+    border-radius: var(--menu-item-radius);
+  }
+  .ui-menu-row:hover {
+    background: var(--menu-highlight);
+  }
+  /* 控件行：末尾控件右对齐由基元保证，调用点无需自补样式 */
+  .ui-menu-row > :last-child {
+    margin-left: auto;
+  }
+  .ui-menu-search svg {
+    width: var(--menu-icon);
+    height: var(--menu-icon);
+    flex: none;
+  }
+  .ui-menu-empty {
+    padding: 16px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--muted-foreground);
+  }
+}
+
+
+/* docs/644 §7.1：Monaco 内置弹层（菜单 / 建议 / 参数提示 / 悬停）统一容器外观。
+   只改颜色与尺寸：圆角 6px、1px 描边、统一阴影；建议行高由编辑器 suggestLineHeight=28 提供。
+   Monaco 在运行时注入自身样式，这里用 !important 保证覆盖。 */
+@layer components {
+  .monaco-editor .monaco-menu,
+  .monaco-editor .suggest-widget,
+  .monaco-editor .parameter-hints-widget,
+  .monaco-editor .monaco-hover {
+    border-radius: var(--menu-radius) !important;
+    border: 1px solid var(--border) !important;
+    box-shadow: var(--menu-shadow) !important;
+  }
+}

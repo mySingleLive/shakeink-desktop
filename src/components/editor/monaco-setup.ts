@@ -55,6 +55,24 @@ monaco.editor.defineTheme("paper", {
     "editorWidget.border": "#d8cba6",
     "scrollbarSlider.background": "#c9bb9040",
     "scrollbarSlider.hoverBackground": "#b3a67f66",
+    // docs/644 §7.1：内置弹层（菜单 / 建议 / 悬停）显式取统一菜单配色，不回落默认视觉颜色。
+    // 高亮 = 前景 8%；选中项文字 = 主色；描边与分隔线同一中性边框。
+    "menu.background": "#faf5e8",
+    "menu.foreground": "#2b251b",
+    "menu.border": "#d8cba6",
+    "menu.selectionBackground": "#2b251b14",
+    "menu.selectionForeground": "#b03524",
+    "menu.separatorBackground": "#d8cba6",
+    "editorSuggestWidget.background": "#faf5e8",
+    "editorSuggestWidget.foreground": "#2b251b",
+    "editorSuggestWidget.border": "#d8cba6",
+    "editorSuggestWidget.selectedBackground": "#2b251b14",
+    "editorSuggestWidget.highlightForeground": "#b03524",
+    "editorSuggestWidget.focusHighlightForeground": "#b03524",
+    "editorHoverWidget.background": "#faf5e8",
+    "editorHoverWidget.foreground": "#2b251b",
+    "editorHoverWidget.border": "#d8cba6",
+    "editorHoverWidget.statusBarBackground": "#f1e8ce",
   },
 })
 
@@ -89,6 +107,23 @@ monaco.editor.defineTheme("ink", {
     "editorWidget.border": "#fff8f014",
     "scrollbarSlider.background": "#fff8f010",
     "scrollbarSlider.hoverBackground": "#fff8f020",
+    // docs/644 §7.1：内置弹层显式取统一菜单配色（高亮 = 前景 8%，选中项文字 = 主色）。
+    "menu.background": "#171312",
+    "menu.foreground": "#ece7e1",
+    "menu.border": "#3b332f",
+    "menu.selectionBackground": "#ece7e114",
+    "menu.selectionForeground": "#e07a5f",
+    "menu.separatorBackground": "#3b332f",
+    "editorSuggestWidget.background": "#171312",
+    "editorSuggestWidget.foreground": "#ece7e1",
+    "editorSuggestWidget.border": "#3b332f",
+    "editorSuggestWidget.selectedBackground": "#ece7e114",
+    "editorSuggestWidget.highlightForeground": "#e07a5f",
+    "editorSuggestWidget.focusHighlightForeground": "#e07a5f",
+    "editorHoverWidget.background": "#171312",
+    "editorHoverWidget.foreground": "#ece7e1",
+    "editorHoverWidget.border": "#3b332f",
+    "editorHoverWidget.statusBarBackground": "#100d0c",
   },
 })
 

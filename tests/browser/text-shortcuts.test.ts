@@ -20,7 +20,7 @@ import {initializeStartupCommandCatalog} from './src/lib/desktop/startup-command
 initializeStartupCommandCatalog('darwin');
 self.MonacoEnvironment={getWorker:()=>new Worker('/monaco-worker.js',{type:'module'})};
 const f=window.f={clipboard:'paste-fixture',writes:[],reads:0,copies:[],errors:[],dialog:false};
-window.desktop={writeClipboardText:async text=>{f.writes.push(text)},readClipboardText:async()=>{f.reads++;return f.clipboard},showTextContextMenu:async state=>({requestId:state.requestId,command:null}),cancelTextContextMenu:async()=>{}};
+window.desktop={writeClipboardText:async text=>{f.writes.push(text)},readClipboardText:async()=>{f.reads++;return f.clipboard}};
 // A real copy event carries what Chromium would put on the clipboard.
 // Record what each copy/cut event puts on the clipboard: data a handler set
 // (Monaco, the composer) when present, else Chromium's default (the selection).

@@ -183,10 +183,10 @@ export function ContentTabs({
           <div ref={strip.toolsRef} className="content-tabs-tools" data-compact={strip.compact}>
             {strip.hasOverflow && <DropdownMenu open={menuOpen} onOpenChange={open => { if (open) strip.cancel(); setMenuOpen(open) }} modal={false}>
               <DropdownMenuTrigger render={<button type="button" className="content-tabs-tool content-tabs-menu-trigger" aria-label="所有标签" title="所有标签" />}><ChevronDown /></DropdownMenuTrigger>
-              <DropdownMenuContent className="content-tabs-menu" align="end" aria-label="所有标签">
+              <DropdownMenuContent align="end" aria-label="所有标签">
                 <DropdownMenuRadioGroup value={activeTabId ?? ""} onValueChange={activateTab}>
-                  {tabs.map(tab => <div key={tab.id} className="content-tabs-menu-row" data-tab-id={tab.id}>
-                    <DropdownMenuRadioItem closeOnClick={true} value={tab.id} aria-label={completeTitle(tab)} className="content-tabs-menu-select">{completeTitle(tab)}</DropdownMenuRadioItem>
+                  {tabs.map(tab => <div key={tab.id} className="content-tabs-menu-row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1" data-tab-id={tab.id}>
+                    <DropdownMenuRadioItem closeOnClick={true} value={tab.id} aria-label={completeTitle(tab)}>{completeTitle(tab)}</DropdownMenuRadioItem>
                     <DropdownMenuItem closeOnClick={false} aria-label={`关闭 ${completeTitle(tab)}`} className="content-tabs-menu-close" onClick={() => closeTab(tab.id)}><X /></DropdownMenuItem>
                   </div>)}
                 </DropdownMenuRadioGroup>

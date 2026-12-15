@@ -5,13 +5,13 @@ import { active, cellPoint, cellSel, clickCell, doc, dragCells, menuCommand, ran
 
 // docs/630 test cases §3.7 (WB-120–WB-136; phase 3 + 8). Every case runs through the three paths: the CDP key
 // (DesktopCommandController's real key handling), the menu command (`desktop:command`, the renderer half of the native
-// menu) and the right-click menu (real right click; the stub records the `showTextContextMenu` request and the test
-// chooses the command). WB-130 (text inside comment bubbles / diagram buttons) waits for those widgets (phases 4, 6).
-// Browser-simulation evidence only.
+// menu) and the right-click self-drawn text menu (real right click -> click the menu item / DOM state). WB-130 (text
+// inside comment bubbles / diagram buttons) waits for those widgets (phases 4, 6). Browser-simulation evidence only.
 const built = bundle("markdown-live-clipboard", HARNESS + String.raw`
 import {registerTextQuoteTarget,formatTextQuote} from './src/lib/desktop/text-quote-target';
 f.quotes=[];f.formatTextQuote=formatTextQuote;
 registerTextQuoteTarget({identity:()=>'chat',available:()=>true,append:(text)=>{f.quotes.push(text)}});
+// 文本菜单宿主由共享夹具随控制器一起挂载。
 `)
 useBrowser()
 const harness = (p: Record<string, unknown>) => `window.f.harness(${JSON.stringify(p)})`
@@ -22,14 +22,34 @@ type Path = "key" | "menu" | "context"
 const PATHS: Path[] = ["key", "menu", "context"]
 const KEYS: Record<string, [string, string[]]> = { "text.copy": ["c", ["Meta"]], "text.cut": ["x", ["Meta"]], "text.paste": ["v", ["Meta"]], "text.pastePlain": ["v", ["Meta", "Shift"]], "text.undo": ["z", ["Meta"]], "text.redo": ["z", ["Meta", "Shift"]], "text.selectAll": ["a", ["Meta"]] }
 interface MenuRequest { kind: string; commands: Record<string, boolean> }
-/** Right click at a point; returns the recorded request (the menu stays open until `choose`). */
-async function rightClick(ctx: Ctx, at: { x: number; y: number }) {
-  const n = await ctx.ev<number>("f.menus.length")
-  await ctx.page.mouse.click(at.x, at.y, { button: "right" }); await ctx.frames()
-  assert.equal(await ctx.ev<number>("f.menus.length"), n + 1, "a text context menu request was made")
-  return ctx.ev<MenuRequest>("f.menus.at(-1)")
+const MENU_LABELS: Record<string, string> = { "text.quote": "引用到对话", "text.undo": "撤销", "text.redo": "重做", "text.cut": "剪切", "text.copy": "复制", "text.paste": "粘贴", "text.pastePlain": "粘贴为纯文本", "text.delete": "删除", "text.selectAll": "全选" }
+const LABEL_COMMANDS = new Map(Object.entries(MENU_LABELS).map(([id, label]) => [label, id]))
+const menuPanel = (ctx: Ctx) => ctx.page.locator('[data-text-context-menu="true"]:not([data-submenu="true"])')
+const menuItem = (ctx: Ctx, label: string) => menuPanel(ctx).locator(".ui-menu-item", { has: ctx.page.locator(".ui-menu-text", { hasText: new RegExp("^" + label + "$") }) }).first()
+/** Reads kind and per-command availability from the open self-drawn menu DOM. */
+async function readMenu(ctx: Ctx): Promise<MenuRequest> {
+  const panel = menuPanel(ctx); await panel.waitFor(); await ctx.frames()
+  const commands: Record<string, boolean> = Object.fromEntries(Object.keys(MENU_LABELS).map(id => [id, false]))
+  let history = false
+  for (const item of await panel.locator(".ui-menu-item").all()) {
+    const label = ((await item.locator(".ui-menu-text").first().textContent()) ?? "").trim()
+    if (label === "撤销" || label === "重做") history = true
+    const id = LABEL_COMMANDS.get(label); if (id) commands[id] = (await item.getAttribute("data-disabled")) === null
+  }
+  return { kind: history ? "editor" : "preview", commands }
 }
-const choose = async (ctx: Ctx, id: string | null) => { await ctx.ev(`f.chooseMenu(${JSON.stringify(id)})`); await ctx.page.waitForTimeout(40); await ctx.frames() }
+/** Right click at a point; returns the open self-drawn menu state (the menu stays open until `choose`). */
+async function rightClick(ctx: Ctx, at: { x: number; y: number }) {
+  await ctx.page.mouse.click(at.x, at.y, { button: "right" }); await ctx.frames()
+  return readMenu(ctx)
+}
+const choose = async (ctx: Ctx, id: string | null) => {
+  const panel = menuPanel(ctx)
+  if (id === null) { if (await panel.count()) { await ctx.page.keyboard.press("Escape"); await panel.waitFor({ state: "detached" }); await ctx.page.waitForTimeout(30); await ctx.frames() } return }
+  const item = menuItem(ctx, MENU_LABELS[id] ?? id)
+  assert.equal(await item.getAttribute("data-disabled"), null, "menu item must be enabled: " + id)
+  await item.click(); await panel.waitFor({ state: "detached" }); await ctx.page.waitForTimeout(30); await ctx.frames()
+}
 /** Runs a text command through one path. `at`: right-click point (inside the selection / range). */
 async function via(ctx: Ctx, path: Path, id: string, at?: () => Promise<{ x: number; y: number }>) {
   if (path === "key") { const [k, mods] = KEYS[id]; await ctx.key(k, mods); await ctx.page.waitForTimeout(30); await ctx.frames(); return null }
@@ -152,10 +172,10 @@ test("WB-125: 剪切框选（三条路径）：剪贴板为独立表格，所选
 test("WB-126: 正文选区复制为 Markdown 源码（含隐藏标记，三条路径）", () => scenario(built, { mount: harness({ value: "前**粗**与[链](https://a.b)后" }) }, async ctx => {
   for (const path of PATHS) {
     await clickAt(ctx.page, 3, 0, "right"); await ctx.key("a", ["Meta"])
-    await via(ctx, path, "text.copy", () => textAt(ctx, 3))
+    const request = await via(ctx, path, "text.copy", () => textAt(ctx, 3))
+    if (request) assert.equal(request.kind, "editor")
     assert.equal(await lastWrite(ctx), "前**粗**与[链](https://a.b)后", path)
   }
-  if ((await ctx.ev<number>("f.menus.length")) > 0) assert.equal((await ctx.ev<MenuRequest>("f.menus.at(-1)")).kind, "editor")
 }))
 
 test("WB-127: 正文粘贴纯文本、含 Markdown 的文本（三条路径）：插入源码并立即渲染", () => scenario(built, { mount: harness({ value: "开头" }) }, async ctx => {
@@ -373,8 +393,8 @@ test("WB-137b（第六轮 S-d）: 正文组合进行中右键切分表格的单�
     for (const t of ["n", "ni"]) { await ctx.cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Process", code: "KeyN", windowsVirtualKeyCode: 229 }); await ctx.cdp.send("Input.imeSetComposition", { text: t, selectionStart: t.length, selectionEnd: t.length }); await ctx.frames() }
     await rightClick(ctx, await cellByText(ctx, "甲1"))
     await ctx.page.waitForTimeout(150) // past the restore (next frame) and CodeMirror's focus report
-    const cancelled = await ctx.ev<boolean>("!f.pendingMenus.has(f.menus.at(-1).requestId)")
-    await choose(ctx, "text.paste")
+    const cancelled = (await menuPanel(ctx).count()) === 0
+    if (!cancelled) await choose(ctx, "text.paste")
     results.push({ row: (await doc(ctx)).split("\n").find(l => l.includes("甲") && l.includes("1")) ?? "", active: await ctx.ev("document.activeElement?.textContent?.trim()??null"), toast: await toastText(ctx), cancelled })
   })
   assert.deepEqual(results[0], { row: "| 甲Z1 | 乙1 |", active: "甲Z1", toast: "", cancelled: false }, "control")
@@ -394,16 +414,17 @@ test("WB-137c（第七轮 S-e）: 正文组合进行中右键切分表格的单�
     const t0 = Date.now()
     await ctx.page.mouse.click(p.x, p.y, { button: "right" })
     await ctx.ev("(()=>{document.querySelector('.cm-md-table-wrap')?.remove();return 0})()")
-    let menus = 0
-    for (let i = 0; i < 40 && !menus; i++) { await ctx.page.waitForTimeout(25); menus = await ctx.ev<number>("f.menus.length") }
+    let open = false
+    for (let i = 0; i < 40 && !open; i++) { await ctx.page.waitForTimeout(25); open = (await menuPanel(ctx).count()) > 0 }
     const waited = Date.now() - t0
-    assert.equal(menus, 1, "the held-back right click still opens a menu")
+    assert.equal(open, true, "the held-back right click still opens a menu")
     // Eighth review, suggestion 2: the fallback must not wait out the whole 1 s listener window.
     assert.ok(waited < 500, `the menu opens promptly (${waited} ms)`)
     await choose(ctx, null)
     const q = await textAt(ctx, 1)
-    await ctx.page.mouse.click(q.x, q.y, { button: "right" }); await ctx.frames()
-    assert.equal(await ctx.ev<number>("f.menus.length"), 2, "the next right click still opens a menu")
+    await ctx.page.mouse.click(q.x, q.y, { button: "right" })
+    await menuPanel(ctx).waitFor(); await ctx.frames()
+    assert.equal(await menuPanel(ctx).isVisible(), true, "the next right click still opens a menu")
   })
 })
 
@@ -418,10 +439,10 @@ test("WB-137d（第八轮建议 1）: 正文组合进行中右键切分表格的
     const p = await cellByText(ctx, "甲1")
     await ctx.page.mouse.click(p.x, p.y, { button: "right" })
     await ctx.ev("(()=>{document.querySelector('.cm-md-table-wrap')?.remove();document.elementFromPoint=()=>null;return 0})()")
-    let menus = 0
-    for (let i = 0; i < 40 && !menus; i++) { await ctx.page.waitForTimeout(25); menus = await ctx.ev<number>("f.menus.length") }
-    assert.equal(menus, 1, "the held-back right click still opens a menu")
-    assert.equal(await ctx.ev<string>("f.menus.at(-1).kind"), "editor", "the fallback menu belongs to the editor text")
+    let open = false
+    for (let i = 0; i < 40 && !open; i++) { await ctx.page.waitForTimeout(25); open = (await menuPanel(ctx).count()) > 0 }
+    assert.equal(open, true, "the held-back right click still opens a menu")
+    assert.equal((await readMenu(ctx)).kind, "editor", "the fallback menu belongs to the editor text")
   })
 })
 
@@ -435,11 +456,11 @@ test("WB-137e（第九轮 S-h）: 帧被推迟（restore 晚于宽限期）时�
     for (const t of ["n", "ni"]) { await ctx.cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Process", code: "KeyN", windowsVirtualKeyCode: 229 }); await ctx.cdp.send("Input.imeSetComposition", { text: t, selectionStart: t.length, selectionEnd: t.length }); await ctx.frames() }
     const p = await cellByText(ctx, "甲1")
     await ctx.page.mouse.click(p.x, p.y, { button: "right" })
-    let menus = 0
-    for (let i = 0; i < 60 && !menus; i++) { await ctx.page.waitForTimeout(50); menus = await ctx.ev<number>("f.menus.length") }
-    assert.equal(menus, 1, "a menu request was made")
+    let open = false
+    for (let i = 0; i < 60 && !open; i++) { await ctx.page.waitForTimeout(50); open = (await menuPanel(ctx).count()) > 0 }
+    assert.equal(open, true, "a menu request was made")
     await ctx.page.waitForTimeout(600) // past the delayed restore and its focus
-    assert.equal(await ctx.ev<boolean>("f.pendingMenus.has(f.menus.at(-1).requestId)"), true, "the menu is not cancelled by the restore")
+    assert.equal(await menuPanel(ctx).count(), 1, "the menu is not cancelled by the restore")
     await choose(ctx, "text.paste")
     const row = (await doc(ctx)).split("\n").find(l => l.includes("甲") && l.includes("1")) ?? ""
     assert.equal(row, "| 甲Z1 | 乙1 |", "the menu command acted on the rebuilt cell")
@@ -458,9 +479,9 @@ test("WB-137f（第九轮 S-i）: 坐标处命中编辑器之外的元素时，�
     const p = await cellByText(ctx, "甲1")
     await ctx.page.mouse.click(p.x, p.y, { button: "right" })
     await ctx.ev("(()=>{document.querySelector('.cm-md-table-wrap')?.remove();document.elementFromPoint=()=>document.body;return 0})()")
-    let menus = 0
-    for (let i = 0; i < 40 && !menus; i++) { await ctx.page.waitForTimeout(25); menus = await ctx.ev<number>("f.menus.length") }
-    assert.equal(menus, 1, "the held-back right click still opens a menu")
-    assert.equal(await ctx.ev<string>("f.menus.at(-1).kind"), "editor", "the fallback menu belongs to the editor text")
+    let open = false
+    for (let i = 0; i < 40 && !open; i++) { await ctx.page.waitForTimeout(25); open = (await menuPanel(ctx).count()) > 0 }
+    assert.equal(open, true, "the held-back right click still opens a menu")
+    assert.equal((await readMenu(ctx)).kind, "editor", "the fallback menu belongs to the editor text")
   })
 })

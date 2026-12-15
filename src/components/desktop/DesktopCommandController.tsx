@@ -9,6 +9,8 @@ import {desktopCommandCatalog,desktopCommandTargets,desktopCommandTarget,desktop
 import {useDesktopCommands} from "@/lib/desktop/use-command-target"
 import {installInputCommands,isAPIKeyControl} from "@/lib/desktop/input-commands"
 import {installTextContextMenu} from '@/lib/desktop/text-context-menu'
+import {cancelTextContextMenu,openTextContextMenu,textContextMenuSessionActive} from '@/lib/desktop/text-context-menu-store'
+import {textContextCommands} from '@desktop/shared/text-context-menu'
 import {useChatStore} from '@/stores/chat'
 import {nativeTextEdits} from "@/lib/desktop/native-text-edits"
 import {installComposerTextCommands} from "@/lib/desktop/composer-text-commands"
@@ -16,7 +18,10 @@ import {commandScope as scope} from "@/lib/desktop/command-scope"
 import {textShortcutFor,textShortcutAllowed,type TextShortcutId} from "@/lib/desktop/text-shortcuts"
 import {captureTextShortcut,copySpanningSelection} from "@/lib/desktop/text-shortcut-source"
 
-const nativeCommands=["app.settings","app.about","app.quit","app.hide","app.hideOthers","app.showAll","window.close","window.minimize","window.maximize","window.front","view.fullscreen","file.open","file.templates","file.chat","help.feedback","menu.file","menu.edit","menu.view","menu.window","menu.help","menu.app"]
+const nativeCommands=["app.settings","app.about","app.quit","app.hide","app.hideOthers","app.showAll","window.close","window.minimize","window.maximize","window.front","view.fullscreen","file.open","file.templates","file.chat","help.feedback"]
+// The Windows window-local menu is drawn by AppMenuHost. Menu accelerators
+// request the host to open a group; macOS/Linux keep their native system menu bars.
+const appMenuCommand=(group:string|null)=>()=>{if(useDesktopStore.getState().bootstrap?.platform!=="win32")return;if(group==="app")return;window.dispatchEvent(new CustomEvent("desktop:app-menu",{detail:{group}}))}
 const editorCommand=(id:string)=>["view.edit","view.preview","view.split","editor.focus","file.save","file.export"].includes(id)
 // Base UI traps focus and makes the background inert without requiring an
 // aria-modal attribute. Both dialog roles are an application command barrier.
@@ -24,6 +29,13 @@ const dialogSelector='[role="dialog"],[role="alertdialog"]'
 export function DesktopCommandController(){
  useDesktopCommands({
   ...Object.fromEntries(nativeCommands.map(id=>[id,async()=>{await window.desktop?.command(id)}])),
+  "app.menu":appMenuCommand(null),
+  "menu.file":appMenuCommand("file"),
+  "menu.edit":appMenuCommand("edit"),
+  "menu.view":appMenuCommand("view"),
+  "menu.window":appMenuCommand("window"),
+  "menu.help":appMenuCommand("help"),
+  "menu.app":appMenuCommand("app"),
   "file.close":{enabled:()=>!!useTabsStore.getState().activeTabId,run:()=>{const state=useTabsStore.getState();if(state.activeTabId)state.closeTab(state.activeTabId)}},
   "view.lineNumbers":async()=>{await updateDesktopSettings(before=>({...before,appearance:{...before.appearance,lineNumbers:!before.appearance.lineNumbers}}))},
   "view.wrap":async()=>{await updateDesktopSettings(before=>({...before,appearance:{...before.appearance,wordWrap:!before.appearance.wordWrap}}))},
@@ -36,8 +48,9 @@ export function DesktopCommandController(){
   const disposeInputs=installInputCommands({document,nativeEdit:textEdits.run})
   const contextIdentity=()=>{const state=useChatStore.getState();return JSON.stringify([state.accountId,state.conversationId,state.draftId,state.draftNovelId,state.recoveryStatus,state.creatingNovel,state.requestedConversationId,state.newConversationRequested,useTabsStore.getState().activeTabId])}
   const clipboardText={readText:()=>{if(!window.desktop)throw Error('本地剪贴板尚未就绪');return window.desktop.readClipboardText()},writeText:(text:string)=>{if(!window.desktop)throw Error('本地剪贴板尚未就绪');return window.desktop.writeClipboardText(text)},nativeEdit:textEdits.run}
-  const disposeInputMenu=installTextContextMenu({document,show:request=>{if(!window.desktop)throw Error('本地菜单尚未就绪');return window.desktop.showTextContextMenu(request)},cancel:id=>window.desktop?.cancelTextContextMenu(id),
-   ...clipboardText,
+  const textMenuShortcuts=()=>{const bootstrap=useDesktopStore.getState().bootstrap;if(!bootstrap)return undefined;const platform=bootstrap.platform,overrides=bootstrap.settings.shortcuts[shortcutNamespace(platform)],commands=desktopCommandCatalog(platform);const labels:Record<string,string>={};for(const row of textContextCommands){const command=commands.find(entry=>entry.id===row.id),binding=command?bindingsFor(command,overrides)[0]:undefined;if(binding)labels[row.id]=binding}return labels}
+ const disposeInputMenu=installTextContextMenu({document,show:request=>openTextContextMenu(request),cancel:id=>{cancelTextContextMenu(id)},
+   ...clipboardText,shortcuts:textMenuShortcuts,
    contextIdentity,subscribeContext:listener=>{const chat=useChatStore.subscribe(listener),tabs=useTabsStore.subscribe(listener);return()=>{chat();tabs()}},onError:()=>toast.error('文本菜单操作未完成，请重新选择后重试')})
   const disposeComposer=installComposerTextCommands(document,textEdits.run)
   const dispatcher=new ShortcutDispatcher()
@@ -101,6 +114,8 @@ export function DesktopCommandController(){
   const keydown=(event:KeyboardEvent,afterNative=false)=>{
    const bootstrap=useDesktopStore.getState().bootstrap
    if(!bootstrap||event.defaultPrevented||event.isComposing||event.keyCode===229){dispatcher.reset();return}
+   // 文本菜单会话期间键盘归菜单宿主（docs/644 §4.2）：不得消费 Enter / 方向键。
+   if(textContextMenuSessionActive()){dispatcher.reset();return}
    const target=event.target instanceof HTMLElement?event.target:desktopCommandTarget()
    if(!afterNative&&textKey(event,target,bootstrap))return
    if(target?.closest('[role="menu"],[role="listbox"],[data-slot="select-content"]')){dispatcher.reset();return}
@@ -153,6 +168,7 @@ export function DesktopCommandController(){
    if(nativeFirst.delete(event)){keydown(event,true);return}
    const bootstrap=useDesktopStore.getState().bootstrap
    if(!bootstrap||event.defaultPrevented||event.isComposing||event.keyCode===229)return
+   if(textContextMenuSessionActive())return
    const target=event.target instanceof HTMLElement?event.target:desktopCommandTarget()
    textKey(event,target,bootstrap,true)
   }

@@ -20,20 +20,20 @@
 /* Toolbar controls. planning.module.css styles every `.workspace button/select` (0,1,1: border, 5px 9px padding, card
  * background), which beat the Tailwind utilities and left inner borders and off-centre labels. Every rule below is
  * scoped `.bar .x` (≥ 0,2,0) so the toolbar owns its own look in both themes. */
-.bar .tb, .bar .select select, .bar .chip, .bar .primary {
+.bar .tb, .bar .chip, .bar .primary, .bar .select [data-slot="select-trigger"] {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 28px; margin: 0; padding: 0 10px;
   border: 1px solid var(--input); border-radius: calc(var(--radius) * 1.33); background: transparent; color: var(--foreground);
   font-size: 12.8px; font-weight: 500; line-height: 1; white-space: nowrap; transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
-.bar .tb:hover, .bar .select select:hover, .bar .chip:hover { background: var(--muted); }
+.bar .tb:hover, .bar .chip:hover, .bar .select [data-slot="select-trigger"]:hover { background: var(--muted); }
 .bar .tb svg, .bar .primary svg { width: 14px; height: 14px; flex: none; }
 .bar .tb.icon { width: 28px; padding: 0; border-color: transparent; color: var(--muted-foreground); }
 .bar .tb.icon:hover { color: var(--foreground); }
 .bar .tb.icon[aria-pressed="true"] { color: var(--foreground); background: var(--muted); }
 .bar .select { position: relative; display: inline-flex; align-items: center; }
-.bar .select select { appearance: none; -webkit-appearance: none; justify-content: flex-start; padding: 0 26px 0 10px; cursor: pointer; }
-.bar .select > svg { position: absolute; right: 8px; width: 13px; height: 13px; pointer-events: none; color: var(--muted-foreground); }
-.bar .select.period select { width: 96px; }
+.bar .select [data-slot="select-trigger"] { justify-content: flex-start; padding: 0 8px 0 10px; cursor: pointer; }
+.bar .select > svg { display: none; }
+.bar .select.period [data-slot="select-trigger"] { width: 96px; }
 .bar .seg { display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 3px; border-radius: calc(var(--radius) * 1.66); background: var(--muted); }
 .bar .seg button { height: 22px; margin: 0; padding: 0 12px; border: 0; border-radius: calc(var(--radius) * 1.33); background: transparent; color: var(--muted-foreground); font-size: 12.8px; font-weight: 500; line-height: 22px; transition: background-color 0.15s, color 0.15s; }
 .bar .seg button:hover { color: var(--foreground); }
@@ -113,7 +113,6 @@
 .card.hit { box-shadow: 0 0 0 2px var(--event-scheme), var(--cs, 0 0 0 0 transparent); }
 .card.dim { opacity: 0.3; }
 .card.open { background: linear-gradient(180deg, color-mix(in srgb, var(--ec) 11%, var(--card)), var(--card) 70px); box-shadow: var(--cs-open, var(--shadow-2)); }
-.card:has(details[open]) { z-index: 9; }
 .head { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 6px 0 14px; cursor: pointer; min-width: 0; }
 .open .head { height: 42px; }
 /* docs/592 R1: a collapsed head grows with its title (1 + 7 + 18 / 36 + 7 + 1 = 34 / 52); every other part sits in an
@@ -121,7 +120,7 @@
 .card:not(.open) > .head { align-items: flex-start; height: auto; padding-top: 7px; padding-bottom: 7px; }
 .ln { flex: none; display: flex; align-items: center; height: 18px; }
 .card:not(.open) > .head .ln > .fold, .card:not(.open) > .head .ln > .expand { margin-block: -3px; }
-.card:not(.open) > .head .ln > .menuHost > summary { margin-block: -3px; }
+.card:not(.open) > .head .ln > .menuHost { margin-block: -3px; }
 .dot { flex: none; border-radius: 50%; background: var(--ec); }
 .dot.i1 { width: 6px; height: 6px; }
 .dot.i2 { width: 9px; height: 9px; }
@@ -166,13 +165,10 @@
 .head .expand:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .expand svg { display: block; transition: transform 0.15s; }
 .expand svg.expandUp { transform: rotate(180deg); }
-.menuHost { position: relative; flex: none; }
-.menuHost summary { list-style: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: var(--muted-foreground); cursor: pointer; }
-.menuHost summary::-webkit-details-marker { display: none; }
-.menu { position: absolute; right: 0; top: 28px; z-index: 20; min-width: 140px; padding: 4px; border-radius: 8px; border: 1px solid var(--border); background: var(--popover); box-shadow: var(--shadow-2); }
-.menu button { display: block; width: 100%; padding: 6px 10px; border-radius: 6px; text-align: left; font-size: 13px; }
-.menu button:hover:not(:disabled) { background: var(--muted); }
-.menu button:disabled { opacity: 0.45; }
+/* The card 「…」 trigger is a plain button; MenuSurface portals the menu to the body. */
+.head .menuHost { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted-foreground); cursor: pointer; outline: none; transition: background-color 0.15s, color 0.15s; }
+.head .menuHost:hover, .head .menuHost[aria-expanded="true"] { background: var(--hover-wash); color: var(--foreground); }
+.head .menuHost:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .body { padding: 0 16px 14px 30px; }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--muted-foreground); font-size: 12px; }
 .tag { padding: 0 8px; border-radius: 9px; color: var(--ec); background: color-mix(in srgb, var(--ec) 15%, transparent); font-weight: 600; }
@@ -329,7 +325,6 @@
 .durBar { position: absolute; z-index: 1; height: 4px; margin-top: 3px; border-radius: 2px; pointer-events: none; background: linear-gradient(90deg, var(--ec), color-mix(in srgb, var(--ec) 25%, transparent)); }
 .tcard { position: absolute; z-index: 2; }
 .tcard:has([aria-expanded="true"]) { z-index: 5; }
-.tcard:has(details[open]) { z-index: 9; }
 .tcard .card { width: 100%; }
 /* docs/614: timeline cards float on a neutral shadow (standard), one step deeper while hovered (.hot, which a pan or a
  * drag turns off) and when open. The state rings above put var(--cs) after themselves; tables keep it transparent. */
@@ -573,25 +568,16 @@
 .edSaveBar .edPrimary:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 85%, transparent); }
 .edSaveBar .edPrimary:disabled { opacity: 0.55; }
 /* Pickers: inside the card (they zoom with it, and count as inside for click-outside). */
-.edPop { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; min-width: 140px; padding: 4px; border-radius: 10px; border: 1px solid var(--border); background: var(--popover);
-  box-shadow: var(--shadow-2); color: var(--foreground); font-size: 13px; font-weight: 400; line-height: 1.5; text-decoration: none; white-space: nowrap; cursor: default; }
-.edPopWide { min-width: 190px; }
-.edPop .edItem { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; margin: 0; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; }
-.edPop .edItem:hover:not(:disabled), .edPop .edItem[aria-selected="true"], .edPop .edItem[aria-checked="true"] { background: var(--muted); }
-.edPop .edItem:disabled { opacity: 0.45; cursor: default; }
+/* Event time picker shell: unified container tokens; the pickers inside stay SelectField. */
+.edPop { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; min-width: 120px; max-width: 360px; padding: 4px; border-radius: var(--menu-radius); border: 1px solid var(--border); background: var(--popover);
+  box-shadow: var(--menu-shadow); color: var(--foreground); font-size: 13px; font-weight: 400; line-height: 1.5; text-decoration: none; white-space: nowrap; cursor: default; }
 .edSwatch { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
-.edCheck { margin-left: auto; opacity: 0.7; }
-.edNote { margin-left: auto; font-size: 11px; color: var(--muted-foreground); }
 .edDotBox { display: grid; place-items: center; width: 14px; flex: none; }
-.edPop .edSearch { display: block; width: 100%; height: 28px; margin: 0 0 4px; padding: 0 9px; border-radius: 6px; border: 1px solid var(--input); background: transparent; outline: none; color: inherit; font-size: 12.5px; }
-.edPop .edSearch:focus { border-color: var(--ring); }
-.edAvatar { display: grid; place-items: center; flex: none; width: 18px; height: 18px; overflow: hidden; border-radius: 50%; font-size: 10px; color: var(--primary-foreground); background: color-mix(in srgb, var(--ec) 65%, var(--foreground)); }
+:global(.ui-menu-icon) .edAvatar { width: 16px; height: 16px; }
+.edAvatar { display: grid; place-items: center; flex: none; width: 16px; height: 16px; overflow: hidden; border-radius: 50%; font-size: 10px; color: var(--primary-foreground); background: color-mix(in srgb, var(--ec) 65%, var(--foreground)); }
 .edAvatar img { width: 100%; height: 100%; object-fit: cover; }
-.edCap { padding: 4px 10px 2px; font-size: 11px; color: var(--muted-foreground); }
-.edSep { height: 1px; margin: 4px 2px; background: var(--border); }
-.edEmpty { padding: 6px 10px; font-size: 12px; color: var(--muted-foreground); }
 /* Time picker (§4). */
-.timePop { left: -8px; width: 380px; max-width: calc(100vw - 40px); padding: 0; overflow: hidden; white-space: normal; }
+.timePop { left: -8px; width: 360px; max-width: calc(100vw - 40px); padding: 0; overflow: hidden; white-space: normal; }
 .timePreview { padding: 12px 14px 10px; background: color-mix(in srgb, var(--ec) 8%, var(--popover)); border-bottom: 1px solid var(--border); }
 .timePreviewRow { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .timePreviewRow b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }

@@ -10,7 +10,7 @@ import {guardProtocolHandler} from './protocol-guard'
 import {createLoadRecovery} from './window-load-recovery'
 import {attachWindowLoadRecovery,askLoadFailure,createWindowDiagnosticsFor,createTestFailureHooks,testLoadFailureChoice} from './window-load-wiring'
 import {staticUiResponse} from './static-ui'
-import type {RootRelocationCommand,RootRelocationNotice} from '../shared/root-relocation'
+import {ROOT_RELOCATION_MENU_ACTIONS,ROOT_RELOCATION_MENUS,type RootRelocationCommand,type RootRelocationMenuAction,type RootRelocationNotice} from '../shared/root-relocation'
 import type {BrandFamily} from '../shared/brand-names'
 import {nativeWindowAppearance,syncNativeThemeSource} from './window-appearance'
 import {installWindowsCloseAccent} from './native-close-accent'
@@ -91,15 +91,13 @@ async function openRestrictedWindow(bootstrap:string,entry:{mode:'lost'|'blocked
   if(!ownerAlive||current!==owned||owned.isDestroyed()||event.sender!==owned.webContents||event.senderFrame!==owned.webContents.mainFrame||event.senderFrame.url!=='shakeink://app/')throw Error('UNTRUSTED_RELOCATION_REQUEST')
  }
  const state=()=>({...controller.state(),platform})
- let popup:ReturnType<typeof Menu.buildFromTemplate>|null=null
  ipcMain.handle('desktop:relocation-state',event=>{trusted(event);return state()})
  ipcMain.handle('desktop:relocation-prompts',event=>{trusted(event);return prompts.list()})
  ipcMain.handle('desktop:relocation-prompt-reply',(event,input:unknown)=>{trusted(event);const reply=promptReplySchema.parse(input);return prompts.reply(reply.id,reply.value)})
  ipcMain.handle('desktop:relocation-command',async(event,input:unknown)=>{
   trusted(event)
-  if(typeof input!=='string'||!['choose','cancel','restart','quit','menu','reset','reset-confirm','reset-back'].includes(input))throw Error('INVALID_RELOCATION_COMMAND')
+  if(typeof input!=='string'||!['choose','cancel','restart','quit','reset','reset-confirm','reset-back'].includes(input))throw Error('INVALID_RELOCATION_COMMAND')
   const action=input as RootRelocationCommand
-  if(action==='menu'){assertOwner(owner);if(platform!=='win32'||!popup||exiting)throw Error('INVALID_RELOCATION_COMMAND');popup.popup({window:owned});return}
   try{if(action==='choose')await controller.choose(owner);else if(action==='cancel')await controller.cancel(owner);else if(action==='restart')await controller.restart(owner);else if(action==='reset')await controller.reset(owner);else if(action==='reset-confirm')await controller.resetConfirm(owner);else if(action==='reset-back')await controller.resetBack(owner);else await controller.quit(owner)}
   catch{throw Error('RELOCATION_COMMAND_NOT_COMPLETED')}
  })
@@ -130,21 +128,53 @@ async function openRestrictedWindow(bootstrap:string,entry:{mode:'lost'|'blocked
  const focus=()=>{if(!exiting&&!owned.isDestroyed()){owned.show();owned.focus()}}
  app.on('second-instance',focus);app.on('activate',focus)
  const safe=(action:()=>void)=>()=>{try{assertOwner(owner);if(!exiting)action()}catch{/* Fixed native actions cannot transfer authority to another window. */}}
- const about=safe(()=>{
+ const aboutAction=()=>{
   if(platform==='darwin'){app.setAboutPanelOptions({applicationName:'玄印写作',applicationVersion:app.getVersion()});app.showAboutPanel()}
   else void prompts.ask({tone:'info',title:'关于玄印写作',message:'玄印写作',detail:`当前版本：${app.getVersion()}`,buttons:[{value:'ok',label:'关闭',variant:'default'}],defaultValue:'ok',cancelValue:'ok'}).catch(()=>{})
+ }
+ const about=safe(aboutAction)
+ const menuActionHandlers:Record<RootRelocationMenuAction,()=>void>={
+  undo:()=>owned.webContents.undo(),
+  redo:()=>owned.webContents.redo(),
+  cut:()=>owned.webContents.cut(),
+  copy:()=>owned.webContents.copy(),
+  paste:()=>owned.webContents.paste(),
+  selectAll:()=>owned.webContents.selectAll(),
+  resetZoom:()=>owned.webContents.setZoomLevel(0),
+  zoomIn:()=>owned.webContents.setZoomLevel(owned.webContents.getZoomLevel()+.5),
+  zoomOut:()=>owned.webContents.setZoomLevel(owned.webContents.getZoomLevel()-.5),
+  toggleFullscreen:()=>owned.setFullScreen(!owned.isFullScreen()),
+  minimize:()=>owned.minimize(),
+  close:()=>close(),
+  about:()=>aboutAction(),
+ }
+ // Windows draws this fixed menu in the restricted renderer; the main process
+ // accepts only the whitelisted action IDs from the exact current document.
+ ipcMain.handle('desktop:relocation-menu-action',async(event,input:unknown)=>{
+  trusted(event)
+  if(typeof input!=='string'||!(ROOT_RELOCATION_MENU_ACTIONS as readonly string[]).includes(input))throw Error('INVALID_RELOCATION_MENU_ACTION')
+  assertOwner(owner)
+  if(exiting)throw Error('INVALID_RELOCATION_MENU_ACTION')
+  try{menuActionHandlers[input as RootRelocationMenuAction]()}catch{throw Error('RELOCATION_MENU_ACTION_NOT_COMPLETED')}
  })
  // Native menu templates stay in main. No renderer template, command ID or
  // path is accepted, and quit/close both use the same physical-IO drain.
- const groups:MenuItemConstructorOptions[]=[
-  {label:'文件',submenu:[{label:'新建作品',enabled:false},...(platform==='darwin'?[]:[{label:'退出玄印',click:close}])]},
-  {label:'编辑',submenu:[{label:'撤销',role:'undo'},{label:'重做',role:'redo'},{type:'separator'},{label:'剪切',role:'cut'},{label:'复制',role:'copy'},{label:'粘贴',role:'paste'},{label:'全选',role:'selectAll'}]},
-  {label:'视图',submenu:[{label:'实际大小',role:'resetZoom'},{label:'放大',role:'zoomIn'},{label:'缩小',role:'zoomOut'},{type:'separator'},{label:'进入全屏',role:'togglefullscreen'}]},
-  {label:'窗口',submenu:[{label:'最小化',click:safe(()=>owned.minimize())},{label:'关闭窗口',click:safe(close)}]},
-  {label:'帮助',submenu:[{label:'关于玄印写作',click:about},{label:'帮助文档',enabled:false}]},
- ]
+ const menuRoles:Partial<Record<RootRelocationMenuAction,MenuItemConstructorOptions['role']>>={undo:'undo',redo:'redo',cut:'cut',copy:'copy',paste:'paste',selectAll:'selectAll',resetZoom:'resetZoom',zoomIn:'zoomIn',zoomOut:'zoomOut',toggleFullscreen:'togglefullscreen'}
+ const groups:MenuItemConstructorOptions[]=ROOT_RELOCATION_MENUS.map(group=>{
+  const submenu:MenuItemConstructorOptions[]=[]
+  for(const item of group.items){
+   if(item.separator){submenu.push({type:'separator'});continue}
+   if(item.key==='file.quit'&&platform==='darwin')continue
+   if(item.disabled||!item.action){submenu.push({label:item.label,enabled:false});continue}
+   const role=menuRoles[item.action]
+   if(role){submenu.push({label:item.label,role});continue}
+   const click=item.action==='about'?about:item.action==='minimize'?safe(()=>owned.minimize()):item.key==='file.quit'?close:safe(close)
+   submenu.push({label:item.label,click})
+  }
+  return {label:group.label,submenu}
+ })
  if(platform==='darwin')Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'玄印',submenu:[{label:'关于玄印写作',click:about},{type:'separator'},{label:'隐藏玄印',role:'hide'},{label:'隐藏其他',role:'hideOthers'},{label:'显示全部',role:'unhide'},{type:'separator'},{label:'退出玄印',accelerator:'Cmd+Q',click:close}]},...groups]))
- else{if(platform==='win32'){owned.setMenu(null);popup=Menu.buildFromTemplate(groups)}else owned.setMenu(Menu.buildFromTemplate(groups))}
+ else{if(platform==='win32')owned.setMenu(null);else owned.setMenu(Menu.buildFromTemplate(groups))}
  owned.once('ready-to-show',()=>{if(!exiting&&!owned.isDestroyed())owned.show()})
  // Reserve owner synchronously before load/ready/close callbacks can run.
  const started=controller.start(owner);void started.catch(()=>{})

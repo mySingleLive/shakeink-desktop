@@ -30,6 +30,7 @@ function screen(){
    if(name==='@/components/ui/dialog')return primitives(['Dialog','DialogContent','DialogTitle','DialogDescription'])
    if(name==='@/components/ui/button')return primitives(['Button'])
    if(name==='@/components/ui/input')return primitives(['Input'])
+   if(name==='@/components/ui/select-field')return primitives(['SelectField'])
    if(name==='./ModelChoiceSelect')return primitives(['ModelChoiceSelect'])
    if(name==='@desktop/core/settings')return{settingsSchema,parseContextWindow}
    if(name==='@desktop/shared/model-catalog')return{PROVIDER_PRESETS,presetsFor}
@@ -47,13 +48,13 @@ function screen(){
  function render(){for(let n=0;n<16;n++){
   changed=false;surfaces=[];const visited=new Set<string>()
   function component(type:any,props:any,path:string,disabled=false){const before=current;current=contexts.get(path)??{hooks:[],cursor:0};contexts.set(path,current);visited.add(path);current.cursor=0;const value=type(props);current=before;visit(value,path,disabled)}
-  function visit(value:any,path:string,disabled=false){if(Array.isArray(value)){value.forEach((v,i)=>visit(v,`${path}/${i}`,disabled));return}if(!value?.props)return;if(typeof value.type==='function'){component(value.type,value.props,`${path}/${value.type.name}:${value.key??''}`,disabled);return}if(value.type==='Dialog'&&!value.props.open)return;const own=disabled||!!value.props.disabled;surfaces.push({...value,disabled:own,name:value.props['aria-label']??value.props.label??content(value.props.children)});if(value.props.ref)value.props.ref.current={focus(){}};visit(value.props.children,path,own)}
+  function visit(value:any,path:string,disabled=false){if(Array.isArray(value)){value.forEach((v,i)=>visit(v,`${path}/${i}`,disabled));return}if(!value?.props)return;if(typeof value.type==='function'){component(value.type,value.props,`${path}/${value.type.name}:${value.key??''}`,disabled);return}if(value.type==='Dialog'&&!value.props.open)return;const own=disabled||!!value.props.disabled;surfaces.push({...value,disabled:own,name:value.props['aria-label']??value.props.ariaLabel??value.props.label??content(value.props.children)});if(value.props.ref)value.props.ref.current={focus(){}};visit(value.props.children,path,own)}
   component(Controller,{request:'auto',suspended:false,onExit(){},finalFocus:()=>null},'root')
   for(const [path,ctx]of contexts)if(!visited.has(path)){ctx.hooks.forEach((h:any)=>h.cleanup?.());contexts.delete(path)}
   while(effects.length)effects.shift()!();if(!changed)return
  }throw Error('Integration render did not settle')}
- function find(name:string){render();const item=surfaces.find(s=>['Button','Input','select','ModelChoiceSelect','button'].includes(s.type)&&s.name===name);assert.ok(item,name);return item}
- render();return{find,fill(name:string,value:string){const s=find(name);assert.equal(s.disabled,false);s.props.onChange(s.type==='ModelChoiceSelect'?value:{target:{value}});render()},click(name:string){const s=find(name);assert.equal(s.disabled,false);s.props.onClick();render()},has(type:string,name:string){render();return surfaces.some(s=>s.type===type&&s.name===name)},alerts(){render();return surfaces.filter(s=>s.props.role==='alert').map(s=>s.name)},finish(){contexts.forEach(ctx=>ctx.hooks.forEach((h:any)=>h.cleanup?.()))}}
+ function find(name:string){render();const item=surfaces.find(s=>['Button','Input','select','SelectField','ModelChoiceSelect','button'].includes(s.type)&&s.name===name);assert.ok(item,name);return item}
+ render();return{find,fill(name:string,value:string){const s=find(name);assert.equal(s.disabled,false);if(s.type==='SelectField')s.props.onValueChange(value);else s.props.onChange(s.type==='ModelChoiceSelect'?value:{target:{value}});render()},click(name:string){const s=find(name);assert.equal(s.disabled,false);s.props.onClick();render()},has(type:string,name:string){render();return surfaces.some(s=>s.type===type&&s.name===name)},alerts(){render();return surfaces.filter(s=>s.props.role==='alert').map(s=>s.name)},finish(){contexts.forEach(ctx=>ctx.hooks.forEach((h:any)=>h.cleanup?.()))}}
 }
 for(const kind of ['TEXT','IMAGE']as const)test(`ONB-08 real ${kind} editor retries post-rename creation through Controller/store/repo without duplicate validation`,async()=>{
  const root=await mkdtemp(join(tmpdir(),'shakeink-onboarding-integration-')),previous=Object.getOwnPropertyDescriptor(globalThis,'window'),old=store.useDesktopStore.getState()

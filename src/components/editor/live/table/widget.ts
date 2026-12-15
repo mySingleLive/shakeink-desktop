@@ -458,7 +458,7 @@ function buildTable(initial: TableWidget, view: EditorView): HTMLElement {
   const fit = () => {
     for (const b of [...(foldMenu?.querySelectorAll<HTMLElement>("button") ?? [])]) {
       const home = bar.querySelector(`[data-slot="${b.dataset.tool}"]`)
-      if (home) { b.className = b.dataset.cls ?? ""; b.querySelector("span.mlabel")?.remove(); if (b.dataset.textLabel) b.textContent = b.dataset.textLabel; home.replaceWith(b) }
+      if (home) { b.className = b.dataset.cls ?? ""; b.removeAttribute("role"); b.removeAttribute("data-variant"); b.removeAttribute("data-disabled"); b.querySelector("span.mlabel")?.remove(); if (b.dataset.textLabel) b.textContent = b.dataset.textLabel; home.replaceWith(b) }
     }
     foldBtn?.remove(); foldMenu?.remove(); foldBtn = foldMenu = null
     const row = top(), ai = bar.querySelector<HTMLElement>(":scope > .sai-toolbar"), editor = view.dom.getBoundingClientRect()
@@ -476,23 +476,32 @@ function buildTable(initial: TableWidget, view: EditorView): HTMLElement {
     }
     for (const id of TABLE_FOLD[range ? "range" : "table"]) {
       if (!over()) break
-      const b = row.querySelector<HTMLElement>(`:scope > [data-tool="${id}"]`); if (!b) continue
+      const b = row.querySelector<HTMLButtonElement>(`:scope > [data-tool="${id}"]`); if (!b) continue
       if (!foldBtn) {
         foldBtn = document.createElement("button"); foldBtn.type = "button"; foldBtn.className = "cm-md-table-more"
         foldBtn.title = range ? "更多单元格操作" : "更多表格操作"; foldBtn.setAttribute("aria-label", foldBtn.title); foldBtn.setAttribute("aria-haspopup", "menu")
         foldBtn.innerHTML = svg('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>')
         foldBtn.addEventListener("mousedown", e => e.preventDefault())
         foldBtn.addEventListener("click", () => { foldMenu?.classList.toggle("open"); foldBtn?.setAttribute("aria-expanded", String(!!foldMenu?.classList.contains("open"))) })
-        foldMenu = document.createElement("div"); foldMenu.className = "sai-menu cm-md-table-menu"; foldMenu.setAttribute("role", "menu")
+        foldMenu = document.createElement("div"); foldMenu.className = "sai-menu cm-md-table-menu ui-menu"; foldMenu.setAttribute("role", "menu")
         row.append(foldBtn); bar.append(foldMenu)
       }
       const slot = document.createElement("span"); slot.dataset.slot = id; slot.hidden = true
-      b.replaceWith(slot); b.dataset.cls = b.className; b.className = "sai-menu-item cm-md-table-mitem"; b.setAttribute("role", "menuitem")
+      b.replaceWith(slot); b.dataset.cls = b.className; b.className = "sai-menu-item cm-md-table-mitem ui-menu-item"; b.setAttribute("role", "menuitem")
+      if (id.startsWith("delete-")) b.setAttribute("data-variant", "destructive")
+      if (b.disabled) b.setAttribute("data-disabled", "")
       if (b.dataset.cls.includes("text")) { b.dataset.textLabel = b.textContent ?? ""; b.textContent = "" }
       b.insertAdjacentHTML("beforeend", `<span class="mlabel">${b.title}</span>`)
       foldMenu!.prepend(b)
     }
-    if (foldMenu) [...foldMenu.children].sort((a, b) => +(a as HTMLElement).dataset.order! - +(b as HTMLElement).dataset.order!).forEach(el => foldMenu!.append(el))
+    if (foldMenu) {
+      [...foldMenu.children].sort((a, b) => +(a as HTMLElement).dataset.order! - +(b as HTMLElement).dataset.order!).forEach(el => foldMenu!.append(el))
+      const firstDestructive = foldMenu.querySelector<HTMLElement>('button[data-variant="destructive"]')
+      if (firstDestructive?.previousElementSibling) {
+        const separator = document.createElement("div"); separator.className = "ui-menu-separator"; separator.setAttribute("role", "separator")
+        foldMenu.insertBefore(separator, firstDestructive)
+      }
+    }
     for (const el of row.querySelectorAll<HTMLElement>(".cm-md-table-sep")) {
       let n = el.nextElementSibling as HTMLElement | null; while (n?.hidden) n = n.nextElementSibling as HTMLElement | null
       let p = el.previousElementSibling as HTMLElement | null; while (p?.hidden) p = p.previousElementSibling as HTMLElement | null
@@ -789,6 +798,7 @@ function buildTable(initial: TableWidget, view: EditorView): HTMLElement {
         if (key) b.setAttribute("aria-pressed", mds.length && mds.every(md => cellHas(md, key)) ? "true" : "false")
         b.classList.toggle("on", id.startsWith("align-") && cols.every(x => x === id.slice(6)))
         b.disabled = id === "delete-row" && range.r0 < 0 || id === "delete-col" && range.c0 === 0 && range.c1 === width - 1
+        if (b.disabled) b.setAttribute("data-disabled", ""); else b.removeAttribute("data-disabled")
       }
       return
     }
@@ -797,6 +807,7 @@ function buildTable(initial: TableWidget, view: EditorView): HTMLElement {
       const id = b.dataset.tool!
       b.classList.toggle("on", !!pos && id.startsWith("align-") && w.align[pos.col] === id.slice(6))
       b.disabled = (id === "row-above" || id === "delete-row") && (!pos || pos.row < 0) || id === "delete-col" && width <= 1
+      if (b.disabled) b.setAttribute("data-disabled", ""); else b.removeAttribute("data-disabled")
     }
   }
   // Entering the table: (re)build the card at the editor's current width (fit → place); moving between cells: place.

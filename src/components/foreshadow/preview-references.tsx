@@ -191,7 +191,7 @@ export function usePreviewReferences(rootRef: RefObject<HTMLDivElement | null>, 
   }, [config?.focus, entries, rootRef])
   useEffect(() => { if (popup?.pinned) popupRef.current?.querySelector("button")?.focus() }, [popup])
   return popup && config ? createPortal(<div ref={popupRef} role={popup.pinned ? "dialog" : undefined} aria-label={popup.pinned ? "选择关联伏笔" : undefined}
-    className="fixed z-[110] rounded-xl border border-border bg-popover text-popover-foreground shadow-2" style={{ left: popup.left, top: popup.top }}
+    className="ui-menu fixed" style={{ left: popup.left, top: popup.top, zIndex: "var(--z-menu)" }}
     onMouseEnter={() => clearTimeout(timer.current)} onMouseLeave={() => { if (!popup.pinned && !submenuOpen.current) setPopup(null) }}>
     <ReferenceInfo entries={popup.entries} novelId={config.novelId} onNavigate={() => { clearTimeout(timer.current); submenuOpen.current = false; setPopup(null) }} onMenuOpenChange={open => {
       submenuOpen.current = open; clearTimeout(timer.current)

@@ -279,7 +279,7 @@ test("TZB-20: an edited card at level 2 is not zoomed; its type picker stays ins
   await expect(c).toHaveAttribute("data-editing", "")
   assert.equal(await c.locator("xpath=ancestor::*[@data-card-zoom]").count(), 0)
   await c.getByRole("button", { name: "事件类型" }).click()
-  const pop = (await c.getByRole("listbox", { name: "事件类型" }).boundingBox())!, sc = (await page.locator("[data-table-scroller]").boundingBox())!
+  const pop = (await page.getByRole("menu", { name: "事件类型" }).boundingBox())!, sc = (await page.locator("[data-table-scroller]").boundingBox())!
   assert.ok(pop.x >= sc.x - 0.5 && pop.x + pop.width <= sc.x + sc.width + 0.5)
 }))
 

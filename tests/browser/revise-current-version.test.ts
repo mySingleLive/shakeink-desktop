@@ -40,7 +40,7 @@ window.fetch=async(input,init={})=>{
  if(path.includes('scene-factions')||path.endsWith('/factions'))return Response.json({factions:[]});
  return Response.json({});
 };
-window.desktop={command:async()=>{},onEvent:()=>()=>{},showTextContextMenu:async r=>({requestId:r.requestId,command:null}),cancelTextContextMenu:async()=>{},readClipboardText:async()=>f.clipboard??'',writeClipboardText:async t=>{f.writes.push(t);f.clipboard=t}};
+window.desktop={command:async()=>{},onEvent:()=>()=>{},readClipboardText:async()=>f.clipboard??'',writeClipboardText:async t=>{f.writes.push(t);f.clipboard=t}};
 f.setPlatform=(platform,shortcuts={})=>useDesktopStore.setState({bootstrap:{...defaultState,platform,settings:{...defaultState.settings,shortcuts:{darwin:{},win32:{},linux:{},[platform]:shortcuts}}}});
 f.setPlatform('darwin');
 window.addEventListener('chat:open-model-picker',()=>{f.modelPicker++});
@@ -258,7 +258,7 @@ test("RB-11/13 Web: 无 bootstrap 时 Esc 同样分层", () => scenario({ setup:
 
 test("RB-14: 候选 Esc 与 dismissed 语义", () => scenario({}, async ({ page, key }) => {
   await open(page); await type(page, "参考 @玄")
-  const popup = page.locator('[role="listbox"]')
+  const popup = page.locator('[data-testid="mention-popup"]')
   await popup.waitFor()
   await key("Escape")
   assert.equal(await popup.count(), 0)
@@ -298,7 +298,7 @@ test("RB-14b/14c/14d/14e: 子页面编辑器、busy、焦点在面板外", async
   await scenario({ mount: { targets: ["character"] } }, async ({ page, key }) => {
     await page.getByRole("button", { name: "其他任务 +" }).click()
     await page.getByRole("button", { name: "设计其他角色弧线" }).click()
-    await page.locator("select").first().focus()
+    await page.getByRole("combobox", { name: /设计对象/ }).first().focus()
     await key("Escape")
     assert.equal(await ev<number>(page, "f.cancels"), 0)
   })
@@ -317,9 +317,10 @@ test("RB-14b/14c/14d/14e: 子页面编辑器、busy、焦点在面板外", async
 })
 test("RB-15/16/17/18: @ 候选、＋菜单与换行", () => scenario({}, async ({ page, key }) => {
   await open(page); await type(page, "参考 @玄")
-  const popup = page.locator('[role="listbox"]')
+  const popup = page.locator('[data-testid="mention-popup"]')
   await popup.waitFor()
-  assert.deepEqual(await popup.locator('[role="option"]').allInnerTexts().then(t => t.map(s => s.trim().split("\n")[0])), ["玄梁", "玄梁社会制度与顺律"])
+  assert.equal(await popup.getAttribute("role"), "menu")
+  assert.deepEqual(await popup.locator('[role="menuitem"] .ui-menu-text').allTextContents(), ["玄梁", "玄梁社会制度与顺律"])
   await key("ArrowDown"); await key("Tab")
   assert.equal(await popup.count(), 0)
   assert.match(await page.evaluate(() => (window as any).f.editorText()), /@\[设定·概念体系\/玄梁社会制度与顺律\]/)
@@ -338,7 +339,7 @@ test("RB-15/16/17/18: @ 候选、＋菜单与换行", () => scenario({}, async (
 }))
 
 test("RB-19/20: 提交载荷与范围", async () => { await scenario({}, async ({ page, key }) => {
-  await open(page); await type(page, "顺律改成血脉等级，参考 @玄"); await page.locator('[role="listbox"]').waitFor(); await key("Tab")
+  await open(page); await type(page, "顺律改成血脉等级，参考 @玄"); await page.locator('[data-testid="mention-popup"]').waitFor(); await key("Tab")
   await key("Enter")
   const [first] = await ev<{ text: string; selection: any }[]>(page, "f.submits")
   const requirements = "顺律改成血脉等级，参考 @[世界观/玄梁] "
@@ -498,7 +499,7 @@ test("RB-35: 两种主题截图（人工比对设计稿 v4）", () => scenario({
   for (const theme of ["paper", "ink"]) {
     await page.evaluate(t => (window as any).f.setTheme(t), theme); await frames(page)
     await page.locator("#host").screenshot({ path: `${EVIDENCE}/${theme}-collapsed.png` })
-    await open(page); await type(page, "参考 @玄"); await page.locator('[role="listbox"]').waitFor()
+    await open(page); await type(page, "参考 @玄"); await page.locator('[data-testid="mention-popup"]').waitFor()
     await page.locator("#host").screenshot({ path: `${EVIDENCE}/${theme}-mention.png` })
     await page.keyboard.press("Tab"); await frames(page)
     await page.locator("#host").screenshot({ path: `${EVIDENCE}/${theme}-open.png` })
@@ -534,6 +535,11 @@ test("RB-30b: 空草稿时从框外拖入实体卡片，拖动开始不收起，
 test("RB-37: 目录「重新设计已有内容」仍为单选", () => scenario({}, async ({ page }) => {
   await page.getByRole("button", { name: "其他任务 +" }).click()
   await page.getByRole("button", { name: "重新设计已有内容" }).click()
-  assert.equal(await page.locator("select").count(), 1)
-  assert.equal(await page.locator("select").evaluate(el => (el as HTMLSelectElement).multiple), false)
+  const control = page.getByRole("combobox", { name: /修改对象/ })
+  assert.equal(await control.count(), 1)
+  await control.click()
+  const list = page.getByRole("listbox")
+  await list.waitFor()
+  assert.notEqual(await list.getAttribute("aria-multiselectable"), "true")
+  await page.keyboard.press("Escape")
 }))

@@ -57,7 +57,7 @@ export async function clickCard(ctx: Ctx, name: string) {
 }
 /** Real click on a menu item of the format card (标题 / 更多格式 menus) by its text. */
 export async function clickMenuItem(ctx: Ctx, text: string) {
-  const p = await ctx.ev<{ x: number; y: number } | null>(`(()=>{const b=[...document.querySelectorAll('.selection-ai-card .selection-ai-menu button')].find(b=>b.textContent.trim()===${JSON.stringify(text)});if(!b)return null;const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`)
+  const p = await ctx.ev<{ x: number; y: number } | null>(`(()=>{const b=[...document.querySelectorAll('[data-testid="selection-ai-heading-menu"] [role="menuitem"]')].find(b=>b.textContent.trim()===${JSON.stringify(text)});if(!b)return null;const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`)
   assert.ok(p, `menu item ${text}`)
   await ctx.page.mouse.click(p!.x, p!.y); await ctx.frames(); await ctx.frames()
 }

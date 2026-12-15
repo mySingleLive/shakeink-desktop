@@ -583,9 +583,9 @@ test("WB-240d（审核）: 伏笔内容（h-64，256 px）框选润色：处理�
   assertBelow(before, await slotBoxes(ctx, EDITOR, NEXT), "伏笔内容")
 }))
 
-test("WB-240e（审核 M2）: 叙事规划视角讲述意图（真实 PlanningWorkspace）框选润色：处理框不被外框裁掉，「替换」可点", () => scenario(built, { mount: "window.f.mountPlanning()", ready: "!!document.querySelector('summary[aria-label=\"卡片一更多操作\"]')" }, async ctx => {
-  await ctx.page.locator('summary[aria-label="卡片一更多操作"]').click()
-  await ctx.page.getByRole("button", { name: "编辑", exact: true }).click()
+test("WB-240e（审核 M2）: 叙事规划视角讲述意图（真实 PlanningWorkspace）框选润色：处理框不被外框裁掉，「替换」可点", () => scenario(built, { mount: "window.f.mountPlanning()", ready: "!!document.querySelector('button[aria-label=\"卡片一更多操作\"]')" }, async ctx => {
+  await ctx.page.locator('button[aria-label="卡片一更多操作"]').click()
+  await ctx.page.getByRole("menuitem", { name: "编辑", exact: true }).click()
   await until(ctx, "!!document.querySelector('[data-live-ai=\"planning-intent\"]')&&f.view(0)?.state.doc.toString().includes('戊己庚辛')", "perspective editor")
   const EDITOR = "document.querySelector('[data-live-ai=\"planning-intent\"]')", NEXT = "[...document.querySelectorAll('summary')].find(s=>s.textContent.includes('引用与讲述设置'))"
   const before = await slotBoxes(ctx, EDITOR, NEXT)

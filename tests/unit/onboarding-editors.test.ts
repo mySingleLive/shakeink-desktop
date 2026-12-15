@@ -40,6 +40,7 @@ function editor(file: "ProfileSettings" | "ModelConfigurationDialog", exportName
     if (name === "@/components/ui/dialog") return primitives(["Dialog", "DialogContent", "DialogTitle", "DialogDescription"])
     if (name === "@/components/ui/button") return primitives(["Button"])
     if (name === "@/components/ui/input") return primitives(["Input"])
+    if (name === "@/components/ui/select-field") return primitives(["SelectField"])
     if (name === "./ModelChoiceSelect") return primitives(["ModelChoiceSelect"])
     if (name === "@desktop/core/settings") return { settingsSchema, parseContextWindow }
     if (name === "@desktop/shared/model-catalog") return { PROVIDER_PRESETS, presetsFor }
@@ -59,7 +60,7 @@ function editor(file: "ProfileSettings" | "ModelConfigurationDialog", exportName
         const element = value as Element
         if (typeof element.type === "function") { component(element.type, element.props, `${path}/${element.type.name}:${element.key ?? ""}`, disabled); return }
         if (element.type === "Dialog" && !element.props.open) return
-        const ownDisabled = disabled || !!element.props.disabled, surface = { element, name: String(element.props["aria-label"] ?? element.props.label ?? text(element.props.children)), disabled: ownDisabled }
+        const ownDisabled = disabled || !!element.props.disabled, surface = { element, name: String(element.props["aria-label"] ?? element.props.ariaLabel ?? element.props.label ?? text(element.props.children)), disabled: ownDisabled }
         surfaces.push(surface); const ref = element.props.ref
         if (typeof ref === "function") ref({ focus() {} }); else if (ref) ref.current = { focus() {} }
         visit(element.props.children, path, ownDisabled)
@@ -72,10 +73,10 @@ function editor(file: "ProfileSettings" | "ModelConfigurationDialog", exportName
     }
     throw new Error("Editor did not settle")
   }
-  function find(name: string) { render(); const control = surfaces.find(surface => ["Button", "button", "Input", "select", "ModelChoiceSelect"].includes(String(surface.element.type)) && surface.name === name); assert.ok(control, `Visible editor control: ${name}`); return control }
+  function find(name: string) { render(); const control = surfaces.find(surface => ["Button", "button", "Input", "select", "SelectField", "ModelChoiceSelect"].includes(String(surface.element.type)) && surface.name === name); assert.ok(control, `Visible editor control: ${name}`); return control }
   function call(name: string, handler: string, value?: unknown) { const control = find(name); if (!control.disabled) { assert.equal(typeof control.element.props[handler], "function"); void control.element.props[handler](value) }; render() }
   render()
-  return { state, canceled, selectionCanceled, selectionRestores, acceptedSelections, saves, choices, tests, testDrafts, discoveries, find, all: () => { render(); return surfaces }, click: (name: string) => call(name, "onClick"), fill: (name: string, value: string) => call(name, "onChange", { target: { value } }), select: (name: string, value: string) => call(name, "onChange", find(name).element.type === "select" ? { target: { value } } : value), openChoice: (name: string) => call(name, "onOpen"), setProps(next: Props) { Object.assign(props, next); render() }, dismiss() { render(); const dialog = surfaces.find(surface => surface.element.type === "Dialog"); assert.ok(dialog); dialog.element.props.onOpenChange(false); render() }, async settle() { for (let n = 0; n < 12; n++) await Promise.resolve(); render() }, finish() { mounted = false; for (const context of contexts.values()) context.hooks.forEach(hook => hook.cleanup?.()); if (oldWindow) Object.defineProperty(globalThis, "window", oldWindow); else Reflect.deleteProperty(globalThis, "window") } }
+  return { state, canceled, selectionCanceled, selectionRestores, acceptedSelections, saves, choices, tests, testDrafts, discoveries, find, all: () => { render(); return surfaces }, click: (name: string) => call(name, "onClick"), fill: (name: string, value: string) => call(name, "onChange", { target: { value } }), select: (name: string, value: string) => { const control = find(name); return String(control.element.type) === "SelectField" ? call(name, "onValueChange", value) : call(name, "onChange", control.element.type === "select" ? { target: { value } } : value) }, openChoice: (name: string) => call(name, "onOpen"), setProps(next: Props) { Object.assign(props, next); render() }, dismiss() { render(); const dialog = surfaces.find(surface => surface.element.type === "Dialog"); assert.ok(dialog); dialog.element.props.onOpenChange(false); render() }, async settle() { for (let n = 0; n < 12; n++) await Promise.resolve(); render() }, finish() { mounted = false; for (const context of contexts.values()) context.hooks.forEach(hook => hook.cleanup?.()); if (oldWindow) Object.defineProperty(globalThis, "window", oldWindow); else Reflect.deleteProperty(globalThis, "window") } }
 }
 
 test("ONB editor: profile Continue uses one supplied atomic transaction and successful save is not exit", async () => {

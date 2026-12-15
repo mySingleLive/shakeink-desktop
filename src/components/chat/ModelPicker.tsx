@@ -7,10 +7,9 @@
  */
 import { useEffect, useRef, useState } from "react"
 import { useChatModels, type SelectableModel } from "@/components/chat/use-chat-models"
-import { Check } from "lucide-react"
+import { CheckIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import { cn } from "@/lib/utils"
 import { CHAT_OPEN_MODEL_PICKER_EVENT } from "@/components/chat/ui-events"
 import { useChatStore, type ModelChoice } from "@/stores/chat"
 import { ProviderLogo } from "@/components/chat/provider-logos"
@@ -167,9 +166,9 @@ export function ModelPicker() {
               return (
                 <div key={m.id}>
                   {providerBreak && <DropdownMenuSeparator />}
-                  <DropdownMenuItem onClick={() => selectModel(m)}>
-                    <ProviderLogo provider={m.provider} className="size-3.5" />
-                    <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                  <DropdownMenuItem selected={selected} aria-checked={selected || undefined} onClick={() => selectModel(m)}>
+                    <ProviderLogo provider={m.provider} className="ui-menu-icon" />
+                    <span className="ui-menu-text flex items-center gap-1.5">
                       <span className="min-w-0 truncate">{m.name}</span>
                       {m.free && (
                         <Badge className="h-4 shrink-0 bg-success/12 px-1 text-[10px] text-success">
@@ -177,8 +176,7 @@ export function ModelPicker() {
                         </Badge>
                       )}
                     </span>
-                    {m.contextWindow > 0 && <span className="text-[10px] text-muted-foreground">{formatWindow(m.contextWindow)}</span>}
-                    {selected && <Check className="size-3.5 text-primary" />}
+                    {m.contextWindow > 0 && <span className="ui-menu-shortcut">{formatWindow(m.contextWindow)}</span>}
                   </DropdownMenuItem>
                 </div>
               )
@@ -188,11 +186,13 @@ export function ModelPicker() {
                 {providerBreak && <DropdownMenuSeparator />}
                 <DropdownMenuSub>
                 <DropdownMenuSubTrigger
-                  className={cn(selected && "text-foreground")}
+                  showChevron={false}
+                  data-selected={selected ? "true" : undefined}
+                  aria-checked={selected || undefined}
                   onClick={() => selectModel(m)}
                 >
-                  <ProviderLogo provider={m.provider} className="size-3.5" />
-                  <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                  <ProviderLogo provider={m.provider} className="ui-menu-icon" />
+                  <span className="ui-menu-text flex items-center gap-1.5">
                     <span className="min-w-0 truncate">{m.name}</span>
                     {m.free && (
                       <Badge className="h-4 shrink-0 bg-success/12 px-1 text-[10px] text-success">
@@ -200,7 +200,11 @@ export function ModelPicker() {
                       </Badge>
                     )}
                   </span>
-                  {selected && <Check className="size-3.5 text-primary" />}
+                  {selected && (
+                    <span className="ui-menu-indicator" aria-hidden="true">
+                      <CheckIcon />
+                    </span>
+                  )}
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="w-52">
                   <DropdownMenuGroup>
@@ -213,6 +217,8 @@ export function ModelPicker() {
                       return (
                         <DropdownMenuItem
                           key={opt.value}
+                          selected={effortActive}
+                          aria-checked={effortActive || undefined}
                           onClick={() => {
                             // 显式选档：落会话并写入思考强度记忆（下次点模型行恢复此档）
                             const effort = opt.value === "default" ? null : opt.value
@@ -221,13 +227,12 @@ export function ModelPicker() {
                             )
                           }}
                         >
-                          <span className="min-w-0 flex-1">
+                          <span className="ui-menu-text">
                             {opt.label}
                             {opt.description && (
                               <span className="ml-1 text-xs text-muted-foreground">{opt.description}</span>
                             )}
                           </span>
-                          {effortActive && <Check className="size-3.5 text-primary" />}
                         </DropdownMenuItem>
                       )
                     })}

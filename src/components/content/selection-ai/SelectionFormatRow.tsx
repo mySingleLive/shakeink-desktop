@@ -12,6 +12,7 @@
  */
 import { useLayoutEffect, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
+import { MenuItem, MenuSurface } from "@/components/ui/menu-surface"
 
 export type FormatKey = "bold" | "italic" | "underline" | "strike" | "code" | "highlight" | "heading" | "quote" | "bullet" | "ordered" | "task" | "link" | "math" | "clear"
 export type FormatRunKey = Exclude<FormatKey, "heading" | "link">
@@ -60,7 +61,9 @@ export function SelectionFormatRow({ target, menu, onMenu, onLink }: {
 }) {
   const state = target.state()
   const rowRef = useRef<HTMLDivElement>(null)
-  const [menuLeft, setMenuLeft] = useState<number | null>(null)
+  /** 菜单打开时再次按下标题按钮：MenuSurface 会在 pointerdown 先关闭，click 不得把它重新打开。 */
+  const headingWasOpen = useRef(false)
+  const [menuPoint, setMenuPoint] = useState<{ x: number; y: number } | null>(null)
   const keep = (e: React.MouseEvent) => e.preventDefault()
   const apply = (key: FormatKey) => {
     onMenu(null)
@@ -72,11 +75,11 @@ export function SelectionFormatRow({ target, menu, onMenu, onLink }: {
   /* docs/642: the heading menu opens under its own tool. It used to hang off the format row's left edge (left: 4px),
      which put it far from the 标题 button; right-aligned to the button when the row is too narrow for it. */
   useLayoutEffect(() => {
-    if (menu !== "heading") { setMenuLeft(null); return }
-    const row = rowRef.current, button = row?.querySelector<HTMLElement>('[data-fmt="heading"]'), box = row?.querySelector<HTMLElement>(".selection-ai-hmenu")
-    if (!row || !button || !box) return
-    const width = box.offsetWidth, left = button.offsetLeft
-    setMenuLeft(left + width <= row.clientWidth ? left : Math.max(0, button.offsetLeft + button.offsetWidth - width))
+    if (menu !== "heading") { setMenuPoint(null); return }
+    const button = rowRef.current?.querySelector<HTMLElement>('[data-fmt="heading"]')
+    if (!button) return
+    const box = button.getBoundingClientRect()
+    setMenuPoint({ x: box.left, y: box.bottom + 4 })
   }, [menu])
   let sep = 0
   return (
@@ -86,13 +89,17 @@ export function SelectionFormatRow({ target, menu, onMenu, onLink }: {
         : <button key={key} type="button" data-fmt={key} className={cn("selection-ai-tbtn only selection-ai-fbtn", key === "heading" && "selection-ai-hbtn")} title={FORMAT_TOOLS[key].name}
           aria-label={FORMAT_TOOLS[key].name} aria-pressed={key === "clear" ? undefined : pressed(key)} aria-haspopup={key === "heading" ? "menu" : undefined}
           aria-expanded={key === "heading" ? menu === "heading" : undefined}
-          onMouseDown={keep} onClick={() => apply(key)}>
+          onMouseDown={key === "heading" ? e => { headingWasOpen.current = menu === "heading"; keep(e) } : keep}
+          onClick={() => {
+            if (key === "heading" && headingWasOpen.current) { headingWasOpen.current = false; return }
+            apply(key)
+          }}>
           {I(FORMAT_TOOLS[key].icon)}{key === "heading" && <svg className="selection-ai-hcaret" viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: CARET }} />}
         </button>)}
-      {menu === "heading" && <div className="selection-ai-menu selection-ai-hmenu" role="menu" style={{ left: menuLeft ?? 4 }}>
-        {HEADINGS.map(h => <button key={h.level} type="button" role="menuitem" data-level={h.level} className={cn("selection-ai-mitem", "h" + h.level, state.heading === h.level && "on")}
-          onMouseDown={keep} onClick={() => { onMenu(null); target.heading(h.level) }}><span>{h.name}</span></button>)}
-      </div>}
+      <MenuSurface open={menu === "heading"} onOpenChange={open => { if (!open) onMenu(null) }} point={menuPoint} data-testid="selection-ai-heading-menu">
+        {HEADINGS.map(h => <MenuItem key={h.level} data-level={h.level} selected={state.heading === h.level}
+          onSelect={() => { onMenu(null); target.heading(h.level) }}>{h.name}</MenuItem>)}
+      </MenuSurface>
     </div>
   )
 }

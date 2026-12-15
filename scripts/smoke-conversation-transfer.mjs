@@ -8,6 +8,7 @@ import {createHash} from 'node:crypto'
 import {mkdtemp,rm,writeFile,readFile,readdir,realpath,mkdir} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
+import { chooseSelectField } from '../tests/helpers/select-field.ts'
 
 // Development-only, entirely isolated local model responses. The real original
 // composer, chat handler, tools, main RPC, worker, schema and filesystem run.
@@ -67,7 +68,7 @@ try{
  await page.getByRole('button',{name:'账号菜单'}).click();await page.getByRole('menuitem',{name:'设置',exact:true}).click();await page.getByRole('button',{name:'模型',exact:true}).click();await page.getByRole('button',{name:'添加文本模型',exact:true}).click()
  const model=page.getByRole('dialog',{name:'配置模型',exact:true})
  await model.getByLabel('供应商',{exact:true}).click();await page.getByLabel('搜索供应商',{exact:true}).fill('自定义');await page.getByRole('option').filter({hasText:'自定义供应商'}).click()
- await model.getByRole('textbox',{name:'供应商名称',exact:true}).fill('本机文本夹具');await model.getByRole('combobox',{name:'协议',exact:true}).selectOption('openai');await model.getByRole('textbox',{name:'展示名称',exact:true}).fill('本机文本模型');await model.getByRole('textbox',{name:'Base URL',exact:true}).fill(`http://127.0.0.1:${port}/v1`);await model.getByRole('textbox',{name:'模型 ID',exact:true}).fill('local-fixture-text');await model.getByLabel('API Key',{exact:true}).fill('public-local-chat-fixture-key');await model.getByText('高级配置',{exact:true}).click();await model.getByRole('textbox',{name:'上下文上限',exact:true}).fill('1M');await model.getByRole('button',{name:'保存模型',exact:true}).click();await expect(model).not.toBeVisible();await page.getByRole('button',{name:'关闭设置',exact:true}).click()
+ await model.getByRole('textbox',{name:'供应商名称',exact:true}).fill('本机文本夹具');await chooseSelectField(page, model.getByRole('combobox',{name:'协议',exact:true}), 'OpenAI');await model.getByRole('textbox',{name:'展示名称',exact:true}).fill('本机文本模型');await model.getByRole('textbox',{name:'Base URL',exact:true}).fill(`http://127.0.0.1:${port}/v1`);await model.getByRole('textbox',{name:'模型 ID',exact:true}).fill('local-fixture-text');await model.getByLabel('API Key',{exact:true}).fill('public-local-chat-fixture-key');await model.getByText('高级配置',{exact:true}).click();await model.getByRole('textbox',{name:'上下文上限',exact:true}).fill('1M');await model.getByRole('button',{name:'保存模型',exact:true}).click();await expect(model).not.toBeVisible();await page.getByRole('button',{name:'关闭设置',exact:true}).click()
  await page.getByRole('button',{name:'创建对话',exact:true}).click();await selectModel()
  await app.evaluate(({dialog},values)=>{
   globalThis.chatTransferSmoke={selections:[]}

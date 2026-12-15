@@ -6,6 +6,7 @@ import {Button} from "@/components/ui/button"
 import {Checkbox} from "@/components/ui/checkbox"
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFooter} from "@/components/ui/dialog"
 import {ModelChoiceSelect} from "./ModelChoiceSelect"
+import {SelectField} from "@/components/ui/select-field"
 import {flushDesktopSettings,receiveDesktopState,useDesktopStore} from "@/stores/desktop"
 import {desktopCommandCatalog} from "@/lib/desktop/command-runtime"
 import type {ConfigurationPreview} from "@desktop/shared/configuration"
@@ -67,7 +68,7 @@ export function ConfigurationImportButton(){
      {issues.map(issue=><p key={issue.code} className="mt-2 text-xs text-muted-foreground">{issue.message}</p>)}
      {checked&&isModel&&change.incoming!==null&&<div className="mt-3"><ModelChoiceSelect label={`映射${name(change.path)}`} disabled={busy} value={Object.hasOwn(bindings,change.path)?bindings[change.path as ModelSelectionPath]??"__clear__":null} placeholder="选择本机模型或清除此默认值" options={[{id:"__clear__",label:"清除此默认模型"},...state.models.filter(model=>model.enabled&&model.kind===(change.path==="/agent/imageModelId"?"IMAGE":"TEXT")).map(model=>({id:model.id,label:model.name,provider:model.provider,hint:model.modelId}))]} onChange={id=>setBindings(before=>({...before,[change.path]:id==="__clear__"?null:id}))}/></div>}
     </div>})}
-    {(selected.includes("/agent/textModelId")||selected.includes("/agent/thinking"))&&<label className="grid gap-2 text-sm">导入后的思考强度<select aria-label="导入后的思考强度" className="h-9 rounded-md border bg-background px-2" disabled={busy} value={thinking??"__unchanged__"} onChange={event=>setThinking(event.target.value==="__unchanged__"?undefined:event.target.value)}><option value="__unchanged__">使用所选配置（须模型支持）</option><option value="default">模型默认</option>{levels.filter(level=>level!=="default").map(level=><option key={level} value={level}>{level}</option>)}</select></label>}
+    {(selected.includes("/agent/textModelId")||selected.includes("/agent/thinking"))&&<label className="grid gap-2 text-sm">导入后的思考强度<SelectField ariaLabel="导入后的思考强度" className="h-9 rounded-md border bg-background px-2 data-[size=default]:h-9" disabled={busy} value={thinking??"__unchanged__"} onValueChange={value=>setThinking(value==="__unchanged__"?undefined:value)} options={[{ value: "__unchanged__", label: "使用所选配置（须模型支持）" }, { value: "default", label: "模型默认" }, ...levels.filter(level=>level!=="default").map(level=>({ value: level, label: level }))]} /></label>}
     {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
    </div><DialogFooter><Button variant="ghost" disabled={busy} onClick={()=>void choose()}>重新选择文件</Button><Button variant="outline" disabled={busy} onClick={cancel}>取消</Button><Button disabled={busy||!selected.length} onClick={()=>void apply()}>{busy&&<Loader2 className="animate-spin"/>}应用所选配置</Button></DialogFooter>
   </DialogContent></Dialog></>

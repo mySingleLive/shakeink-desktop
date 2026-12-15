@@ -42,6 +42,7 @@ function component(file: string, exported: string, initial: Props, dependencies:
     if(name==="lucide-react")return new Proxy({}, {get:(_target,name)=>String(name)})
     if(name==="@/components/ui/dialog")return primitives(["Dialog","DialogContent","DialogTitle","DialogDescription"])
     if(name==="@/components/ui/input")return primitives(["Input"])
+    if(name==="@/components/ui/select-field")return primitives(["SelectField"])
     if(name==="@/components/ui/button")return primitives(["Button"])
     if(name==="@desktop/shared/model-catalog")return catalog
     if(name==="@desktop/shared/builtin-model-catalog")return builtinCatalog
@@ -64,7 +65,7 @@ function component(file: string, exported: string, initial: Props, dependencies:
         if(typeof element.type==="function"){visit(element.type(element.props),parent,disabled);return}
         if(element.type==="Dialog"&&!element.props.open)return
         const ownDisabled=disabled||!!element.props.disabled
-        const surface:Surface={element,disabled:ownDisabled,name:String(element.props["aria-label"]??(element.type==="ModelChoiceSelect"?element.props.label:undefined)??text(element.props.children)),children:[],focus(){focused=this.name}}
+        const surface:Surface={element,disabled:ownDisabled,name:String(element.props["aria-label"]??element.props.ariaLabel??(element.type==="ModelChoiceSelect"?element.props.label:undefined)??text(element.props.children)),children:[],focus(){focused=this.name}}
         surfaces.push(surface);parent?.children.push(surface)
         const ref=element.props.ref as {current?:unknown}|((surface:Surface)=>void)|undefined
         if(typeof ref==="function")ref(surface);else if(ref)ref.current=surface
@@ -75,7 +76,7 @@ function component(file: string, exported: string, initial: Props, dependencies:
     }
     throw new Error("Component did not settle")
   }
-  function query(name:string){render();return surfaces.find(surface=>["Input","Button","button","select","ModelChoiceSelect"].includes(String(surface.element.type))&&surface.name===name)}
+  function query(name:string){render();return surfaces.find(surface=>["Input","Button","button","select","SelectField","ModelChoiceSelect"].includes(String(surface.element.type))&&surface.name===name)}
   function find(name:string){const surface=query(name);assert.ok(surface,`Visible control: ${name}`);return surface}
   function invoke(surface:Surface,handler:string,payload?:unknown){if(surface.disabled)return;const action=surface.element.props[handler] as ((payload:unknown)=>unknown)|undefined;assert.ok(action,`${surface.name} supports ${handler}`);void action(payload);render()}
   function dialog(title:string){
@@ -91,7 +92,7 @@ function component(file: string, exported: string, initial: Props, dependencies:
     find,query,dialog,render, all:()=>{render();return surfaces},focused:()=>focused,
     click:(name:string)=>invoke(find(name),"onClick"),
     fill:(name:string,value:string)=>invoke(find(name),"onChange",{target:{value}}),
-    choose:(name:string,value:string)=>{const surface=find(name),options=surface.element.props.options as Array<{id:string;disabled?:boolean}>|undefined;if(options?.find(option=>option.id===value)?.disabled)return;invoke(surface,"onChange",surface.element.type==="select"?{target:{value}}:value)},
+    choose:(name:string,value:string)=>{const surface=find(name),options=surface.element.props.options as Array<{id?:string;value?:string;disabled?:boolean}>|undefined;if(options?.find(option=>(option.id??option.value)===value)?.disabled)return;if(surface.element.type==="SelectField")invoke(surface,"onValueChange",value);else invoke(surface,"onChange",surface.element.type==="select"?{target:{value}}:value)},
     open:(name:string)=>invoke(find(name),"onOpen"),
     async settle(){for(let n=0;n<8;n++)await Promise.resolve();render()},
     setProps(next:Props){props=next;render()},

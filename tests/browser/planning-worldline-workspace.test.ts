@@ -4,6 +4,7 @@ import type { Browser, Page } from "playwright-core"
 import { expect } from "@playwright/test"
 import { launch, revealTimelineCard, withWorldline, type WorldlineView } from "../helpers/worldline-browser-fixture"
 import { f60 } from "../helpers/worldline-f60"
+import { chooseSelectField } from "../helpers/select-field"
 
 /* docs/581 §3 workspace, toolbar, tree, search, periods and view memory on the real WorldlinePanel. Fixture F60 and
  * small synthetic views only. */
@@ -107,11 +108,11 @@ test("WU-39c: pressing the title and moving 3px is a click (select); 10px is a t
 }))
 
 test("WU-40: the more menu has the nine entries; dialogs open and the two toggles switch", () => withWorldline(browser, f60(), async page => {
-  const more = page.getByRole("button", { name: "更多操作" }).or(page.locator('summary[aria-label="更多操作"]')).first()
+  const more = page.getByRole("button", { name: "更多操作", exact: true })
   await more.click()
-  const menu = more.locator("xpath=..").locator("div").first()
+  const menu = page.getByRole("menu", { name: "更多操作" })
   for (const name of ["世界线设置", "＋ 世界线", "＋ 时期", "时期列表", "跨世界连接", "单位与对应", "时间基准", "显示时期", "显示角色变化"]) await expect(menu).toContainText(name)
-  await menu.getByRole("button", { name: "世界线设置" }).click()
+  await menu.getByRole("menuitem", { name: "世界线设置" }).click()
   await expect(page.getByRole("dialog")).toBeVisible()
   await page.keyboard.press("Escape")
   await more.click()
@@ -149,14 +150,19 @@ test("WU-40b: search results arrive 120ms after typing stops; count, 无结果 b
 
 test("WU-40c: the period picker lists every period with swatch, range and count; nested periods indent; first is 全貌", () => withWorldline(browser, f60(), async page => {
   const picker = page.getByRole("combobox", { name: "时期" })
-  const options = await picker.locator("option").evaluateAll(list => list.map(o => ({ v: (o as HTMLOptionElement).value, t: o.textContent ?? "" })))
-  assert.equal(options[1].v, "__all"); assert.equal(options[1].t, "全部时期（全貌）")
+  await picker.click()
+  const items = page.getByRole("option")
+  await items.first().waitFor({ state: "visible" })
+  const options = await items.allTextContents()
+  assert.equal(options[0], "时期")
+  assert.equal(options[1], "全部时期（全貌）")
   const periods = options.slice(2)
   assert.equal(periods.length, 4)
-  for (const p of periods) assert.match(p.t, /■.*·.*件/u, p.t)
+  for (const t of periods) assert.match(t, /■.*·.*件/u, t)
   // 港口危机 and 月蚀风波 lie inside 新历, so they are indented.
-  assert.ok(periods.find(p => p.v === "p3")!.t.startsWith("　"), "nested period indented")
-  assert.ok(!periods.find(p => p.v === "p2")!.t.startsWith("　"))
+  assert.ok(periods.find(t => t.includes("■ 港口危机"))!.startsWith("　"), "nested period indented")
+  assert.ok(!periods.find(t => t.includes("■ 新历"))!.startsWith("　"))
+  await page.keyboard.press("Escape")
 }))
 
 test("WU-56i: Shift + wheel, a horizontal wheel and ← → pan; ↑ ↓ scroll vertically; cards keep their y", () => withWorldline(browser, f60(), async page => {
@@ -199,9 +205,9 @@ test("WU-57: character lanes sit below every family in the moving plane and foll
   const item = page.locator("[data-timeline-plane] button", { hasText: "新身份0" })
   await expect(item).toBeVisible()
   await expect(page.locator("details", { hasText: "角色在视窗末端的状态" })).toHaveCount(1)
-  const more = page.locator('summary[aria-label="更多操作"]')
+  const more = page.getByRole("button", { name: "更多操作", exact: true })
   await more.click()
-  await page.getByRole("checkbox").filter({ has: page.locator("xpath=..", { hasText: "显示角色变化" }) }).or(page.locator("label", { hasText: "显示角色变化" }).locator("input")).first().click()
+  await page.getByRole("checkbox", { name: "显示角色变化" }).click()
   await expect(lane).toHaveCount(0)
 }))
 
@@ -316,7 +322,7 @@ test("WU-66c: hits in an expanded card's Markdown body are marked; clearing remo
 
 test("WU-67: period locate fits the timeline window and reports the event count; the table scrolls to the first event", () => withWorldline(browser, f60(), async page => {
   await tab(page, "时间线")
-  await page.getByRole("combobox", { name: "时期" }).selectOption("p3")
+  await chooseSelectField(page, page.getByRole("combobox", { name: "时期" }), "港口危机")
   const note = page.locator('[role="status"]', { hasText: "已定位到时期" })
   await expect(note).toHaveText(/^已定位到时期「港口危机」· \d+ 件事件$/)
   const n = Number((await note.innerText()).match(/· (\d+) 件/)![1])
@@ -327,7 +333,7 @@ test("WU-67: period locate fits the timeline window and reports the event count;
   const len = Math.max(24, p.end - p.start)
   assert.ok(span >= len && span <= len * 1.25 + 1e-6, `span ${span} for period ${len}`)
   await tab(page, "事件表")
-  await page.getByRole("combobox", { name: "时期" }).selectOption("p3")
+  await chooseSelectField(page, page.getByRole("combobox", { name: "时期" }), "港口危机")
   await expect.poll(async () => {
     const sel = page.locator("[data-event-table] [data-event-card][data-selected]"), sc = await page.locator("[data-table-scroller]").boundingBox(), b = await sel.boundingBox()
     return b && sc ? Math.abs(b.y - sc.y - sc.height / 3) : 999
@@ -342,8 +348,8 @@ test("WU-75: no breadcrumbs; 定位子事件 opens the family and locates the fi
   await group.locator("[data-fold]").first().click()
   const parent = tableCard(page, "港口商会签下秘密契约")
   await parent.locator("h3").click()
-  await parent.locator("summary").click()
-  await page.getByRole("button", { name: "定位子事件" }).click()
+  await parent.locator("[data-card-menu]").click()
+  await page.getByRole("menuitem", { name: "定位子事件" }).click()
   await expect(group.locator("[data-event-card]")).not.toHaveCount(1)
   await expect(page.locator("[data-event-table] [data-event-card][data-selected]")).toHaveAttribute("aria-label", /^港口商会签下秘密契约·/)
 }))
@@ -362,17 +368,19 @@ test("WU-76: 待定位 count matches data; each row has title, 详情 and 编辑
 }))
 
 test("WU-77: a new period appears in the picker and the period list; its detail shows the range", () => withWorldline(browser, f60(), async page => {
-  await page.locator('summary[aria-label="更多操作"]').click()
-  await page.getByRole("button", { name: "＋ 时期" }).click()
+  await page.getByRole("button", { name: "更多操作", exact: true }).click()
+  await page.getByRole("menuitem", { name: "＋ 时期" }).click()
   const dialog = page.getByRole("dialog", { name: "时期设置" })
   await dialog.locator('input[name="title"]').fill("海雾季")
   await dialog.locator('input[name="start"]').fill("100")
   await dialog.locator('input[name="end"]').fill("500")
   await dialog.getByRole("button", { name: "确认" }).click()
   await expect.poll(() => page.evaluate(() => (window as any).planningState().data.periods.some((p: any) => p.title === "海雾季"))).toBe(true)
-  await expect(page.getByRole("combobox", { name: "时期" }).locator("option", { hasText: "海雾季" })).toHaveCount(1)
-  await page.locator('summary[aria-label="更多操作"]').click()
-  await page.getByRole("button", { name: /^时期列表/ }).click()
+  await page.getByRole("combobox", { name: "时期" }).click()
+  await expect(page.getByRole("option", { name: /海雾季/ })).toHaveCount(1)
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "更多操作", exact: true }).click()
+  await page.getByRole("menuitem", { name: /^时期列表/ }).click()
   await expect(page.getByRole("region", { name: "时期列表" })).toContainText("海雾季")
   await expect(page.locator("details", { hasText: "时期与连接列表" })).toHaveCount(1)
 }))
@@ -383,9 +391,9 @@ test("WU-78: each world remembers its timeline window", () => withWorldline(brow
   await mm.focus(); await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowRight")
   const a = await viewWindow(page)
   await page.waitForTimeout(250)
-  await page.getByRole("combobox", { name: "当前世界线" }).selectOption("w2")
+  await chooseSelectField(page, page.getByRole("combobox", { name: "当前世界线" }), "第二世界线")
   await expect(page.getByText("第二世界线的起点").first()).toBeAttached()
-  await page.getByRole("combobox", { name: "当前世界线" }).selectOption("w")
+  await chooseSelectField(page, page.getByRole("combobox", { name: "当前世界线" }), "主世界线")
   await expect.poll(() => viewWindow(page)).toBe(a)
 }))
 

@@ -863,7 +863,7 @@ async function chatCreate(page: Page, title = "合成作品名") {
   await entry.getByText("~/合成空文件夹").waitFor()
   await entry.getByLabel("作品名称").fill(title)
   await entry.locator("[data-create-button]").hover()
-  await entry.getByRole("menuitem", { name: /对话创建/ }).click()
+  await page.getByRole("menuitem", { name: /对话创建/ }).click()
   await entry.waitFor({ state: "hidden" })
 }
 const caret = (page: Page) => page.evaluate(() => {
@@ -928,7 +928,7 @@ for (const blocked of ["creatingNovel", "recovery"] as const) test(`CM-33 the co
   await entry.getByLabel("作品名称").fill("合成作品名")
   const before = await page.evaluate(() => (window as any).f.state())
   await page.evaluate(b => (window as any).f.patch(b === "creatingNovel" ? { creatingNovel: true } : { recoveryStatus: "restoring" }), blocked)
-  await entry.locator("[data-create-button]").hover(); await entry.getByRole("menuitem", { name: /对话创建/ }).click()
+  await entry.locator("[data-create-button]").hover(); await page.getByRole("menuitem", { name: /对话创建/ }).click()
   await entry.getByRole("button", { name: "仍要替换" }).click()
   await page.waitForFunction(() => (window as any).f.bridgeCalls.some((c: any) => c[1] === "revoke"))
   assert.deepEqual(await revokes(page), [["workEntry", "revoke", TOKEN]])
@@ -1011,8 +1011,8 @@ const DEFERRED_LINE = "我想创作一部新小说，书名暂不确定，等主
 async function deferredEntry(page: Page, how: "chat" | "wizard") {
   const entry = page.locator(".we-dialog"); await entry.waitFor()
   await entry.getByRole("button", { name: "打开", exact: true }).click(); await entry.getByText("~/合成空文件夹").waitFor()
-  await entry.locator(".we-ai-button").hover(); await entry.getByRole("menuitem", { name: /暂不起名/ }).click(); await entry.locator(".we-deferred").waitFor()
-  if (how === "chat") { await entry.locator("[data-create-button]").hover(); await entry.getByRole("menuitem", { name: /对话创建/ }).click() }
+  await entry.locator(".we-ai-button").hover(); await page.getByRole("menuitem", { name: /暂不起名/ }).click(); await entry.locator(".we-deferred").waitFor()
+  if (how === "chat") { await entry.locator("[data-create-button]").hover(); await page.getByRole("menuitem", { name: /对话创建/ }).click() }
   else await entry.locator("[data-create-button]").click()
   await entry.waitFor({ state: "hidden" })
 }

@@ -10883,5 +10883,63 @@
       "全量 npm test 本轮未重跑；关键回归中的 4 项性能阈值失败在单独复跑后只剩既有的 CP-07",
       "真实作品未验证；Windows、安装包、系统输入法、实体鼠标未执行"
     ]
+  },
+  "menuUnification644": {
+    "date": "2026-12-15",
+    "scope": "统一所有鼠标右键菜单、下拉框与弹出菜单为唯一自绘风格（图一），禁止操作系统原生菜单与原生 <select> 下拉；分 P0/P1/P2 三阶段",
+    "status": "实施中：P0-A（统一基元与组件层）完成并经独立代码审核，浏览器用例 9/9；P0-B（文本右键菜单自绘）完成，既有浏览器测试与夹具全部迁移（旧桩清零），新增浏览器 5/5、单元 6/6；P0-C（57 个原生 select + 1 个 datalist 替换与旧样式清理）完成并经两轮独立代码审核修复。全量浏览器回归 122 个文件已跑完：13 个失败中 12 个确认为基线既有问题（含 chat-empty-state 12 条超时、root-relocation/work-lease 系列、planning-card-menu、about-text-selection、markdown-live-ai、sidebar-surfaces、novel-import-theme 抖动、command-catalog 仓库产物过期），1 个（selection-ai）由本次引入并已修复；menu-unification 与 selection-ai 在修复后单独复跑通过。全量单元/集成测试 3 条失败均归因为既有问题或并发负载。真实 Electron 验收（macOS）已执行：tests/electron/menu-unification.test.ts 的 E-MU-01/E-MU-02 通过（无原生下拉、文本右键为自绘统一菜单且落在视口内、主进程 Menu.popup 计数为 0、非文本区域右键被抑制、无页面错误、宣纸与玄墨双主题令牌正确；证据 docs/evidence/menu-unification/electron/）。真实 Electron 未覆盖：下拉框交互、界面缩放与窗口边缘翻转、物理 IME、关闭重开、Windows。第二阶段删除已完成：物理删除 desktop/main/{text-context-menu,input-context-menu}.ts 与 desktop/shared/input-context-menu.ts，移除三个 IPC 通道（desktop:input-context-menu、desktop:text-context-menu、desktop:text-context-menu-cancel）与 preload 三个方法，移除渲染层死代码 installInputContextMenu；同步删除 tests/unit/{text-context-menu,input-context-menu}.test.ts、更新 5 个控制器夹具与 clipboard-ipc，并把请求 schema 严格性覆盖并入 tests/unit/text-context-menu-protocol.test.ts（TCMP03）。新增 tests/unit/menu-unification-deletion.test.ts（MU-57b 静态扫描通过；MU-64 主进程 popup 扫描：当前仅剩 P2 的三处调用——desktop/main/index.ts 的 app.menu 与 menu.* 两处链式 popup、root-relocation-window.ts 的变量持有 popup，「零 popup」终态待 P2）。删除后验证：npx tsc --noEmit 通过；受影响单测 53 项通过；浏览器菜单用例 46 项通过（menu-unification 9、text-context-menu-selfdrawn 5、monaco-text-context 17、text-context-menu 11、api-key-clipboard 4）；npm run build 通过；真实 Electron 验收 E-MU-01/E-MU-02 复跑通过。四个验收脚本（verify-text-context-menu、verify-markdown-live-630、verify-api-key-reveal、smoke-byok）已迁移为自绘 DOM 菜单驱动并通过 node --check；本机无法执行（Windows 专用，或需完整构建与真实窗口焦点），未验证。smoke-byok 的密文 API Key 右键断言已按批准能力矩阵改为「复制/剪切禁用、粘贴可用」，不再断言菜单复制写入剪贴板。P1-B（聊天与选区）源码改动已完成并经主代理逐文件复核，相关单测与浏览器用例通过；chat-empty-state 的 24 条超时在 HEAD 基线无负载对照中失败名单完全一致，确认为既有问题，与 P0/P1 改动无关。P1-C（内容面板与编辑器）已完成并经主代理复核：tsc 通过，content-tabs 15、chapter-reader 45、markdown-live-table 39、sidebar-navigation 22、text-selection-cards 70、menu-unification 9 等全部通过；sidebar-surfaces 的 SS-03 失败经子代理还原实验确认为既有并行改动导致。偏离与缺口：ReaderFontPicker / ItemLevelPicker / ChapterReader 保留 listbox / Popover 语义仅统一外观（方案 §6.3 建议 MenuSurface）；ThemePanel 标签下拉无自动化覆盖，键盘与焦点交互未验证；scripts/verify-content-tabs.mjs 需 Windows，本机不可执行。P1-D（世界线叙事线与桌面弹窗）已完成并经主代理复核：tsc 通过；planning-card-menu 10/10、work-entry-dialog 52/52、worldline dialog+regression+empty 41/41、workspace+time+table 48/49、card-edit+infinite+canvas-polish 120/121、table-zoom+rail-modes+card-zoom+auto-open 83/84、markdown-live-comments/ai/panels 63/63、dialog-appearance 25/25、work-menu-items 23/23；标注的少数失败为并发抖动且单独复跑通过。无越权修改（未触碰 globals.css、src/components/ui/*、P1-B/P1-C 文件），菜单实现中无散值残留。行为变化：统一 MenuSurface 后菜单在滚动/resize/blur 时关闭并以 fixed portal 渲染（不再像旧 details 菜单常驻）；世界线「时间基准」改为子菜单，不再有 combobox 语义。P1 阶段门已完成：全量浏览器回归 122 个文件，112 通过、10 非通过；其中 9 个（about-text-selection、chat-empty-state 看门狗超时、command-catalog-generation-review、markdown-live-ai、root-relocation-routing、root-relocation-screen、sidebar-surfaces、work-lease-ui-review、work-lease-ui）与 P0 阶段同文件的证据逐项相同，确认为既有问题；唯一由 P1 引入的 image-provider-menu 回归已修复并复跑 7/7。P2 进行中：P2.1 Monaco 内置弹层的生产改动已完成——两套主题在 defineTheme 中显式覆盖 menu.*、editorSuggestWidget.*、editorHoverWidget.*（高亮=前景 8%、选中文字=主色），编辑器选项新增 suggestLineHeight=28 / suggestFontSize=14，globals.css 对 .monaco-menu / .suggest-widget / .parameter-hints-widget / .monaco-hover 强制圆角 6px、1px 描边与统一阴影；MU-90 / MU-91 已由新增的 tests/browser/monaco-menu-unification.test.ts 验证（3/3 通过，真实 Monaco DOM 计算样式）：两主题的建议弹层与悬停弹层圆角 6px、描边 1px、阴影取 --menu-shadow、背景取主题 menu.background、建议行 line-height 28px / font-size 14px、focused 行背景为前景 8%；MU-91 同时静态断言两套 defineTheme 逐键覆盖 16 个颜色键，并在运行时确认背景不等于 Monaco 默认 vs / vs-dark 色。说明：建议选中行的文字前景未单独设色（Monaco 无 editorSuggestWidget.selectedForeground 键），选中语义由 menu.selectionForeground 与 highlight 前景承担；主代理已移除一条与真实 DOM 不匹配的字号选择器（行内容实际类名为 .contents，字号由 suggestFontSize 选项生效）。P2.2 Windows 应用菜单自绘与 P2.3 重定位窗口自绘已交子代理 E；P2-E 已完成：desktop/main 内已无任何窗口内 Menu.popup；MU-64 已由主代理收紧为「零 popup」（含扫描器自检：链式与变量持有两种形态必须可检出），tests/unit/menu-unification-deletion.test.ts 与 root-relocation 两个单测共 22 项通过；scripts/smoke-root-relocation.mjs 的桥接 keys 断言已同步新增 menuAction。P2 阶段门进行中：npm run build 通过（期间发现命令目录因 monaco-setup.ts 改动过期，已 npm run generate:commands 重新生成；首次 Electron 验收跑的是旧构建产物，不计入），真实 Electron E-MU-01/E-MU-02 在新产物上复跑通过；全量单测已完成：失败集中在既有的 novel-import / LOTM / root-maintenance / release-optimization / work-lease 等文件（与 P0 阶段基线一致）；另有 3 组由本次改动引入的失败已修复并复跑通过——navigation-component（WindowControls 新增 AppMenuHost / useRef 依赖，夹具补桩）、composer-send-options（模式菜单手工 Check 改为 selected 属性，断言同步迁移）、markdown-live-manifest（P1-D 改动 PlanningWorkspace.tsx 与 planning.module.css 后复用清单哈希过期，已刷新）；命令目录相关用例在重新生成后通过。全量浏览器回归已完成：123 个文件，115 通过、8 非通过——about-text-selection、chat-empty-state（看门狗超时）、command-catalog-generation-review、root-relocation-routing、sidebar-surfaces、work-lease-ui-review、work-lease-ui 共 7 项与 P1 阶段同文件计数一致（既有问题）；selection-ai 的 SA-79 为 P2.1 引入的回归，根因是 suggestFontSize=14 改变建议弹层几何后干扰 Monaco 拖选（整文件运行下工具栏不出现，单独运行可通过），已改为只设 suggestLineHeight=28、移除 suggestFontSize，整文件复跑恢复 30/30，monaco-menu-unification 同步改为断言字号沿用编辑器推导值（MU-90 的行高 28px 达成，字号 14px 未强制，属已记录的偏离）。P2 阶段门通过，P0/P1/P2 全部完成",
+  "unitGate": {
+    "date": "2026-12-15",
+    "command": "node --import tsx --test --test-force-exit --test-concurrency=1 tests/unit/*.test.ts",
+    "result": "串行全量单测在 30 分钟上限被截断：a–o 段已执行，其后 148 个文件已单独补跑。补跑中失败的 9 个文件（release-optimization、renderer-prompts、root-maintenance-main-review、root-maintenance-window-review、root-relocation-100-review、root-relocation-navigation-100-review、root-relocation-window、startup-recovery-window、work-lease-main-review）已在 HEAD 基线工作树复跑：33 条失败用例名逐一相同，确认为既有问题，与本次改动（含第二阶段删除）无关。",
+    "fixedRegressions": [
+      "tests/unit/desktop-backup-removal-ui.test.ts：P0-B 在 DesktopApp 挂载 TextContextMenuHost 后，appFixture 缺少该桩导致 BRUI-04/BRUI-05 抛 ReferenceError；补桩后 8/8 通过",
+      "docs/reuse-manifest.json：P0-C 改动的 ForeshadowPanel.tsx、PlanningWorkspace.tsx、planning.module.css、StoryTaskNavigationPanel.tsx 的 currentSha256 过期导致 WU-87 失败；已刷新哈希并在 reason 追加 docs/644 说明，WU-87 通过"
+    ],
+    "preExistingFailures": "lotm-import-audit、lotm-local-import-audit、novel-import-character-performance、novel-import-classification、novel-import-pdf-source-text、novel-import-scene、novel-import-scene-roster-eligible-budget 共 7 个文件；已用 git worktree 在 HEAD 基线对照：工作树失败集是基线失败集的子集，无新增失败。另有 release-optimization、renderer-prompts、root-maintenance-main-review、root-maintenance-window-review、root-relocation-100-review、root-relocation-navigation-100-review、root-relocation-window、startup-recovery-window、work-lease-main-review 共 9 个文件：HEAD 基线与工作树的 33 条失败用例名完全相同"
+  },
+    "uiApproval": {
+      "date": "2026-12-15",
+      "userStatement": "批准，按推荐项实现（Q1–Q8 取推荐项）",
+      "boundary": "docs/implementation-boundaries.md USER-2026-12-15-MENU-UNIFICATION"
+    },
+    "research": "docs/644-menu-unification-research.md",
+    "design": "design/menu-unification/index.html",
+    "plan": "docs/644-menu-unification-plan.md",
+    "planReview": ["docs/644-menu-unification-plan-review.md", "docs/644-menu-unification-plan-review-2.md"],
+    "testCases": "docs/644-menu-unification-test-cases.md",
+    "testCasesReview": "docs/644-menu-unification-test-cases-review.md",
+    "requirements": [
+      {
+        "id": "MU-R1",
+        "text": "禁止操作系统原生菜单与原生 <select> 下拉，全部自绘，且只用图一这一种风格",
+        "testIds": ["MU-30", "MU-31", "MU-57b", "MU-60", "MU-64", "MU-65a"],
+        "status": "P0 已实现：全局右键抑制、自绘文本菜单与原生 select 替换完成；主进程文本/输入右键菜单与 IPC 已物理删除（MU-57b 通过）。MU-64 当前仅剩 P2 的三处 Windows 应用菜单 / 重定位窗口 popup，零 popup 终态待 P2；MU-65a（真实 Electron 交互期间主进程 Menu.popup 计数为 0）已由 tests/electron/menu-unification.test.ts 验证"
+      },
+      {
+        "id": "MU-R2",
+        "text": "容器 / 列表项 / 状态规格（行高 28px、字号 14px、图标槽 16px、圆角 6px/4px、1px 通栏分隔线、悬停 8%、按下 12%、选中 --primary + 右侧 ✓、危险 --destructive、禁用 40%、层级 3100/3110/3120）",
+        "testIds": ["MU-01", "MU-02", "MU-03", "MU-04", "MU-05", "MU-06", "MU-07", "MU-08", "MU-09", "MU-10", "MU-11", "MU-12", "MU-15", "MU-16", "MU-17"],
+        "status": "组件通过（tests/browser/menu-unification.test.ts 9/9，含失焦语义回归）"
+      },
+      {
+        "id": "MU-R3",
+        "text": "文本右键菜单自绘：能力矩阵不变、会话租约、快捷键只显示、编辑器操作改为统一风格子菜单、关闭 Monaco 自带右键菜单",
+        "testIds": ["MU-40", "MU-41", "MU-42", "MU-43", "MU-44", "MU-45", "MU-46", "MU-47", "MU-48", "MU-49", "MU-50", "MU-51", "MU-52", "MU-53", "MU-54", "MU-55", "MU-56"],
+        "status": "通过（tests/browser/text-context-menu-selfdrawn.test.ts 5/5；tests/unit/text-context-menu-store.test.ts 与 text-context-menu-protocol.test.ts 6/6；既有浏览器测试与夹具全部迁移，旧桩已清零）"
+      },
+      {
+        "id": "MU-R4",
+        "text": "P1：全部下拉 / 右键 / Select / 手写浮层 / 世界线叙事线统一",
+        "testIds": ["MU-70", "MU-71", "MU-72", "MU-73", "MU-74", "MU-75", "MU-76", "MU-77", "MU-78", "MU-79", "MU-80", "MU-81", "MU-82a", "MU-82b", "MU-82c", "MU-82d", "MU-82e", "MU-83", "MU-84", "MU-85", "MU-86", "MU-87", "MU-88", "MU-89"],
+        "status": "完成：三个分片（P1-B 聊天与选区、P1-C 内容面板与编辑器、P1-D 世界线叙事线与桌面弹窗）全部完成并经主代理逐文件复核。P1 阶段门全量浏览器回归 122 个文件，112 通过、10 非通过：9 个与 P0 阶段同文件证据逐项相同（既有问题），1 个由 P1 引入的 image-provider-menu 回归已修复并复跑 7/7。偏离与缺口：ReaderFontPicker / ItemLevelPicker / ChapterReader 保留 listbox / Popover 语义仅统一外观（方案 §6.3 建议 MenuSurface）；ThemePanel 标签下拉无自动化覆盖"
+      },
+      {
+        "id": "MU-R5",
+        "text": "P2：Monaco 内置弹层统一、Windows 应用菜单与重定位窗口自绘",
+        "testIds": ["MU-90", "MU-91", "MU-92", "MU-93", "MU-94", "MU-95"],
+        "status": "完成：P2.1 Monaco 内置弹层（两套主题显式覆盖 menu.*/editorSuggestWidget.*/editorHoverWidget.*，容器圆角 6px + 1px 描边 + 统一阴影，建议行高 28px；MU-90/MU-91 由 tests/browser/monaco-menu-unification.test.ts 验证 3/3，字号 14px 未强制属已记录偏离）；P2.2 Windows 应用菜单自绘（AppMenuHost，主进程删除 app.menu / menu.* 分支）；P2.3 Windows 重定位窗口自绘（13 项白名单 IPC + trusted(event) + assertOwner）。MU-64 已收紧为 desktop/main 内 0 处窗口内 Menu.popup；npm run build 通过；真实 Electron E-MU-01/E-MU-02 2/2；P2 阶段门全量浏览器回归 123 个文件 115 通过、8 非通过（7 个既有问题 + 1 个已修复的 selection-ai 回归）。Windows 实机全部路径未验证"
+      }
+    ]
   }
 }

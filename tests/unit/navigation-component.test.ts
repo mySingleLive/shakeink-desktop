@@ -10,7 +10,8 @@ import { useChatStore } from "../../src/stores/chat"
 function controlledWindow() {
   const window = new EventTarget(), document = { querySelector: () => null as unknown }, cleanup: Array<() => void> = [], commands: Record<string, any> = {}
   const deps: Record<string, unknown> = {
-    react: { useEffect: (effect: () => () => void) => cleanup.push(effect()), useSyncExternalStore: (_s: unknown, read: () => unknown) => read() },
+    react: { useEffect: (effect: () => () => void) => cleanup.push(effect()), useSyncExternalStore: (_s: unknown, read: () => unknown) => read(), useRef: (initial: unknown) => ({ current: initial }) },
+    "./AppMenuHost": { AppMenuHost: () => null, toggleAppMenu: () => {} },
     "react/jsx-runtime": jsxRuntime,
     "@/stores/tabs": { useTabsStore }, "@/stores/chat": { useChatStore },
     "@/lib/desktop/navigation-history": history, "@/lib/desktop/navigation-runtime": runtime,

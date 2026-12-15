@@ -20,7 +20,7 @@ import {QueryClient,QueryClientProvider} from '@tanstack/react-query';import {Th
 import {ChapterContentPanel} from './src/components/content/ChapterContentPanel';import {CandidatePanel} from './src/components/content/CandidatePanel';
 import {MarkdownEditor} from './src/components/editor/MarkdownEditor';
 import {CommentDraftAccount} from './src/components/comments/comment-drafts';
-import {DesktopCommandController} from './src/components/desktop/DesktopCommandController';
+import {DesktopCommandController} from './src/components/desktop/DesktopCommandController';import {TextContextMenuHost} from './src/components/desktop/TextContextMenuHost';
 import {useDesktopCommands} from './src/lib/desktop/use-command-target';
 import {useDesktopStore} from './src/stores/desktop';import {defaultState} from './desktop/core/settings';
 import {initializeStartupCommandCatalog} from './src/lib/desktop/startup-command-catalog';
@@ -35,7 +35,7 @@ const chapters={
  c1:{id:'c1',volumeId:'v1',index:1,title:'第一章 绯红',outline:'大纲',content:BODY,wordCount:0,status:'WRITTEN',version:1,volume:{id:'v1',novelId:'n1',index:1,title:'第一部 小丑',summary:''}},
  c2:{id:'c2',volumeId:'v2',index:3,title:'灯下来客',outline:'大纲',content:LONG,wordCount:0,status:'WRITTEN',version:1,volume:{id:'v2',novelId:'n1',index:2,title:'青石巷',summary:''}},
 };
-const f=window.f={requests:[],writes:[],menus:0,probes:{aiStop:0,fileSave:0},threads:[],references:[],stream:null,chapters};
+const f=window.f={requests:[],writes:[],probes:{aiStop:0,fileSave:0},threads:[],references:[],stream:null,chapters};
 const now='2026-11-28T00:00:00.000Z';
 f.thread=(quote,start)=>({id:'t-'+f.threads.length,novelId:'n1',targetType:'CHAPTER_CONTENT',targetId:'c1',parentId:null,quote,prefix:null,suffix:null,startOffset:start,endOffset:start+quote.length,authorType:'USER',authorId:'local-author',authorName:'作者',content:'意见',status:'OPEN',reviewId:null,createdAt:now,updatedAt:now,replies:[]});
 f.reference=(quote,start)=>({id:'f1',novelId:'n1',title:'红月伏笔',content:'',note:'',expectation:'',plannedChapter:null,status:'PLANTED',mentionCount:1,createdAt:now,updatedAt:now,
@@ -63,7 +63,7 @@ window.fetch=async(input,init={})=>{
  if(path==='/api/novels/n1')return Response.json({novel:{id:'n1',title:'作品',volumes:[],characters:[],settings:[],theme:null},jobs:[]});
  return Response.json({});
 };
-window.desktop={command:async()=>{},onEvent:()=>()=>{},showTextContextMenu:async r=>{f.menus++;return {requestId:r.requestId,command:null}},cancelTextContextMenu:async()=>{},readClipboardText:async()=>'',writeClipboardText:async t=>{f.writes.push(t)},
+window.desktop={command:async()=>{},onEvent:()=>()=>{},readClipboardText:async()=>'',writeClipboardText:async t=>{f.writes.push(t)},
  readerFonts:{list:async()=>[...f.fontDownloaded],install:id=>new Promise(r=>{f.fontInstalls.push(id);f.fontPending[id]=r}),cancel:async id=>{f.fontCancels.push(id);f.fontPending[id]?.({error:'FONT_CANCELLED'})},onProgress:l=>{f.fontListener=l;return()=>{}}}};
 f.fontDownloaded=[];f.fontInstalls=[];f.fontCancels=[];f.fontPending={};
 f.fontProgress=(id,percent)=>f.fontListener?.({id,percent});
@@ -85,7 +85,7 @@ f.mount=(mode,width,refId='c1')=>{
   :<ChapterContentPanel novelId='n1' refId={refId}/>;
  const root=createRoot(document.getElementById('app'));
  flushSync(()=>root.render(<ThemeProvider attribute='class' defaultTheme='paper' themes={['paper','ink']} enableSystem={false} disableTransitionOnChange>
-  <QueryClientProvider client={client}><CommentDraftAccount userId='local-author'><DesktopCommandController/><Probes/><ThemeBridge/>
+  <QueryClientProvider client={client}><CommentDraftAccount userId='local-author'><TextContextMenuHost/><DesktopCommandController/><Probes/><ThemeBridge/>
    <div id='panel' style={{width,height:760,display:'flex',flexDirection:'column'}}>{body}</div><Toaster/></CommentDraftAccount></QueryClientProvider></ThemeProvider>));
  f.unmount=()=>flushSync(()=>root.unmount());
 };
@@ -485,10 +485,11 @@ test("CR611-55/55b/55c/55d: the header is UI, not body text", () => scenario({},
   await page.getByTestId("text-comment-block-add").waitFor({ state: "hidden" })
   assert.equal(await page.getByTestId("text-comment-block-add").count(), 0)
   // CR611-55d
+  const textMenu = page.locator('[data-text-context-menu="true"]:not([data-submenu="true"])')
   await head(page).locator("h1").click({ button: "right" }); await frames(page)
-  const afterHead = await f<number>(page, "f.menus")
-  await page.locator(firstP).first().click({ button: "right" }); await frames(page)
-  assert.equal(afterHead, 0); assert.ok((await f<number>(page, "f.menus")) > 0)
+  assert.equal(await textMenu.count(), 0, "header right-click opens no text context menu")
+  await page.locator(firstP).first().click({ button: "right" }); await textMenu.waitFor(); await frames(page)
+  assert.ok(await textMenu.locator(".ui-menu-item").count() > 0, "body right-click opens the self-drawn text menu")
 }))
 
 test("CR611-55e: foreshadow marks stay in the body", () => scenario({ setup: "f.references.push(f.reference('乙段夏夏', f.chapters.c1.content.indexOf('乙段')))" }, async ({ page }) => {
@@ -966,6 +967,24 @@ test("RF-11b: a downloaded reading font is registered and used after a restart",
   assert.match(await fontOf(page), /^"ShakeInk Reader source-han-sans"/)
   await openSettings(page); assert.equal(await fontTrigger(page).textContent(), "思源黑体")
   assert.equal(await popup(page).getByText("此字体未安装", { exact: false }).count(), 0)
+}))
+
+test("RF-14 / MU-79 / MU-82b: 字体列表与阅读设置面板使用统一菜单容器令牌，Esc 先关列表再关面板并归还焦点", () => scenario({ setup: "f.localFonts=['Songti SC']" }, async ({ page }) => {
+  await openSettings(page)
+  const panel = await popup(page).evaluate(el => { const s = getComputedStyle(el); return { radius: s.borderRadius, shadow: s.boxShadow, border: s.borderTopWidth, background: s.backgroundColor } })
+  assert.equal(panel.radius, "6px"); assert.equal(panel.border, "1px"); assert.notEqual(panel.shadow, "none")
+  await openFonts(page)
+  const list = await fontList(page).evaluate(el => {
+    const s = getComputedStyle(el), item = el.querySelector<HTMLElement>(".reader-font-option")!, is = getComputedStyle(item), selected = el.querySelector<HTMLElement>('[aria-selected="true"]')!
+    const indicator = selected.querySelector<HTMLElement>(".ui-menu-indicator")!
+    return { ui: el.classList.contains("ui-menu"), radius: s.borderRadius, padding: s.paddingTop, shadow: s.boxShadow, minHeight: is.minHeight, selectedAttr: selected.getAttribute("data-selected"), indicatorRight: indicator && indicator.getBoundingClientRect().left >= selected.querySelector(".reader-font-name")!.getBoundingClientRect().right, label: el.querySelector(".reader-font-group")!.classList.contains("ui-menu-label") }
+  })
+  assert.equal(list.ui, true); assert.equal(list.radius, "6px"); assert.equal(list.padding, "4px"); assert.notEqual(list.shadow, "none"); assert.equal(list.minHeight, "28px")
+  assert.equal(list.selectedAttr, "true"); assert.equal(list.indicatorRight, true); assert.equal(list.label, true)
+  await page.keyboard.press("Escape")
+  await page.waitForFunction(() => document.activeElement?.classList.contains("reader-font-trigger"), null, { timeout: 3000 })
+  assert.equal(await fontList(page).count(), 0, "Esc closes only the font list"); assert.ok(await popup(page).isVisible(), "阅读设置 stays open")
+  await page.keyboard.press("Escape"); await popup(page).waitFor({ state: "hidden" })
 }))
 
 test("RF-13: list, ring and dialog take their colours from the theme", () => scenario({}, async ({ page }) => {

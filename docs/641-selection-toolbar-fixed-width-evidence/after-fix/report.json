@@ -1,0 +1,506 @@
+{
+  "label": "after-fix",
+  "scope": "真实 Electron（开发构建 out/ + dist/）；隔离数据根；真实鼠标拖选；不含 Windows 与安装包",
+  "startedAt": "2026-12-13T20:49:48.555Z",
+  "cases": {
+    "STW-E01": {
+      "id": "STW-E01",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "14 个格式工具全在",
+          "pass": true,
+          "data": {
+            "labels": [
+              "粗体",
+              "斜体",
+              "下划线",
+              "删除线",
+              "行内代码",
+              "高亮",
+              "标题",
+              "引用",
+              "无序列表",
+              "有序列表",
+              "待办事项",
+              "链接",
+              "行内公式",
+              "清除格式"
+            ]
+          }
+        },
+        {
+          "name": "无「更多格式」",
+          "pass": true,
+          "data": {
+            "hasMore": false
+          }
+        },
+        {
+          "name": "不紧凑且「输入修改要求」为文字（≥148px）",
+          "pass": true,
+          "data": {
+            "compact": false,
+            "askWidth": 148
+          }
+        },
+        {
+          "name": "前提：编辑器放得下工具栏",
+          "pass": true,
+          "data": {
+            "root": 747.9921875,
+            "card": 429.546875
+          }
+        },
+        {
+          "name": "卡片在编辑器内",
+          "pass": true,
+          "data": {
+            "card": {
+              "left": 685.0078125,
+              "top": 205.5,
+              "right": 1114.5546875,
+              "bottom": 276.5,
+              "width": 429.546875,
+              "height": 71
+            },
+            "root": {
+              "left": 676.0078125,
+              "right": 1424,
+              "width": 747.9921875
+            }
+          }
+        },
+        {
+          "name": "浮层定位为 fixed",
+          "pass": true,
+          "data": {
+            "position": "fixed",
+            "zIndex": "45"
+          }
+        },
+        {
+          "name": "标题工具箭头为静态图标（无闪烁动画、无主色底）",
+          "pass": true,
+          "data": {
+            "animation": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "w": "9px",
+            "h": "9px"
+          }
+        },
+        {
+          "name": "标题菜单与标题工具对齐（左缘或右缘）且位于工具下方",
+          "pass": true,
+          "data": {
+            "btn": 867.59375,
+            "btnRight": 903.59375,
+            "btnBottom": 236.5,
+            "menu": 868.0078125,
+            "menuRight": 1000.0078125,
+            "menuTop": 244.5,
+            "rowRight": 1113.5546875
+          }
+        }
+      ],
+      "data": {
+        "card": {
+          "left": 685.0078125,
+          "top": 205.5,
+          "right": 1114.5546875,
+          "bottom": 276.5,
+          "width": 429.546875,
+          "height": 71
+        },
+        "root": {
+          "left": 676.0078125,
+          "right": 1424,
+          "width": 747.9921875
+        },
+        "formatLabels": [
+          "粗体",
+          "斜体",
+          "下划线",
+          "删除线",
+          "行内代码",
+          "高亮",
+          "标题",
+          "引用",
+          "无序列表",
+          "有序列表",
+          "待办事项",
+          "链接",
+          "行内公式",
+          "清除格式"
+        ],
+        "aiLabels": [
+          "添加评论",
+          "输入修改要求",
+          "润色",
+          "扩写",
+          "续写",
+          "更多 AI 修改"
+        ],
+        "hasMore": false,
+        "compact": false,
+        "askWidth": 148,
+        "position": "fixed",
+        "zIndex": "45",
+        "visible": true,
+        "inner": {
+          "w": 1440,
+          "h": 940
+        }
+      }
+    },
+    "STW-E02": {
+      "id": "STW-E02",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "前提：编辑器比工具栏窄",
+          "pass": true,
+          "data": {
+            "root": 237.140625,
+            "card": 429.546875
+          }
+        },
+        {
+          "name": "宽度与宽面板一致（±1px）",
+          "pass": true,
+          "data": {
+            "narrow": 429.546875,
+            "reference": 429.546875
+          }
+        },
+        {
+          "name": "14 个格式工具全在",
+          "pass": true,
+          "data": {
+            "labels": [
+              "粗体",
+              "斜体",
+              "下划线",
+              "删除线",
+              "行内代码",
+              "高亮",
+              "标题",
+              "引用",
+              "无序列表",
+              "有序列表",
+              "待办事项",
+              "链接",
+              "行内公式",
+              "清除格式"
+            ]
+          }
+        },
+        {
+          "name": "超出编辑器",
+          "pass": true,
+          "data": {
+            "card": {
+              "left": 999.859375,
+              "top": 230.296875,
+              "right": 1429.40625,
+              "bottom": 301.296875,
+              "width": 429.546875,
+              "height": 71
+            },
+            "root": {
+              "left": 1186.859375,
+              "right": 1424,
+              "width": 237.140625
+            }
+          }
+        },
+        {
+          "name": "完整可见（8 点命中）",
+          "pass": true,
+          "data": {
+            "visible": true
+          }
+        }
+      ],
+      "data": {
+        "card": {
+          "left": 999.859375,
+          "top": 230.296875,
+          "right": 1429.40625,
+          "bottom": 301.296875,
+          "width": 429.546875,
+          "height": 71
+        },
+        "root": {
+          "left": 1186.859375,
+          "right": 1424,
+          "width": 237.140625
+        },
+        "formatLabels": [
+          "粗体",
+          "斜体",
+          "下划线",
+          "删除线",
+          "行内代码",
+          "高亮",
+          "标题",
+          "引用",
+          "无序列表",
+          "有序列表",
+          "待办事项",
+          "链接",
+          "行内公式",
+          "清除格式"
+        ],
+        "aiLabels": [
+          "添加评论",
+          "输入修改要求",
+          "润色",
+          "扩写",
+          "续写",
+          "更多 AI 修改"
+        ],
+        "hasMore": false,
+        "compact": false,
+        "askWidth": 148,
+        "position": "fixed",
+        "zIndex": "45",
+        "visible": true,
+        "inner": {
+          "w": 1440,
+          "h": 940
+        }
+      }
+    },
+    "STW-E03": {
+      "id": "STW-E03",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "不越 App 边界",
+          "pass": true,
+          "data": {
+            "card": {
+              "left": 999.859375,
+              "top": 230.296875,
+              "right": 1429.40625,
+              "bottom": 301.296875,
+              "width": 429.546875,
+              "height": 71
+            },
+            "inner": {
+              "w": 1440,
+              "h": 940
+            }
+          }
+        }
+      ],
+      "data": {
+        "card": {
+          "left": 999.859375,
+          "top": 230.296875,
+          "right": 1429.40625,
+          "bottom": 301.296875,
+          "width": 429.546875,
+          "height": 71
+        },
+        "root": {
+          "left": 1186.859375,
+          "right": 1424,
+          "width": 237.140625
+        },
+        "formatLabels": [
+          "粗体",
+          "斜体",
+          "下划线",
+          "删除线",
+          "行内代码",
+          "高亮",
+          "标题",
+          "引用",
+          "无序列表",
+          "有序列表",
+          "待办事项",
+          "链接",
+          "行内公式",
+          "清除格式"
+        ],
+        "aiLabels": [
+          "添加评论",
+          "输入修改要求",
+          "润色",
+          "扩写",
+          "续写",
+          "更多 AI 修改"
+        ],
+        "hasMore": false,
+        "compact": false,
+        "askWidth": 148,
+        "position": "fixed",
+        "zIndex": "45",
+        "visible": true,
+        "inner": {
+          "w": 1440,
+          "h": 940
+        }
+      }
+    },
+    "STW-E04": {
+      "id": "STW-E04",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "宽度与宽面板一致（±1px）",
+          "pass": true,
+          "data": {
+            "zoomed": 429.546875,
+            "reference": 429.546875
+          }
+        },
+        {
+          "name": "左缘贴 App 左边界（8px）",
+          "pass": true,
+          "data": {
+            "left": 8
+          }
+        },
+        {
+          "name": "右端超出视口（已知限制，记录像素数）",
+          "pass": true,
+          "data": {
+            "overflowPx": 58,
+            "inner": 380
+          }
+        }
+      ],
+      "data": {
+        "card": {
+          "left": 8,
+          "top": 378,
+          "right": 437.546875,
+          "bottom": 449,
+          "width": 429.546875,
+          "height": 71
+        },
+        "root": {
+          "left": 16,
+          "right": 364,
+          "width": 348
+        },
+        "formatLabels": [
+          "粗体",
+          "斜体",
+          "下划线",
+          "删除线",
+          "行内代码",
+          "高亮",
+          "标题",
+          "引用",
+          "无序列表",
+          "有序列表",
+          "待办事项",
+          "链接",
+          "行内公式",
+          "清除格式"
+        ],
+        "aiLabels": [
+          "添加评论",
+          "输入修改要求",
+          "润色",
+          "扩写",
+          "续写",
+          "更多 AI 修改"
+        ],
+        "hasMore": false,
+        "compact": false,
+        "askWidth": 148,
+        "position": "fixed",
+        "zIndex": "45",
+        "visible": false,
+        "inner": {
+          "w": 380,
+          "h": 450
+        }
+      }
+    },
+    "STW-E05": {
+      "id": "STW-E05",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "单行工具栏：不紧凑、「输入修改要求」为文字",
+          "pass": true,
+          "data": {
+            "compact": false,
+            "askWidth": 148
+          }
+        },
+        {
+          "name": "无格式行（章节工具栏只有 AI 行）",
+          "pass": true,
+          "data": {
+            "formatLabels": []
+          }
+        }
+      ],
+      "data": {
+        "card": {
+          "left": 939.0078125,
+          "top": 479.875,
+          "right": 1368.5546875,
+          "bottom": 513.875,
+          "width": 429.546875,
+          "height": 34
+        },
+        "root": {
+          "left": 931.0078125,
+          "right": 1440,
+          "width": 508.9921875
+        },
+        "formatLabels": [],
+        "aiLabels": [
+          "添加评论",
+          "输入修改要求",
+          "润色",
+          "扩写",
+          "续写",
+          "更多 AI 修改"
+        ],
+        "hasMore": false,
+        "compact": false,
+        "askWidth": 148,
+        "position": "fixed",
+        "zIndex": "45",
+        "visible": true,
+        "inner": {
+          "w": 1440,
+          "h": 900
+        }
+      }
+    },
+    "STW-E06": {
+      "id": "STW-E06",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "无 pageerror",
+          "pass": true,
+          "data": {
+            "pageErrors": []
+          }
+        }
+      ],
+      "data": {}
+    }
+  },
+  "pageErrors": [],
+  "notes": [
+    "STW-E04：200% 缩放 + 最小窗口下卡片右端超出视口 58px（宽度恒定优先，不做 max-width）。",
+    "STW-E05：章节单行工具栏实测宽度 430px，编辑器宽 509px。",
+    "STW-E05：当前面板宽度下章节工具栏放得进编辑器，未走超出分支（窄面板场景见 STW-B08 浏览器证据）。"
+  ],
+  "windowSize": [
+    1440,
+    900
+  ]
+}

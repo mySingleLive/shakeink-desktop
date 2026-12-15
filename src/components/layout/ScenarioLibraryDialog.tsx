@@ -6,7 +6,7 @@ import { FlaskConical, Loader2, MoreHorizontal, Pencil, Plus, Trash2 } from "luc
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { buildTabId, useTabsStore } from "@/stores/tabs"
 import type { NovelSummary } from "../content/types"
@@ -147,7 +147,7 @@ export function ScenarioLibraryDialog({ session, scope, onClose, fallbackFocus }
             {query.isPending ? <p className="flex items-center gap-2 py-4 text-muted-foreground"><Loader2 className="size-4 animate-spin" />加载中…</p> : query.isError ? <div role="alert"><p>{query.error.message}</p><Button variant="outline" onClick={() => void query.refetch()}>重试</Button></div> : !query.data?.scenarios.length ? <p className="py-4 text-muted-foreground">暂无试验场</p> : query.data.scenarios.map(scenario => <div key={scenario.id} className="scenario-library-row flex min-h-[52px] items-center gap-2 rounded-md border-b border-border py-2">
               <FlaskConical className="size-4 shrink-0 text-muted-foreground" />
               <button type="button" ref={node => { if (node) records.current.set(scenario.id, node); else records.current.delete(scenario.id) }} title={scenario.title} disabled={busy} className="min-w-0 flex-1 break-words text-left" onClick={() => void open(scenario)}>{scenario.title}</button>
-              <NavigationMenu><DropdownMenuTrigger render={<button type="button" aria-label={`试验场操作：${scenario.title}`} disabled={busy} className="flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-hover-wash" />}><MoreHorizontal className="size-4" /></DropdownMenuTrigger><NavigationMenuContent align="end"><DropdownMenuItem onClick={() => { setRecord(scenario); setTitle(scenario.title); setError(null); setMode("rename") }}><Pencil />重命名</DropdownMenuItem><DropdownMenuItem variant="destructive" onClick={() => { setRecord(scenario); setError(null); setMode("delete") }}><Trash2 />删除</DropdownMenuItem></NavigationMenuContent></NavigationMenu>
+              <NavigationMenu><DropdownMenuTrigger render={<button type="button" aria-label={`试验场操作：${scenario.title}`} disabled={busy} className="flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-hover-wash" />}><MoreHorizontal className="size-4" /></DropdownMenuTrigger><NavigationMenuContent align="end"><DropdownMenuItem onClick={() => { setRecord(scenario); setTitle(scenario.title); setError(null); setMode("rename") }}><Pencil />重命名</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onClick={() => { setRecord(scenario); setError(null); setMode("delete") }}><Trash2 />删除</DropdownMenuItem></NavigationMenuContent></NavigationMenu>
             </div>)}
           </div>
           {busy && <p role="status" className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" />正在打开…</p>}

@@ -7,6 +7,8 @@ import * as keys from '../../desktop/core/shortcuts'
 import {commandScope} from '../../src/lib/desktop/command-scope'
 import {CommandTargets} from '../../src/lib/desktop/command-targets'
 import * as textShortcutsModule from "../../src/lib/desktop/text-shortcuts"
+import * as textContextMenuStore from "../../src/lib/desktop/text-context-menu-store"
+import * as textContextMenuShared from "../../desktop/shared/text-context-menu"
 // Explicit capture → native target → bubble phases around the real Controller.
 // The native resolver is a controlled consumer; actual Monaco is checked in Electron.
 function fixture(){
@@ -16,8 +18,9 @@ function fixture(){
  const commands=[{id:'text.copy',scope:'text',defaults:['Cmd+C'],locked:false},{id:'chat.search',scope:'global',defaults:['Cmd+K'],locked:false},{id:'md.fold',scope:'markdown',defaults:['Cmd+K Cmd+0'],locked:false,monacoBindings:[{binding:'Cmd+K Cmd+0'}]}]
  const bus=new CommandTargets<HTMLElement|null>(),calls:string[]=[],cleanups:Array<()=>void>=[]
  cleanups.push(bus.register({owner:{},accepts:()=>true,commands:{'text.copy':()=>{calls.push('copy')},'chat.search':()=>{calls.push('search')},'md.fold':()=>{calls.push('fold')}}}))
- const dependencies:Record<string,unknown>={react:{useEffect(fn:()=>()=>void){cleanups.push(fn())}},sonner:{toast:{info(){},error(){}}},'@/stores/desktop':{useDesktopStore:{getState:()=>({bootstrap:{platform:'darwin',settings:{shortcuts:{darwin:{},win32:{}}}}})}},'@/stores/tabs':{useTabsStore:{getState:()=>({})}},'@desktop/core/shortcut-dispatch':{ShortcutDispatcher},'@desktop/core/shortcuts':keys,'@/lib/desktop/command-runtime':{desktopCommandCatalog:()=>commands,desktopCommandTargets:bus,desktopCommandTarget:()=>target,desktopEditorTarget:()=>target,rememberDesktopCommandTarget(){}},'@/lib/desktop/use-command-target':{useDesktopCommands(){}},'@/lib/desktop/input-commands':{installInputCommands:()=>()=>{},installInputContextMenu:()=>()=>{},isAPIKeyControl:()=>false},'@/lib/desktop/native-text-edits':{nativeTextEdits:()=>({run(){},dispose(){}})},'@/lib/desktop/composer-text-commands':{installComposerTextCommands:()=>()=>{}},'@/lib/desktop/command-scope':{commandScope}}
+ const dependencies:Record<string,unknown>={react:{useEffect(fn:()=>()=>void){cleanups.push(fn())}},sonner:{toast:{info(){},error(){}}},'@/stores/desktop':{useDesktopStore:{getState:()=>({bootstrap:{platform:'darwin',settings:{shortcuts:{darwin:{},win32:{}}}}})}},'@/stores/tabs':{useTabsStore:{getState:()=>({})}},'@desktop/core/shortcut-dispatch':{ShortcutDispatcher},'@desktop/core/shortcuts':keys,'@/lib/desktop/command-runtime':{desktopCommandCatalog:()=>commands,desktopCommandTargets:bus,desktopCommandTarget:()=>target,desktopEditorTarget:()=>target,rememberDesktopCommandTarget(){}},'@/lib/desktop/use-command-target':{useDesktopCommands(){}},'@/lib/desktop/input-commands':{installInputCommands:()=>()=>{},isAPIKeyControl:()=>false},'@/lib/desktop/native-text-edits':{nativeTextEdits:()=>({run(){},dispose(){}})},'@/lib/desktop/composer-text-commands':{installComposerTextCommands:()=>()=>{}},'@/lib/desktop/command-scope':{commandScope}}
  dependencies['@/lib/desktop/text-context-menu']={installTextContextMenu:()=>()=>{}}
+ dependencies['@/lib/desktop/text-context-menu-store']=textContextMenuStore;dependencies['@desktop/shared/text-context-menu']=textContextMenuShared
  dependencies['@/lib/desktop/text-shortcuts']=textShortcutsModule;dependencies['@/lib/desktop/text-shortcut-source']={captureTextShortcut:()=>null,copySpanningSelection:()=>false}
  dependencies['@/stores/chat']={useChatStore:{getState:()=>({accountId:'local',conversationId:null,draftId:'shortcut-fixture',draftNovelId:null,recoveryStatus:'ready',creatingNovel:false,requestedConversationId:null,newConversationRequested:false}),subscribe:()=>()=>{}}}
  dependencies['@/stores/tabs']={useTabsStore:{getState:()=>({}),subscribe:()=>()=>{}}}

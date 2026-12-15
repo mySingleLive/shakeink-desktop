@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import assert from 'node:assert/strict'
 import { tmpdir, homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { chooseSelectField } from '../tests/helpers/select-field.ts'
 const temporary = await mkdtemp(join(tmpdir(), 'shakeink-models-smoke-'))
 const evidence = 'docs/evidence/implementation-04'
 const startedAt = new Date().toISOString(), checks = [], rendererErrors = []
@@ -61,7 +62,7 @@ try {
   checks.push('short native window keeps all three actions visible while only model fields scroll')
   await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(1440,940))
   await dialog.getByRole('textbox',{name:'供应商名称',exact:true}).fill('本机验收夹具')
-  await dialog.getByRole('combobox',{name:'协议',exact:true}).selectOption('openai')
+  await chooseSelectField(page, dialog.getByRole('combobox',{name:'协议',exact:true}), 'OpenAI')
   await dialog.getByRole('textbox',{name:'展示名称',exact:true}).fill('本机文本模型')
   await dialog.getByRole('textbox',{name:'Base URL',exact:true}).fill(endpoint)
   await dialog.getByRole('textbox',{name:'模型 ID',exact:true}).fill('fixture-text')

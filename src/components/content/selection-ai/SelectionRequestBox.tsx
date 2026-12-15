@@ -5,7 +5,7 @@
  * registry (selectionAi.* and ai.mention* on this root) so rebinding works.
  */
 import { useEffect, useMemo, useRef, useState } from "react"
-import { AtSign, Check, ChevronDown, Plus, Quote } from "lucide-react"
+import { AtSign, CheckIcon, ChevronDown, Plus, Quote } from "lucide-react"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator,
   DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
@@ -160,7 +160,7 @@ export function SelectionRequestBox({ novelId, quote, draft, onDraft, pick, onPi
         <span className="selection-ai-quote-count">已选 {countChineseWords(quote).toLocaleString()} 字</span>
       </div>
       <div className="relative">
-        {mention && <MentionPopup groups={filtered} activeIndex={mentionIndex} onActiveChange={setMentionIndex} onSelect={selectMention} />}
+        {mention && <MentionPopup groups={filtered} activeIndex={mentionIndex} onActiveChange={setMentionIndex} onSelect={selectMention} side="bottom" onClose={() => setMention(null)} onDismiss={() => setMention(null)} />}
         <div ref={editorRef} contentEditable role="textbox" aria-multiline="true" aria-label="修改要求" data-text-input
           className="chat-composer-editable selection-ai-request-editor" data-placeholder="写下修改要求，@ 引用角色、场景、大纲…"
           onInput={sync} onKeyUp={refreshMention} onClick={refreshMention}
@@ -177,14 +177,14 @@ export function SelectionRequestBox({ novelId, quote, draft, onDraft, pick, onPi
           </DropdownMenuTrigger>
           <DropdownMenuContent side="bottom" align="start" className="w-56">
             <DropdownMenuSub>
-              <DropdownMenuSubTrigger><AtSign className="size-3.5" />插入角色·场景·大纲</DropdownMenuSubTrigger>
+              <DropdownMenuSubTrigger><AtSign className="ui-menu-icon" />插入角色·场景·大纲</DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="w-52">
                 {groups.length === 0 ? <DropdownMenuItem disabled>暂无可引用资源</DropdownMenuItem> : groups.map(g => {
                   const GroupIcon = MENTION_GROUP_ICONS[g.key] ?? AtSign
                   return <DropdownMenuSub key={g.key}>
-                    <DropdownMenuSubTrigger><GroupIcon className="size-3.5" /><span className="min-w-0 flex-1 truncate">{g.label}</span><span className="text-[10.5px] text-muted-foreground">{g.items.length}</span></DropdownMenuSubTrigger>
+                    <DropdownMenuSubTrigger><GroupIcon className="ui-menu-icon" /><span className="ui-menu-text">{g.label}</span><span className="ui-menu-shortcut">{g.items.length}</span></DropdownMenuSubTrigger>
                     <DropdownMenuSubContent className="w-64"><DropdownMenuGroup><DropdownMenuLabel>{g.label}</DropdownMenuLabel>
-                      {g.items.map(item => <DropdownMenuItem key={item.key} onClick={() => insertMention(item)}><MentionItemVisual item={item} /><span className="min-w-0 flex-1 truncate">{item.name}</span></DropdownMenuItem>)}
+                      {g.items.map(item => <DropdownMenuItem key={item.key} onClick={() => insertMention(item)}><MentionItemVisual item={item} className="ui-menu-icon" /><span className="ui-menu-text">{item.name}</span></DropdownMenuItem>)}
                     </DropdownMenuGroup></DropdownMenuSubContent>
                   </DropdownMenuSub>
                 })}
@@ -225,11 +225,11 @@ function RequestModelPicker({ model, onModel, hasModel }: { model: RequestModel;
       <DropdownMenuContent side="bottom" align="end" className="w-60">
         <DropdownMenuGroup>
           {models.map(m => m.thinkingEfforts.length === 0
-            ? <DropdownMenuItem key={m.id} onClick={() => onModel({ modelId: m.id, effort: null })}><ProviderLogo provider={m.provider} className="size-3.5" /><span className="min-w-0 flex-1 truncate">{m.name}</span>{m.id === model.modelId && <Check className="size-3.5 text-primary" />}</DropdownMenuItem>
+            ? <DropdownMenuItem key={m.id} selected={m.id === model.modelId} aria-checked={m.id === model.modelId || undefined} onClick={() => onModel({ modelId: m.id, effort: null })}><ProviderLogo provider={m.provider} className="ui-menu-icon" /><span className="ui-menu-text">{m.name}</span></DropdownMenuItem>
             : <DropdownMenuSub key={m.id}>
-                <DropdownMenuSubTrigger onClick={() => onModel({ modelId: m.id, effort: null })}><ProviderLogo provider={m.provider} className="size-3.5" /><span className="min-w-0 flex-1 truncate">{m.name}</span>{m.id === model.modelId && <Check className="size-3.5 text-primary" />}</DropdownMenuSubTrigger>
+                <DropdownMenuSubTrigger showChevron={false} data-selected={m.id === model.modelId ? "true" : undefined} aria-checked={m.id === model.modelId || undefined} onClick={() => onModel({ modelId: m.id, effort: null })}><ProviderLogo provider={m.provider} className="ui-menu-icon" /><span className="ui-menu-text">{m.name}</span>{m.id === model.modelId && <span className="ui-menu-indicator" aria-hidden="true"><CheckIcon /></span>}</DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="w-52"><DropdownMenuGroup><DropdownMenuLabel>思考强度</DropdownMenuLabel>
-                  {m.thinkingEfforts.map(o => <DropdownMenuItem key={o.value} onClick={() => onModel({ modelId: m.id, effort: o.value === "default" ? null : o.value })}><span className="min-w-0 flex-1">{o.label}</span>{m.id === model.modelId && (model.effort ?? "default") === o.value && <Check className="size-3.5 text-primary" />}</DropdownMenuItem>)}
+                  {m.thinkingEfforts.map(o => { const active = m.id === model.modelId && (model.effort ?? "default") === o.value; return <DropdownMenuItem key={o.value} selected={active} aria-checked={active || undefined} onClick={() => onModel({ modelId: m.id, effort: o.value === "default" ? null : o.value })}><span className="ui-menu-text">{o.label}</span></DropdownMenuItem> })}
                 </DropdownMenuGroup></DropdownMenuSubContent>
               </DropdownMenuSub>)}
           {models.length === 0 && <DropdownMenuItem disabled>暂无可用文本模型</DropdownMenuItem>}

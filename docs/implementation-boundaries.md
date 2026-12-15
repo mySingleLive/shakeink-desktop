@@ -1,5 +1,9 @@
 # UI 批准与实施边界
 
+<!-- USER-2026-12-15-MENU-UNIFICATION BEGIN -->
+> **2026-12-15 用户「批准，按推荐项实现」：批准菜单 / 下拉框 / 弹出菜单统一风格设计稿（docs/644）。** 调研 `docs/644-menu-unification-research.md`（含「图一」像素实测）；设计稿 `design/menu-unification/index.html`（阅读说明 `design/menu-unification/README.md`）。批准配置：① 禁止使用操作系统本地菜单与原生 `<select>` 下拉，全部自绘，且只能用图一这一种风格（容器 `--popover` 底 / 1px `--border` / 圆角 6px / 内边距 4px / 两层中性阴影；列表项行高 28px、字号 14px、图标槽 16px、项圆角 4px、1px 通栏分隔线）；② 悬停与键盘高亮 = 前景色 8%、按下 12%、选中 = `--primary` + 右侧 ✓、危险 = `--destructive`、禁用 = 40% 不透明度；③ Q1–Q8 取推荐项（系统菜单栏不纳入；Monaco 内置弹层用主题 colors + CSS 覆盖；悬停信息卡 / 预览卡不纳入；文本菜单「编辑器操作」改为统一风格子菜单；图标槽按菜单内是否有图标决定；分 P0/P1/P2 三阶段；原生文件 / 消息对话框与 `window.confirm` 不纳入；密度按图一实测 28px / 14px / 16px）。**本条覆盖 2026-10-13 批准的「文本右键菜单正式产品使用 Electron 原生菜单」（同一要求以后者为准）。** 方案 `docs/644-menu-unification-plan.md`（独立审核 `docs/644-menu-unification-plan-review.md`），用例 `docs/644-menu-unification-test-cases.md`（独立审核 `docs/644-menu-unification-test-cases-review.md`）。本条不代表实现或验收已完成。
+<!-- USER-2026-12-15-MENU-UNIFICATION END -->
+
 <!-- USER-2026-12-14-WORLDLINE-EMPTY BEGIN -->
 > **2026-12-14 用户确认（ask_user）：修复「作品尚未生成世界线时点击进入世界线导致整个应用界面崩溃」。** 确认配置：① 零世界线时世界线面板显示**新增的空态引导**（「还没有世界线」+ 创建第一条世界线的入口），属于界面变更；② 修复范围 = **根因 + 错误边界**（面板级 + 顶层兜底），不含关闭链路加固与时间锚点成环的显式修复；③ 验证阶段可终止当前运行中的应用实例并重新构建，做真实 Electron 验证。依据 `docs/638-worldline-empty-freeze-research.md`；方案 `docs/639-worldline-empty-freeze-plan.md`（独立审核 `docs/639-worldline-empty-freeze-plan-review.md`），用例 `docs/639-worldline-empty-freeze-test-cases.md`（独立审核 `docs/639-worldline-empty-freeze-test-cases-review.md`）。本条不代表实现或验收已完成。
 <!-- USER-2026-12-14-WORLDLINE-EMPTY END -->

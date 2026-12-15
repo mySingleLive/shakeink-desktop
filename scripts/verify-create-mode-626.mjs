@@ -50,7 +50,7 @@ async function openFromSidebar() { await page.locator(".create-actions").getByRo
 async function chooseFolder(path) { await nextFolder(path); await entry().getByRole("button", { name: /^(打开|更换)$/ }).click(); await page.waitForFunction(() => !document.querySelector(".we-dialog .we-spin")); await page.waitForTimeout(200) }
 async function closeEntry() { if (await entry().count()) { await entry().getByRole("button", { name: "取消" }).click(); await entry().waitFor({ state: "hidden" }) } }
 async function stopGeneration() { const stop = page.getByRole("button", { name: /^停止/ }); for (let i = 0; i < 20; i++) { if (await stop.count()) { await stop.first().click().catch(() => {}); return } await page.waitForTimeout(500) } }
-async function chooseChat() { await goButton().hover(); await entry().getByRole("menuitem", { name: /对话创建/ }).click() }
+async function chooseChat() { await goButton().hover(); await page.getByRole("menuitem", { name: /对话创建/ }).click() }
 /** Focus on the composer with a collapsed selection whose text before it is the whole draft. */
 const caretAtEnd = () => page.evaluate(() => {
   const ed = document.querySelector('[data-testid="composer-editor"]'), sel = window.getSelection()
@@ -82,10 +82,10 @@ try {
   await resetLog(); await openFromSidebar(); await chooseFolder(F.chat)
   await entry().getByLabel("作品名称").fill("雾港来信·626")
   check("CM-11", "empty folder + name: button has the menu", await goButton().getAttribute("aria-haspopup") === "menu" && !!(await entry().locator(".we-chev").count()))
-  await goButton().hover(); await entry().getByRole("menuitem", { name: /对话创建/ }).waitFor(); await page.waitForTimeout(300)
-  check("CM-40", "hover shows 创作向导 / 对话创建", (await entry().getByRole("menuitem").allTextContents()).join("|") === "创作向导选择题材和模板，逐步生成提示词|对话创建直接在对话中和 AI 商量")
+  await goButton().hover(); await page.getByRole("menuitem", { name: /对话创建/ }).waitFor(); await page.waitForTimeout(300)
+  check("CM-40", "hover shows 创作向导 / 对话创建", (await page.getByRole("menuitem").allTextContents()).join("|") === "创作向导选择题材和模板，逐步生成提示词|对话创建直接在对话中和 AI 商量")
   await shot("01-menu")
-  await entry().getByRole("menuitem", { name: /对话创建/ }).click(); await entry().waitFor({ state: "hidden" })
+  await page.getByRole("menuitem", { name: /对话创建/ }).click(); await entry().waitFor({ state: "hidden" })
   await page.waitForFunction(t => document.querySelector('[data-testid="composer-editor"]')?.innerText.trim() === t, CHAT_LINE("雾港来信·626"), { timeout: 10000 }).catch(() => {})
   check("CM-41", "composer holds the prompt", await source() === CHAT_LINE("雾港来信·626"), { text: await source() })
   check("CM-41", "composer focused, caret at the end", await waitCaret())
@@ -157,16 +157,17 @@ try {
   await closeEntry()
   await page.evaluate(() => document.documentElement.classList.replace("paper", "ink"))
   await openFromSidebar(); await chooseFolder(F.replace)
-  await entry().getByLabel("作品名称").fill("玄墨截图"); await goButton().hover(); await entry().getByRole("menuitem").first().waitFor(); await page.waitForTimeout(300); await shot("08-ink-menu")
-  // 626 follow-up (2026-12-10): the AI naming menu, the 按要求起名 popup and the 创建作品 menu keep only the 1px ring, no outer glow.
+  await entry().getByLabel("作品名称").fill("玄墨截图"); await goButton().hover(); await page.getByRole("menuitem").first().waitFor(); await page.waitForTimeout(300); await shot("08-ink-menu")
+  // 644: menus use the unified menu surface (--menu-shadow); the 按要求起名 popup keeps only the 1px ring.
   const shadow = sel => page.evaluate(s => document.querySelector(s) && getComputedStyle(document.querySelector(s)).boxShadow, sel)
   const ring = value => !!value && !/,/.test(value.replace(/\([^)]*\)/g, "")) && !/\b(10|14)px\b/.test(value)
-  const upShadow = await shadow(".we-menu.we-menu-up")
-  check("CM-60", "创建作品 menu has no outer glow", ring(upShadow), { boxShadow: upShadow })
-  await entry().getByLabel("作品名称").click(); await entry().locator(".we-ai-button").hover(); await entry().getByRole("menuitem", { name: /按要求起名/ }).waitFor(); await page.waitForTimeout(300)
-  const aiShadow = await shadow(".we-ai .we-menu")
-  check("CM-60", "AI naming menu has no outer glow", ring(aiShadow), { boxShadow: aiShadow }); await shot("09-ink-ai-menu")
-  await entry().getByRole("menuitem", { name: /按要求起名/ }).click(); await entry().locator(".we-pop").waitFor(); await page.waitForTimeout(300)
+  const menuShadow = await page.evaluate(() => { const probe = document.createElement("div"); probe.style.boxShadow = "var(--menu-shadow)"; document.body.append(probe); const out = getComputedStyle(probe).boxShadow; probe.remove(); return out })
+  const upShadow = await shadow("#we-go-menu")
+  check("CM-60", "创建作品 menu uses the unified --menu-shadow", upShadow === menuShadow, { boxShadow: upShadow })
+  await entry().getByLabel("作品名称").click(); await entry().locator(".we-ai-button").hover(); await page.getByRole("menuitem", { name: /按要求起名/ }).waitFor(); await page.waitForTimeout(300)
+  const aiShadow = await shadow("#we-ai-menu")
+  check("CM-60", "AI naming menu uses the unified --menu-shadow", aiShadow === menuShadow, { boxShadow: aiShadow }); await shot("09-ink-ai-menu")
+  await page.getByRole("menuitem", { name: /按要求起名/ }).click(); await entry().locator(".we-pop").waitFor(); await page.waitForTimeout(300)
   const popShadow = await shadow(".we-pop")
   check("CM-60", "按要求起名 popup has no outer glow", ring(popShadow), { boxShadow: popShadow }); await shot("10-ink-ai-pop")
   await entry().locator(".we-pop").getByRole("button", { name: "取消" }).click(); await closeEntry()

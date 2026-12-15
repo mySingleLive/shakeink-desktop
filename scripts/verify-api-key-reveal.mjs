@@ -6,7 +6,7 @@ import { defaultState } from '../desktop/core/settings.ts'
 import { Workspaces } from '../desktop/service/workspaces.ts'
 
 // API Key 回填与明文/密文切换的真实界面验收：隔离数据根 + 真实保存 IPC 落 Key
-// + 真实 Electron 窗口。截图与菜单能力写入 docs/evidence/api-key-reveal/。
+// + 真实 Electron 窗口。右键菜单为渲染层自绘 DOM 菜单（真实右键打开，Escape 关闭）；截图与菜单能力写入 docs/evidence/api-key-reveal/。
 const demoKey = 'sk-demo-eye-toggle-20261015-not-a-real-key'
 const temporary = await mkdtemp(join(tmpdir(), 'shakeink-api-key-reveal-'))
 const root = join(temporary, 'data')
@@ -18,6 +18,26 @@ const step = name => console.log(`[step ${new Date().toISOString()}] ${name}`)
 
 const environment = { ...process.env, SHAKEINK_TEST_ROOT: root }
 delete environment.ELECTRON_RUN_AS_NODE
+
+const MENU_PANEL = '[data-text-context-menu="true"]:not([data-submenu="true"])'
+const MENU_LABELS = { 'text.quote': '引用到对话', 'text.undo': '撤销', 'text.redo': '重做', 'text.cut': '剪切', 'text.copy': '复制', 'text.paste': '粘贴', 'text.pastePlain': '粘贴为纯文本', 'text.delete': '删除', 'text.selectAll': '全选' }
+const ID_BY_LABEL = Object.fromEntries(Object.entries(MENU_LABELS).map(([id, label]) => [label, id]))
+async function readMenuItems(page) {
+  await page.locator(MENU_PANEL).waitFor({ state: 'visible', timeout: 10000 })
+  const rows = await page.evaluate(() => {
+    const main = document.querySelector('[data-text-context-menu="true"]:not([data-submenu="true"])')
+    if (!main) return null
+    return [...main.querySelectorAll('[role="menuitem"]')].filter(el => el.closest('[data-text-context-menu="true"]') === main).map(el => ({
+      label: (el.querySelector('.ui-menu-text')?.textContent ?? el.textContent ?? '').trim(),
+      disabled: el.hasAttribute('data-disabled') || el.getAttribute('aria-disabled') === 'true',
+    }))
+  })
+  return (rows ?? []).map(row => ({ id: ID_BY_LABEL[row.label] ?? null, label: row.label, disabled: row.disabled }))
+}
+async function closeMenu(page) {
+  await page.keyboard.press('Escape')
+  await page.locator(MENU_PANEL).waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {})
+}
 
 async function launch() {
   const app = await _electron.launch({ args: [resolve('.')], env: environment, timeout: 60000 })
@@ -48,16 +68,6 @@ try {
   await new Promise(resolve => setTimeout(resolve, 2500))
   const skipModel = page.getByRole('button', { name: '暂不配置', exact: true })
   if (await skipModel.count()) await skipModel.click()
-  await app.evaluate(({ Menu }) => {
-    globalThis.revealMenus = []
-    const popup = Menu.prototype.popup
-    Menu.prototype.popup = function (options) {
-      globalThis.revealMenus.push(this.items.map(item => ({ id: item.id, label: item.label, enabled: item.enabled })))
-      globalThis.lastRevealMenu = this
-      return popup.call(this, options)
-    }
-  })
-
   // 经真实保存 IPC（与对话框同一主进程处理器）写入演示 Key；之后打开编辑对话框即“再次打开”。
   step('save demo model')
   const saved = await page.evaluate(key => window.desktop.settings({ type: 'save-model', revision: 0, model: {
@@ -89,12 +99,11 @@ try {
   const afterMaskedCopy = await app.evaluate(({ clipboard }) => clipboard.readText())
   check('密文态快捷键复制无效', afterMaskedCopy === 'SENTINEL-NOT-COPIED')
   step('masked menu'); await keyField.click({ button: 'right' })
-  for (let n = 0; n < 50 && (await app.evaluate(() => globalThis.revealMenus.length)) < 1; n++) await new Promise(resolve => setTimeout(resolve, 100))
-  await app.evaluate(({ BrowserWindow }) => { const win = BrowserWindow.getAllWindows()[0]; globalThis.lastRevealMenu?.closePopup(win) })
-  const maskedMenu = (await app.evaluate(() => globalThis.revealMenus)).at(-1)
+  const maskedMenu = await readMenuItems(page)
   report.menus.push({ form: 'masked', items: maskedMenu })
   const maskedCopy = maskedMenu.find(item => item.id === 'text.copy')
-  check('密文态右键菜单【复制】不可点击', maskedCopy && maskedCopy.label === '复制' && maskedCopy.enabled === false, JSON.stringify(maskedMenu))
+  check('密文态右键菜单（自绘 DOM）【复制】不可点击', maskedCopy && maskedCopy.label === '复制' && maskedCopy.disabled === true, JSON.stringify(maskedMenu))
+  await closeMenu(page)
 
   // 明文态：眼睛切换、可复制。鼠标按压眼睛按钮即完成一次切换；按压期间校验无动画。
   step('eye animation')
@@ -120,12 +129,11 @@ try {
   const afterPlainCopy = await app.evaluate(({ clipboard }) => clipboard.readText())
   check('明文态快捷键复制生效', afterPlainCopy === demoKey)
   step('plain menu'); await keyField.click({ button: 'right' })
-  for (let n = 0; n < 50 && (await app.evaluate(() => globalThis.revealMenus.length)) < 2; n++) await new Promise(resolve => setTimeout(resolve, 100))
-  await app.evaluate(({ BrowserWindow }) => { const win = BrowserWindow.getAllWindows()[0]; globalThis.lastRevealMenu?.closePopup(win) })
-  const plainMenu = (await app.evaluate(() => globalThis.revealMenus)).at(-1)
+  const plainMenu = await readMenuItems(page)
   report.menus.push({ form: 'plaintext', items: plainMenu })
   const plainCopy = plainMenu.find(item => item.id === 'text.copy')
-  check('明文态右键菜单【复制】可点击', plainCopy && plainCopy.label === '复制' && plainCopy.enabled === true)
+  check('明文态右键菜单（自绘 DOM）【复制】可点击', plainCopy && plainCopy.label === '复制' && plainCopy.disabled === false, JSON.stringify(plainMenu))
+  await closeMenu(page)
 
   // 切回密文。
   step('remask'); await page.getByLabel('隐藏 API Key', { exact: true }).click()

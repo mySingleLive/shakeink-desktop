@@ -20,6 +20,7 @@ import {QueryClient,QueryClientProvider} from '@tanstack/react-query';import {Th
 import {ChapterContentPanel} from './src/components/content/ChapterContentPanel';
 import {CommentDraftAccount} from './src/components/comments/comment-drafts';
 import {DesktopCommandController} from './src/components/desktop/DesktopCommandController';
+import {TextContextMenuHost} from './src/components/desktop/TextContextMenuHost';
 import {useDesktopCommands} from './src/lib/desktop/use-command-target';
 import {selectionAiEscapeOwner} from './src/lib/desktop/selection-ai-escape';
 import {useDesktopStore} from './src/stores/desktop';import {useChatStore} from './src/stores/chat';import {defaultState} from './desktop/core/settings';
@@ -74,7 +75,7 @@ window.fetch=async(input,init={})=>{
  if(path==='/api/novels/n1')return Response.json({novel:{id:'n1',title:'作品',volumes:[],characters:[{id:'c-lin',name:'林简',roleType:'PROTAGONIST'}],settings:[],theme:null},jobs:[]});
  return Response.json({});
 };
-window.desktop={command:async()=>{},onEvent:()=>()=>{},showTextContextMenu:async r=>({requestId:r.requestId,command:null}),cancelTextContextMenu:async()=>{},readClipboardText:async()=>'',writeClipboardText:async t=>{f.writes.push(t)}};
+window.desktop={command:async()=>{},onEvent:()=>()=>{},readClipboardText:async()=>'',writeClipboardText:async t=>{f.writes.push(t)}};
 installTextPreviewSelection(document);
 f.setPlatform=(platform,shortcuts={})=>useDesktopStore.setState({bootstrap:{...defaultState,platform,settings:{...defaultState.settings,shortcuts:{darwin:{},win32:{},linux:{},[platform]:shortcuts}}}});
 f.setPlatform('darwin');
@@ -87,7 +88,7 @@ f.mount=(width)=>{
  const client=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:Infinity},mutations:{retry:false}}});
  const root=createRoot(document.getElementById('app'));
  flushSync(()=>root.render(<ThemeProvider attribute='class' defaultTheme='paper' themes={['paper','ink']} enableSystem={false} disableTransitionOnChange>
-  <QueryClientProvider client={client}><CommentDraftAccount userId='local-author'><DesktopCommandController/><Probes/><ThemeBridge/>
+  <QueryClientProvider client={client}><CommentDraftAccount userId='local-author'><TextContextMenuHost/><DesktopCommandController/><Probes/><ThemeBridge/>
    <div id='panel' style={{width,height:760,display:'flex',flexDirection:'column'}}><ChapterContentPanel novelId='n1' refId='c1'/></div><Toaster/></CommentDraftAccount></QueryClientProvider></ThemeProvider>));
  f.unmount=()=>flushSync(()=>root.unmount());
 };

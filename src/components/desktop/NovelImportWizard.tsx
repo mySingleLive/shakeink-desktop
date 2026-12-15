@@ -9,6 +9,7 @@ import {WIZARD_STEPS,WIZARD_STEP_TITLES,WIZARD_IMAGE_KINDS,WIZARD_IMAGE_OWNER,ty
 import {mutateNovelImport,readNovelImportWizardImage} from '@/lib/desktop/novel-import'
 import {WIZARD_ENTITY_LABELS,WIZARD_IMAGE_LABELS,wizardAnalyzeButton,wizardImageOptionNote,wizardCandidateMatches,wizardImportButton,wizardProgressText,wizardStageText,wizardStepNumber,wizardVolumeToggle,type WizardEntityKind} from '@/lib/desktop/novel-import-wizard'
 import {SceneIdentityDetails} from './SceneIdentityDetails'
+import {SelectField} from '@/components/ui/select-field'
 import {getTabIcon} from '@/stores/tabs'
 import type {SettingType} from '@/generated/prisma/enums'
 
@@ -52,12 +53,18 @@ function RunningFooter({view,busy,onStop,onRevise,extra,resume}:Omit<Props,'view
   {resume&&!paused?<Button variant="outline" disabled={busy} onClick={()=>void act('resume',resume)}><Play/>继续导入</Button>:paused?<Button variant="outline" disabled={busy} onClick={()=>void act('resume',images?{consent:true,imageConsent:true}:{consent:true})}><Play/>允许并继续导入</Button>:<Button variant="outline" disabled={busy} onClick={()=>void act('pause')}><Pause/>暂停</Button>}</Footer>
 }
 
+const ENCODING_OPTIONS = ['utf-8','utf-16le','utf-16be','gb18030'].map(e=>({value:e,label:e.toUpperCase()}))
+const ROLE_OPTIONS = Object.entries(ROLE_LABELS).map(([value,label])=>({value,label}))
+function RoleTypeSelect({label,value,onChange,onBlur}:{label:string;value:string;onChange(value:string):void;onBlur():void}){
+ // 基元保证：焦点进入下拉弹层不算离开，只有真正离开触发器与弹层时才触发 onBlur。
+ return <SelectField autoFocus ariaLabel={label} value={value} onValueChange={onChange} onBlur={onBlur} options={ROLE_OPTIONS} className="h-8 rounded-[7px] border-border bg-background px-2 text-xs" />
+}
 function FilesStep({view,busy,onStop}:Props){
  const [open,setOpen]=useState<string|null>(null)
  return <><div className="ni-body"><h3>选中的文件</h3><p>按下列顺序合并。</p><div className="ni-files">{view.files.map(file=><div className={`ni-file ${file.included?'':'ni-muted'}`} key={file.id}>
   <input type="checkbox" aria-label={`纳入 ${file.name}`} checked={file.included} disabled={busy||!!file.error} onChange={event=>void act('include',{fileId:file.id,included:event.target.checked})}/>
   <div className="ni-file-meta"><strong>{file.name}</strong><span>{file.characters.toLocaleString()} 字符{file.encoding&&` · ${file.encoding.toUpperCase()}（自动识别）`}{file.encoding&&open!==file.id&&<> <button type="button" className="ni-source-link" onClick={()=>setOpen(file.id)}>编码不对？</button></>}</span>
-   {open===file.id&&<label className="ni-check-line">改用<select aria-label={`${file.name} 编码`} defaultValue={file.encoding} onChange={event=>{setOpen(null);void act('set-encoding',{fileId:file.id,encoding:event.target.value})}}>{['utf-8','utf-16le','utf-16be','gb18030'].map(e=><option key={e} value={e}>{e.toUpperCase()}</option>)}</select></label>}
+   {open===file.id&&<label className="ni-check-line">改用<SelectField ariaLabel={`${file.name} 编码`} value={file.encoding??''} onValueChange={value=>{setOpen(null);void act('set-encoding',{fileId:file.id,encoding:value})}} options={ENCODING_OPTIONS} className="h-8 rounded-[7px] border-border bg-background px-2 text-xs" /></label>}
    {file.error&&<span role="status" className="ni-error-text">{file.error}</span>}</div></div>)}</div></div>
   <Footer note={`${view.files.filter(f=>f.included).length} 个文件纳入导入`}><Button variant="ghost" onClick={onStop}>取消</Button><Button disabled={busy||!view.files.some(f=>f.included&&!f.error)} onClick={()=>void act('wizard-next')}>继续</Button></Footer></>
 }
@@ -131,7 +138,7 @@ function RosterStep(props:Props&{kind:WizardEntityKind}){
   {kind==='world'?<WorldTree list={list} busy={busy} select={select}/>:<div className="ni-w-list">{visible.map(c=><div key={c.id}><div className={`ni-w-node ${kind==='scene'&&c.parentId?'ni-w-ch':''} ${c.selected?'':'ni-muted'}`}>
    <input type="checkbox" aria-label={`选择 ${c.name}`} checked={c.selected} disabled={busy} onChange={event=>select([c.id],event.target.checked)}/>
    <span>{c.name}</span>
-   {kind==='character'&&c.roleType&&(editing===c.id?<select aria-label={`${c.name} 类型`} autoFocus defaultValue={c.roleType} onChange={event=>{setEditing(null);void act('wizard-set-role',{candidateId:c.id,roleType:event.target.value})}} onBlur={()=>setEditing(null)}>{Object.entries(ROLE_LABELS).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>:<button type="button" className="ni-w-tag" aria-label={`${c.name}：${ROLE_LABELS[c.roleType]}，点击修改类型`} onClick={()=>setEditing(c.id)}>{ROLE_LABELS[c.roleType]}</button>)}
+   {kind==='character'&&c.roleType&&(editing===c.id?<RoleTypeSelect label={`${c.name} 类型`} value={c.roleType} onChange={value=>{setEditing(null);void act('wizard-set-role',{candidateId:c.id,roleType:value})}} onBlur={()=>setEditing(null)} />:<button type="button" className="ni-w-tag" aria-label={`${c.name}：${ROLE_LABELS[c.roleType]}，点击修改类型`} onClick={()=>setEditing(c.id)}>{ROLE_LABELS[c.roleType]}</button>)}
    {kind==='item'&&c.itemType&&<span className="ni-w-tag">{c.itemType}</span>}
    {sceneSummary&&c.sceneHint&&<span className="ni-w-sub">{c.sceneHint}</span>}
    {sceneSummary&&c.sceneIdentityState&&<span className="ni-w-tag">{c.sceneIdentityState==='unresolved'?'待确认':c.sceneIdentityState==='source-scoped'?'来源限定':'具体地点'}</span>}
@@ -143,7 +150,7 @@ function RosterStep(props:Props&{kind:WizardEntityKind}){
 /** Merges this character into another one; the chosen character keeps its name and gains this one as an alias. */
 function MergeInto({candidate,list,busy}:{candidate:WizardCandidate;list:WizardCandidate[];busy:boolean}){
  const [target,setTarget]=useState('')
- return <div className="ni-w-merge"><label>合并到<select aria-label={`将 ${candidate.name} 合并到`} value={target} disabled={busy} onChange={event=>setTarget(event.target.value)}><option value="">选择角色</option>{list.filter(x=>x.id!==candidate.id).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+ return <div className="ni-w-merge"><label>合并到<SelectField ariaLabel={`将 ${candidate.name} 合并到`} className="max-w-[16em]" value={target} disabled={busy} onValueChange={setTarget} placeholder="选择角色" options={[{value:'',label:'选择角色'},...list.filter(x=>x.id!==candidate.id).map(x=>({value:x.id,label:x.name}))]} /></label>
   <Button size="xs" variant="outline" disabled={busy||!target} onClick={()=>{void act('wizard-merge-candidates',{keepId:target,mergeIds:[candidate.id]});setTarget('')}}>合并</Button></div>
 }
 function WorldTree({list,busy,select}:{list:WizardCandidate[];busy:boolean;select(ids:string[],selected:boolean):void}){

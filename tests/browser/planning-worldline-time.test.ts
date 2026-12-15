@@ -7,6 +7,7 @@ import postcss from "postcss"
 import tailwindcss from "@tailwindcss/postcss"
 import { chromium, type Browser, type Page } from "playwright-core"
 import { expect } from "@playwright/test"
+import { chooseSelectField } from "../helpers/select-field"
 
 // docs/571 WT-55: imported worldline event time display only (day precision, exact-event label). React, the real
 // WorldlinePanel/NarrativePanel (PlanningWorkspace), planning CSS module and
@@ -130,7 +131,7 @@ async function scenario(mode: "world" | "narrative", run: (page: Page) => Promis
     await page.addStyleTag({ content: `${await stylesheet}\n${compiled.css}` })
     await page.addScriptTag({ content: compiled.js })
     await page.evaluate(options => (window as any).mountPlanning(options.mode, options.fixture), { mode, fixture })
-    await page.locator(`summary[aria-label="${mode === "world" ? "东溪看水与抬高的桥址" : "序列一·穷县"}更多操作"]`).waitFor()
+    await page.locator(`button[aria-label="${mode === "world" ? "东溪看水与抬高的桥址" : "序列一·穷县"}更多操作"]`).waitFor()
     await run(page)
     assert.deepEqual(errors, [], "worldline time fixture must run without page errors")
   } finally {
@@ -171,6 +172,6 @@ test("EC-74 纪元日历：初始时间轴对准主线，全貌包含远古事�
   assert.ok(await visible(/^主线事件/u) >= 10, "the first view shows the main story")
   assert.equal(await visible(/^远古/u), 0, "distant backstory starts outside the first view")
   // docs/581 §7 (redesign run): 全貌 moved into the period picker as 全部时期（全貌） (577 §9).
-  await page.getByRole("combobox", { name: "时期" }).selectOption("__all")
+  await chooseSelectField(page, page.getByRole("combobox", { name: "时期" }), "全部时期（全貌）")
   assert.ok(await visible(/^远古旧城倾覆$/u) >= 1, "全貌 includes the earlier era")
 }, ERA_FIXTURE))

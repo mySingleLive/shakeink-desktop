@@ -72,6 +72,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { MenuEmpty, MenuSearch } from "@/components/ui/menu-surface"
 import type { StorySelection } from "@/lib/story-task"
 import type { ChatAction } from "@/lib/chat-parts"
 import { drawResultOf } from "@/lib/draw-redraw"
@@ -1996,68 +1997,55 @@ export function ChatPanel({
                   side="bottom"
                   align="start"
                   sideOffset={8}
-                  className="w-64 p-0"
+                  className="w-64"
                 >
-                  <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-                    <Search className="size-3.5 shrink-0 text-muted-foreground" />
-                    <input
-                      value={novelQuery}
-                      onChange={(e) => setNovelQuery(e.target.value)}
-                      onKeyDown={(e) => e.stopPropagation()}
-                      placeholder="搜索小说"
-                      className="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground"
-                    />
-                  </div>
-                  <div className="p-1">
-                    {/* 创建作品：与侧栏左上角「创建作品」一致，直接弹出创作向导 */}
-                    <DropdownMenuItem onClick={() => openWorkEntry("chat")}>
-                      <NotebookPen className="size-3.5 text-muted-foreground" />
-                      <span className="min-w-0 flex-1">创建作品</span>
+                  <MenuSearch
+                    value={novelQuery}
+                    onChange={setNovelQuery}
+                    placeholder="搜索小说"
+                    onKeyDown={(e) => {
+                      if (e.key !== "Escape") e.stopPropagation()
+                    }}
+                  />
+                  {/* 创建作品：与侧栏左上角「创建作品」一致，直接弹出创作向导 */}
+                  <DropdownMenuItem onClick={() => openWorkEntry("chat")}>
+                    <NotebookPen className="ui-menu-icon" />
+                    创建作品
+                  </DropdownMenuItem>
+                  {/* 打开/导入作品：与系统菜单 file.open、侧栏「导入作品」走同一入口，不改变当前会话关联 */}
+                  <DropdownMenuItem onClick={handleOpenWork}>
+                    <FolderOpen className="ui-menu-icon" />
+                    打开作品
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => void requestNovelImport()}>
+                    <FileInput className="ui-menu-icon" />
+                    导入作品
+                  </DropdownMenuItem>
+                  {/* 功能类与作品类菜单项之间的分隔栏；没有作品项时不显示 */}
+                  {filteredHeroNovels.length > 0 && <DropdownMenuSeparator />}
+                  {filteredHeroNovels.length === 0 && (
+                    <MenuEmpty>没有匹配的小说</MenuEmpty>
+                  )}
+                  {filteredHeroNovels.map((n) => (
+                    <DropdownMenuItem key={n.id} selected={n.id === heroNovelId} aria-checked={n.id === heroNovelId || undefined} onClick={() => handleSelectNovel(n)}>
+                      <BookOpen className="ui-menu-icon" />
+                      《{n.title}》
                     </DropdownMenuItem>
-                    {/* 打开/导入作品：与系统菜单 file.open、侧栏「导入作品」走同一入口，不改变当前会话关联 */}
-                    <DropdownMenuItem onClick={handleOpenWork}>
-                      <FolderOpen className="size-3.5 text-muted-foreground" />
-                      <span className="min-w-0 flex-1">打开作品</span>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => void requestNovelImport()}>
-                      <FileInput className="size-3.5 text-muted-foreground" />
-                      <span className="min-w-0 flex-1">导入作品</span>
-                    </DropdownMenuItem>
-                    {/* 功能类与作品类菜单项之间的分隔栏；没有作品项时不显示 */}
-                    {filteredHeroNovels.length > 0 && <DropdownMenuSeparator />}
-                    {filteredHeroNovels.length === 0 && (
-                      <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                        没有匹配的小说
-                      </div>
-                    )}
-                    {filteredHeroNovels.map((n) => (
-                      <DropdownMenuItem key={n.id} onClick={() => handleSelectNovel(n)}>
-                        <BookOpen className="size-3.5 text-muted-foreground" />
-                        <span className="min-w-0 flex-1 truncate">《{n.title}》</span>
-                        {n.id === heroNovelId && <Check className="size-3.5 text-primary" />}
-                      </DropdownMenuItem>
-                    ))}
-                  </div>
+                  ))}
                   <DropdownMenuSeparator />
-                  <div className="p-1">
-                    <DropdownMenuItem onClick={handleClearHeroNovel}>
-                      <BookX className="size-3.5 text-muted-foreground" />
-                      <span className="min-w-0 flex-1">不关联小说（仅闲聊）</span>
-                      {heroNovelPick === null && !pendingNovelTitle && (
-                        <Check className="size-3.5 text-primary" />
-                      )}
+                  <DropdownMenuItem selected={heroNovelPick === null && !pendingNovelTitle} aria-checked={(heroNovelPick === null && !pendingNovelTitle) || undefined} onClick={handleClearHeroNovel}>
+                    <BookX className="ui-menu-icon" />
+                    不关联小说（仅闲聊）
+                  </DropdownMenuItem>
+                  {/* 待创建作品：挂起兜底书名，挂起态右侧 ✓，不参与 novelQuery 搜索过滤。
+                      仅空会话（!conversationId）可点——已加载的空会话 storedNovelId 跟随旧书，
+                      此时挂起新书会显示「待创建」但发送仍落旧书（守卫与 handleCreateHeroNovel 同边界） */}
+                  {!conversationId && (
+                    <DropdownMenuItem selected={!!pendingNovelTitle} aria-checked={!!pendingNovelTitle || undefined} onClick={handleCreateHeroNovel}>
+                      <Plus className="ui-menu-icon" />
+                      待创建作品
                     </DropdownMenuItem>
-                    {/* 待创建作品：挂起兜底书名，挂起态右侧 ✓，不参与 novelQuery 搜索过滤。
-                        仅空会话（!conversationId）可点——已加载的空会话 storedNovelId 跟随旧书，
-                        此时挂起新书会显示「待创建」但发送仍落旧书（守卫与 handleCreateHeroNovel 同边界） */}
-                    {!conversationId && (
-                      <DropdownMenuItem onClick={handleCreateHeroNovel}>
-                        <Plus className="size-3.5 text-muted-foreground" />
-                        <span className="min-w-0 flex-1">待创建作品</span>
-                        {pendingNovelTitle && <Check className="size-3.5 text-primary" />}
-                      </DropdownMenuItem>
-                    )}
-                  </div>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -2104,6 +2092,11 @@ export function ChatPanel({
               activeIndex={mentionIndex}
               onActiveChange={setMentionIndex}
               onSelect={selectMention}
+              onClose={() => setMention(null)}
+              onDismiss={() => {
+                mentionDismissedRef.current = mention
+                setMention(null)
+              }}
             />
           )}
           {/* 芯片悬停卡：等级（@[设定·名/{id}·{等级名}]，按 id 反查）与角色（@[角色/名]，实体索引解析） */}
@@ -2272,16 +2265,16 @@ export function ChatPanel({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-60">
                   <DropdownMenuItem onClick={() => toast("即将支持")}>
-                    <ImageIcon className="size-3.5" />
+                    <ImageIcon className="ui-menu-icon" />
                     添加图片
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => toast("即将支持")}>
-                    <Paperclip className="size-3.5" />
+                    <Paperclip className="ui-menu-icon" />
                     添加附件文件
                   </DropdownMenuItem>
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger disabled={!entityNovelId}>
-                      <AtSign className="size-3.5" />
+                      <AtSign className="ui-menu-icon" />
                       插入角色·场景·大纲
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent className="w-52">
@@ -2293,11 +2286,9 @@ export function ChatPanel({
                           return (
                             <DropdownMenuSub key={g.key}>
                               <DropdownMenuSubTrigger>
-                                <GroupIcon className="size-3.5" />
-                                <span className="min-w-0 flex-1 truncate">{g.label}</span>
-                                <span className="text-[10.5px] text-muted-foreground">
-                                  {g.items.length}
-                                </span>
+                                <GroupIcon className="ui-menu-icon" />
+                                <span className="ui-menu-text">{g.label}</span>
+                                <span className="ui-menu-shortcut">{g.items.length}</span>
                               </DropdownMenuSubTrigger>
                               <DropdownMenuSubContent className="w-64">
                                 <DropdownMenuGroup>
@@ -2307,14 +2298,10 @@ export function ChatPanel({
                                       key={item.key}
                                       onClick={() => insertMentionAtCaret(item)}
                                     >
-                                      <MentionItemVisual item={item} />
-                                      <span className="min-w-0 flex-1 truncate">
-                                        {item.name}
-                                      </span>
+                                      <MentionItemVisual item={item} className="ui-menu-icon" />
+                                      <span className="ui-menu-text">{item.name}</span>
                                       {item.detail && (
-                                        <span className="shrink-0 text-[10.5px] text-muted-foreground">
-                                          {item.detail}
-                                        </span>
+                                        <span className="ui-menu-shortcut">{item.detail}</span>
                                       )}
                                     </DropdownMenuItem>
                                   ))}
@@ -2327,11 +2314,11 @@ export function ChatPanel({
                     </DropdownMenuSubContent>
                   </DropdownMenuSub>
                   <DropdownMenuItem onClick={() => toast("即将支持")}>
-                    <Hash className="size-3.5" />
+                    <Hash className="ui-menu-icon" />
                     插入 # 会话
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => insertToken("/")}>
-                    <Slash className="size-3.5" />
+                    <Slash className="ui-menu-icon" />
                     插入 / 命令
                   </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -2357,15 +2344,13 @@ export function ChatPanel({
                   <ChevronDown className="size-3" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-56">
-                  <DropdownMenuItem onClick={() => setMode("standard")}>
-                    <Shield className="size-3.5" />
-                    <span className="min-w-0 flex-1">标准模式</span>
-                    {mode === "standard" && <Check className="size-3.5 text-primary" />}
+                  <DropdownMenuItem selected={mode === "standard"} aria-checked={mode === "standard" || undefined} onClick={() => setMode("standard")}>
+                    <Shield className="ui-menu-icon" />
+                    标准模式
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setMode("plan")}>
-                    <ClipboardList className="size-3.5" />
-                    <span className="min-w-0 flex-1">计划模式</span>
-                    {mode === "plan" && <Check className="size-3.5 text-primary" />}
+                  <DropdownMenuItem selected={mode === "plan"} aria-checked={mode === "plan" || undefined} onClick={() => setMode("plan")}>
+                    <ClipboardList className="ui-menu-icon" />
+                    计划模式
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>

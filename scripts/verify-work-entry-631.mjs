@@ -86,15 +86,15 @@ try {
   // WD-80 the three modes and their copy
   await openFromSidebar()
   check("WD-80", "初始为创建作品，空态文案", await title() === "创建作品" && !!(await entry().getByText("选择或拖入文件夹", { exact: true }).count()) && !!(await entry().getByText("把文件夹拖到这里", { exact: true }).count()))
-  await entry().locator(".we-title-anchor").hover(); await entry().locator('#we-title-menu [data-mode="import"]').click()
+  await entry().locator(".we-title-anchor").hover(); await page.locator('#we-title-menu [data-mode="import"]').click()
   check("WD-80", "切到导入作品，文案随之改变", await title() === "导入作品" && !!(await entry().getByText("选择或导入文件夹、作品文件", { exact: true }).count()))
-  await entry().locator(".we-title-anchor").hover(); await entry().locator('#we-title-menu [data-mode="open"]').click()
+  await entry().locator(".we-title-anchor").hover(); await page.locator('#we-title-menu [data-mode="open"]').click()
   check("WD-80", "切到打开作品，隐藏 AI 起名", await title() === "打开作品" && !!(await entry().getByText("选择或拖入作品文件夹", { exact: true }).count()) && !(await entry().locator(".we-ai").count()))
   await shot("01-modes")
 
   // WD-81 the native dialog of the 打开 button
   await resetLog()
-  await entry().locator(".we-title-anchor").hover(); await entry().locator('#we-title-menu [data-mode="create"]').click()
+  await entry().locator(".we-title-anchor").hover(); await page.locator('#we-title-menu [data-mode="create"]').click()
   await entry().getByRole("button", { name: "打开", exact: true }).click()
   await page.waitForFunction(() => !document.querySelector(".we-dialog .we-spin"))
   const calls = await dialogLog(); out.dialogCalls.push({ case: "WD-81", calls })

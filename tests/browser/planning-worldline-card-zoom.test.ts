@@ -75,7 +75,7 @@ test("ZB-01: timeline, level 0: each collapsed card is one or two title lines, n
     if (lines === 2) {
       two++
       const title = await rect(c.locator("[data-card-title]")), line1 = title.y + 9
-      for (const sel of ["[data-card-expand]", "summary"]) { const b = await rect(c.locator(sel).first()); assert.ok(Math.abs(b.y + b.h / 2 - line1) <= 1, `${sel} on line 1`) }
+      for (const sel of ["[data-card-expand]", "[data-card-menu]"]) { const b = await rect(c.locator(sel).first()); assert.ok(Math.abs(b.y + b.h / 2 - line1) <= 1, `${sel} on line 1`) }
       assert.equal(await c.locator("[data-card-title]").evaluate(e => getComputedStyle(e).webkitLineClamp), "none")
     }
   }

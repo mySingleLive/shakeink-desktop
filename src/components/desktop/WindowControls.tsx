@@ -1,8 +1,9 @@
 "use client"
 import { ArrowLeft, ArrowRight, Menu, PanelLeft } from "lucide-react"
 import { useDesktopStore } from "@/stores/desktop"
-import { useSyncExternalStore, type CSSProperties } from "react"
+import { useRef, useSyncExternalStore, type CSSProperties } from "react"
 import { subscribeDesktopNavigation, desktopNavigationSnapshot, desktopNavigationServerSnapshot } from "@/lib/desktop/navigation-runtime"
+import { AppMenuHost, toggleAppMenu } from "./AppMenuHost"
 export function SidebarWindowControls({ onToggleSidebar }: { onToggleSidebar?: () => void }) {
   const platform = useDesktopStore(state => state.bootstrap?.platform)
   const navigation = useSyncExternalStore(subscribeDesktopNavigation, desktopNavigationSnapshot, desktopNavigationServerSnapshot)
@@ -17,5 +18,6 @@ export function WindowsMenuControl({platform:platformOverride}: {platform?: "dar
   const bootstrapPlatform = useDesktopStore(state => state.bootstrap?.platform)
   const zoom = useDesktopStore(state => state.bootstrap?.settings?.appearance?.zoom ?? 1)
   const platform = platformOverride ?? bootstrapPlatform
-  return platform === "win32" ? <button data-desktop-menu-button className="desktop-control desktop-windows-menu" style={{ "--desktop-caption-zoom": zoom } as CSSProperties} aria-label="应用程序菜单" onPointerDown={event=>event.preventDefault()} onClick={() => { void window.desktop?.command("app.menu") }}><Menu className="size-4" /></button> : null
+  const button = useRef<HTMLButtonElement>(null)
+  return platform === "win32" ? <><button ref={button} data-desktop-menu-button className="desktop-control desktop-windows-menu" style={{ "--desktop-caption-zoom": zoom } as CSSProperties} aria-label="应用程序菜单" aria-haspopup="menu" onPointerDown={event=>event.preventDefault()} onClick={() => toggleAppMenu(button.current)}><Menu className="size-4" /></button><AppMenuHost /></> : null
 }

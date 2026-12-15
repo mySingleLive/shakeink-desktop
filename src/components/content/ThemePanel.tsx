@@ -1,8 +1,8 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Check, ImageIcon, Loader2, X } from "lucide-react"
+import { ImageIcon, Loader2, X } from "lucide-react"
 
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { MenuEmpty, MenuItem, MenuLabel, MenuSurface } from "@/components/ui/menu-surface"
 import { cn } from "@/lib/utils"
 import { themeTagGroups } from "@/lib/theme-tags"
 import { changePosition, POSITION_CHANNELS, POSITION_TAG_LIMIT, POSITION_TAG_LENGTH, positionError } from "@/lib/creation-wizard/position"
@@ -164,6 +165,8 @@ function ThemeFormEditor({
   const [tagInput, setTagInput] = useState("")
   const [tagSuggestOpen, setTagSuggestOpen] = useState(false)
   const [tagActive, setTagActive] = useState(0)
+  const tagFieldRef = useRef<HTMLDivElement>(null)
+  const tagKeyRef = useRef<(event: KeyboardEvent) => void>(() => {})
 
   const save = async (value: ThemeForm, attempt: SaveAttempt<ThemeForm>) => {
     try {
@@ -223,6 +226,33 @@ function ThemeFormEditor({
   const tagQuery = tagInput.trim()
   const tagGroups = themeTagGroups(form.channel, form.genre).filter(g => g.key !== "sub" || (!!form.genre && form.genre !== "全部")).map(g => ({ ...g, tags: g.tags.filter(t => !tagQuery || t.includes(tagQuery)) }))
   const tagFlat = tagGroups.flatMap(g => g.tags)
+  // 菜单打开时宿主输入控件保留键盘所有权：在 MenuSurface 的 window 捕获监听之前注册并拦截其导航键。
+  tagKeyRef.current = (event: KeyboardEvent) => {
+    if (event.key === "Enter") {
+      if (tagSuggestOpen && tagFlat[tagActive]) pickTag(tagFlat[tagActive])
+      else addTag()
+    } else if (event.key === "ArrowDown") {
+      setTagSuggestOpen(true)
+      setTagActive((i) => Math.min(i + 1, Math.max(0, tagFlat.length - 1)))
+    } else if (event.key === "ArrowUp") {
+      setTagActive((i) => Math.max(i - 1, 0))
+    } else if (event.key === "Escape") {
+      setTagSuggestOpen(false)
+    }
+  }
+  useLayoutEffect(() => {
+    if (!tagSuggestOpen) return
+    const guard = (event: KeyboardEvent) => {
+      const target = event.target
+      if (!(target instanceof HTMLInputElement) || !tagFieldRef.current?.contains(target)) return
+      if (!["Enter", "ArrowDown", "ArrowUp", "Escape"].includes(event.key)) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      tagKeyRef.current(event)
+    }
+    window.addEventListener("keydown", guard, true)
+    return () => window.removeEventListener("keydown", guard, true)
+  }, [tagSuggestOpen])
   const genres = ["全部", ...genresForChannel(form.channel)]
   const legacyChannel = !!form.channel && !(POSITION_CHANNELS as readonly string[]).includes(form.channel)
   const legacyGenre = !!form.genre && !genres.includes(form.genre)
@@ -321,7 +351,14 @@ function ThemeFormEditor({
 
         <div className="grid gap-2">
           <div className="flex items-center justify-between"><Label htmlFor="theme-tags">标签</Label><span className="text-xs text-muted-foreground">{form.tags.length}/{POSITION_TAG_LIMIT}</span></div>
-          <div className="relative flex flex-wrap items-center gap-1.5 rounded-lg border border-input px-2 py-1.5">
+          <div
+            ref={tagFieldRef}
+            onPointerDown={(event) => {
+              if (event.target instanceof Element && event.target.closest("button")) return
+              setTagSuggestOpen(true)
+            }}
+            className="relative flex flex-wrap items-center gap-1.5 rounded-lg border border-input px-2 py-1.5"
+          >
             {form.tags.map((tag) => (
               <Badge key={tag} variant="secondary" className="gap-1">
                 {tag}
@@ -341,7 +378,6 @@ function ThemeFormEditor({
               aria-expanded={tagSuggestOpen}
               aria-controls="theme-tag-options"
               aria-autocomplete="list"
-              aria-activedescendant={tagSuggestOpen && tagFlat[tagActive] ? `theme-tag-${tagActive}` : undefined}
               aria-describedby={tagError ? "theme-tag-error" : undefined}
               value={tagInput}
               onChange={(e) => {
@@ -377,55 +413,39 @@ function ThemeFormEditor({
               maxLength={POSITION_TAG_LENGTH + 1}
               className="min-w-32 flex-1 bg-transparent text-sm outline-none"
             />
-            {tagSuggestOpen && (
-              <div
-                id="theme-tag-options"
-                role="listbox"
-                aria-multiselectable="true"
-                aria-label="可选标签"
-                className="absolute top-full right-0 left-0 z-50 mt-1 max-h-[360px] overflow-y-auto rounded-xl border border-border bg-popover p-1.5 shadow-[0_8px_24px_-8px_var(--shadow-color)]"
-              >
-                {(() => {
-                  let flat = -1
-                  return tagGroups.map((g) => (
-                    <div key={g.key}>
-                      <div className="px-2.5 pt-1.5 pb-0.5 text-[11px] font-medium text-muted-foreground">
-                        {g.label}
-                      </div>
-                      <div className="flex flex-wrap gap-1 px-1.5 pb-1">
-                        {g.tags.length === 0 && <span className="px-1 py-1 text-xs text-muted-foreground">{g.key === "sub" && (!form.genre || form.genre === "全部") ? "选择题材后显示子类" : "无匹配标签"}</span>}
-                        {g.tags.map((tag) => {
-                          flat += 1
-                          const idx = flat
-                          return (
-                            <button
-                              key={tag}
-                              type="button"
-                              id={`theme-tag-${idx}`}
-                              role="option"
-                              aria-selected={form.tags.includes(tag)}
-                              /* mousedown + preventDefault：选中发生在 input blur 之前，提示框不因失焦提前关闭 */
-                              onMouseDown={(e) => {
-                                e.preventDefault()
-                              }}
-                              onClick={() => pickTag(tag)}
-                              onMouseEnter={() => setTagActive(idx)}
-                              className={cn(
-                                "rounded-md px-2 py-1 text-[12.5px] transition-colors",
-                                idx === tagActive && "ring-1 ring-primary/40",
-                                form.tags.includes(tag) ? "bg-selected-surface text-primary" : "text-foreground/90 hover:bg-hover-wash"
-                              )}
-                            >
-                              {form.tags.includes(tag) && <Check className="mr-1 inline size-3" />}{tag}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  ))
-                })()}
-              </div>
-            )}
+            <MenuSurface
+              open={tagSuggestOpen}
+              onOpenChange={(next) => { if (!next) setTagSuggestOpen(false) }}
+              anchor={tagFieldRef.current}
+              side="bottom"
+              align="start"
+              sideOffset={4}
+              id="theme-tag-options"
+              aria-label="可选标签"
+            >
+              {tagGroups.map((g) => (
+                <Fragment key={g.key}>
+                  <MenuLabel>{g.label}</MenuLabel>
+                  {g.tags.length === 0 ? (
+                    <MenuEmpty>{g.key === "sub" && (!form.genre || form.genre === "全部") ? "选择题材后显示子类" : "无匹配标签"}</MenuEmpty>
+                  ) : g.tags.map((tag) => {
+                    const idx = tagFlat.indexOf(tag)
+                    return (
+                      <MenuItem
+                        key={tag}
+                        selected={form.tags.includes(tag)}
+                        highlighted={tagActive === idx}
+                        closeOnSelect={false}
+                        onMouseEnter={() => setTagActive(idx)}
+                        onSelect={() => pickTag(tag)}
+                      >
+                        {tag}
+                      </MenuItem>
+                    )
+                  })}
+                </Fragment>
+              ))}
+            </MenuSurface>
           </div>
           {selectionNotice && <p role="status" className="text-xs text-muted-foreground">{selectionNotice}</p>}
           {tagError && <p id="theme-tag-error" role="alert" className="text-xs text-destructive">{tagError}</p>}

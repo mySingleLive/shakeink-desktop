@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir, homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { chooseSelectField } from '../tests/helpers/select-field.ts'
 const temporary = await mkdtemp(join(tmpdir(), 'shakeink-appearance-smoke-'))
 const evidence = 'docs/evidence/implementation-03'
 const checks = [], errors = []
@@ -33,20 +34,22 @@ try {
   await page.getByRole('menuitem', { name: '设置', exact: true }).click()
   await page.getByRole('button', { name: '外观', exact: true }).click()
   const fontPicker = page.getByRole('combobox', { name: '界面字体', exact: true })
-  await expect.poll(() => fontPicker.locator('option').count()).toBeGreaterThan(5)
-  await expect(fontPicker).toHaveValue('ShakeInk Missing Font Fixture')
+  await expect(fontPicker).toContainText('ShakeInk Missing Font Fixture')
   await expect(page.getByText('此字体当前不可用，已回退到系统默认字体（system-ui）。', { exact:true })).toBeVisible()
   await expect(page.getByText(/此字体当前不可用，已回退到.*缺字使用系统回退/)).toBeVisible()
   checks.push('unavailable saved font stays selected with explicit fallback notices after local enumeration')
-  const family = await fontPicker.locator('option').nth(4).getAttribute('value')
-  await fontPicker.selectOption(family)
+  await fontPicker.click()
+  await expect.poll(() => page.getByRole('option').count()).toBeGreaterThan(5)
+  const fontOption = page.getByRole('option').nth(4)
+  const family = (await fontOption.innerText()).replace(/（不可用）$/u, '').trim()
+  await fontOption.click()
   await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--font-ui'))).toContain(family)
   await page.getByRole('spinbutton', { name: '界面字号', exact: true }).fill('')
   await expect.poll(() => page.evaluate(async () => (await window.desktop.bootstrap()).settings.appearance.uiFontSize)).toBe(14)
   await page.getByRole('spinbutton', { name: '界面字号', exact: true }).fill('16')
-  await page.getByRole('combobox', { name: '界面缩放', exact: true }).selectOption('1.25')
+  await chooseSelectField(page, page.getByRole('combobox', { name: '界面缩放', exact: true }), '125%')
   await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor())).toBe(1.25)
-  await page.getByRole('combobox', { name: '正文字体', exact: true }).selectOption('sans-serif')
+  await chooseSelectField(page, page.getByRole('combobox', { name: '正文字体', exact: true }), '无衬线')
   await page.getByRole('spinbutton', { name: '正文行距', exact: true }).fill('2')
   await page.getByRole('switch', { name: '正文自动换行', exact: true }).click()
   await page.getByRole('switch', { name: '显示正文行号', exact: true }).click()

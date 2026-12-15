@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os'
 import {join,resolve,basename} from 'node:path'
 import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
+import { chooseSelectField } from '../tests/helpers/select-field.ts'
 const temporary=await mkdtemp(join(tmpdir(),'shakeink-onboarding-'))
 const evidence=resolve('docs/evidence/onboarding'),checks=[],errors=[]
 const startedAt=new Date().toISOString()
@@ -54,7 +55,7 @@ async function launch(root){
 async function close(){if(!app)return;const closed=app.waitForEvent('close',{timeout:30000});await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].close());await closed;app=undefined}
 async function noNetwork(){const events=(await readFile(networkReport,'utf8')).trim().split('\n');assert.equal(events.filter(line=>line==='network-denied').length,0);assert.ok(events.filter(line=>line==='guard-loaded').length>=(packaged?1:2));return events.filter(line=>line==='guard-loaded').length}
 async function trapped(scope){
- const controls=scope.locator('button:enabled,input:enabled:not([type="hidden"]),select:enabled,[tabindex="0"]')
+ const controls=scope.locator('button:enabled,input:enabled:not([type="hidden"]),[role="combobox"]:enabled,[tabindex="0"]')
  const first=controls.first(),last=controls.last();await last.focus();await page.keyboard.press('Tab');await expect(first).toBeFocused();await page.keyboard.press('Shift+Tab');await expect(last).toBeFocused()
 }
 async function zoom(value){await page.evaluate(async value=>{const state=await window.desktop.bootstrap();await window.desktop.settings({type:'update',revision:state.revision,settings:{...state.settings,appearance:{...state.settings.appearance,zoom:value}}})},value);await expect.poll(()=>app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].webContents.getZoomFactor())).toBe(value)}
@@ -69,7 +70,7 @@ async function customModel(kind,name){
  assert.ok(options.findIndex(text=>text.includes('OpenAI'))>options.findIndex(text=>text.includes('阿里')))
  await page.getByRole('option').filter({hasText:'自定义供应商'}).click()
  await current.getByLabel('供应商名称',{exact:true}).fill('专项本地夹具')
- await current.getByLabel('协议',{exact:true}).selectOption('openai')
+ await chooseSelectField(page, current.getByLabel('协议',{exact:true}), 'OpenAI')
  await current.getByLabel('展示名称',{exact:true}).fill(name)
  await current.getByLabel('Base URL',{exact:true}).fill('https://onboarding-fixture.invalid/v1')
  await current.getByLabel('模型 ID',{exact:true}).fill(kind==='TEXT'?'onboarding-text-fixture':'onboarding-image-fixture')

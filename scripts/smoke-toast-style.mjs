@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
+import { chooseSelectField } from '../tests/helpers/select-field.ts'
 
 assert.equal(process.platform,'win32')
 const evidence=resolve('docs/evidence/toast-style')
@@ -81,13 +82,13 @@ for(const initialTheme of['paper','ink']){
     await copyDraft();await capture('success','copy');assert.equal(await app.evaluate(async({clipboard})=>await clipboard.readText()),'隔离消息框专项草稿')
     checks.push({id:'TST-W02',initialTheme,step:'real clipboard IPC emits success'})
     for(const zoom of[.75,1,1.5,2]){
-      const surface=await settings();await surface.getByRole('button',{name:'外观',exact:true}).click();await surface.getByLabel('界面缩放',{exact:true}).selectOption(String(zoom))
+      const surface=await settings();await surface.getByRole('button',{name:'外观',exact:true}).click();await chooseSelectField(page, surface.getByLabel('界面缩放',{exact:true}), `${zoom*100}%`)
       await page.waitForFunction(async zoom=>(await window.desktop.bootstrap()).settings.appearance.zoom===zoom,zoom)
       assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].webContents.getZoomFactor()),zoom)
       await page.waitForFunction(zoom=>Number(getComputedStyle(document.documentElement).getPropertyValue('--desktop-caption-zoom'))===zoom,zoom)
       await openRecovery();await copyDraft();await capture('success',`zoom-${zoom}`,zoom);checks.push({id:'TST-W03',initialTheme,zoom,step:'real settings control changes native zoom and message safety distance'})
     }
-    const surface=await settings();await surface.getByRole('button',{name:'外观',exact:true}).click();await surface.getByLabel('界面缩放',{exact:true}).selectOption('1')
+    const surface=await settings();await surface.getByRole('button',{name:'外观',exact:true}).click();await chooseSelectField(page, surface.getByLabel('界面缩放',{exact:true}), '100%')
     await page.waitForFunction(()=>Number(getComputedStyle(document.documentElement).getPropertyValue('--desktop-caption-zoom'))===1)
     await openRecovery();await copyDraft()
     await page.locator(toastSelector('success')).first().evaluate(el=>{window.__toastOriginalNode=el;window.__toastOriginalText=el.textContent})

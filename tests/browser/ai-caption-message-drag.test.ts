@@ -61,7 +61,7 @@ window.mountMessageCaption=()=>{
  return <div id='fixture-chat' style={{width,height:500,marginLeft:200}}>${root}${caption}${host}${scroller}
  <div className='mx-auto flex w-full max-w-[960px] flex-col gap-4'>{messages.map((m,i)=><div key={m.id} data-thinking-message={i}><ThinkingRow thinking={{active:false,text:'独立思考内容',durationSec:2}}/><p>{'合成消息用于换行和纵向滚动。'.repeat(12)}</p></div>)}</div>
  </div></div><div data-composer className='shrink-0'><div contentEditable suppressContentEditableWarning aria-label='隔离输入区'>合成草稿</div><button onClick={()=>calls.push('composer')}>隔离操作</button>
- {showFloating&&<><div style={{position:'fixed',left:220,top:300,width:300}}><MentionPopup groups={[{key:'character',label:'合成角色',items:Array.from({length:20},(_,i)=>({key:'probe-'+i,kind:'character',name:'合成引用 '+i,insert:'合成引用 '+i}))}]} activeIndex={0} onActiveChange={()=>{}} onSelect={item=>{calls.push('mention:'+item.key);setFloating(false)}}/></div><div role='tooltip' data-floating-probe className='fixed' style={{left:550,top:12,width:150,height:60}}><button onClick={()=>calls.push('floating')}>隔离浮层动作</button></div></>}
+ {showFloating&&<><div style={{position:'fixed',left:220,top:420,width:300}}><MentionPopup groups={[{key:'character',label:'合成角色',items:Array.from({length:20},(_,i)=>({key:'probe-'+i,kind:'character',name:'合成引用 '+i,insert:'合成引用 '+i}))}]} activeIndex={0} onActiveChange={()=>{}} onSelect={item=>{calls.push('mention:'+item.key);setFloating(false)}}/></div><div role='tooltip' data-floating-probe className='fixed' style={{left:550,top:12,width:150,height:60}}><button onClick={()=>calls.push('floating')}>隔离浮层动作</button></div></>}
  </div></div></div>;
  }
  const reactRoot=createRoot(document.getElementById('app'));flushSync(()=>reactRoot.render(<App/>));
@@ -129,7 +129,7 @@ test("AIDRAG-06 body controls remain interactive and caption restore buttons ret
 
 test("AIDRAG-07 visible floating roots retain exclusions while their clipped options do not register separately", () => scenario(async page => {
   await page.evaluate(() => (window as any).messageCaption.floating(true)); await frames(page)
-  const list = page.getByRole('listbox', { name: '引用资源', exact: true })
+  const list = page.getByRole('menu', { name: '引用资源', exact: true })
   const g = await list.evaluate(el => {
     const r = el.getBoundingClientRect(), title = document.querySelector('.chatpane > .desktop-drag')!.getBoundingClientRect()
     return { crossesCaption: r.top < title.bottom && r.bottom > title.top, region: getComputedStyle(el).getPropertyValue('-webkit-app-region'), children: [...el.querySelectorAll('*')].map(child => getComputedStyle(child).getPropertyValue('-webkit-app-region')) }
@@ -139,8 +139,8 @@ test("AIDRAG-07 visible floating roots retain exclusions while their clipped opt
   assert.equal(await page.locator('[data-floating-probe]').evaluate(el => getComputedStyle(el).getPropertyValue('-webkit-app-region')), 'no-drag')
   await page.getByRole('button', { name: '隔离浮层动作', exact: true }).click()
   await list.evaluate(el => { el.scrollTop = el.scrollHeight }); await frames(page)
-  assert(await list.evaluate(el => el.scrollTop > 0 && el.querySelector('button')!.getBoundingClientRect().top < document.querySelector('.chatpane > .desktop-drag')!.getBoundingClientRect().top))
-  await page.getByRole('option', { name: '合成引用 19', exact: true }).click()
+  assert(await list.evaluate(el => el.scrollTop > 0 && el.querySelector('[role="menuitem"]')!.getBoundingClientRect().top < document.querySelector('.chatpane > .desktop-drag')!.getBoundingClientRect().top))
+  await page.getByRole('menuitem', { name: '合成引用 19', exact: true }).click()
   assert.deepEqual(await page.evaluate(() => (window as any).messageCaption.calls), ['floating', 'mention:probe-19'])
   assert.equal(await list.count(), 0); assert.equal(await page.locator('[data-floating-probe]').count(), 0)
   assert.equal(await page.locator('.chatpane > .desktop-drag').evaluate(el => getComputedStyle(el).getPropertyValue('-webkit-app-region')), 'drag')

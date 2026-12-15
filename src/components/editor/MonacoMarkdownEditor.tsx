@@ -120,6 +120,8 @@ export default function MonacoMarkdownEditor({
           wordWrap: appearance?.wordWrap ? "on" : "off",
           lineNumbers: appearance?.lineNumbers ? "on" : "off",
           minimap: { enabled: false },
+          // docs/644 §7.1：内置建议弹层行高对齐统一菜单项（28px）
+          suggestLineHeight: 28,
           padding: { top: 22, bottom: 60 },
           scrollBeyondLastLine: false,
           renderLineHighlight: "all",
@@ -134,6 +136,8 @@ export default function MonacoMarkdownEditor({
           cursorSmoothCaretAnimation: "on",
           automaticLayout: true,
           fixedOverflowWidgets: true,
+          // docs/644：文本右键统一走自绘菜单，关闭 Monaco 自带右键菜单。
+          contextmenu: false,
           fontLigatures: true,
           // 中文写作为主的编辑器：全角标点（，、。；：""）无处不在，Monaco 默认的
           // 易混淆 Unicode 字符高亮会把每个全角标点框起来（被误报成「逗号带框去不掉」）；

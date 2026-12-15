@@ -48,7 +48,7 @@ window.mountMenuFixture=({cacheForeshadows=true}={})=>{
   if(list&&kind==='outline')return Response.json({volumes:[]});
   if(list&&!kind)return Response.json({novel:{...novels.find(n=>n.id===id),volumes:[],characters:[],settings:[],theme:null}});
   return Response.json({})};
- window.desktop={showTextContextMenu:async request=>({requestId:request.requestId,command:null}),cancelTextContextMenu:async()=>{},command:async()=>{},onEvent:()=>()=>{},readClipboardText:async()=>'',writeClipboardText:async()=>{}};
+ window.desktop={command:async()=>{},onEvent:()=>()=>{},readClipboardText:async()=>'',writeClipboardText:async()=>{}};
  useDesktopStore.setState({bootstrap:{platform:'darwin',dataRoot:'root-a',settings:{appearance:{theme:'paper',uiFont:'system',uiFontSize:14,zoom:1,bodyFont:'serif',bodyFontSize:16,lineHeight:1.8,lineNumbers:false,wordWrap:false},shortcuts:{win32:{},darwin:{}}}}});
  useChatStore.setState({accountId:'isolated-account',draftNovelId:null,conversationId:null,newConversationRequested:false});
  useSceneUiStore.setState({prefs:{},drafts:{},action:null});

@@ -38,10 +38,10 @@ for(const mode of ["standard","plan"] as const)test(`CSO-0${mode==="standard"?1:
  assert.deepEqual(items.map(item=>f.text(item)),["标准模式","计划模式"])
  assert.doesNotMatch(f.text(f.tree),/发送方式|Enter|换行/)
  assert.equal(f.nodes.filter(node=>node.type===f.wrappers.DropdownMenuSeparator).length,0)
- assert.equal(f.nodes.filter(node=>node.type===f.wrappers.Check).length,1)
+ // docs/644 MU-85：手工尾部 Check 已改为 DropdownMenuItem 的 selected 属性（指示器由统一基元渲染）。
+ assert.equal(f.nodes.filter(node=>node.type===f.wrappers.Check).length,0)
  for(const [index,item] of items.entries()){
-  const selected=Children.toArray(item.props.children as ReactNode).some(child=>isValidElement(child)&&child.type===f.wrappers.Check)
-  assert.equal(selected,index===(mode==="standard"?0:1))
+  assert.equal(item.props.selected===true,index===(mode==="standard"?0:1))
   ;(item.props.onClick as ()=>void)()
  }
  assert.deepEqual(f.calls,["standard","plan"])

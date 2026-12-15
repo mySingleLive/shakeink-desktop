@@ -68,8 +68,8 @@ export function useEditorReferences(editor: Monaco.IStandaloneCodeEditor | null,
     handledFocus.current = config.focus
     editor.setSelection(range); editor.revealRangeInCenter(range); editor.focus()
   }, [editor, config?.focus, config?.entries])
-  return choice && config ? createPortal(<div ref={popupRef} role="dialog" aria-label="选择关联伏笔" className="fixed z-[110] rounded-xl border border-border bg-popover text-popover-foreground shadow-2"
-    style={{ left: Math.max(8, Math.min(choice.x, innerWidth - 304)), top: Math.max(8, Math.min(choice.y, innerHeight - 350)) }}>
+  return choice && config ? createPortal(<div ref={popupRef} role="dialog" aria-label="选择关联伏笔" className="ui-menu fixed"
+    style={{ left: Math.max(8, Math.min(choice.x, innerWidth - 304)), top: Math.max(8, Math.min(choice.y, innerHeight - 350)), zIndex: "var(--z-menu)" }}>
     <ReferenceInfo novelId={config.novelId} entries={config.entries.filter(e => choice.ids.includes(e.touch.id))} onNavigate={() => { submenuOpen.current = false; setChoice(null) }} onMenuOpenChange={open => { submenuOpen.current = open }} />
     <button className="m-3 text-xs" onClick={() => setChoice(null)}>关闭</button>
   </div>, document.body) : null

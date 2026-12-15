@@ -46,7 +46,7 @@ test("WB-250: Esc 层栈（光标在正文，真实各层）：标题菜单 / �
     await openDiagramSource(ctx)
     await drag(ctx, start, start + 2)
     await clickCard(ctx, top === "menu" ? "标题" : "链接")
-    const open = top === "menu" ? "!!document.querySelector('.selection-ai-card .selection-ai-hmenu')" : "!!document.querySelector('.selection-ai-linkbox')"
+    const open = top === "menu" ? "!!document.querySelector('[data-testid=\"selection-ai-heading-menu\"]')" : "!!document.querySelector('.selection-ai-linkbox')"
     await until(ctx, open, top)
     assert.equal(await ctx.ev("f.liveEditorEscapeOwner()?.kind"), top)
     await ctx.key("Escape")

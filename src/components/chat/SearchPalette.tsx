@@ -7,8 +7,6 @@
 import { useMemo, useState } from "react"
 import { Search } from "lucide-react"
 
-import { cn } from "@/lib/utils"
-
 import type { ChatMessageView } from "./types"
 
 interface Hit {
@@ -56,8 +54,11 @@ export function SearchPalette({
     <>
       {/* 点击空白处关闭 */}
       <div className="absolute inset-0 z-40" onClick={onClose} />
-      <div className="absolute top-3 left-1/2 z-50 w-[min(480px,92%)] -translate-x-1/2 rounded-card border border-(--chat-line) bg-popover shadow-2">
-        <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+      <div
+        data-testid="search-palette"
+        className="absolute top-3 left-1/2 z-50 w-[min(480px,92%)] -translate-x-1/2 rounded-[var(--menu-radius)] border border-border bg-popover p-1 shadow-[var(--menu-shadow)]"
+      >
+        <div className="flex items-center gap-2 border-b border-border px-2 py-2">
           <Search className="size-3.5 shrink-0 text-muted-foreground" />
           <input
             autoFocus
@@ -92,18 +93,16 @@ export function SearchPalette({
         {query.trim() && (
           <div className="max-h-[300px] overflow-y-auto p-1">
             {hits.length === 0 ? (
-              <div className="px-3 py-2 text-xs text-muted-foreground">无匹配消息</div>
+              <div className="ui-menu-empty">无匹配消息</div>
             ) : (
               hits.map((h, i) => (
                 <button
                   key={h.id}
                   type="button"
+                  data-highlighted={i === active ? "true" : undefined}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => onJump(h.id)}
-                  className={cn(
-                    "flex w-full items-start gap-2 rounded-inner px-2.5 py-1.5 text-left",
-                    i === active && "bg-selected-surface"
-                  )}
+                  className="ui-menu-item w-full text-left"
                 >
                   <span className="shrink-0 pt-px text-[11px] text-muted-foreground">
                     {h.role === "user" ? "你" : "参谋"}

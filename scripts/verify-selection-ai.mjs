@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto'
 import { spawnSync, execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { _electron } from 'playwright-core'
+import { chooseSelectField } from '../tests/helpers/select-field.ts'
 
 const shots = join(homedir(), 'shakeink-test-roots', 'selection-ai-612-evidence', new Date().toISOString().replace(/[:.]/g, '-'))
 const reportPath = resolve('docs/612-selection-ai-toolbar-evidence/real-target-report.json')
@@ -107,7 +108,7 @@ try {
   await page.getByLabel('搜索供应商').fill('自定义')
   await page.getByRole('option', { name: /自定义供应商/ }).first().click()
   await page.getByLabel('供应商名称').fill('本地脚本')
-  await page.getByLabel('协议').selectOption('openai')
+  await chooseSelectField(page, page.getByLabel('协议'), 'OpenAI')
   await page.getByLabel('展示名称').fill('脚本模型')
   await page.getByLabel('Base URL').fill(endpoint)
   await page.getByLabel('模型 ID').fill('scripted-text')

@@ -13,6 +13,7 @@ import { ModelPicker } from "./ModelPicker"
 import { formatCostEstimate } from "./cost-estimate"
 import { TaskReferenceInput } from "./TaskReferenceInput"
 import { RevisionComposer } from "./RevisionComposer"
+import { SelectField } from "@/components/ui/select-field"
 import { useQueryClient } from "@tanstack/react-query"
 import { useDesktopStore } from "@/stores/desktop"
 import { registerStoryNavigationEscape, storyNavigationEscapeOwner, storyNavigationEscapeTarget, type StoryNavigationEscapeOwner } from "@/lib/desktop/story-navigation-escape"
@@ -30,7 +31,8 @@ function parentPath(path: string[]) {
 }
 const inputStyle = "w-full min-w-0 rounded-md border border-input bg-editor px-3 py-2 text-xs outline-none focus:border-ring"
 function EntitySelect({ label, value, options, onChange, required }: { label: string; value?: string; options: { key: string; title: string }[]; onChange: (key: string) => void; required?: boolean }) {
-  return <label className="grid min-w-0 gap-2 text-xs font-medium">{label}{required ? "（必选）" : ""}<select className={inputStyle} value={value ?? ""} onChange={event => onChange(event.target.value)}><option value="">{required ? "请选择…" : "由 AI 结合上下文确定"}</option>{value && !options.some(o => o.key === value) && <option value={value}>引用已失效，请重新选择</option>}{options.map(o => <option key={o.key} value={o.key}>{o.title}</option>)}</select></label>
+  const placeholder = required ? "请选择…" : "由 AI 结合上下文确定"
+  return <label className="grid min-w-0 gap-2 text-xs font-medium">{label}{required ? "（必选）" : ""}<SelectField className={inputStyle} value={value ?? ""} onValueChange={onChange} placeholder={placeholder} options={[{ value: "", label: placeholder }, ...(value && !options.some(o => o.key === value) ? [{ value, label: "引用已失效，请重新选择" }] : []), ...options.map(o => ({ value: o.key, label: o.title }))]} /></label>
 }
 /** 「告诉 AI 怎么改」草稿在面板 drafts 中的键（docs/629）。 */
 const REVISE_CURRENT = "revise-current"

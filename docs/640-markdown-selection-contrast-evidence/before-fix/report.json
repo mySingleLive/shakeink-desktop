@@ -1,0 +1,810 @@
+{
+  "label": "before-fix",
+  "scope": "真实 Electron（开发构建 out/ + dist/）；隔离数据根；真实鼠标拖选；不含 Windows 与安装包",
+  "startedAt": "2026-12-13T17:39:03.301Z",
+  "cases": {
+    "MSC-E01": {
+      "id": "MSC-E01",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "实时预览可达且正文非空",
+          "pass": true,
+          "data": {
+            "liveCount": 1,
+            "text": "玄墨主题下框选文字应当清晰可读，这一段用于真实鼠标拖选验证。"
+          }
+        }
+      ],
+      "data": {}
+    },
+    "MSC-E02": {
+      "id": "MSC-E02",
+      "status": "FAIL",
+      "checks": [
+        {
+          "name": "选区真实存在（非空选区、宽高 > 0）",
+          "pass": true,
+          "data": {
+            "selectionEmpty": false,
+            "rect": {
+              "x": 1241.84375,
+              "y": 171,
+              "width": 181.15625,
+              "height": 25.6484375
+            }
+          }
+        },
+        {
+          "name": "聚焦状态符合用例",
+          "pass": true,
+          "data": {
+            "focused": true
+          }
+        },
+        {
+          "name": "选区 alpha ≥ 0.1（防空转）",
+          "pass": true,
+          "data": {
+            "alpha": 1
+          }
+        },
+        {
+          "name": "容器底色为 --editor-bg",
+          "pass": true,
+          "data": {
+            "container": {
+              "r": 248,
+              "g": 243,
+              "b": 228,
+              "a": 1
+            },
+            "label": "desktop-markdown-editor relative flex min-h-0 flex-col overf"
+          }
+        },
+        {
+          "name": "合成选区色为 --primary 24% 淡洗",
+          "pass": false,
+          "data": {
+            "composited": [
+              215,
+              212,
+              240
+            ],
+            "expected": [
+              231,
+              197,
+              182
+            ]
+          }
+        },
+        {
+          "name": "选区不是 CodeMirror 基础主题色",
+          "pass": false,
+          "data": {
+            "selectionRaw": "rgb(215, 212, 240)"
+          }
+        },
+        {
+          "name": "合成后对正文色对比度 ≥ 4.5:1",
+          "pass": true,
+          "data": {
+            "contrast": 10.53,
+            "text": {
+              "r": 43,
+              "g": 37,
+              "b": 27,
+              "a": 1
+            }
+          }
+        },
+        {
+          "name": "取样矩形与选区 AI 卡片不相交",
+          "pass": true,
+          "data": {
+            "card": {
+              "x": 1196.84375,
+              "y": 231.296875,
+              "width": 223,
+              "height": 71
+            },
+            "rect": {
+              "x": 1241.84375,
+              "y": 171,
+              "width": 181.15625,
+              "height": 25.6484375
+            }
+          }
+        },
+        {
+          "name": "选区矩形内确有产品选区色像素（占比 ≥ 30%）",
+          "pass": false,
+          "data": {
+            "selectionPixels": 340,
+            "rectArea": 18585,
+            "expected": [
+              231,
+              197,
+              182
+            ]
+          }
+        },
+        {
+          "name": "选区矩形内有正文色字形像素（≥ 200）",
+          "pass": true,
+          "data": {
+            "textPixels": 654,
+            "text": [
+              43,
+              37,
+              27
+            ]
+          }
+        },
+        {
+          "name": "选区矩形与选区 AI 卡片不相交",
+          "pass": true,
+          "data": {
+            "rect": {
+              "x": 1241.84375,
+              "y": 171,
+              "width": 181.15625,
+              "height": 25.6484375
+            },
+            "card": {
+              "x": 1196.84375,
+              "y": 231.296875,
+              "width": 223,
+              "height": 71
+            }
+          }
+        }
+      ],
+      "data": {
+        "theme": "paper",
+        "focused": true,
+        "selectionRaw": "rgb(215, 212, 240)",
+        "alpha": 1,
+        "composited": [
+          215,
+          212,
+          240
+        ],
+        "expected": [
+          231,
+          197,
+          182
+        ],
+        "container": {
+          "r": 248,
+          "g": 243,
+          "b": 228,
+          "a": 1
+        },
+        "containerLabel": "desktop-markdown-editor relative flex min-h-0 flex-col overf",
+        "text": {
+          "r": 43,
+          "g": 37,
+          "b": 27,
+          "a": 1
+        },
+        "rect": {
+          "x": 1241.84375,
+          "y": 171,
+          "width": 181.15625,
+          "height": 25.6484375
+        },
+        "card": {
+          "x": 1196.84375,
+          "y": 231.296875,
+          "width": 223,
+          "height": 71
+        },
+        "contrast": 10.53,
+        "pixels": {
+          "dpr": 2,
+          "expected": [
+            231,
+            197,
+            182
+          ],
+          "text": [
+            43,
+            37,
+            27
+          ],
+          "rect": {
+            "x": 1241.84375,
+            "y": 171,
+            "width": 181.15625,
+            "height": 25.6484375
+          },
+          "rectArea": 18585,
+          "selectionPixels": 340,
+          "share": 0.018,
+          "textPixels": 654,
+          "card": {
+            "x": 1196.84375,
+            "y": 231.296875,
+            "width": 223,
+            "height": 71
+          }
+        }
+      }
+    },
+    "MSC-E03": {
+      "id": "MSC-E03",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "选区真实存在（非空选区、宽高 > 0）",
+          "pass": true,
+          "data": {
+            "selectionEmpty": false,
+            "rect": {
+              "x": 1241.84375,
+              "y": 171,
+              "width": 181.15625,
+              "height": 25.6484375
+            }
+          }
+        },
+        {
+          "name": "聚焦状态符合用例",
+          "pass": true,
+          "data": {
+            "focused": false
+          }
+        },
+        {
+          "name": "选区 alpha ≥ 0.1（防空转）",
+          "pass": true,
+          "data": {
+            "alpha": 0.1803921568627451
+          }
+        },
+        {
+          "name": "容器底色为 --editor-bg",
+          "pass": true,
+          "data": {
+            "container": {
+              "r": 248,
+              "g": 243,
+              "b": 228,
+              "a": 1
+            },
+            "label": "desktop-markdown-editor relative flex min-h-0 flex-col overf"
+          }
+        },
+        {
+          "name": "合成选区色为 --primary 18% 淡洗",
+          "pass": true,
+          "data": {
+            "composited": [
+              235,
+              209,
+              193
+            ],
+            "expected": [
+              235,
+              209,
+              193
+            ]
+          }
+        },
+        {
+          "name": "选区不是 CodeMirror 基础主题色",
+          "pass": true,
+          "data": {
+            "selectionRaw": "oklab(0.510678 0.139038 0.0835409 / 0.18)"
+          }
+        },
+        {
+          "name": "合成后对正文色对比度 ≥ 4.5:1",
+          "pass": true,
+          "data": {
+            "contrast": 10.44,
+            "text": {
+              "r": 43,
+              "g": 37,
+              "b": 27,
+              "a": 1
+            }
+          }
+        },
+        {
+          "name": "取样矩形与选区 AI 卡片不相交",
+          "pass": true,
+          "data": {
+            "card": {
+              "x": 1196.84375,
+              "y": 231.296875,
+              "width": 223,
+              "height": 71
+            },
+            "rect": {
+              "x": 1241.84375,
+              "y": 171,
+              "width": 181.15625,
+              "height": 25.6484375
+            }
+          }
+        }
+      ],
+      "data": {
+        "theme": "paper",
+        "focused": false,
+        "selectionRaw": "oklab(0.510678 0.139038 0.0835409 / 0.18)",
+        "alpha": 0.18,
+        "composited": [
+          235,
+          209,
+          193
+        ],
+        "expected": [
+          235,
+          209,
+          193
+        ],
+        "container": {
+          "r": 248,
+          "g": 243,
+          "b": 228,
+          "a": 1
+        },
+        "containerLabel": "desktop-markdown-editor relative flex min-h-0 flex-col overf",
+        "text": {
+          "r": 43,
+          "g": 37,
+          "b": 27,
+          "a": 1
+        },
+        "rect": {
+          "x": 1241.84375,
+          "y": 171,
+          "width": 181.15625,
+          "height": 25.6484375
+        },
+        "card": {
+          "x": 1196.84375,
+          "y": 231.296875,
+          "width": 223,
+          "height": 71
+        },
+        "contrast": 10.44
+      }
+    },
+    "MSC-E04": {
+      "id": "MSC-E04",
+      "status": "FAIL",
+      "checks": [
+        {
+          "name": "主题已切换为玄墨",
+          "pass": true,
+          "data": {
+            "htmlClass": "ink"
+          }
+        },
+        {
+          "name": "选区真实存在（非空选区、宽高 > 0）",
+          "pass": true,
+          "data": {
+            "selectionEmpty": false,
+            "rect": {
+              "x": 1241.84375,
+              "y": 171,
+              "width": 181.15625,
+              "height": 25.6484375
+            }
+          }
+        },
+        {
+          "name": "聚焦状态符合用例",
+          "pass": true,
+          "data": {
+            "focused": true
+          }
+        },
+        {
+          "name": "选区 alpha ≥ 0.1（防空转）",
+          "pass": true,
+          "data": {
+            "alpha": 1
+          }
+        },
+        {
+          "name": "容器底色为 --editor-bg",
+          "pass": true,
+          "data": {
+            "container": {
+              "r": 16,
+              "g": 13,
+              "b": 12,
+              "a": 1
+            },
+            "label": "desktop-markdown-editor relative flex min-h-0 flex-col overf"
+          }
+        },
+        {
+          "name": "合成选区色为 --primary 24% 淡洗",
+          "pass": false,
+          "data": {
+            "composited": [
+              215,
+              212,
+              240
+            ],
+            "expected": [
+              66,
+              39,
+              32
+            ]
+          }
+        },
+        {
+          "name": "选区不是 CodeMirror 基础主题色",
+          "pass": false,
+          "data": {
+            "selectionRaw": "rgb(215, 212, 240)"
+          }
+        },
+        {
+          "name": "合成后对正文色对比度 ≥ 4.5:1",
+          "pass": false,
+          "data": {
+            "contrast": 1.17,
+            "text": {
+              "r": 236,
+              "g": 231,
+              "b": 225,
+              "a": 1
+            }
+          }
+        },
+        {
+          "name": "取样矩形与选区 AI 卡片不相交",
+          "pass": true,
+          "data": {
+            "card": {
+              "x": 1196.84375,
+              "y": 231.296875,
+              "width": 223,
+              "height": 71
+            },
+            "rect": {
+              "x": 1241.84375,
+              "y": 171,
+              "width": 181.15625,
+              "height": 25.6484375
+            }
+          }
+        }
+      ],
+      "data": {
+        "theme": "ink",
+        "focused": true,
+        "selectionRaw": "rgb(215, 212, 240)",
+        "alpha": 1,
+        "composited": [
+          215,
+          212,
+          240
+        ],
+        "expected": [
+          66,
+          39,
+          32
+        ],
+        "container": {
+          "r": 16,
+          "g": 13,
+          "b": 12,
+          "a": 1
+        },
+        "containerLabel": "desktop-markdown-editor relative flex min-h-0 flex-col overf",
+        "text": {
+          "r": 236,
+          "g": 231,
+          "b": 225,
+          "a": 1
+        },
+        "rect": {
+          "x": 1241.84375,
+          "y": 171,
+          "width": 181.15625,
+          "height": 25.6484375
+        },
+        "card": {
+          "x": 1196.84375,
+          "y": 231.296875,
+          "width": 223,
+          "height": 71
+        },
+        "contrast": 1.17
+      }
+    },
+    "MSC-E06": {
+      "id": "MSC-E06",
+      "status": "FAIL",
+      "checks": [
+        {
+          "name": "选区矩形内确有产品选区色像素（占比 ≥ 30%）",
+          "pass": false,
+          "data": {
+            "selectionPixels": 68,
+            "rectArea": 18585,
+            "expected": [
+              66,
+              39,
+              32
+            ]
+          }
+        },
+        {
+          "name": "选区矩形内有正文色字形像素（≥ 200）",
+          "pass": true,
+          "data": {
+            "textPixels": 1493,
+            "text": [
+              236,
+              231,
+              225
+            ]
+          }
+        },
+        {
+          "name": "选区矩形与选区 AI 卡片不相交",
+          "pass": true,
+          "data": {
+            "rect": {
+              "x": 1241.84375,
+              "y": 171,
+              "width": 181.15625,
+              "height": 25.6484375
+            },
+            "card": {
+              "x": 1196.84375,
+              "y": 231.296875,
+              "width": 223,
+              "height": 71
+            }
+          }
+        }
+      ],
+      "data": {
+        "pixels": {
+          "dpr": 2,
+          "expected": [
+            66,
+            39,
+            32
+          ],
+          "text": [
+            236,
+            231,
+            225
+          ],
+          "rect": {
+            "x": 1241.84375,
+            "y": 171,
+            "width": 181.15625,
+            "height": 25.6484375
+          },
+          "rectArea": 18585,
+          "selectionPixels": 68,
+          "share": 0.004,
+          "textPixels": 1493,
+          "card": {
+            "x": 1196.84375,
+            "y": 231.296875,
+            "width": 223,
+            "height": 71
+          }
+        }
+      }
+    },
+    "MSC-E05": {
+      "id": "MSC-E05",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "选区真实存在（非空选区、宽高 > 0）",
+          "pass": true,
+          "data": {
+            "selectionEmpty": false,
+            "rect": {
+              "x": 1241.84375,
+              "y": 171,
+              "width": 181.15625,
+              "height": 25.6484375
+            }
+          }
+        },
+        {
+          "name": "聚焦状态符合用例",
+          "pass": true,
+          "data": {
+            "focused": false
+          }
+        },
+        {
+          "name": "选区 alpha ≥ 0.1（防空转）",
+          "pass": true,
+          "data": {
+            "alpha": 0.1803921568627451
+          }
+        },
+        {
+          "name": "容器底色为 --editor-bg",
+          "pass": true,
+          "data": {
+            "container": {
+              "r": 16,
+              "g": 13,
+              "b": 12,
+              "a": 1
+            },
+            "label": "desktop-markdown-editor relative flex min-h-0 flex-col overf"
+          }
+        },
+        {
+          "name": "合成选区色为 --primary 18% 淡洗",
+          "pass": true,
+          "data": {
+            "composited": [
+              53,
+              33,
+              27
+            ],
+            "expected": [
+              53,
+              33,
+              27
+            ]
+          }
+        },
+        {
+          "name": "选区不是 CodeMirror 基础主题色",
+          "pass": true,
+          "data": {
+            "selectionRaw": "oklab(0.687824 0.108029 0.0778432 / 0.18)"
+          }
+        },
+        {
+          "name": "合成后对正文色对比度 ≥ 4.5:1",
+          "pass": true,
+          "data": {
+            "contrast": 12.36,
+            "text": {
+              "r": 236,
+              "g": 231,
+              "b": 225,
+              "a": 1
+            }
+          }
+        },
+        {
+          "name": "取样矩形与选区 AI 卡片不相交",
+          "pass": true,
+          "data": {
+            "card": {
+              "x": 1196.84375,
+              "y": 231.296875,
+              "width": 223,
+              "height": 71
+            },
+            "rect": {
+              "x": 1241.84375,
+              "y": 171,
+              "width": 181.15625,
+              "height": 25.6484375
+            }
+          }
+        }
+      ],
+      "data": {
+        "theme": "ink",
+        "focused": false,
+        "selectionRaw": "oklab(0.687824 0.108029 0.0778432 / 0.18)",
+        "alpha": 0.18,
+        "composited": [
+          53,
+          33,
+          27
+        ],
+        "expected": [
+          53,
+          33,
+          27
+        ],
+        "container": {
+          "r": 16,
+          "g": 13,
+          "b": 12,
+          "a": 1
+        },
+        "containerLabel": "desktop-markdown-editor relative flex min-h-0 flex-col overf",
+        "text": {
+          "r": 236,
+          "g": 231,
+          "b": 225,
+          "a": 1
+        },
+        "rect": {
+          "x": 1241.84375,
+          "y": 171,
+          "width": 181.15625,
+          "height": 25.6484375
+        },
+        "card": {
+          "x": 1196.84375,
+          "y": 231.296875,
+          "width": 223,
+          "height": 71
+        },
+        "contrast": 12.36
+      }
+    },
+    "MSC-E08": {
+      "id": "MSC-E08",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "运行期无脚本错误",
+          "pass": true,
+          "data": {
+            "pageErrors": []
+          }
+        }
+      ],
+      "data": {}
+    }
+  },
+  "diagnostics": {
+    "tableCells": {
+      "tableCount": 1,
+      "td": 2,
+      "th": 2
+    },
+    "tableCellSelection": {
+      "pseudoSelectionBackground": "rgba(224, 122, 95, 0.28)",
+      "pseudoSelectionColor": "rgb(236, 231, 225)",
+      "cellColor": "rgb(236, 231, 225)",
+      "focused": false,
+      "selectedText": "一"
+    }
+  },
+  "pageErrors": [],
+  "notes": [],
+  "completedAt": "2026-12-13T17:39:23.801Z",
+  "summary": [
+    {
+      "id": "MSC-E01",
+      "status": "PASS"
+    },
+    {
+      "id": "MSC-E02",
+      "status": "FAIL"
+    },
+    {
+      "id": "MSC-E03",
+      "status": "PASS"
+    },
+    {
+      "id": "MSC-E04",
+      "status": "FAIL"
+    },
+    {
+      "id": "MSC-E06",
+      "status": "FAIL"
+    },
+    {
+      "id": "MSC-E05",
+      "status": "PASS"
+    },
+    {
+      "id": "MSC-E08",
+      "status": "PASS"
+    }
+  ]
+}

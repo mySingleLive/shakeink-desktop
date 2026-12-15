@@ -85,6 +85,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { MenuRow } from "@/components/ui/menu-surface"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -827,6 +828,7 @@ function ForeshadowCharacterSection({
                       揭示为正式角色…
                     </DropdownMenuItem>
                   )}
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"
                     onClick={() => setDialog({ type: "delete", fc })}
@@ -1070,6 +1072,7 @@ function WorldSubtree({
                   <Pencil />
                   重命名
                 </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onClick={() => onDelete(world)}>
                   <Trash2 />
                   删除
@@ -2275,25 +2278,11 @@ export function SidebarTree({ user, onToggleSidebar, interactionPaused = false }
             </span>
           </DropdownMenuTrigger>
           <NavigationMenuContent side="top" align="start">
-            {/* 用户信息（Label 不可点击）：头像 + 用户名（大字）+ 邮箱（小字 muted） */}
-            <DropdownMenuGroup>
-              <DropdownMenuLabel className="flex items-center gap-2.5 px-2 py-2">
-                <span className="relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-active-wash text-[13px] font-semibold text-primary">
-                  {user.name.slice(0, 1).toUpperCase()}
-                  {user.avatarUrl && <img key={user.avatarUrl} src={user.avatarUrl} alt="" className="absolute inset-0 size-full object-cover" onError={event => { event.currentTarget.hidden = true }} />}
-                </span>
-                <span className="flex min-w-0 flex-col">
-                  <NavigationLabel className="text-[15px] leading-[1.35] font-semibold text-foreground">{user.name}</NavigationLabel>
-                  {user.email && <NavigationLabel className="font-mono text-[11px] leading-[1.4] text-muted-foreground">{user.email}</NavigationLabel>}
-                </span>
-              </DropdownMenuLabel>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            {/* 外观主题选择（宣纸 ⇄ 玄墨，switch 控件）：替代原顶栏主题按钮的入口 */}
-            <div className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm select-none">
-              <Palette className="size-4 text-muted-foreground" />
+            {/* 主题行固定首行：控件行统一 28px，末尾开关右对齐 */}
+            <MenuRow>
+              <Palette className="text-muted-foreground" />
               <span>外观</span>
-              <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 宣纸
                 <Switch
                   size="sm"
@@ -2303,7 +2292,23 @@ export function SidebarTree({ user, onToggleSidebar, interactionPaused = false }
                 />
                 玄墨
               </span>
-            </div>
+            </MenuRow>
+            <DropdownMenuSeparator />
+            {/* 用户信息（Label 不可点击）：头像 + 用户名（大字）+ 邮箱（小字 muted） */}
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <span className="relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-active-wash text-[13px] font-semibold text-primary">
+                    {user.name.slice(0, 1).toUpperCase()}
+                    {user.avatarUrl && <img key={user.avatarUrl} src={user.avatarUrl} alt="" className="absolute inset-0 size-full object-cover" onError={event => { event.currentTarget.hidden = true }} />}
+                  </span>
+                  <span className="flex min-w-0 flex-col">
+                    <NavigationLabel className="text-[15px] leading-[1.35] font-semibold text-foreground">{user.name}</NavigationLabel>
+                    {user.email && <NavigationLabel className="font-mono text-[11px] leading-[1.4] text-muted-foreground">{user.email}</NavigationLabel>}
+                  </span>
+                </span>
+              </DropdownMenuLabel>
+            </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => { void window.desktop?.command("app.settings") }}>
               <Settings />

@@ -47,13 +47,13 @@ const readManifest = dir => readFile(join(dir, "shakeink-work.json"), "utf8").th
 const setTheme = name => page.evaluate(n => { document.documentElement.classList.remove("paper", "ink"); document.documentElement.classList.add(n) }, name)
 async function openFromSidebar() { await page.locator(".create-actions").getByRole("button", { name: "创建作品" }).click(); await entry().waitFor() }
 async function chooseFolder(path) { await app.evaluate((_, p) => { globalThis.__dtQueue.push(p) }, path); await entry().getByRole("button", { name: /^(打开|更换)$/ }).click(); await page.waitForFunction(() => !document.querySelector(".we-dialog .we-spin")); await page.waitForTimeout(200) }
-async function aiMenu() { await entry().locator(".we-ai-button").hover(); await entry().locator(".we-ai .we-menu").getByRole("menuitem").first().waitFor(); await page.waitForTimeout(250) }
-async function defer() { await aiMenu(); await entry().getByRole("menuitem", { name: /暂不起名/ }).click(); await entry().locator(".we-deferred").waitFor() }
+async function aiMenu() { await entry().locator(".we-ai-button").hover(); await page.locator("#we-ai-menu").getByRole("menuitem").first().waitFor(); await page.waitForTimeout(250) }
+async function defer() { await aiMenu(); await page.getByRole("menuitem", { name: /暂不起名/ }).click(); await entry().locator(".we-deferred").waitFor() }
 async function closeEntry() { if (await entry().count()) { await entry().locator(".we-footer").getByRole("button", { name: "取消", exact: true }).click(); await entry().waitFor({ state: "hidden" }) } }
 async function newConversation() { await page.locator(".create-actions").getByRole("button", { name: "新对话" }).click(); await page.waitForTimeout(800) }
 /** Hovered item vs its menu: computed backgrounds (DT-66). */
 const hoverLook = selector => page.evaluate(sel => {
-  const item = document.querySelector(sel), menu = item?.closest(".we-menu"); if (!item || !menu) return null
+  const item = document.querySelector(sel), menu = item?.closest(".ui-menu"); if (!item || !menu) return null
   return { item: getComputedStyle(item).backgroundColor, menu: getComputedStyle(menu).backgroundColor }
 }, selector)
 
@@ -71,19 +71,19 @@ try {
   for (const theme of ["paper", "ink"]) {
     await setTheme(theme); await openFromSidebar(); await chooseFolder(F.ui)
     await aiMenu()
-    check("DT-30", `${theme}: menu has 暂不起名`, (await entry().locator(".we-ai .we-menu").getByRole("menuitem").allInnerTexts()).some(t => t.startsWith("暂不起名")))
-    await entry().locator(".we-ai .we-menu button:nth-child(3)").hover(); await page.waitForTimeout(250)
-    const ai = await hoverLook(".we-ai .we-menu button:nth-child(3)")
+    check("DT-30", `${theme}: menu has 暂不起名`, (await page.locator("#we-ai-menu").getByRole("menuitem").allInnerTexts()).some(t => t.startsWith("暂不起名")))
+    await page.locator("#we-ai-menu [role=menuitem]:nth-child(3)").hover(); await page.waitForTimeout(250)
+    const ai = await hoverLook("#we-ai-menu [role=menuitem]:nth-child(3)")
     check("DT-66", `${theme}: hovered AI naming item differs from the menu`, !!ai && ai.item !== ai.menu && ai.item !== "rgba(0, 0, 0, 0)", ai ?? {})
     await shot(`${theme}-01-ai-menu-hover`)
-    await entry().getByRole("menuitem", { name: /暂不起名/ }).click(); await entry().locator(".we-deferred").waitFor(); await page.waitForTimeout(300)
+    await page.getByRole("menuitem", { name: /暂不起名/ }).click(); await entry().locator(".we-deferred").waitFor(); await page.waitForTimeout(300)
     const box = entry().locator(".we-name input")
     const shape = { readonly: await box.getAttribute("readonly"), label: await box.getAttribute("aria-label"), value: await box.inputValue(), overlay: await entry().locator(".we-deferred").innerText(), focused: await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), go: await goButton().isEnabled() }
     check("DT-60", `${theme}: read-only 暂不起名 with hint and ×, 创建作品 usable`, shape.readonly === "" && shape.label === "作品名称：暂不起名" && shape.value === "" && shape.overlay.includes("暂不起名") && shape.overlay.includes(DEFER_HINT) && shape.focused === "取消暂不起名" && shape.go, shape)
     await shot(`${theme}-02-deferred`)
-    await goButton().hover(); await entry().getByRole("menuitem", { name: /对话创建/ }).waitFor()
-    await entry().locator(".we-menu-up button:nth-child(2)").hover(); await page.waitForTimeout(250)
-    const up = await hoverLook(".we-menu-up button:nth-child(2)")
+    await goButton().hover(); await page.getByRole("menuitem", { name: /对话创建/ }).waitFor()
+    await page.locator("#we-go-menu [role=menuitem]:nth-child(2)").hover(); await page.waitForTimeout(250)
+    const up = await hoverLook("#we-go-menu [role=menuitem]:nth-child(2)")
     check("DT-66", `${theme}: hovered create-mode item differs from the menu`, !!up && up.item !== up.menu && up.item !== "rgba(0, 0, 0, 0)", up ?? {})
     await shot(`${theme}-03-create-menu-hover`)
     await page.mouse.move(5, 5); await page.waitForTimeout(300); await closeEntry()
@@ -103,7 +103,7 @@ try {
   // DT-61: 暂不起名 → 对话创建 → send.
   await app.evaluate(() => { globalThis.__dtLog.length = 0 })
   await openFromSidebar(); await chooseFolder(F.chat); await defer()
-  await goButton().hover(); await entry().getByRole("menuitem", { name: /对话创建/ }).click(); await entry().waitFor({ state: "hidden" })
+  await goButton().hover(); await page.getByRole("menuitem", { name: /对话创建/ }).click(); await entry().waitFor({ state: "hidden" })
   await page.waitForFunction(t => document.querySelector('[data-testid="composer-editor"]')?.innerText.trim() === t, DEFERRED_LINE, { timeout: 10000 }).catch(() => {})
   check("DT-50", "composer holds the deferred prompt", (await source()) === DEFERRED_LINE, { text: await source() })
   // The author adds the story before sending, as they would.

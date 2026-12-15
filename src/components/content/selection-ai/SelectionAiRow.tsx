@@ -60,9 +60,10 @@ export function SelectionAiRow({ blockedReason, canComment, hideComment, busy, o
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" sideOffset={6} className="w-60">
           {SELECTION_AI_ACTIONS.map(action => (
-            <DropdownMenuItem key={action.key} disabled={!!blockedReason} onClick={() => onRun(action.key)} className="items-start">
-              <ActionIcon action={action.key} className="mt-0.5 size-3.5" />
-              <span className="flex min-w-0 flex-col"><span className="text-[13px] font-medium">{action.name}</span><span className="text-[11.5px] text-muted-foreground">{action.desc}</span></span>
+            <DropdownMenuItem key={action.key} disabled={!!blockedReason} two onClick={() => onRun(action.key)}>
+              <ActionIcon action={action.key} className="ui-menu-icon" />
+              <span className="font-medium">{action.name}</span>
+              <span className="ui-menu-desc">{action.desc}</span>
             </DropdownMenuItem>
           ))}
         </DropdownMenuContent>

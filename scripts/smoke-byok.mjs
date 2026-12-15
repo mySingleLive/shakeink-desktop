@@ -20,7 +20,7 @@ const restoreClipboard=async()=>{
       if(await clipboard.readText()!==globalThis.__priorClipboardText)throw Error('clipboard-restore-mismatch')
       delete globalThis.__priorClipboardItems;delete globalThis.__priorClipboardText
     })
-  } catch {throw Error('测试剪贴板恢复失败；本次原生验证不得记为通过')}
+  } catch {throw Error('测试剪贴板恢复失败；本次验证不得记为通过')}
 }
 try {
   const guard = join(root, 'offline-guard.cjs'), harness = join(root, 'offline-main.cjs'), report = join(root, 'offline-checks.txt')
@@ -93,6 +93,33 @@ require(${JSON.stringify(resolve('dist/main/index.cjs'))});
   }
   await dialog.getByRole('button', { name: '取消', exact: true }).click()
   if(process.env.SHAKEINK_NATIVE_INPUT_MENU==='1'){
+    const MENU_PANEL='[data-text-context-menu="true"]:not([data-submenu="true"])'
+    const escapeRegExp=text=>String(text).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
+    const readContextMenu=()=>page.evaluate(()=>{
+      const main=document.querySelector('[data-text-context-menu="true"]:not([data-submenu="true"])')
+      if(!main)return null
+      return [...main.querySelectorAll('[role="menuitem"]')].filter(el=>el.closest('[data-text-context-menu="true"]')===main).map(el=>({label:(el.querySelector('.ui-menu-text')?.textContent??el.textContent??'').trim(),disabled:el.hasAttribute('data-disabled')||el.getAttribute('aria-disabled')==='true'}))
+    })
+    const openContextMenuItems=async()=>{
+      await page.locator(MENU_PANEL).waitFor({state:'visible',timeout:10000})
+      return await readContextMenu()??[]
+    }
+    const closeContextMenu=async()=>{
+      await page.keyboard.press('Escape');await page.locator(MENU_PANEL).waitFor({state:'hidden',timeout:3000}).catch(()=>{})
+    }
+    const chooseContextItem=async label=>{
+      const panel=page.locator(MENU_PANEL)
+      await panel.waitFor({state:'visible',timeout:10000})
+      const items=await readContextMenu()??[]
+      const target=items.find(item=>item.label===label)
+      if(!target||target.disabled){
+        await page.keyboard.press('Escape');await panel.waitFor({state:'hidden',timeout:3000}).catch(()=>{})
+        throw Error(`自绘菜单项「${label}」${target?'不可点击':'不存在'}：${JSON.stringify(items)}`)
+      }
+      await panel.locator('[role="menuitem"]').filter({has:page.locator('.ui-menu-text',{hasText:new RegExp(`^${escapeRegExp(label)}$`)})}).first().click()
+      await panel.waitFor({state:'hidden',timeout:3000}).catch(()=>{})
+      console.log(JSON.stringify({stage:'self-drawn-context-menu-clicked',label,items}))
+    }
     await page.getByRole('button',{name:'添加文本模型',exact:true}).click()
     const key=dialog.getByLabel('API Key',{exact:true})
     await key.evaluate(element=>{globalThis.__nativeFixtureActivated=false;element.addEventListener('pointerdown',event=>{globalThis.__nativeFixtureActivated=event.isTrusted},{once:true})})
@@ -125,18 +152,25 @@ require(${JSON.stringify(resolve('dist/main/index.cjs'))});
     checks.push('default Cmd+X/Cmd+V edit the controlled masked Key and native undo/redo restore its value')
     await key.fill('native-menu-fixture');await key.evaluate(element=>element.setSelectionRange(0,element.value.length))
     await app.evaluate(({clipboard})=>clipboard.writeText('native-before-menu'))
+    // 批准的能力矩阵（docs/644 §4.1）：密文 API Key 的「复制」「剪切」为禁用项（显示但不执行），「粘贴」可用；
+    // 右键菜单不得改写系统剪贴板。旧脚本断言的「原生菜单复制」在自绘菜单下不成立，改为断言禁用态。
     await key.click({button:'right'})
-    console.log('NATIVE_MENU_READY_COPY')
-    await expect.poll(()=>app.evaluate(async({clipboard})=>(await clipboard.readText())==='native-menu-fixture'),{timeout:120000}).toBe(true)
-    checks.push('actual native right-click Copy selected through the macOS menu writes system clipboard')
+    const maskedItems=await openContextMenuItems()
+    assert.ok(maskedItems.some(item=>item.label==='复制'&&item.disabled),`密文态「复制」必须为禁用项：${JSON.stringify(maskedItems)}`)
+    assert.ok(maskedItems.some(item=>item.label==='剪切'&&item.disabled),`密文态「剪切」必须为禁用项：${JSON.stringify(maskedItems)}`)
+    await closeContextMenu()
+    assert.equal(await app.evaluate(({clipboard})=>clipboard.readText()),'native-before-menu')
+    checks.push('masked API Key right-click opens the self-drawn DOM context menu with 复制/剪切 disabled and leaves the system clipboard untouched')
     await key.fill('');await app.evaluate(({clipboard})=>clipboard.writeText('native-menu-paste-fixture'))
-    await key.click({button:'right'});console.log('NATIVE_MENU_READY_PASTE')
+    await key.click({button:'right'});await chooseContextItem('粘贴')
     await expect(key).toHaveValue('native-menu-paste-fixture',{timeout:120000})
-    checks.push('actual native right-click Paste selected through the macOS menu updates masked input')
+    checks.push('actual right-click Paste selected through the self-drawn DOM context menu updates masked input')
     await key.evaluate(element=>element.setSelectionRange(0,element.value.length));await page.keyboard.press('Shift+F10')
-    console.log('NATIVE_MENU_READY_CUT')
-    await expect(key).toHaveValue('',{timeout:120000});await page.keyboard.press('Meta+z');await expect(key).toHaveValue('native-menu-paste-fixture')
-    checks.push('Shift+F10 opens actual native menu; macOS Cut selection and undo preserve controlled value')
+    const keyboardItems=await openContextMenuItems()
+    assert.ok(keyboardItems.some(item=>item.label==='粘贴'&&!item.disabled),`Shift+F10 打开的自绘菜单必须含可用的「粘贴」：${JSON.stringify(keyboardItems)}`)
+    await closeContextMenu()
+    await expect(key).toHaveValue('native-menu-paste-fixture',{timeout:120000})
+    checks.push('Shift+F10 opens the self-drawn DOM context menu on the masked Key; closing it preserves the controlled value')
     await expect(key).toHaveAttribute('type','password')
     await dialog.getByRole('button',{name:'取消',exact:true}).click()
   }
@@ -149,6 +183,6 @@ require(${JSON.stringify(resolve('dist/main/index.cjs'))});
   if(process.env.SHAKEINK_NATIVE_INPUT_MENU==='1'){await restoreClipboard();checks.push('actual original clipboard payloads were materialized in owned main memory and restored before reporting success')}
   await mkdir('docs/evidence/model-dialog-repair', { recursive: true })
   const compiledArtifacts=Object.fromEntries(await Promise.all(['dist/main/index.cjs','dist/preload/index.cjs','dist/service/index.cjs'].map(async path=>[path,createHash('sha256').update(await readFile(path)).digest('hex')])))
-  await writeFile('docs/evidence/model-dialog-repair/native.json', JSON.stringify({ at: new Date().toISOString(), checks, passed: true, guardPreflight: { tcpFormsRejected: 6, actualUnixSocketAllowed: true }, offlineGuardLoads: guardEvents.filter(value => value === 'guard-loaded').length, blockedNetworkAttempts: 0, realProviderCalls: false, credentialPersistence: false,compiledArtifacts, nativeMenuInteraction:process.env.SHAKEINK_NATIVE_INPUT_MENU==='1' }, null, 2) + '\n')
+  await writeFile('docs/evidence/model-dialog-repair/native.json', JSON.stringify({ at: new Date().toISOString(), checks, passed: true, guardPreflight: { tcpFormsRejected: 6, actualUnixSocketAllowed: true }, offlineGuardLoads: guardEvents.filter(value => value === 'guard-loaded').length, blockedNetworkAttempts: 0, realProviderCalls: false, credentialPersistence: false,compiledArtifacts, contextMenuInteraction:process.env.SHAKEINK_NATIVE_INPUT_MENU==='1' }, null, 2) + '\n')
   console.log(JSON.stringify({ passed: true, checks: checks.length }))
 } finally { try{await restoreClipboard()}finally{try{if(app)await app.close()}finally{await rm(root, { recursive: true, force: true })}} }

@@ -4,6 +4,7 @@
 // 证据：docs/641-selection-toolbar-fixed-width-evidence/<label>/report.json + PNG。
 // 用法：node scripts/verify-selection-toolbar-width.mjs <label>
 import { _electron as electron } from "playwright-core"
+import { chooseSelectField } from '../tests/helpers/select-field.ts'
 import { execFileSync } from "node:child_process"
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -169,7 +170,7 @@ try {
     await page.getByRole("button", { name: /账号菜单/ }).first().click({ timeout: 30_000 })
     await page.getByRole("menuitem", { name: "设置", exact: true }).click({ timeout: 30_000 })
     await page.getByRole("button", { name: "外观", exact: true }).click({ timeout: 30_000 })
-    await page.getByLabel("界面缩放").selectOption(String(value))
+    await chooseSelectField(page, page.getByLabel("界面缩放"), `${value * 100}%`)
     await sleep(900)
     await page.getByRole("button", { name: "关闭设置", exact: true }).click({ timeout: 30_000 })
     await sleep(900)

@@ -5,7 +5,6 @@ import {readFileSync} from "node:fs"
 import ts from "typescript"
 import {transformSync} from "esbuild"
 import {z} from "zod"
-import {inputContextStateSchema,inputContextCommands,type InputContextState} from "../../desktop/shared/input-context-menu"
 const source=readFileSync(new URL("../../desktop/main/index.ts",import.meta.url),"utf8")
 const syntax=ts.createSourceFile("main.ts",source,ts.ScriptTarget.Latest,true)
 const body=["trusted","registerIpc"].map(name=>{const node=syntax.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name);assert.ok(node);return node.getText(syntax)}).join("\n")
@@ -16,11 +15,9 @@ function fixture(){
  const contents_:{text:string;html?:string}[]=[]
  const clipboard={readText:()=>new Promise<string>(resolve=>{resolveRead=resolve}),writeText:async(value:string)=>{writes.push(value)},write:async(data:{items:Record<string,string>}[])=>{for(const {items} of data)contents_.push(items["text/html"]===undefined?{text:items["text/plain"]}:{text:items["text/plain"],html:items["text/html"]})}}
  class ClipboardItem{constructor(readonly items:Record<string,string>){}}
- const menus:InputContextState[]=[];let resolveMenu!:()=>void
- const inputContextMenus={open:async(_owner:unknown,state:InputContextState)=>{menus.push(state);await new Promise<void>(resolve=>{resolveMenu=resolve});return "text.copy"}}
- mainFunction("ipcMain","window","clipboard","z","inputContextStateSchema","inputContextMenus","closingFlow","ClipboardItem",`${transformSync(body,{loader:"ts"}).code}\nregisterIpc()`)(
-  {handle:(id:string,fn:(...args:unknown[])=>Promise<unknown>)=>handlers.set(id,fn),on(){}},{webContents:contents,isFocused:()=>focused},clipboard,z,inputContextStateSchema,inputContextMenus,null,ClipboardItem)
- return {handlers,event,writes,contents:contents_,menus,releaseMenu:()=>resolveMenu(),setFocus:(value:boolean)=>{focused=value},release:()=>resolveRead?.(text),setText:(value:string)=>{text=value},
+ mainFunction("ipcMain","window","clipboard","z","closingFlow","ClipboardItem",`${transformSync(body,{loader:"ts"}).code}\nregisterIpc()`)(
+  {handle:(id:string,fn:(...args:unknown[])=>Promise<unknown>)=>handlers.set(id,fn),on(){}},{webContents:contents,isFocused:()=>focused},clipboard,z,null,ClipboardItem)
+ return {handlers,event,writes,contents:contents_,setFocus:(value:boolean)=>{focused=value},release:()=>resolveRead?.(text),setText:(value:string)=>{text=value},
   invoke:(id:string,...args:unknown[])=>{const handler=handlers.get(id);assert.ok(handler,`registered ${id}`);return handler(event,...args)}}
 }
 test("clipboard write only accepts bounded text from focused trusted main renderer",async()=>{
@@ -36,14 +33,6 @@ test("clipboard read rechecks focus and frame after the async native read",async
  const f=fixture();let result=f.invoke("desktop:clipboard-read");f.release();assert.equal(await result,"选中的正文")
  result=f.invoke("desktop:clipboard-read");f.setFocus(false);f.release();await assert.rejects(result,/聚焦/)
  f.setFocus(true);f.setText("x".repeat(1024*1024+1));result=f.invoke("desktop:clipboard-read");f.release();await assert.rejects(result,/过长/)
-})
-test("K07: actual main menu IPC checks trusted focused frame, strict booleans and focus again after selection",async()=>{
- const f=fixture(),state=Object.fromEntries(inputContextCommands.map(({id})=>[id,true]))
- for(const value of [null,{...state,apiKey:"public-fixture"},{...state,"text.copy":"yes"}])await assert.rejects(f.invoke("desktop:input-context-menu",value))
- await assert.rejects(f.handlers.get("desktop:input-context-menu")!({sender:{},senderFrame:f.event.senderFrame},state),/不受信/)
- f.setFocus(false);assert.equal(await f.invoke("desktop:input-context-menu",state),null);assert.equal(f.menus.length,0)
- f.setFocus(true);const pending=f.invoke("desktop:input-context-menu",state);f.releaseMenu();assert.equal(await pending,"text.copy")
- const late=f.invoke("desktop:input-context-menu",state);f.setFocus(false);f.releaseMenu();assert.equal(await late,null)
 })
 // docs/630 WU-84 (plan §4.7 HTML 剪贴板): desktop:clipboard-write-content writes text + optional HTML, same checks and
 // 1 MiB limit as desktop:clipboard-write; the real preload exposes writeClipboardContent on that channel.

@@ -7,6 +7,7 @@ import { Menu } from "@base-ui/react/menu"
 import { ArrowUpRight, ChevronRight, FileText, Flag, ListTree, Loader2, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { SelectField } from "@/components/ui/select-field"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { apiGet, apiSend } from "@/components/content/api"
 import { TOUCH_KIND_LABELS } from "@/lib/foreshadow"
@@ -78,23 +79,22 @@ export function ReferenceInfo({ entries, novelId, onNavigate, onMenuOpenChange }
               }
             }}>
               <Menu.Trigger ref={(element: HTMLButtonElement | null) => { if (element) menuTriggers.current.set(key, element); else menuTriggers.current.delete(key) }} openOnHover delay={100} closeDelay={180}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-xs hover:bg-hover-wash focus-visible:outline-2 focus-visible:outline-ink-blue data-popup-open:bg-hover-wash"
+                className="ui-menu-item w-full"
                 aria-label={`${group.label} · ${group.entries.length} 处引用`}>
-                <Flag className={cn("size-3", KIND_COLORS[group.kind])} /><span className="flex-1 text-left">{group.label}</span><span className="text-[11px] text-muted-foreground">{group.entries.length} 处</span><ChevronRight className="size-3 text-muted-foreground" />
+                <Flag className={cn(KIND_COLORS[group.kind])} /><span className="ui-menu-text text-left">{group.label}</span><span className="ui-menu-shortcut">{group.entries.length} 处</span><ChevronRight className="ui-menu-sub-arrow" />
               </Menu.Trigger>
-              <Menu.Portal><Menu.Positioner side="right" align="start" sideOffset={6} collisionPadding={8} className="z-[130] outline-none" data-foreshadow-submenu>
+              <Menu.Portal><Menu.Positioner side="right" align="start" sideOffset={4} collisionPadding={8} className="isolate outline-none" style={{ zIndex: "var(--z-submenu)" }}>
                 <Menu.Popup finalFocus={() => !navigating.current} onKeyDown={event => { if (event.key === "Escape") event.stopPropagation() }} aria-label={`${foreshadow.title} · ${group.label}引用`}
-                  className="max-h-[min(24rem,var(--available-height))] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-2 outline-none">
+                  data-foreshadow-submenu="" className="ui-menu w-80">
                   {group.entries.map(({ touch: sourceTouch, reference }) => {
                     const Icon = REFERENCE_ICONS[reference.targetType]
                     return <Menu.Item key={reference.id} disabled={reference.missing} label={`${REFERENCE_TARGET_LABELS[reference.targetType]} ${reference.label}`}
-                      className="flex cursor-pointer items-start gap-2 rounded-md px-2 py-2.5 text-xs outline-none data-highlighted:bg-hover-wash data-disabled:cursor-default data-disabled:opacity-50"
-                      onClick={() => navigate(() => openReference(novelId, reference))}>
-                      <Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                      <span className="min-w-0 flex-1"><span className="flex items-center gap-1.5"><span className={cn("shrink-0", KIND_COLORS[group.kind])}>{REFERENCE_TARGET_LABELS[reference.targetType]}</span><span className="truncate" title={reference.label}>{reference.label}</span></span>
-                        <span data-text-preview={reference.quote || sourceTouch.summary ? true : undefined} className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">{reference.quote || sourceTouch.summary || "打开引用位置"}</span>
-                        {reference.status !== "located" && <span className="mt-1 block text-[10px] text-muted-foreground">{reference.missing ? "来源已删除" : reference.status === "changed" ? "原文已改动" : "待定位"}</span>}
-                      </span><ArrowUpRight className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
+                      data-two="true" className="ui-menu-item" onClick={() => navigate(() => openReference(novelId, reference))}>
+                      <Icon className="text-muted-foreground" />
+                      <span className="ui-menu-text ui-menu-text--two"><span className="flex items-center gap-1.5"><span className={cn("shrink-0", KIND_COLORS[group.kind])}>{REFERENCE_TARGET_LABELS[reference.targetType]}</span><span className="truncate" title={reference.label}>{reference.label}</span></span>
+                        <span data-text-preview={reference.quote || sourceTouch.summary ? true : undefined} className="ui-menu-desc line-clamp-2">{reference.quote || sourceTouch.summary || "打开引用位置"}</span>
+                        {reference.status !== "located" && <span className="ui-menu-desc">{reference.missing ? "来源已删除" : reference.status === "changed" ? "原文已改动" : "待定位"}</span>}
+                      </span><ArrowUpRight className="text-muted-foreground" />
                     </Menu.Item>
                   })}
                 </Menu.Popup>
@@ -172,9 +172,7 @@ export function ReferencePicker({ target, selection, onClose }: { target: Foresh
       </button>)}
       {!query.isLoading && !query.error && !choices.length && <p className="p-3 text-sm text-muted-foreground">先到伏笔面板创建档案和触点，即可在这里引用。</p>}
     </div>
-    {selection && existing.length > 0 && <label className="flex flex-col gap-1 text-xs text-muted-foreground">此次操作<select aria-label="引用操作" className="rounded-md border bg-background p-2 text-foreground" value={relocateId} onChange={e => setRelocateId(e.target.value)}>
-      <option value="">新增一处文字引用</option>{existing.map((r, i) => <option key={r.id} value={r.id}>重新定位引用 {i + 1} · {r.quote?.slice(0, 24) || "待定位"}</option>)}
-    </select></label>}
+    {selection && existing.length > 0 && <label className="flex flex-col gap-1 text-xs text-muted-foreground">此次操作<SelectField ariaLabel="引用操作" className="h-auto data-[size=default]:h-auto rounded-md border bg-background p-2 text-foreground" value={relocateId} onValueChange={setRelocateId} options={[{ value: "", label: "新增一处文字引用" }, ...existing.map((r, i) => ({ value: r.id, label: `重新定位引用 ${i + 1} · ${r.quote?.slice(0, 24) || "待定位"}` }))]} /></label>}
     <DialogFooter><Button variant="outline" disabled={mutation.isPending} onClick={onClose}>取消</Button><Button disabled={!selected || mutation.isPending} onClick={() => mutation.mutate()}>
       {mutation.isPending && <Loader2 className="size-3.5 animate-spin" />}{relocateId ? "保存定位" : "添加引用"}</Button></DialogFooter>
   </DialogContent></Dialog>

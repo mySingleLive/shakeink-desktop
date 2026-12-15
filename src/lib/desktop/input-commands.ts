@@ -2,7 +2,6 @@
 import type { CommandTarget } from "./command-targets"
 import { registerDesktopCommandTarget, desktopCommandTargets } from "./command-runtime"
 import catalog from "@desktop/shared/commands.json"
-import { inputContextCommands, type InputContextCommand, type InputContextState } from "@desktop/shared/input-context-menu"
 export type InputControl = HTMLInputElement | HTMLTextAreaElement
 export type NativeInputEdit = "text.copy" | "text.cut" | "text.paste" | "text.pastePlain" | "text.undo" | "text.redo"
 export interface InputActions { confirm?(): void | Promise<void>; cancel?(): void | Promise<void> }
@@ -24,45 +23,6 @@ const navigation = new Set(["input.left", "input.right", "input.up", "input.down
 
 export function isAPIKeyControl(target: HTMLElement | null): target is HTMLInputElement {
   return target?.tagName === "INPUT" && (target as HTMLInputElement).type === "password" && target.getAttribute?.("data-desktop-clipboard") === "api-key"
-}
-
-/** Native menus carry only command capabilities. A late choice must never
- * act on a new focus target, even if focus later returns to the same field. */
-export function installInputContextMenu(options: {
-  document: Document
-  show(state: InputContextState): Promise<InputContextCommand | null>
-  commands?: Pick<typeof desktopCommandTargets,"enabled"|"execute">
-  onError?(): void
-}) {
-  const document = options.document, commands = options.commands ?? desktopCommandTargets
-  let alive = true, epoch = 0, operation = 0
-  const changed = () => { epoch++ }
-  const events = ["focusin", "pointerdown", "keydown", "input", "compositionstart"]
-  for (const event of events) document.addEventListener(event,changed,true)
-  document.defaultView?.addEventListener("blur",changed)
-  const show = async (event: Event, control: HTMLInputElement) => {
-    if (!alive || control.disabled || control.matches(":disabled") || !control.isConnected || control.ownerDocument !== document) return
-    event.preventDefault()
-    control.focus()
-    const state = Object.fromEntries(inputContextCommands.map(({id})=>[id,commands.enabled(id,control)])) as InputContextState
-    const ticket = ++operation, revision = epoch
-    const snapshot = JSON.stringify([control.value,control.selectionStart,control.selectionEnd,control.selectionDirection])
-    try {
-      const id = await options.show(state)
-      if (!id || !alive || ticket !== operation || revision !== epoch || !isAPIKeyControl(control) || !control.isConnected || document.hasFocus?.() === false || document.activeElement !== control || control.disabled || control.matches(":disabled") || snapshot !== JSON.stringify([control.value,control.selectionStart,control.selectionEnd,control.selectionDirection])) return
-      if (!inputContextCommands.some(command=>command.id===id) || !state[id] || !commands.enabled(id,control)) return
-      await commands.execute(id,control)
-    } catch { if(alive && ticket === operation)options.onError?.() }
-  }
-  const context = (event: Event) => { const target=event.target as HTMLElement|null;if(isAPIKeyControl(target))void show(event,target) }
-  const key = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing || event.keyCode===229) return
-    if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey)) return
-    context(event)
-  }
-  document.addEventListener("contextmenu",context)
-  document.addEventListener("keydown",key,true)
-  return () => { alive=false;operation++;epoch++;for(const event of events)document.removeEventListener(event,changed,true);document.defaultView?.removeEventListener("blur",changed);document.removeEventListener("contextmenu",context);document.removeEventListener("keydown",key,true) }
 }
 
 function isControl(target: HTMLElement | null, document: Document): target is InputControl {

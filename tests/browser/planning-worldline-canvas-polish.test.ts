@@ -570,9 +570,9 @@ test("WCB-32 / WCB-33: the locate flash keeps the standard shadow under its ring
 test("WCB-34 / WCB-35: menu, 复位 and minimap stay on top; the table view has no canvas layers", () => W(f60(), async page => {
   await openTimeline(page)
   const c = page.locator("[data-timeline-plane] [data-event-card]").first()
-  await c.locator("[data-card-menu] summary").click()
-  const item = c.getByRole("button", { name: "详情" }); const b = (await item.boundingBox())!
-  assert.ok(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest("[data-card-menu]"), [b.x + b.width / 2, b.y + b.height / 2]), "menu item on top")
+  await c.locator("[data-card-menu]").click()
+  const item = page.getByRole("menuitem", { name: "详情", exact: true }); const b = (await item.boundingBox())!
+  assert.ok(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest("[data-menu-surface]"), [b.x + b.width / 2, b.y + b.height / 2]), "menu item on top")
   await page.keyboard.press("Escape"); await page.mouse.click(5, 5)
   const mm = (await page.locator("[data-minimap]").boundingBox())!
   assert.ok(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest("[data-minimap]"), [mm.x + mm.width / 2, mm.y + mm.height / 2]), "minimap on top")

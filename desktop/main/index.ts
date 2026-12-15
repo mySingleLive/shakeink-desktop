@@ -64,10 +64,6 @@ import type {ConversationRequestOrigin} from "../shared/conversation-task"
 import {workNames} from "../core/brand-names"
 import {selectBrandStartupPaths,BrandStartupPathError,legacyEncryptionName,type BrandStartupPaths} from "./brand-startup-paths"
 import {BRAND_NAMES,CURRENT_NAMES} from "../shared/brand-names"
-import { InputContextMenus } from "./input-context-menu"
-import { inputContextStateSchema } from "../shared/input-context-menu"
-import {TextContextMenus} from './text-context-menu'
-import {textContextRequestSchema} from '../shared/text-context-menu'
 import { OnboardingService } from "./onboarding-service"
 import { OnboardingError, onboardingActionSchema } from "../shared/onboarding"
 import {PROJECT_REPOSITORY_URL,PROJECT_WEBSITE_URL,PROJECT_DOCS_URL,PROJECT_GUIDE_URL,PROJECT_FAQ_URL,displayAppVersion} from '../shared/project-info'
@@ -148,8 +144,6 @@ let worker: Worker
 let dataRoot = ""
 // docs/617: a queued import image is not a task the author started; closing stops it and the next start resumes it.
 const businessGate=new BusinessGate({beforeDrain:async()=>{await modelService?.cancelBackground()}})
-const inputContextMenus=new InputContextMenus(template=>Menu.buildFromTemplate(template))
-const textContextMenus=new TextContextMenus(template=>Menu.buildFromTemplate(template))
 const applicationMetadata=new ApplicationMetadataGate()
 const metadataWrites={withWrite:<T>(run:()=>Promise<T>)=>applicationMetadata.write(run)}
 let businessClosed=false
@@ -762,26 +756,6 @@ function registerIpc() {
     const content=z.strictObject({text:z.string().max(1024*1024),html:z.string().max(1024*1024).optional()}).parse(input)
     await clipboard.write([new ClipboardItem(content.html===undefined?{"text/plain":content.text}:{"text/plain":content.text,"text/html":content.html})])
   })
-  ipcMain.handle("desktop:input-context-menu", async (event, input) => {
-    trusted(event)
-    const state=inputContextStateSchema.parse(input),current=window
-    if(!current?.isFocused()||closingFlow||businessGate.closed)return null
-    const command=await inputContextMenus.open(current,state)
-    trusted(event)
-    return window===current&&current.isFocused()&&!closingFlow&&!businessGate.closed ? command : null
-  })
-  ipcMain.handle('desktop:text-context-menu',async(event,input)=>{
-    trusted(event)
-    const request=textContextRequestSchema.parse(input),owner=BrowserWindow.fromWebContents(event.sender),frame=event.senderFrame
-    if(!owner||owner!==window||!owner.isFocused()||closingFlow||businessGate.closed)return {requestId:request.requestId,command:null}
-    const result=await textContextMenus.open(owner,request,{platform:process.platform==='darwin'?'darwin':'win32',shortcuts:menuShortcuts})
-    try{trusted(event)}catch{return {requestId:request.requestId,command:null}}
-    return owner===window&&!owner.isDestroyed()&&owner.isFocused()&&frame===owner.webContents.mainFrame&&!closingFlow&&!businessGate.closed?result:{requestId:request.requestId,command:null}
-  })
-  ipcMain.handle('desktop:text-context-menu-cancel',async(event,input)=>{
-    trusted(event);const id=z.uuid().parse(input),owner=BrowserWindow.fromWebContents(event.sender)
-    if(owner)textContextMenus.cancel(owner,id)
-  })
   ipcMain.handle("desktop:clipboard-read", async event => {
     trusted(event)
     if(!window?.isFocused())throw new Error("应用窗口未聚焦")
@@ -1014,16 +988,11 @@ function refreshMenus(state: Awaited<ReturnType<ModelRepository["read"]>>) {
 }
 async function executeCommand(id: string, fromRenderer=false) {
   if((closingFlow||businessGate.closed)&&!["app.quit","window.close"].includes(id))return
-  if (id === "app.menu") { if (window) Menu.buildFromTemplate(menuTemplate()).popup({ window }); return }
   if (!commands.commands.some(command => command.id === id)) throw new Error("未知应用命令")
   // Editing is owned by the retained renderer target; never queue native edits
   // against whichever field happens to be focused when IPC reaches main.
   if (fromRenderer && id.startsWith("text.")) {
     throw new Error("文本编辑命令必须由当前输入控件执行")
-  }
-  if(id.startsWith("menu.")){
-    if(window){const group=menuTemplate().find(group=>group.id===id);if(group&&Array.isArray(group.submenu))Menu.buildFromTemplate(group.submenu).popup({window})}
-    return
   }
   if(id==="app.hide"){if(process.platform==="darwin")app.hide();return}
   if(id==="app.hideOthers"){if(process.platform==="darwin")Menu.sendActionToFirstResponder("hideOtherApplications:");return}

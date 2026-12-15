@@ -8,12 +8,13 @@
  * 变更即 onChange(normalizeItemLevels(next))，保存由调用方（saveNow）触发。
  * 浮层用 @base-ui/react/popover（项目浮层基元，与 dropdown-menu 同源；仓库无 ui/popover 封装）。
  */
-import { useLayoutEffect, useState } from "react"
+import { Fragment, useLayoutEffect, useState } from "react"
 import { Popover } from "@base-ui/react/popover"
 import { useQueries, useQuery } from "@tanstack/react-query"
-import { Check, Plus, X } from "lucide-react"
+import { ChevronRight, Plus, X } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
+import { MenuEmpty, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu-surface"
 import type { SettingType } from "@/generated/prisma/enums"
 import { cn } from "@/lib/utils"
 import { useContentDrawerPopup } from "@/lib/desktop/content-drawer-context"
@@ -137,7 +138,7 @@ export function ItemLevelPicker({
     if (fromPathwayView) setNav(null)
   }
 
-  /** 一组等级选项丸：已选打勾，子等级按深度缩进 */
+  /** 一组等级选项：统一菜单列表项，多选切换、子等级按深度缩进 */
   const renderLevelOptions = (
     system: ItemLevelSystem,
     pathway: string | null,
@@ -146,33 +147,26 @@ export function ItemLevelPicker({
   ) => {
     const options = flat.filter(({ node }) => node.name.trim())
     if (options.length === 0) {
-      return <p className="text-[11px] text-muted-foreground/80">暂无等级</p>
+      return <MenuEmpty>暂无等级</MenuEmpty>
     }
     return (
-      <div className="flex flex-wrap gap-[5px]">
+      <>
         {options.map(({ node, depth }) => {
           const ref: ItemLevelRef = { settingId: system.settingId, pathway, level: node.name }
           const selected = value.some((v) => sameRef(v, ref))
           return (
-            <button
+            <MenuItem
               key={`${depth}:${node.name}`}
-              type="button"
-              aria-pressed={selected}
-              onClick={() => toggleLevel(ref, fromPathwayView)}
-              style={depth > 0 ? { marginLeft: depth * 10 } : undefined}
-              className={cn(
-                "inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors",
-                selected
-                  ? "border-gold bg-gold/10 text-gold"
-                  : "border-border bg-card text-foreground hover:border-gold hover:text-gold"
-              )}
+              selected={selected}
+              closeOnSelect={false}
+              style={depth > 0 ? { paddingLeft: 6 + depth * 12 } : undefined}
+              onSelect={() => toggleLevel(ref, fromPathwayView)}
             >
-              {selected && <Check className="size-3" />}
-              <span className="truncate">{levelDisplayName(node)}</span>
-            </button>
+              {levelDisplayName(node)}
+            </MenuItem>
           )
         })}
-      </div>
+      </>
     )
   }
 
@@ -184,41 +178,41 @@ export function ItemLevelPicker({
 
   /** 体系分组视图：单途径平铺等级；多途径先列途径（仅导航） */
   const groupsView = (
-    <div className="flex flex-col gap-2.5">
+    <>
       {systems.map((system, i) => (
-        <div key={system.settingId} className={cn(i > 0 && "border-t border-border pt-2.5")}>
-          <div className="mb-1.5 flex items-baseline justify-between gap-2 text-xs">
-            <span className="font-medium">{system.name.trim() || "未命名体系"}</span>
-            <span className="text-muted-foreground">{LEVEL_FORM_LABELS[system.content.form]}</span>
-          </div>
+        <Fragment key={system.settingId}>
+          {i > 0 && <MenuSeparator />}
+          <MenuLabel className="flex items-baseline justify-between gap-2">
+            <span>{system.name.trim() || "未命名体系"}</span>
+            <span>{LEVEL_FORM_LABELS[system.content.form]}</span>
+          </MenuLabel>
           {system.content.form === "MULTI_PATHWAY" ? (
             <>
               {system.content.pathways.filter((p) => p.name.trim()).length > 0 ? (
-                <div className="flex flex-wrap gap-[5px]">
-                  {system.content.pathways
-                    .filter((p) => p.name.trim())
-                    .map((pathway) => (
-                      <button
-                        key={pathway.name}
-                        type="button"
-                        onClick={() => setNav({ settingId: system.settingId, pathway: pathway.name })}
-                        className="inline-flex max-w-full items-center rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-gold hover:text-gold"
-                      >
-                        <span className="truncate">{pathwayDisplayName(pathway)}</span>
-                      </button>
-                    ))}
-                </div>
+                system.content.pathways
+                  .filter((p) => p.name.trim())
+                  .map((pathway) => (
+                    <button
+                      key={pathway.name}
+                      type="button"
+                      onClick={() => setNav({ settingId: system.settingId, pathway: pathway.name })}
+                      className="ui-menu-item w-full text-left"
+                    >
+                      <span className="ui-menu-text">{pathwayDisplayName(pathway)}</span>
+                      <ChevronRight aria-hidden="true" className="ui-menu-sub-arrow" />
+                    </button>
+                  ))
               ) : (
-                <p className="text-[11px] text-muted-foreground/80">暂无途径</p>
+                <MenuEmpty>暂无途径</MenuEmpty>
               )}
-              <p className="mt-1.5 text-[11px] text-muted-foreground/80">途径仅作导航，不可直接选定</p>
+              <p className="ui-menu-label">途径仅作导航，不可直接选定</p>
             </>
           ) : (
             renderLevelOptions(system, null, flattenLevels(system.content.levels), false)
           )}
-        </div>
+        </Fragment>
       ))}
-    </div>
+    </>
   )
 
   return (
@@ -273,39 +267,35 @@ export function ItemLevelPicker({
             inert={popup.paused}
             aria-hidden={popup.paused || undefined}
           >
-            <Popover.Popup finalFocus={popup.paused ? false : undefined} className="w-80 rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
-              <div className="max-h-80 overflow-y-auto">
-                {isLoading || worldSettings.some((r) => r.isLoading) ? (
-                  <p className="text-xs text-muted-foreground">等级体系加载中…</p>
-                ) : isError || worldSettings.some((r) => r.isError) ? (
-                  <p className="text-xs text-muted-foreground">等级体系加载失败，请稍后重试</p>
-                ) : systems.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    暂无物品类等级体系，先在世界观设定中创建
-                  </p>
-                ) : navSystem && navPathway ? (
-                  <div>
-                    <div className="mb-2 flex items-center gap-2 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => setNav(null)}
-                        className="inline-flex items-center font-medium text-primary hover:underline"
-                      >
-                        ‹ 返回途径
-                      </button>
-                      <span className="text-muted-foreground">{pathwayDisplayName(navPathway)}</span>
-                    </div>
-                    {renderLevelOptions(
-                      navSystem,
-                      navPathway.name,
-                      flattenLevels(navPathway.levels),
-                      true
-                    )}
-                  </div>
-                ) : (
-                  groupsView
-                )}
-              </div>
+            <Popover.Popup finalFocus={popup.paused ? false : undefined} className="ui-menu w-80">
+              {isLoading || worldSettings.some((r) => r.isLoading) ? (
+                <MenuEmpty>等级体系加载中…</MenuEmpty>
+              ) : isError || worldSettings.some((r) => r.isError) ? (
+                <MenuEmpty>等级体系加载失败，请稍后重试</MenuEmpty>
+              ) : systems.length === 0 ? (
+                <MenuEmpty>暂无物品类等级体系，先在世界观设定中创建</MenuEmpty>
+              ) : navSystem && navPathway ? (
+                <>
+                  <MenuLabel className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setNav(null)}
+                      className="font-medium text-primary hover:underline"
+                    >
+                      ‹ 返回途径
+                    </button>
+                    <span>{pathwayDisplayName(navPathway)}</span>
+                  </MenuLabel>
+                  {renderLevelOptions(
+                    navSystem,
+                    navPathway.name,
+                    flattenLevels(navPathway.levels),
+                    true
+                  )}
+                </>
+              ) : (
+                groupsView
+              )}
             </Popover.Popup>
           </Popover.Positioner>
         </Popover.Portal>

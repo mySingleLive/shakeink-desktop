@@ -9,6 +9,7 @@ import { join, resolve, dirname, basename } from 'node:path'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { _electron } from 'playwright-core'
+import { chooseSelectField } from '../tests/helpers/select-field.ts'
 
 const endpoint = process.argv.find(value => value.startsWith('--endpoint='))?.slice(10) ?? 'http://127.0.0.1:11434/v1'
 const modelId = process.argv.find(value => value.startsWith('--model='))?.slice(8) ?? 'qwen2.5:0.5b'
@@ -117,7 +118,7 @@ try {
   await page.getByLabel('搜索供应商').fill('自定义')
   await page.getByRole('option', { name: /自定义供应商/ }).first().click()
   await dialog().getByLabel('供应商名称').fill('本地 ollama')
-  await dialog().getByLabel('协议').selectOption('openai')
+  await chooseSelectField(page, dialog().getByLabel('协议'), 'OpenAI')
   await dialog().getByLabel('展示名称').fill('本地小模型')
   await dialog().getByLabel('Base URL').fill(endpoint)
   await dialog().getByLabel('模型 ID').fill(modelId)
