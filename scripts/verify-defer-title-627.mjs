@@ -50,7 +50,7 @@ async function chooseFolder(path) { await app.evaluate((_, p) => { globalThis.__
 async function aiMenu() { await entry().locator(".we-ai-button").hover(); await page.locator("#we-ai-menu").getByRole("menuitem").first().waitFor(); await page.waitForTimeout(250) }
 async function defer() { await aiMenu(); await page.getByRole("menuitem", { name: /暂不起名/ }).click(); await entry().locator(".we-deferred").waitFor() }
 async function closeEntry() { if (await entry().count()) { await entry().locator(".we-footer").getByRole("button", { name: "取消", exact: true }).click(); await entry().waitFor({ state: "hidden" }) } }
-async function newConversation() { await page.locator(".create-actions").getByRole("button", { name: "新对话" }).click(); await page.waitForTimeout(800) }
+async function newConversation() { await page.locator(".create-actions").getByRole("button", { name: "新建对话" }).click(); await page.waitForTimeout(800) }
 /** Hovered item vs its menu: computed backgrounds (DT-66). */
 const hoverLook = selector => page.evaluate(sel => {
   const item = document.querySelector(sel), menu = item?.closest(".ui-menu"); if (!item || !menu) return null

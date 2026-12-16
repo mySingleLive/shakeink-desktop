@@ -60,11 +60,11 @@ const caretAtEnd = () => page.evaluate(() => {
 })
 async function waitCaret() { for (let i = 0; i < 30; i++) { if (await caretAtEnd()) return true; await page.waitForTimeout(100) } return false }
 const workspaceNav = () => page.getByRole("navigation", { name: "创作工作区" })
-/** The sidebar's 新对话; in a narrow window the sidebar pane is shown first, then the chat pane again. */
+/** The sidebar's 新建对话; in a narrow window the sidebar pane is shown first, then the chat pane again. */
 async function newConversation() {
   const narrow = await workspaceNav().isVisible()
   if (narrow) { await workspaceNav().getByRole("button", { name: "作品目录" }).click(); await page.waitForTimeout(600) }
-  await page.locator(".create-actions").getByRole("button", { name: "新对话" }).click(); await page.waitForTimeout(600)
+  await page.locator(".create-actions").getByRole("button", { name: "新建对话" }).click(); await page.waitForTimeout(600)
   if (narrow && await workspaceNav().getByRole("button", { name: "返回对话" }).getAttribute("aria-pressed") !== "true") { await workspaceNav().getByRole("button", { name: "返回对话" }).click(); await page.waitForTimeout(600) }
 }
 

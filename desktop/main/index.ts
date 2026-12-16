@@ -21,6 +21,7 @@ import { modelFailureNotice } from "./model-guidance"
 import { settingsSchema, type Settings } from "../core/settings"
 import { nativeWindowAppearance, applyWindowAppearance, syncNativeThemeSource } from "./window-appearance"
 import { installWindowsCloseAccent } from "./native-close-accent"
+import { applyWindowButtonPosition, trafficLightPosition } from "./traffic-light-position"
 import { RevisionConflict,atomicWrite } from "../core/versioned-store"
 import { ModelRepository } from "./model-repository"
 import { ModelGateway } from "../core/model-authorization"
@@ -694,7 +695,7 @@ function registerIpc() {
     if(action.type==="export"){const result=await configurationFiles.export(owner);active();return result}
     const state=await configurationFiles.apply(owner,action.token,action.choices as import("../core/configuration-transfer").ConfigurationImportChoices)
     active()
-    window?.webContents.setZoomFactor(state.settings.appearance.zoom);send({type:"state",state});importModelsChanged();return state
+    window?.webContents.setZoomFactor(state.settings.appearance.zoom);applyWindowButtonPosition(window,state.settings.appearance);send({type:"state",state});importModelsChanged();return state
   })
   businessHandle("desktop:file-export",async(event,input)=>{
     trusted(event)
@@ -843,6 +844,7 @@ function registerIpc() {
     } else if (envelope.type === "save-model") state = await repository.saveModel(envelope.revision,(input as Extract<SettingsAction,{type:"save-model"}>).model)
     else state = await repository.removeModel(envelope.revision,z.uuid().parse((input as Extract<SettingsAction,{type:"remove-model"}>).id))
     window?.webContents.setZoomFactor(state.settings.appearance.zoom)
+    applyWindowButtonPosition(window, state.settings.appearance)
     send({ type: "state", state }); importModelsChanged(); return state
   })
   businessHandle("desktop:onboarding", async (event, input: unknown) => {
@@ -857,7 +859,7 @@ function registerIpc() {
     }
     active()
     const state=await onboardingService.commit(String(event.sender.id),action,active)
-    active();currentWindow!.webContents.setZoomFactor(state.settings.appearance.zoom)
+    active();currentWindow!.webContents.setZoomFactor(state.settings.appearance.zoom);applyWindowButtonPosition(currentWindow,state.settings.appearance)
     send({type:"state",state});importModelsChanged();return state
   })
   // docs/613: reader font downloads. Progress is pushed to the requesting window only.
@@ -1043,10 +1045,11 @@ async function createWindow() {
   const state = await repository.read()
   refreshMenus(state)
   const nativeAppearance = nativeWindowAppearance(state.settings.appearance.theme, nativeTheme.shouldUseDarkColors)
-  window = new BrowserWindow({ width: 1440, height: 940, minWidth: 760, minHeight: 580, show: false, title: "玄印写作", backgroundColor: nativeAppearance.backgroundColor, ...(process.platform === "linux" ? {} : { titleBarStyle: "hidden", trafficLightPosition: { x: 14, y: 14 } }), ...(process.platform === "win32" ? { titleBarOverlay: nativeAppearance.titleBarOverlay } : {}), webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true } })
+  window = new BrowserWindow({ width: 1440, height: 940, minWidth: 760, minHeight: 580, show: false, title: "玄印写作", backgroundColor: nativeAppearance.backgroundColor, ...(process.platform === "linux" ? {} : { titleBarStyle: "hidden", ...(process.platform === "darwin" ? { trafficLightPosition: trafficLightPosition(state.settings.appearance.zoom, state.settings.appearance.uiFontSize) ?? { x: 16, y: 15 } } : {}) }), ...(process.platform === "win32" ? { titleBarOverlay: nativeAppearance.titleBarOverlay } : {}), webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true } })
   const current = window
   if (process.platform === "win32") installWindowsCloseAccent(current, { BaseWindow, ImageView, nativeImage, screen }, nativeAppearance.titleBarOverlay.symbolColor)
   current.webContents.setZoomFactor(state.settings.appearance.zoom)
+  applyWindowButtonPosition(current, state.settings.appearance)
   // Keyboard bindings are resolved once in the renderer, including secondary
   // bindings, chords, IME and shortcut recording. Native menus remain clickable.
   current.webContents.setIgnoreMenuShortcuts(true)

@@ -44,8 +44,6 @@ import {
   Pencil,
   Plus,
   Pointer,
-  NotebookPen,
-  FileInput,
   RefreshCw,
   Settings,
   Settings2,
@@ -2061,17 +2059,15 @@ export function SidebarTree({ user, onToggleSidebar, interactionPaused = false }
     <NavigationTransientBoundary paused={interactionPaused} epoch={transientEpoch}><SidebarHoverProvider>
     <div className="sidebar-navigation flex h-full flex-col bg-sidebar text-sidebar-foreground" onFocusCapture={event => { if (event.currentTarget.contains(event.target)) lastNavigationFocus.current = { element: event.target, workId: event.target.closest<HTMLElement>(".nav-work-group")?.dataset.workId } }}>
       <SidebarWindowControls onToggleSidebar={onToggleSidebar} />
-      <div className="sidebar-brand"><span aria-hidden="true"><Seal variant="mark" className="brand-logo size-[30px]" /></span><span className="brand-title">玄印写作</span></div>
+      <div className="sidebar-brand"><span aria-hidden="true"><Seal variant="mark" className="brand-logo size-[24px]" /></span><span className="brand-title">玄印写作</span></div>
       <div className="create-actions">
-        <button type="button" className="create-action" onClick={() => openWorkEntry("sidebar")}><NotebookPen aria-hidden="true" size={18} strokeWidth={1.7} /><NavigationLabel>创建作品</NavigationLabel></button>
-        <button type="button" className="create-action" onClick={()=>void requestNovelImport()}><FileInput aria-hidden="true" size={18} strokeWidth={1.7}/><NavigationLabel>导入作品</NavigationLabel></button>
-        <button type="button" className="create-action" onClick={() => useChatStore.getState().requestNewConversation()}><MessageCirclePlus aria-hidden="true" size={18} strokeWidth={1.7} /><NavigationLabel>新对话</NavigationLabel></button>
+        <button type="button" className="create-action" onClick={() => useChatStore.getState().requestNewConversation()}><MessageCirclePlus aria-hidden="true" size={16} strokeWidth={2} /><NavigationLabel>新建对话</NavigationLabel></button>
       </div>
       <div role="tablist" aria-label="导航分类" className="nav-tabs">
         {NAVIGATION_VIEWS.map(item => <button key={item} ref={node => { tabRefs.current[item] = node }} id={navigationId + "-" + item} role="tab" type="button" aria-selected={view === item} aria-controls={navigationId + "-panel"} tabIndex={view === item ? 0 : -1} className="nav-tab" onClick={() => chooseView(item)} onKeyDown={event => { const index = NAVIGATION_VIEWS.indexOf(item); const next = event.key === "ArrowRight" ? (index + 1) % 5 : event.key === "ArrowLeft" ? (index + 4) % 5 : event.key === "Home" ? 0 : event.key === "End" ? 4 : -1; if (next >= 0) { event.preventDefault(); chooseView(NAVIGATION_VIEWS[next]); tabRefs.current[NAVIGATION_VIEWS[next]]?.focus() } }}><NavigationLabel>{NAVIGATION_LABELS[item]}</NavigationLabel></button>)}
       </div>
 
-      <div ref={scrollRef} id={navigationId + "-panel"} role="tabpanel" aria-labelledby={navigationId + "-" + view} className="tree-scroll min-h-0 flex-1 overflow-y-auto px-1.5 pt-0.5 pb-3">
+      <div ref={scrollRef} id={navigationId + "-panel"} role="tabpanel" aria-labelledby={navigationId + "-" + view} className="tree-scroll min-h-0 flex-1 overflow-y-auto px-[10px] pt-[2px] pb-[12px]">
         <div className="nav-panel-content">
         {(view === "works" || view === "conversations") && <UnboundConversations expanded={expanded["@unbound"] ?? true} onToggle={() => toggle("@unbound")} />}
         {!isError && unavailableWorks.map(work => view === "works"

@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="zh-CN" class="ink">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>玄印 · 左上角左边界对齐与图标规格 · 设计审核</title>
+<style>
+/* ===== 产品令牌：逐项取自 src/app/globals.css 与 src/app/desktop.css，本稿未新增产品变量 ===== */
+.paper{--background:#f4edda;--foreground:#2b251b;--card:#faf5e8;--popover:#fcf8ee;--primary:#b03524;--muted:#eae1c8;--muted-foreground:#7d7157;--border:#d8cba6;--input:#cfc29b;--sidebar:#f5eedc;--sidebar-border:#ddd0ae;--hover-wash:rgba(96,74,38,.06);--active-wash:rgba(176,53,36,.09);--nav-tab-selected-bg:#f8f3e4;--nav-tab-selected-border:#d8cba6}
+.ink{--background:#0d0b0a;--foreground:#ece7e1;--card:#141110;--popover:#171312;--primary:#e07a5f;--muted:#181413;--muted-foreground:#9a918a;--border:rgba(255,248,240,.09);--input:rgba(255,248,240,.13);--sidebar:#100d0c;--sidebar-border:rgba(255,248,240,.07);--hover-wash:rgba(255,248,240,.05);--active-wash:rgba(224,122,95,.14);--nav-tab-selected-bg:#2a2826;--nav-tab-selected-border:#4b4640}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:#191919;color:#d6d6d6;font:13px/1.5 -apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+
+/* ===== 审核控制条：仅设计审核用，不属于产品 ===== */
+.review{position:sticky;top:0;z-index:10;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;min-height:48px;padding:8px 18px;background:#161616;color:#b9b9b9;font-size:12px;border-bottom:1px solid #2a2a2a}
+.review .title{display:inline-flex;align-items:center;gap:8px;color:#fff;font-weight:600}
+.review .title .ver{color:#8a8a8a;font-weight:400}
+.review .grp{display:inline-flex;align-items:center;gap:6px}
+.review .grp b{color:#e6e6e6;font-weight:500}
+.review .seg{display:inline-flex;border:1px solid #3a3a3a;border-radius:7px;overflow:hidden}
+.review .seg button{padding:3px 10px;background:none;border:0;color:#b9b9b9;font:inherit;cursor:pointer}
+.review .seg button[aria-pressed=true]{background:#fff;color:#111}
+.review .note{margin-left:auto;color:#7d7d7d}
+
+/* ===== 舞台 ===== */
+.stage{display:flex;flex-wrap:wrap;gap:20px;padding:20px;align-items:flex-start}
+.card{display:flex;flex-direction:column;gap:8px;width:calc(var(--sb-width) + 24px)}
+.card-head{display:flex;align-items:center;gap:8px;font-size:12px;color:#9a9a9a}
+.card-head b{color:#fff;font-size:13px;font-weight:600}
+.card-head .tag{padding:1px 7px;border-radius:999px;background:#2c2c2c;color:#c9c9c9;font-size:10.5px}
+.card-head .tag.rec{background:#1f3a2a;color:#8fd6a8}
+.win{position:relative;width:var(--sb-width);height:292px;background:var(--sidebar);color:var(--foreground);border-radius:10px 0 0 0;box-shadow:0 0 0 1px rgba(255,255,255,.10),inset -1px 0 0 var(--sidebar-border);overflow:hidden}
+.card-foot{font-size:11px;line-height:1.65;color:#9a9a9a}
+.card-foot b{color:#d6d6d6;font-weight:500}
+.card-foot .k{color:#7d7d7d;margin-right:4px}
+
+/* ===== 侧栏头部：现状（源码 CSS 还原） ===== */
+.win{--lights-x:14px;--lights-y:14px;--ctl-pad:8px;--spacer:76px;--ctl-oy:0px;--ctl-pb:0px
+  ;--brand-mt:4px;--brand-h:44px;--brand-mb:8px;--brand-pad:20px;--logo:30px
+  ;--create-mt:0px;--create-py:8px;--create-px:8px;--create-btn-pad:12px;--create-icon:18px;--create-stroke:1.7
+  ;--tabs-mt:16px;--tabs-mx:8px;--tabs-mb:12px;--tabs-h:36px;--tab-gap:4px;--tab-pad:3px
+  ;--tree-px:6px;--tree-guide-x:12px}
+.card[data-variant=a] .win,.card[data-variant=b] .win,.card[data-variant=c] .win{
+  --lights-x:16px;--lights-y:15px;--ctl-pad:16px;--spacer:68px
+  ;--brand-mt:4px;--brand-h:40px;--brand-mb:0px;--logo:28px;--axis-x:24px;--brand-pad:calc(var(--axis-x) - var(--logo) / 2);--logo-guide-x:calc(var(--axis-x) - var(--logo) / 2)
+  ;--create-mt:8px;--create-py:0px;--create-px:6px;--create-btn-pad:10px;--create-icon:16px;--create-stroke:2
+  ;--tabs-mt:16px;--tabs-mx:10px;--tabs-mb:16px;--tabs-h:28px;--tab-gap:2px;--tab-pad:2px}
+.card[data-variant=c] .win{--tabs-h:34px}
+/* logo 尺寸（审核用切换，仅作用于方案 A/B/C；现状卡保持真实现状）。Logo 盒以中心轴 x=24 居中，左缘不参与左对齐 */
+.stage[data-logo="24"] .card:not([data-variant="current"]) .win{--logo:24px}
+.stage[data-logo="28"] .card:not([data-variant="current"]) .win{--logo:28px}
+.stage[data-logo="32"] .card:not([data-variant="current"]) .win{--logo:32px}
+/* Tabs 组左右内缩（审核用切换）：左缘不参与 16px 左对齐，可适当加宽 */
+.stage[data-tabs="16"] .card:not([data-variant="current"]) .win{--tabs-mx:16px}
+.stage[data-tabs="12"] .card:not([data-variant="current"]) .win{--tabs-mx:12px}
+.stage[data-tabs="10"] .card:not([data-variant="current"]) .win{--tabs-mx:10px}
+/* Tabs 组上下间距（审核用切换） */
+.stage[data-tabsgap="12"] .card:not([data-variant="current"]) .win{--tabs-mt:12px;--tabs-mb:12px}
+.stage[data-tabsgap="16"] .card:not([data-variant="current"]) .win{--tabs-mt:16px;--tabs-mb:16px}
+.stage[data-tabsgap="20"] .card:not([data-variant="current"]) .win{--tabs-mt:20px;--tabs-mb:20px}
+.stage[data-tree=sync] .win{--tree-px:10px;--tree-guide-x:16px}
+.stage[data-platform=win32] .win{--lights-x:-999px;--spacer:0px;--ctl-oy:0px;--ctl-pb:12px}
+.stage[data-platform=win32] .spacer{display:none}
+
+.row-controls{position:relative;display:flex;align-items:center;height:44px;padding:0 8px var(--ctl-pb) var(--ctl-pad);gap:4px}
+.lights{position:absolute;left:var(--lights-x);top:var(--lights-y);display:flex;gap:9px}
+.lights i{width:14px;height:14px;border-radius:50%}
+.lights i:nth-child(1){background:#f35e55}
+.lights i:nth-child(2){background:#fdc101}
+.lights i:nth-child(3){background:#34c000}
+.spacer{flex:none;width:var(--spacer)}
+.ctl{display:grid;place-items:center;flex:none;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:none;color:var(--muted-foreground)}
+.ctl svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ctl.off{opacity:.35}
+
+.row-brand{display:flex;align-items:center;gap:10px;height:var(--brand-h);margin:var(--brand-mt) 0 var(--brand-mb);padding-left:var(--brand-pad)}
+.logo{flex:none;width:var(--logo);height:var(--logo)}
+.logo svg{display:block;width:100%;height:100%}
+.paper .seal-ink,.ink .seal-paper{display:none}
+.title{min-width:0;font-family:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif;font-size:17px;line-height:24px;font-weight:600;letter-spacing:.06em;color:var(--foreground);white-space:nowrap}
+
+.row-create{margin-top:var(--create-mt);padding:var(--create-py) var(--create-px)}
+.create{display:flex;align-items:center;gap:10px;width:100%;height:32px;padding:0 var(--create-btn-pad);border:0;border-radius:6px;background:none;color:var(--foreground);font:inherit;font-size:14px;line-height:20px;font-weight:500;text-align:left}
+.create svg{flex:none;width:var(--create-icon);height:var(--create-icon);fill:none;stroke:var(--muted-foreground);stroke-width:var(--create-stroke);stroke-linecap:round;stroke-linejoin:round}
+.create:hover,.create.sim{background:var(--hover-wash)}
+
+.row-tabs{position:relative;display:flex;align-items:center;gap:var(--tab-gap);height:var(--tabs-h);margin:var(--tabs-mt) var(--tabs-mx) var(--tabs-mb)}
+.tab{position:relative;display:flex;align-items:center;justify-content:center;flex:1 1 0;min-width:0;height:28px;padding:0 var(--tab-pad);border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted-foreground);font:inherit;font-size:12px;line-height:18px}
+.tab[aria-selected=true]{background:var(--nav-tab-selected-bg);border-color:var(--nav-tab-selected-border);color:var(--foreground);font-weight:600}
+.tab:hover,.tab.sim{color:var(--foreground)}
+/* 方案 A：未选项悬停给极淡底（现状仅文字变色） */
+.card[data-variant=a] .tab:hover,.card[data-variant=a] .tab.sim{background:var(--hover-wash)}
+/* 方案 B：底线指示，无框，文字左对齐到基准线 */
+.card[data-variant=b] .row-tabs{justify-content:flex-start;gap:10px}
+.card[data-variant=b] .tab{flex:0 0 auto;justify-content:flex-start;padding:0;border:0;border-radius:0;background:none}
+.card[data-variant=b] .tab[aria-selected=true]{background:none;border:0}
+.card[data-variant=b] .row-tabs::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--border)}
+.card[data-variant=b] .tab[aria-selected=true]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--foreground)}
+/* 方案 C：胶囊轨道（偏离 v8「无外底板」条款） */
+.card[data-variant=c] .row-tabs{padding:3px;border-radius:8px;background:color-mix(in srgb,var(--foreground) 6%,transparent)}
+
+.tree{padding:2px var(--tree-px) 12px}
+.trow{display:flex;align-items:center;gap:6px;height:28px;padding:0 6px;border-radius:5px}
+.trow.d1{gap:5px;padding-left:20px}
+.trow .chev{flex:none;width:12px;height:12px;border-right:1.5px solid var(--muted-foreground);border-bottom:1.5px solid var(--muted-foreground);transform:rotate(-45deg);opacity:.55}
+.trow.d1 .chev{width:14px;height:14px}
+.trow .ico{flex:none;width:14px;height:14px;border-radius:3px;background:color-mix(in srgb,var(--foreground) 26%,transparent)}
+.trow .bar{height:8px;border-radius:4px;background:color-mix(in srgb,var(--foreground) 18%,transparent)}
+
+/* 基准线标注：仅设计审核用 */
+.guides{position:absolute;inset:0;pointer-events:none}
+.stage[data-guides=off] .guides{display:none}
+.guide{position:absolute;left:var(--x);top:var(--y0);height:calc(var(--y1) - var(--y0));width:0;border-left:1px dashed #4f9cf7}
+.guide.tree{left:var(--tree-guide-x)}
+.guide.logo{left:var(--logo-guide-x)}
+.guide.axis{left:var(--axis-x);border-left-color:#ff6bd6}
+.guide.tabs{left:var(--tabs-mx)}
+
+/* ===== 规格表与说明 ===== */
+.wrap{padding:0 20px 28px;display:grid;gap:16px;max-width:1180px}
+.panel{border:1px solid #2a2a2a;border-radius:10px;background:#161616;padding:14px 16px}
+.panel h2{margin:0 0 10px;font-size:13px;font-weight:600;color:#fff}
+table{border-collapse:collapse;width:100%;font-size:12px}
+th,td{border-bottom:1px solid #262626;padding:6px 8px;text-align:left;vertical-align:top}
+th{color:#9a9a9a;font-weight:500}
+td b{color:#fff;font-weight:600}
+td .warn{color:#e0a35f}
+ul{margin:8px 0 0;padding-left:18px;font-size:12px;line-height:1.75;color:#b9b9b9}
+code{font:11.5px/1.4 ui-monospace,Consolas,monospace;color:#c9d6e4}
+</style>
+</head>
+<body>
+
+<header class="review" aria-label="设计审核工具，不属于产品">
+  <span class="title">左上角左边界对齐与图标规格 <span class="ver">设计稿 v1 · 646</span></span>
+  <span class="grp"><b>主题</b>
+    <span class="seg" data-group="theme">
+      <button type="button" data-theme="paper" aria-pressed="false">宣纸</button>
+      <button type="button" data-theme="ink" aria-pressed="true">玄墨</button>
+    </span>
+  </span>
+  <span class="grp"><b>平台</b>
+    <span class="seg" data-group="platform">
+      <button type="button" data-platform="darwin" aria-pressed="true">macOS</button>
+      <button type="button" data-platform="win32" aria-pressed="false">Windows</button>
+    </span>
+  </span>
+  <span class="grp"><b>侧栏宽</b>
+    <span class="seg" data-group="width">
+      <button type="button" data-width="200" aria-pressed="true">200</button>
+      <button type="button" data-width="260" aria-pressed="false">260</button>
+      <button type="button" data-width="320" aria-pressed="false">320</button>
+    </span>
+  </span>
+  <span class="grp"><b>选中项</b>
+    <span class="seg" data-group="tab">
+      <button type="button" data-tab="0" aria-pressed="true">作品</button>
+      <button type="button" data-tab="1" aria-pressed="false">设定</button>
+      <button type="button" data-tab="4" aria-pressed="false">对话</button>
+    </span>
+  </span>
+  <span class="grp"><b>logo 尺寸</b>
+    <span class="seg" data-group="logo">
+      <button type="button" data-logo="24" aria-pressed="true">24</button>
+      <button type="button" data-logo="28" aria-pressed="false">28</button>
+      <button type="button" data-logo="32" aria-pressed="false">32</button>
+    </span>
+  </span>
+  <span class="grp"><b>Tabs 内缩</b>
+    <span class="seg" data-group="tabs">
+      <button type="button" data-tabs="16" aria-pressed="false">16</button>
+      <button type="button" data-tabs="12" aria-pressed="false">12</button>
+      <button type="button" data-tabs="10" aria-pressed="true">10</button>
+    </span>
+  </span>
+  <span class="grp"><b>Tabs 间距</b>
+    <span class="seg" data-group="tabsgap">
+      <button type="button" data-tabsgap="12" aria-pressed="false">12</button>
+      <button type="button" data-tabsgap="16" aria-pressed="false">16</button>
+      <button type="button" data-tabsgap="20" aria-pressed="true">20</button>
+    </span>
+  </span>
+  <span class="grp"><b>树区左缘</b>
+    <span class="seg" data-group="tree">
+      <button type="button" data-tree="keep" aria-pressed="false">保持 12px</button>
+      <button type="button" data-tree="sync" aria-pressed="true">同步基准线</button>
+    </span>
+  </span>
+  <span class="grp"><b>基准线</b>
+    <span class="seg" data-group="guides">
+      <button type="button" data-guides="on" aria-pressed="true">显示</button>
+      <button type="button" data-guides="off" aria-pressed="false">隐藏</button>
+    </span>
+  </span>
+  <span class="grp"><b>悬停预览</b>
+    <span class="seg" data-group="hover">
+      <button type="button" data-hover="off" aria-pressed="true">关</button>
+      <button type="button" data-hover="on" aria-pressed="false">开</button>
+    </span>
+  </span>
+  <span class="note">审核控制条、基准线与树区占位条不属于产品</span>
+</header>
+
+<main class="stage" id="stage" data-tree="sync" data-guides="on" data-platform="darwin" data-logo="24" data-tabs="10" data-tabsgap="20" style="--sb-width:200px">
+
+  <section class="card" data-variant="current">
+    <div class="card-head"><b>现状</b><span class="tag">源码 CSS 还原</span></div>
+    <div class="win">
+      <div class="row-controls">
+        <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="spacer" aria-hidden="true"></span>
+        <span class="ctl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></span>
+        <span class="ctl off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+        <span class="ctl"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></span>
+      </div>
+      <div class="row-brand">
+        <span class="logo"><svg class="seal-ink" viewBox="0 0 128 128" aria-hidden="true"><g fill="#e07a5f" transform="translate(0 0) scale(1) translate(0 0)"><g transform="translate(7.03202 1.50000) scale(0.2354049)">
+<path d="M0 0 C4.076 1.403 7.018 3.306 10.312 6.062 C10.79 6.459 11.267 6.855 11.758 7.263 C23.414 17.159 31.875 29.124 33.238 44.727 C33.576 57.929 28.411 68.347 19.5 78 C4.17 92.63 -17.756 100.116 -38.125 104.312 C-54.143 108.149 -72.745 120.084 -82 134 C-85.553 140.422 -87.352 147.546 -85.562 154.766 C-82.138 164.268 -73.761 170.673 -65 175 C-46.599 183.498 -26.235 186.861 -6.378 190.138 C49.954 199.446 49.954 199.446 69 216 C69.722 216.625 70.444 217.25 71.188 217.895 C77.574 223.847 82.543 230.842 83.203 239.734 C83.46 249.525 81.42 256.116 75.066 263.836 C60.829 278.746 37.883 283.646 18.359 287.031 C17.874 287.116 17.389 287.2 16.889 287.288 C6.622 289.057 -3.676 290.07 -14.051 290.957 C-39.997 293.178 -65.12 296.899 -90.469 302.945 C-91.022 303.077 -91.576 303.209 -92.146 303.344 C-97.699 304.666 -103.249 305.995 -108.785 307.383 C-128.092 312.21 -147.313 314.78 -167.188 315.938 C-191.267 317.553 -219.671 321.057 -237.006 339.771 C-240.667 344.3 -242.75 350.523 -242.312 356.355 C-241.043 363.035 -237.523 368.062 -232 372 C-208.867 386.917 -179.155 388.737 -152.512 391.802 C-104.944 397.278 -104.944 397.278 -84 405 C-83.729 405.098 -83.729 405.098 -82.356 405.593 C-70.021 410.112 -56.829 417.124 -50.5 429.188 C-47.728 436.352 -47.701 444.7 -50.625 451.812 C-51.375 453.231 -52.167 454.628 -53 456 C-53.378 456.652 -53.755 457.305 -54.145 457.977 C-60.589 467.75 -71.941 474.414 -82 480 C-65.772 474.237 -48.458 466.698 -39.824 450.746 C-39.552 450.17 -39.28 449.594 -39 449 C-38.759 448.537 -38.518 448.074 -38.27 447.598 C-35.706 441.662 -36.109 432.952 -37.938 426.875 C-44.629 411.906 -61.246 404.689 -75.484 398.96 C-86.79 394.647 -98.562 391.64 -110.238 388.516 C-111.05 388.298 -111.862 388.08 -112.699 387.856 C-116.752 386.771 -120.808 385.696 -124.868 384.639 C-136.028 381.708 -147.467 378.629 -157.438 372.625 C-157.928 372.335 -158.418 372.044 -158.923 371.745 C-163.766 368.745 -168.588 364.752 -170 359 C-170.835 352.826 -169.642 348.043 -166 343 C-147.385 321.558 -112.644 316.46 -85.871 313.508 C-84.744 313.381 -83.617 313.253 -82.489 313.126 C-71.87 311.939 -61.232 310.966 -50.59 310.015 C44.306 301.519 44.306 301.519 78.641 275.818 C79.863 274.957 79.863 274.957 82 274 C83.73 274.949 83.73 274.949 85 277 C86.12 281.232 85.963 284.596 85.062 288.875 C83.493 297.454 82.903 304.408 88 312 C92.555 317.134 99.029 319.573 105.136 322.361 C132.384 334.861 152.462 350.389 163.736 378.859 C169.755 395.389 168.986 415.442 161.692 431.442 C158.32 438.377 154.147 444.285 149 450 C148.741 450.3 148.741 450.3 147.43 451.816 C135.569 464.661 118.515 473.333 102.625 480 C90.806 485.027 83.678 491.771 77.84 503.289 C74.033 510.609 69.345 515.919 61.301 518.527 C54.133 520 47.049 520.001 40.609 516.195 C38.192 514.4 36.566 512.559 35 510 C34.629 509.404 34.257 508.809 33.875 508.195 C31 503.384 31 503.384 31 501 C19.514 494.53 2.948 498.485 -9.438 499.938 C-61.095 505.892 -113.401 505.001 -164.999 498.615 C-170.813 497.923 -176.221 497.813 -182 499 C-182.289 499.059 -182.289 499.059 -183.75 499.355 C-188.224 500.905 -190.038 505.007 -192.319 508.866 C-195.156 513.555 -198.556 516.9 -203.883 518.602 C-212.226 520.172 -220.639 519.335 -227.902 514.816 C-232.645 511.153 -235.335 506.546 -238.223 501.375 C-245.011 489.361 -252.606 482.077 -264.164 474.523 C-285.397 460.617 -302.789 443.099 -308.54 417.607 C-312.344 396.053 -306.658 374.604 -294.312 356.812 C-293.242 355.513 -292.132 354.246 -291 353 C-290.587 352.536 -290.174 352.071 -289.749 351.593 C-279.542 340.257 -267.907 332.175 -254.156 325.707 C-253.558 325.425 -252.959 325.142 -252.342 324.852 C-249.361 323.453 -246.37 322.087 -243.353 320.766 C-235.517 317.254 -229.799 313.634 -225.829 305.644 C-224.878 302.61 -224.797 299.917 -224.91 296.781 C-224.931 295.59 -224.951 294.398 -224.971 293.207 C-225.014 291.351 -225.063 289.494 -225.116 287.638 C-225.165 285.832 -225.195 284.026 -225.223 282.219 C-225.244 281.67 -225.266 281.121 -225.289 280.555 C-225.352 275.58 -223.638 272.963 -220.52 269.227 C-200.754 250.683 -163.742 248.475 -138.188 245.312 C-137.235 245.193 -136.282 245.074 -135.301 244.95 C-118.901 243.033 -102.443 242.812 -85.951 242.815 C-83.737 242.815 -81.523 242.808 -79.31 242.794 C-35.061 242.526 -35.061 242.526 -27 248 C-25.824 250.418 -25.824 250.418 -26 253 C-31.341 257.347 -39.331 256.424 -45.797 256.406 C-47.059 256.414 -48.322 256.424 -49.584 256.435 C-52.256 256.457 -54.927 256.472 -57.599 256.481 C-64.552 256.508 -71.505 256.602 -78.457 256.703 C-78.799 256.708 -78.799 256.708 -80.53 256.733 C-114.331 257.233 -157.655 257.879 -187.848 274.863 C-190 276 -190 276 -192 276 C-192.103 276.928 -192.206 277.856 -192.312 278.812 C-192.371 279.335 -192.429 279.857 -192.488 280.395 C-191.815 282.607 -190.448 283.18 -188.508 284.287 C-185.873 285.533 -183.161 286.079 -180.309 286.613 C-179.66 286.738 -179.011 286.863 -178.342 286.992 C-171.061 288.301 -163.747 288.74 -156.366 289.081 C-154.067 289.187 -151.769 289.31 -149.471 289.436 C-133.233 290.288 -117.111 290.049 -100.875 289.25 C-100.007 289.207 -99.14 289.165 -98.246 289.121 C-82.004 288.297 -66.043 286.626 -50 284 C-49.412 283.905 -48.824 283.811 -48.219 283.714 C-32.792 281.231 -17.793 278.149 -3 273 C-2.391 272.789 -1.782 272.578 -1.155 272.36 C7.647 269.218 17.469 264.723 22.379 256.359 C24.702 251.275 24.635 246.387 23 241.062 C18.46 230.146 6.721 224.338 -3.625 220 C-17.581 214.524 -32.37 211.666 -47.039 208.832 C-47.532 208.737 -48.026 208.641 -48.534 208.543 C-54.023 207.481 -59.516 206.438 -65.014 205.423 C-121.523 194.845 -121.523 194.845 -137.496 172.949 C-141.068 167.252 -142.466 161.724 -142 155 C-139.313 143.284 -131.724 135.843 -121.999 129.588 C-103.843 118.358 -82.868 112.124 -62.656 105.609 C-32.685 95.942 -0.244 82.477 15 53 C19.603 43.101 19.465 31.331 15.845 21.133 C13.994 16.466 11.253 12.772 8 9 C7.289 8.085 6.58 7.169 5.875 6.25 C4.015 4.018 2.089 2.015 0 0 Z " transform="translate(313,8)" />
+
+</g></g></svg><svg class="seal-paper" viewBox="0 0 128 128" aria-hidden="true"><g fill="#b03524" transform="translate(0 0) scale(1) translate(0 0)"><g transform="translate(7.03202 1.50000) scale(0.2354049)">
+<path d="M0 0 C4.076 1.403 7.018 3.306 10.312 6.062 C10.79 6.459 11.267 6.855 11.758 7.263 C23.414 17.159 31.875 29.124 33.238 44.727 C33.576 57.929 28.411 68.347 19.5 78 C4.17 92.63 -17.756 100.116 -38.125 104.312 C-54.143 108.149 -72.745 120.084 -82 134 C-85.553 140.422 -87.352 147.546 -85.562 154.766 C-82.138 164.268 -73.761 170.673 -65 175 C-46.599 183.498 -26.235 186.861 -6.378 190.138 C49.954 199.446 49.954 199.446 69 216 C69.722 216.625 70.444 217.25 71.188 217.895 C77.574 223.847 82.543 230.842 83.203 239.734 C83.46 249.525 81.42 256.116 75.066 263.836 C60.829 278.746 37.883 283.646 18.359 287.031 C17.874 287.116 17.389 287.2 16.889 287.288 C6.622 289.057 -3.676 290.07 -14.051 290.957 C-39.997 293.178 -65.12 296.899 -90.469 302.945 C-91.022 303.077 -91.576 303.209 -92.146 303.344 C-97.699 304.666 -103.249 305.995 -108.785 307.383 C-128.092 312.21 -147.313 314.78 -167.188 315.938 C-191.267 317.553 -219.671 321.057 -237.006 339.771 C-240.667 344.3 -242.75 350.523 -242.312 356.355 C-241.043 363.035 -237.523 368.062 -232 372 C-208.867 386.917 -179.155 388.737 -152.512 391.802 C-104.944 397.278 -104.944 397.278 -84 405 C-83.729 405.098 -83.729 405.098 -82.356 405.593 C-70.021 410.112 -56.829 417.124 -50.5 429.188 C-47.728 436.352 -47.701 444.7 -50.625 451.812 C-51.375 453.231 -52.167 454.628 -53 456 C-53.378 456.652 -53.755 457.305 -54.145 457.977 C-60.589 467.75 -71.941 474.414 -82 480 C-65.772 474.237 -48.458 466.698 -39.824 450.746 C-39.552 450.17 -39.28 449.594 -39 449 C-38.759 448.537 -38.518 448.074 -38.27 447.598 C-35.706 441.662 -36.109 432.952 -37.938 426.875 C-44.629 411.906 -61.246 404.689 -75.484 398.96 C-86.79 394.647 -98.562 391.64 -110.238 388.516 C-111.05 388.298 -111.862 388.08 -112.699 387.856 C-116.752 386.771 -120.808 385.696 -124.868 384.639 C-136.028 381.708 -147.467 378.629 -157.438 372.625 C-157.928 372.335 -158.418 372.044 -158.923 371.745 C-163.766 368.745 -168.588 364.752 -170 359 C-170.835 352.826 -169.642 348.043 -166 343 C-147.385 321.558 -112.644 316.46 -85.871 313.508 C-84.744 313.381 -83.617 313.253 -82.489 313.126 C-71.87 311.939 -61.232 310.966 -50.59 310.015 C44.306 301.519 44.306 301.519 78.641 275.818 C79.863 274.957 79.863 274.957 82 274 C83.73 274.949 83.73 274.949 85 277 C86.12 281.232 85.963 284.596 85.062 288.875 C83.493 297.454 82.903 304.408 88 312 C92.555 317.134 99.029 319.573 105.136 322.361 C132.384 334.861 152.462 350.389 163.736 378.859 C169.755 395.389 168.986 415.442 161.692 431.442 C158.32 438.377 154.147 444.285 149 450 C148.741 450.3 148.741 450.3 147.43 451.816 C135.569 464.661 118.515 473.333 102.625 480 C90.806 485.027 83.678 491.771 77.84 503.289 C74.033 510.609 69.345 515.919 61.301 518.527 C54.133 520 47.049 520.001 40.609 516.195 C38.192 514.4 36.566 512.559 35 510 C34.629 509.404 34.257 508.809 33.875 508.195 C31 503.384 31 503.384 31 501 C19.514 494.53 2.948 498.485 -9.438 499.938 C-61.095 505.892 -113.401 505.001 -164.999 498.615 C-170.813 497.923 -176.221 497.813 -182 499 C-182.289 499.059 -182.289 499.059 -183.75 499.355 C-188.224 500.905 -190.038 505.007 -192.319 508.866 C-195.156 513.555 -198.556 516.9 -203.883 518.602 C-212.226 520.172 -220.639 519.335 -227.902 514.816 C-232.645 511.153 -235.335 506.546 -238.223 501.375 C-245.011 489.361 -252.606 482.077 -264.164 474.523 C-285.397 460.617 -302.789 443.099 -308.54 417.607 C-312.344 396.053 -306.658 374.604 -294.312 356.812 C-293.242 355.513 -292.132 354.246 -291 353 C-290.587 352.536 -290.174 352.071 -289.749 351.593 C-279.542 340.257 -267.907 332.175 -254.156 325.707 C-253.558 325.425 -252.959 325.142 -252.342 324.852 C-249.361 323.453 -246.37 322.087 -243.353 320.766 C-235.517 317.254 -229.799 313.634 -225.829 305.644 C-224.878 302.61 -224.797 299.917 -224.91 296.781 C-224.931 295.59 -224.951 294.398 -224.971 293.207 C-225.014 291.351 -225.063 289.494 -225.116 287.638 C-225.165 285.832 -225.195 284.026 -225.223 282.219 C-225.244 281.67 -225.266 281.121 -225.289 280.555 C-225.352 275.58 -223.638 272.963 -220.52 269.227 C-200.754 250.683 -163.742 248.475 -138.188 245.312 C-137.235 245.193 -136.282 245.074 -135.301 244.95 C-118.901 243.033 -102.443 242.812 -85.951 242.815 C-83.737 242.815 -81.523 242.808 -79.31 242.794 C-35.061 242.526 -35.061 242.526 -27 248 C-25.824 250.418 -25.824 250.418 -26 253 C-31.341 257.347 -39.331 256.424 -45.797 256.406 C-47.059 256.414 -48.322 256.424 -49.584 256.435 C-52.256 256.457 -54.927 256.472 -57.599 256.481 C-64.552 256.508 -71.505 256.602 -78.457 256.703 C-78.799 256.708 -78.799 256.708 -80.53 256.733 C-114.331 257.233 -157.655 257.879 -187.848 274.863 C-190 276 -190 276 -192 276 C-192.103 276.928 -192.206 277.856 -192.312 278.812 C-192.371 279.335 -192.429 279.857 -192.488 280.395 C-191.815 282.607 -190.448 283.18 -188.508 284.287 C-185.873 285.533 -183.161 286.079 -180.309 286.613 C-179.66 286.738 -179.011 286.863 -178.342 286.992 C-171.061 288.301 -163.747 288.74 -156.366 289.081 C-154.067 289.187 -151.769 289.31 -149.471 289.436 C-133.233 290.288 -117.111 290.049 -100.875 289.25 C-100.007 289.207 -99.14 289.165 -98.246 289.121 C-82.004 288.297 -66.043 286.626 -50 284 C-49.412 283.905 -48.824 283.811 -48.219 283.714 C-32.792 281.231 -17.793 278.149 -3 273 C-2.391 272.789 -1.782 272.578 -1.155 272.36 C7.647 269.218 17.469 264.723 22.379 256.359 C24.702 251.275 24.635 246.387 23 241.062 C18.46 230.146 6.721 224.338 -3.625 220 C-17.581 214.524 -32.37 211.666 -47.039 208.832 C-47.532 208.737 -48.026 208.641 -48.534 208.543 C-54.023 207.481 -59.516 206.438 -65.014 205.423 C-121.523 194.845 -121.523 194.845 -137.496 172.949 C-141.068 167.252 -142.466 161.724 -142 155 C-139.313 143.284 -131.724 135.843 -121.999 129.588 C-103.843 118.358 -82.868 112.124 -62.656 105.609 C-32.685 95.942 -0.244 82.477 15 53 C19.603 43.101 19.465 31.331 15.845 21.133 C13.994 16.466 11.253 12.772 8 9 C7.289 8.085 6.58 7.169 5.875 6.25 C4.015 4.018 2.089 2.015 0 0 Z " transform="translate(313,8)" />
+
+</g></g></svg></span>
+        <span class="title">玄印写作</span>
+      </div>
+      <div class="row-create">
+        <button type="button" class="create"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/><path d="M8 12h8"/><path d="M12 8v8"/></svg><span>新对话</span></button>
+      </div>
+      <div class="row-tabs" role="tablist" aria-label="导航分类">
+        <button type="button" class="tab" role="tab" aria-selected="true">作品</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">设定</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">角色</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">正文</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">对话</button>
+      </div>
+      <div class="tree" aria-hidden="true">
+        <div class="trow d0"><i class="chev"></i><i class="ico"></i><span class="bar" style="width:92px"></span></div>
+        <div class="trow d1"><i class="chev"></i><i class="ico"></i><span class="bar" style="width:64px"></span></div>
+        <div class="trow d1"><i class="chev"></i><i class="ico"></i><span class="bar" style="width:108px"></span></div>
+      </div>
+      <div class="guides" aria-hidden="true">
+        <span class="guide" style="--x:14px;--y0:10px;--y1:32px"></span>
+        <span class="guide" style="--x:84px;--y0:8px;--y1:36px"></span>
+        <span class="guide" style="--x:20px;--y0:52px;--y1:88px"></span>
+        <span class="guide" style="--x:20px;--y0:108px;--y1:140px"></span>
+        <span class="guide" style="--x:8px;--y0:164px;--y1:200px"></span>
+        <span class="guide tree" style="--y0:214px;--y1:242px"></span>
+      </div>
+    </div>
+    <div class="card-foot">
+      <span class="k">左边界</span>交通灯 14 · 后退按钮盒 88 · Logo 盒 20 · 新对话图标盒 20 · Tabs 8 · 树 12<br>
+      <span class="k">规格</span>图标 16 / 18 / 16px · Logo 30px · 头部 212px
+    </div>
+  </section>
+
+  <section class="card" data-variant="a">
+    <div class="card-head"><b>方案 A</b><span class="tag">分段选中框</span></div>
+    <div class="win">
+      <div class="row-controls">
+        <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="spacer" aria-hidden="true"></span>
+        <span class="ctl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></span>
+        <span class="ctl off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+        <span class="ctl"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></span>
+      </div>
+      <div class="row-brand">
+        <span class="logo"><svg class="seal-ink" viewBox="0 0 128 128" aria-hidden="true"><g fill="#e07a5f" transform="translate(0 0) scale(1) translate(0 0)"><g transform="translate(7.03202 1.50000) scale(0.2354049)">
+<path d="M0 0 C4.076 1.403 7.018 3.306 10.312 6.062 C10.79 6.459 11.267 6.855 11.758 7.263 C23.414 17.159 31.875 29.124 33.238 44.727 C33.576 57.929 28.411 68.347 19.5 78 C4.17 92.63 -17.756 100.116 -38.125 104.312 C-54.143 108.149 -72.745 120.084 -82 134 C-85.553 140.422 -87.352 147.546 -85.562 154.766 C-82.138 164.268 -73.761 170.673 -65 175 C-46.599 183.498 -26.235 186.861 -6.378 190.138 C49.954 199.446 49.954 199.446 69 216 C69.722 216.625 70.444 217.25 71.188 217.895 C77.574 223.847 82.543 230.842 83.203 239.734 C83.46 249.525 81.42 256.116 75.066 263.836 C60.829 278.746 37.883 283.646 18.359 287.031 C17.874 287.116 17.389 287.2 16.889 287.288 C6.622 289.057 -3.676 290.07 -14.051 290.957 C-39.997 293.178 -65.12 296.899 -90.469 302.945 C-91.022 303.077 -91.576 303.209 -92.146 303.344 C-97.699 304.666 -103.249 305.995 -108.785 307.383 C-128.092 312.21 -147.313 314.78 -167.188 315.938 C-191.267 317.553 -219.671 321.057 -237.006 339.771 C-240.667 344.3 -242.75 350.523 -242.312 356.355 C-241.043 363.035 -237.523 368.062 -232 372 C-208.867 386.917 -179.155 388.737 -152.512 391.802 C-104.944 397.278 -104.944 397.278 -84 405 C-83.729 405.098 -83.729 405.098 -82.356 405.593 C-70.021 410.112 -56.829 417.124 -50.5 429.188 C-47.728 436.352 -47.701 444.7 -50.625 451.812 C-51.375 453.231 -52.167 454.628 -53 456 C-53.378 456.652 -53.755 457.305 -54.145 457.977 C-60.589 467.75 -71.941 474.414 -82 480 C-65.772 474.237 -48.458 466.698 -39.824 450.746 C-39.552 450.17 -39.28 449.594 -39 449 C-38.759 448.537 -38.518 448.074 -38.27 447.598 C-35.706 441.662 -36.109 432.952 -37.938 426.875 C-44.629 411.906 -61.246 404.689 -75.484 398.96 C-86.79 394.647 -98.562 391.64 -110.238 388.516 C-111.05 388.298 -111.862 388.08 -112.699 387.856 C-116.752 386.771 -120.808 385.696 -124.868 384.639 C-136.028 381.708 -147.467 378.629 -157.438 372.625 C-157.928 372.335 -158.418 372.044 -158.923 371.745 C-163.766 368.745 -168.588 364.752 -170 359 C-170.835 352.826 -169.642 348.043 -166 343 C-147.385 321.558 -112.644 316.46 -85.871 313.508 C-84.744 313.381 -83.617 313.253 -82.489 313.126 C-71.87 311.939 -61.232 310.966 -50.59 310.015 C44.306 301.519 44.306 301.519 78.641 275.818 C79.863 274.957 79.863 274.957 82 274 C83.73 274.949 83.73 274.949 85 277 C86.12 281.232 85.963 284.596 85.062 288.875 C83.493 297.454 82.903 304.408 88 312 C92.555 317.134 99.029 319.573 105.136 322.361 C132.384 334.861 152.462 350.389 163.736 378.859 C169.755 395.389 168.986 415.442 161.692 431.442 C158.32 438.377 154.147 444.285 149 450 C148.741 450.3 148.741 450.3 147.43 451.816 C135.569 464.661 118.515 473.333 102.625 480 C90.806 485.027 83.678 491.771 77.84 503.289 C74.033 510.609 69.345 515.919 61.301 518.527 C54.133 520 47.049 520.001 40.609 516.195 C38.192 514.4 36.566 512.559 35 510 C34.629 509.404 34.257 508.809 33.875 508.195 C31 503.384 31 503.384 31 501 C19.514 494.53 2.948 498.485 -9.438 499.938 C-61.095 505.892 -113.401 505.001 -164.999 498.615 C-170.813 497.923 -176.221 497.813 -182 499 C-182.289 499.059 -182.289 499.059 -183.75 499.355 C-188.224 500.905 -190.038 505.007 -192.319 508.866 C-195.156 513.555 -198.556 516.9 -203.883 518.602 C-212.226 520.172 -220.639 519.335 -227.902 514.816 C-232.645 511.153 -235.335 506.546 -238.223 501.375 C-245.011 489.361 -252.606 482.077 -264.164 474.523 C-285.397 460.617 -302.789 443.099 -308.54 417.607 C-312.344 396.053 -306.658 374.604 -294.312 356.812 C-293.242 355.513 -292.132 354.246 -291 353 C-290.587 352.536 -290.174 352.071 -289.749 351.593 C-279.542 340.257 -267.907 332.175 -254.156 325.707 C-253.558 325.425 -252.959 325.142 -252.342 324.852 C-249.361 323.453 -246.37 322.087 -243.353 320.766 C-235.517 317.254 -229.799 313.634 -225.829 305.644 C-224.878 302.61 -224.797 299.917 -224.91 296.781 C-224.931 295.59 -224.951 294.398 -224.971 293.207 C-225.014 291.351 -225.063 289.494 -225.116 287.638 C-225.165 285.832 -225.195 284.026 -225.223 282.219 C-225.244 281.67 -225.266 281.121 -225.289 280.555 C-225.352 275.58 -223.638 272.963 -220.52 269.227 C-200.754 250.683 -163.742 248.475 -138.188 245.312 C-137.235 245.193 -136.282 245.074 -135.301 244.95 C-118.901 243.033 -102.443 242.812 -85.951 242.815 C-83.737 242.815 -81.523 242.808 -79.31 242.794 C-35.061 242.526 -35.061 242.526 -27 248 C-25.824 250.418 -25.824 250.418 -26 253 C-31.341 257.347 -39.331 256.424 -45.797 256.406 C-47.059 256.414 -48.322 256.424 -49.584 256.435 C-52.256 256.457 -54.927 256.472 -57.599 256.481 C-64.552 256.508 -71.505 256.602 -78.457 256.703 C-78.799 256.708 -78.799 256.708 -80.53 256.733 C-114.331 257.233 -157.655 257.879 -187.848 274.863 C-190 276 -190 276 -192 276 C-192.103 276.928 -192.206 277.856 -192.312 278.812 C-192.371 279.335 -192.429 279.857 -192.488 280.395 C-191.815 282.607 -190.448 283.18 -188.508 284.287 C-185.873 285.533 -183.161 286.079 -180.309 286.613 C-179.66 286.738 -179.011 286.863 -178.342 286.992 C-171.061 288.301 -163.747 288.74 -156.366 289.081 C-154.067 289.187 -151.769 289.31 -149.471 289.436 C-133.233 290.288 -117.111 290.049 -100.875 289.25 C-100.007 289.207 -99.14 289.165 -98.246 289.121 C-82.004 288.297 -66.043 286.626 -50 284 C-49.412 283.905 -48.824 283.811 -48.219 283.714 C-32.792 281.231 -17.793 278.149 -3 273 C-2.391 272.789 -1.782 272.578 -1.155 272.36 C7.647 269.218 17.469 264.723 22.379 256.359 C24.702 251.275 24.635 246.387 23 241.062 C18.46 230.146 6.721 224.338 -3.625 220 C-17.581 214.524 -32.37 211.666 -47.039 208.832 C-47.532 208.737 -48.026 208.641 -48.534 208.543 C-54.023 207.481 -59.516 206.438 -65.014 205.423 C-121.523 194.845 -121.523 194.845 -137.496 172.949 C-141.068 167.252 -142.466 161.724 -142 155 C-139.313 143.284 -131.724 135.843 -121.999 129.588 C-103.843 118.358 -82.868 112.124 -62.656 105.609 C-32.685 95.942 -0.244 82.477 15 53 C19.603 43.101 19.465 31.331 15.845 21.133 C13.994 16.466 11.253 12.772 8 9 C7.289 8.085 6.58 7.169 5.875 6.25 C4.015 4.018 2.089 2.015 0 0 Z " transform="translate(313,8)" />
+
+</g></g></svg><svg class="seal-paper" viewBox="0 0 128 128" aria-hidden="true"><g fill="#b03524" transform="translate(0 0) scale(1) translate(0 0)"><g transform="translate(7.03202 1.50000) scale(0.2354049)">
+<path d="M0 0 C4.076 1.403 7.018 3.306 10.312 6.062 C10.79 6.459 11.267 6.855 11.758 7.263 C23.414 17.159 31.875 29.124 33.238 44.727 C33.576 57.929 28.411 68.347 19.5 78 C4.17 92.63 -17.756 100.116 -38.125 104.312 C-54.143 108.149 -72.745 120.084 -82 134 C-85.553 140.422 -87.352 147.546 -85.562 154.766 C-82.138 164.268 -73.761 170.673 -65 175 C-46.599 183.498 -26.235 186.861 -6.378 190.138 C49.954 199.446 49.954 199.446 69 216 C69.722 216.625 70.444 217.25 71.188 217.895 C77.574 223.847 82.543 230.842 83.203 239.734 C83.46 249.525 81.42 256.116 75.066 263.836 C60.829 278.746 37.883 283.646 18.359 287.031 C17.874 287.116 17.389 287.2 16.889 287.288 C6.622 289.057 -3.676 290.07 -14.051 290.957 C-39.997 293.178 -65.12 296.899 -90.469 302.945 C-91.022 303.077 -91.576 303.209 -92.146 303.344 C-97.699 304.666 -103.249 305.995 -108.785 307.383 C-128.092 312.21 -147.313 314.78 -167.188 315.938 C-191.267 317.553 -219.671 321.057 -237.006 339.771 C-240.667 344.3 -242.75 350.523 -242.312 356.355 C-241.043 363.035 -237.523 368.062 -232 372 C-208.867 386.917 -179.155 388.737 -152.512 391.802 C-104.944 397.278 -104.944 397.278 -84 405 C-83.729 405.098 -83.729 405.098 -82.356 405.593 C-70.021 410.112 -56.829 417.124 -50.5 429.188 C-47.728 436.352 -47.701 444.7 -50.625 451.812 C-51.375 453.231 -52.167 454.628 -53 456 C-53.378 456.652 -53.755 457.305 -54.145 457.977 C-60.589 467.75 -71.941 474.414 -82 480 C-65.772 474.237 -48.458 466.698 -39.824 450.746 C-39.552 450.17 -39.28 449.594 -39 449 C-38.759 448.537 -38.518 448.074 -38.27 447.598 C-35.706 441.662 -36.109 432.952 -37.938 426.875 C-44.629 411.906 -61.246 404.689 -75.484 398.96 C-86.79 394.647 -98.562 391.64 -110.238 388.516 C-111.05 388.298 -111.862 388.08 -112.699 387.856 C-116.752 386.771 -120.808 385.696 -124.868 384.639 C-136.028 381.708 -147.467 378.629 -157.438 372.625 C-157.928 372.335 -158.418 372.044 -158.923 371.745 C-163.766 368.745 -168.588 364.752 -170 359 C-170.835 352.826 -169.642 348.043 -166 343 C-147.385 321.558 -112.644 316.46 -85.871 313.508 C-84.744 313.381 -83.617 313.253 -82.489 313.126 C-71.87 311.939 -61.232 310.966 -50.59 310.015 C44.306 301.519 44.306 301.519 78.641 275.818 C79.863 274.957 79.863 274.957 82 274 C83.73 274.949 83.73 274.949 85 277 C86.12 281.232 85.963 284.596 85.062 288.875 C83.493 297.454 82.903 304.408 88 312 C92.555 317.134 99.029 319.573 105.136 322.361 C132.384 334.861 152.462 350.389 163.736 378.859 C169.755 395.389 168.986 415.442 161.692 431.442 C158.32 438.377 154.147 444.285 149 450 C148.741 450.3 148.741 450.3 147.43 451.816 C135.569 464.661 118.515 473.333 102.625 480 C90.806 485.027 83.678 491.771 77.84 503.289 C74.033 510.609 69.345 515.919 61.301 518.527 C54.133 520 47.049 520.001 40.609 516.195 C38.192 514.4 36.566 512.559 35 510 C34.629 509.404 34.257 508.809 33.875 508.195 C31 503.384 31 503.384 31 501 C19.514 494.53 2.948 498.485 -9.438 499.938 C-61.095 505.892 -113.401 505.001 -164.999 498.615 C-170.813 497.923 -176.221 497.813 -182 499 C-182.289 499.059 -182.289 499.059 -183.75 499.355 C-188.224 500.905 -190.038 505.007 -192.319 508.866 C-195.156 513.555 -198.556 516.9 -203.883 518.602 C-212.226 520.172 -220.639 519.335 -227.902 514.816 C-232.645 511.153 -235.335 506.546 -238.223 501.375 C-245.011 489.361 -252.606 482.077 -264.164 474.523 C-285.397 460.617 -302.789 443.099 -308.54 417.607 C-312.344 396.053 -306.658 374.604 -294.312 356.812 C-293.242 355.513 -292.132 354.246 -291 353 C-290.587 352.536 -290.174 352.071 -289.749 351.593 C-279.542 340.257 -267.907 332.175 -254.156 325.707 C-253.558 325.425 -252.959 325.142 -252.342 324.852 C-249.361 323.453 -246.37 322.087 -243.353 320.766 C-235.517 317.254 -229.799 313.634 -225.829 305.644 C-224.878 302.61 -224.797 299.917 -224.91 296.781 C-224.931 295.59 -224.951 294.398 -224.971 293.207 C-225.014 291.351 -225.063 289.494 -225.116 287.638 C-225.165 285.832 -225.195 284.026 -225.223 282.219 C-225.244 281.67 -225.266 281.121 -225.289 280.555 C-225.352 275.58 -223.638 272.963 -220.52 269.227 C-200.754 250.683 -163.742 248.475 -138.188 245.312 C-137.235 245.193 -136.282 245.074 -135.301 244.95 C-118.901 243.033 -102.443 242.812 -85.951 242.815 C-83.737 242.815 -81.523 242.808 -79.31 242.794 C-35.061 242.526 -35.061 242.526 -27 248 C-25.824 250.418 -25.824 250.418 -26 253 C-31.341 257.347 -39.331 256.424 -45.797 256.406 C-47.059 256.414 -48.322 256.424 -49.584 256.435 C-52.256 256.457 -54.927 256.472 -57.599 256.481 C-64.552 256.508 -71.505 256.602 -78.457 256.703 C-78.799 256.708 -78.799 256.708 -80.53 256.733 C-114.331 257.233 -157.655 257.879 -187.848 274.863 C-190 276 -190 276 -192 276 C-192.103 276.928 -192.206 277.856 -192.312 278.812 C-192.371 279.335 -192.429 279.857 -192.488 280.395 C-191.815 282.607 -190.448 283.18 -188.508 284.287 C-185.873 285.533 -183.161 286.079 -180.309 286.613 C-179.66 286.738 -179.011 286.863 -178.342 286.992 C-171.061 288.301 -163.747 288.74 -156.366 289.081 C-154.067 289.187 -151.769 289.31 -149.471 289.436 C-133.233 290.288 -117.111 290.049 -100.875 289.25 C-100.007 289.207 -99.14 289.165 -98.246 289.121 C-82.004 288.297 -66.043 286.626 -50 284 C-49.412 283.905 -48.824 283.811 -48.219 283.714 C-32.792 281.231 -17.793 278.149 -3 273 C-2.391 272.789 -1.782 272.578 -1.155 272.36 C7.647 269.218 17.469 264.723 22.379 256.359 C24.702 251.275 24.635 246.387 23 241.062 C18.46 230.146 6.721 224.338 -3.625 220 C-17.581 214.524 -32.37 211.666 -47.039 208.832 C-47.532 208.737 -48.026 208.641 -48.534 208.543 C-54.023 207.481 -59.516 206.438 -65.014 205.423 C-121.523 194.845 -121.523 194.845 -137.496 172.949 C-141.068 167.252 -142.466 161.724 -142 155 C-139.313 143.284 -131.724 135.843 -121.999 129.588 C-103.843 118.358 -82.868 112.124 -62.656 105.609 C-32.685 95.942 -0.244 82.477 15 53 C19.603 43.101 19.465 31.331 15.845 21.133 C13.994 16.466 11.253 12.772 8 9 C7.289 8.085 6.58 7.169 5.875 6.25 C4.015 4.018 2.089 2.015 0 0 Z " transform="translate(313,8)" />
+
+</g></g></svg></span>
+        <span class="title">玄印写作</span>
+      </div>
+      <div class="row-create">
+        <button type="button" class="create"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/><path d="M8 12h8"/><path d="M12 8v8"/></svg><span>新建对话</span></button>
+      </div>
+      <div class="row-tabs" role="tablist" aria-label="导航分类">
+        <button type="button" class="tab" role="tab" aria-selected="true">作品</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">设定</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">角色</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">正文</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">对话</button>
+      </div>
+      <div class="tree" aria-hidden="true">
+        <div class="trow d0"><i class="chev"></i><i class="ico"></i><span class="bar" style="width:92px"></span></div>
+        <div class="trow d1"><i class="chev"></i><i class="ico"></i><span class="bar" style="width:64px"></span></div>
+        <div class="trow d1"><i class="chev"></i><i class="ico"></i><span class="bar" style="width:108px"></span></div>
+      </div>
+      <div class="guides" aria-hidden="true">
+        <span class="guide" style="--x:16px;--y0:10px;--y1:32px"></span>
+        <span class="guide" style="--x:88px;--y0:8px;--y1:36px"></span>
+        <span class="guide logo" style="--y0:50px;--y1:86px"></span>
+        <span class="guide axis" style="--y0:10px;--y1:126px"></span>
+        <span class="guide" style="--x:16px;--y0:98px;--y1:126px"></span>
+        <span class="guide tabs" style="--y0:calc(128px + var(--tabs-mt));--y1:calc(128px + var(--tabs-mt) + var(--tabs-h))"></span>
+        <span class="guide tree" style="--y0:calc(130px + var(--tabs-mt) + var(--tabs-h) + var(--tabs-mb));--y1:calc(158px + var(--tabs-mt) + var(--tabs-h) + var(--tabs-mb))"></span>
+      </div>
+    </div>
+    <div class="card-foot">
+      <span class="k">左边界</span>交通灯 / 新建对话图标盒 = <b>16</b>；Tabs 组与 Logo 盒左缘同为 10（不参与左对齐）· 后退按钮盒 88 · 树 12<br>
+      <span class="k">规格</span>图标统一 16px 线宽 2 · Logo 24px（中心 24）· 头部 196px
+    </div>
+  </section>
+
+  <section class="card" data-variant="b">
+    <div class="card-head"><b>方案 B</b><span class="tag">底线指示</span></div>
+    <div class="win">
+      <div class="row-controls">
+        <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="spacer" aria-hidden="true"></span>
+        <span class="ctl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></span>
+        <span class="ctl off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+        <span class="ctl"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></span>
+      </div>
+      <div class="row-brand">
+        <span class="logo"><svg class="seal-ink" viewBox="0 0 128 128" aria-hidden="true"><g fill="#e07a5f" transform="translate(0 0) scale(1) translate(0 0)"><g transform="translate(7.03202 1.50000) scale(0.2354049)">
+<path d="M0 0 C4.076 1.403 7.018 3.306 10.312 6.062 C10.79 6.459 11.267 6.855 11.758 7.263 C23.414 17.159 31.875 29.124 33.238 44.727 C33.576 57.929 28.411 68.347 19.5 78 C4.17 92.63 -17.756 100.116 -38.125 104.312 C-54.143 108.149 -72.745 120.084 -82 134 C-85.553 140.422 -87.352 147.546 -85.562 154.766 C-82.138 164.268 -73.761 170.673 -65 175 C-46.599 183.498 -26.235 186.861 -6.378 190.138 C49.954 199.446 49.954 199.446 69 216 C69.722 216.625 70.444 217.25 71.188 217.895 C77.574 223.847 82.543 230.842 83.203 239.734 C83.46 249.525 81.42 256.116 75.066 263.836 C60.829 278.746 37.883 283.646 18.359 287.031 C17.874 287.116 17.389 287.2 16.889 287.288 C6.622 289.057 -3.676 290.07 -14.051 290.957 C-39.997 293.178 -65.12 296.899 -90.469 302.945 C-91.022 303.077 -91.576 303.209 -92.146 303.344 C-97.699 304.666 -103.249 305.995 -108.785 307.383 C-128.092 312.21 -147.313 314.78 -167.188 315.938 C-191.267 317.553 -219.671 321.057 -237.006 339.771 C-240.667 344.3 -242.75 350.523 -242.312 356.355 C-241.043 363.035 -237.523 368.062 -232 372 C-208.867 386.917 -179.155 388.737 -152.512 391.802 C-104.944 397.278 -104.944 397.278 -84 405 C-83.729 405.098 -83.729 405.098 -82.356 405.593 C-70.021 410.112 -56.829 417.124 -50.5 429.188 C-47.728 436.352 -47.701 444.7 -50.625 451.812 C-51.375 453.231 -52.167 454.628 -53 456 C-53.378 456.652 -53.755 457.305 -54.145 457.977 C-60.589 467.75 -71.941 474.414 -82 480 C-65.772 474.237 -48.458 466.698 -39.824 450.746 C-39.552 450.17 -39.28 449.594 -39 449 C-38.759 448.537 -38.518 448.074 -38.27 447.598 C-35.706 441.662 -36.109 432.952 -37.938 426.875 C-44.629 411.906 -61.246 404.689 -75.484 398.96 C-86.79 394.647 -98.562 391.64 -110.238 388.516 C-111.05 388.298 -111.862 388.08 -112.699 387.856 C-116.752 386.771 -120.808 385.696 -124.868 384.639 C-136.028 381.708 -147.467 378.629 -157.438 372.625 C-157.928 372.335 -158.418 372.044 -158.923 371.745 C-163.766 368.745 -168.588 364.752 -170 359 C-170.835 352.826 -169.642 348.043 -166 343 C-147.385 321.558 -112.644 316.46 -85.871 313.508 C-84.744 313.381 -83.617 313.253 -82.489 313.126 C-71.87 311.939 -61.232 310.966 -50.59 310.015 C44.306 301.519 44.306 301.519 78.641 275.818 C79.863 274.957 79.863 274.957 82 274 C83.73 274.949 83.73 274.949 85 277 C86.12 281.232 85.963 284.596 85.062 288.875 C83.493 297.454 82.903 304.408 88 312 C92.555 317.134 99.029 319.573 105.136 322.361 C132.384 334.861 152.462 350.389 163.736 378.859 C169.755 395.389 168.986 415.442 161.692 431.442 C158.32 438.377 154.147 444.285 149 450 C148.741 450.3 148.741 450.3 147.43 451.816 C135.569 464.661 118.515 473.333 102.625 480 C90.806 485.027 83.678 491.771 77.84 503.289 C74.033 510.609 69.345 515.919 61.301 518.527 C54.133 520 47.049 520.001 40.609 516.195 C38.192 514.4 36.566 512.559 35 510 C34.629 509.404 34.257 508.809 33.875 508.195 C31 503.384 31 503.384 31 501 C19.514 494.53 2.948 498.485 -9.438 499.938 C-61.095 505.892 -113.401 505.001 -164.999 498.615 C-170.813 497.923 -176.221 497.813 -182 499 C-182.289 499.059 -182.289 499.059 -183.75 499.355 C-188.224 500.905 -190.038 505.007 -192.319 508.866 C-195.156 513.555 -198.556 516.9 -203.883 518.602 C-212.226 520.172 -220.639 519.335 -227.902 514.816 C-232.645 511.153 -235.335 506.546 -238.223 501.375 C-245.011 489.361 -252.606 482.077 -264.164 474.523 C-285.397 460.617 -302.789 443.099 -308.54 417.607 C-312.344 396.053 -306.658 374.604 -294.312 356.812 C-293.242 355.513 -292.132 354.246 -291 353 C-290.587 352.536 -290.174 352.071 -289.749 351.593 C-279.542 340.257 -267.907 332.175 -254.156 325.707 C-253.558 325.425 -252.959 325.142 -252.342 324.852 C-249.361 323.453 -246.37 322.087 -243.353 320.766 C-235.517 317.254 -229.799 313.634 -225.829 305.644 C-224.878 302.61 -224.797 299.917 -224.91 296.781 C-224.931 295.59 -224.951 294.398 -224.971 293.207 C-225.014 291.351 -225.063 289.494 -225.116 287.638 C-225.165 285.832 -225.195 284.026 -225.223 282.219 C-225.244 281.67 -225.266 281.121 -225.289 280.555 C-225.352 275.58 -223.638 272.963 -220.52 269.227 C-200.754 250.683 -163.742 248.475 -138.188 245.312 C-137.235 245.193 -136.282 245.074 -135.301 244.95 C-118.901 243.033 -102.443 242.812 -85.951 242.815 C-83.737 242.815 -81.523 242.808 -79.31 242.794 C-35.061 242.526 -35.061 242.526 -27 248 C-25.824 250.418 -25.824 250.418 -26 253 C-31.341 257.347 -39.331 256.424 -45.797 256.406 C-47.059 256.414 -48.322 256.424 -49.584 256.435 C-52.256 256.457 -54.927 256.472 -57.599 256.481 C-64.552 256.508 -71.505 256.602 -78.457 256.703 C-78.799 256.708 -78.799 256.708 -80.53 256.733 C-114.331 257.233 -157.655 257.879 -187.848 274.863 C-190 276 -190 276 -192 276 C-192.103 276.928 -192.206 277.856 -192.312 278.812 C-192.371 279.335 -192.429 279.857 -192.488 280.395 C-191.815 282.607 -190.448 283.18 -188.508 284.287 C-185.873 285.533 -183.161 286.079 -180.309 286.613 C-179.66 286.738 -179.011 286.863 -178.342 286.992 C-171.061 288.301 -163.747 288.74 -156.366 289.081 C-154.067 289.187 -151.769 289.31 -149.471 289.436 C-133.233 290.288 -117.111 290.049 -100.875 289.25 C-100.007 289.207 -99.14 289.165 -98.246 289.121 C-82.004 288.297 -66.043 286.626 -50 284 C-49.412 283.905 -48.824 283.811 -48.219 283.714 C-32.792 281.231 -17.793 278.149 -3 273 C-2.391 272.789 -1.782 272.578 -1.155 272.36 C7.647 269.218 17.469 264.723 22.379 256.359 C24.702 251.275 24.635 246.387 23 241.062 C18.46 230.146 6.721 224.338 -3.625 220 C-17.581 214.524 -32.37 211.666 -47.039 208.832 C-47.532 208.737 -48.026 208.641 -48.534 208.543 C-54.023 207.481 -59.516 206.438 -65.014 205.423 C-121.523 194.845 -121.523 194.845 -137.496 172.949 C-141.068 167.252 -142.466 161.724 -142 155 C-139.313 143.284 -131.724 135.843 -121.999 129.588 C-103.843 118.358 -82.868 112.124 -62.656 105.609 C-32.685 95.942 -0.244 82.477 15 53 C19.603 43.101 19.465 31.331 15.845 21.133 C13.994 16.466 11.253 12.772 8 9 C7.289 8.085 6.58 7.169 5.875 6.25 C4.015 4.018 2.089 2.015 0 0 Z " transform="translate(313,8)" />
+
+</g></g></svg><svg class="seal-paper" viewBox="0 0 128 128" aria-hidden="true"><g fill="#b03524" transform="translate(0 0) scale(1) translate(0 0)"><g transform="translate(7.03202 1.50000) scale(0.2354049)">
+<path d="M0 0 C4.076 1.403 7.018 3.306 10.312 6.062 C10.79 6.459 11.267 6.855 11.758 7.263 C23.414 17.159 31.875 29.124 33.238 44.727 C33.576 57.929 28.411 68.347 19.5 78 C4.17 92.63 -17.756 100.116 -38.125 104.312 C-54.143 108.149 -72.745 120.084 -82 134 C-85.553 140.422 -87.352 147.546 -85.562 154.766 C-82.138 164.268 -73.761 170.673 -65 175 C-46.599 183.498 -26.235 186.861 -6.378 190.138 C49.954 199.446 49.954 199.446 69 216 C69.722 216.625 70.444 217.25 71.188 217.895 C77.574 223.847 82.543 230.842 83.203 239.734 C83.46 249.525 81.42 256.116 75.066 263.836 C60.829 278.746 37.883 283.646 18.359 287.031 C17.874 287.116 17.389 287.2 16.889 287.288 C6.622 289.057 -3.676 290.07 -14.051 290.957 C-39.997 293.178 -65.12 296.899 -90.469 302.945 C-91.022 303.077 -91.576 303.209 -92.146 303.344 C-97.699 304.666 -103.249 305.995 -108.785 307.383 C-128.092 312.21 -147.313 314.78 -167.188 315.938 C-191.267 317.553 -219.671 321.057 -237.006 339.771 C-240.667 344.3 -242.75 350.523 -242.312 356.355 C-241.043 363.035 -237.523 368.062 -232 372 C-208.867 386.917 -179.155 388.737 -152.512 391.802 C-104.944 397.278 -104.944 397.278 -84 405 C-83.729 405.098 -83.729 405.098 -82.356 405.593 C-70.021 410.112 -56.829 417.124 -50.5 429.188 C-47.728 436.352 -47.701 444.7 -50.625 451.812 C-51.375 453.231 -52.167 454.628 -53 456 C-53.378 456.652 -53.755 457.305 -54.145 457.977 C-60.589 467.75 -71.941 474.414 -82 480 C-65.772 474.237 -48.458 466.698 -39.824 450.746 C-39.552 450.17 -39.28 449.594 -39 449 C-38.759 448.537 -38.518 448.074 -38.27 447.598 C-35.706 441.662 -36.109 432.952 -37.938 426.875 C-44.629 411.906 -61.246 404.689 -75.484 398.96 C-86.79 394.647 -98.562 391.64 -110.238 388.516 C-111.05 388.298 -111.862 388.08 -112.699 387.856 C-116.752 386.771 -120.808 385.696 -124.868 384.639 C-136.028 381.708 -147.467 378.629 -157.438 372.625 C-157.928 372.335 -158.418 372.044 -158.923 371.745 C-163.766 368.745 -168.588 364.752 -170 359 C-170.835 352.826 -169.642 348.043 -166 343 C-147.385 321.558 -112.644 316.46 -85.871 313.508 C-84.744 313.381 -83.617 313.253 -82.489 313.126 C-71.87 311.939 -61.232 310.966 -50.59 310.015 C44.306 301.519 44.306 301.519 78.641 275.818 C79.863 274.957 79.863 274.957 82 274 C83.73 274.949 83.73 274.949 85 277 C86.12 281.232 85.963 284.596 85.062 288.875 C83.493 297.454 82.903 304.408 88 312 C92.555 317.134 99.029 319.573 105.136 322.361 C132.384 334.861 152.462 350.389 163.736 378.859 C169.755 395.389 168.986 415.442 161.692 431.442 C158.32 438.377 154.147 444.285 149 450 C148.741 450.3 148.741 450.3 147.43 451.816 C135.569 464.661 118.515 473.333 102.625 480 C90.806 485.027 83.678 491.771 77.84 503.289 C74.033 510.609 69.345 515.919 61.301 518.527 C54.133 520 47.049 520.001 40.609 516.195 C38.192 514.4 36.566 512.559 35 510 C34.629 509.404 34.257 508.809 33.875 508.195 C31 503.384 31 503.384 31 501 C19.514 494.53 2.948 498.485 -9.438 499.938 C-61.095 505.892 -113.401 505.001 -164.999 498.615 C-170.813 497.923 -176.221 497.813 -182 499 C-182.289 499.059 -182.289 499.059 -183.75 499.355 C-188.224 500.905 -190.038 505.007 -192.319 508.866 C-195.156 513.555 -198.556 516.9 -203.883 518.602 C-212.226 520.172 -220.639 519.335 -227.902 514.816 C-232.645 511.153 -235.335 506.546 -238.223 501.375 C-245.011 489.361 -252.606 482.077 -264.164 474.523 C-285.397 460.617 -302.789 443.099 -308.54 417.607 C-312.344 396.053 -306.658 374.604 -294.312 356.812 C-293.242 355.513 -292.132 354.246 -291 353 C-290.587 352.536 -290.174 352.071 -289.749 351.593 C-279.542 340.257 -267.907 332.175 -254.156 325.707 C-253.558 325.425 -252.959 325.142 -252.342 324.852 C-249.361 323.453 -246.37 322.087 -243.353 320.766 C-235.517 317.254 -229.799 313.634 -225.829 305.644 C-224.878 302.61 -224.797 299.917 -224.91 296.781 C-224.931 295.59 -224.951 294.398 -224.971 293.207 C-225.014 291.351 -225.063 289.494 -225.116 287.638 C-225.165 285.832 -225.195 284.026 -225.223 282.219 C-225.244 281.67 -225.266 281.121 -225.289 280.555 C-225.352 275.58 -223.638 272.963 -220.52 269.227 C-200.754 250.683 -163.742 248.475 -138.188 245.312 C-137.235 245.193 -136.282 245.074 -135.301 244.95 C-118.901 243.033 -102.443 242.812 -85.951 242.815 C-83.737 242.815 -81.523 242.808 -79.31 242.794 C-35.061 242.526 -35.061 242.526 -27 248 C-25.824 250.418 -25.824 250.418 -26 253 C-31.341 257.347 -39.331 256.424 -45.797 256.406 C-47.059 256.414 -48.322 256.424 -49.584 256.435 C-52.256 256.457 -54.927 256.472 -57.599 256.481 C-64.552 256.508 -71.505 256.602 -78.457 256.703 C-78.799 256.708 -78.799 256.708 -80.53 256.733 C-114.331 257.233 -157.655 257.879 -187.848 274.863 C-190 276 -190 276 -192 276 C-192.103 276.928 -192.206 277.856 -192.312 278.812 C-192.371 279.335 -192.429 279.857 -192.488 280.395 C-191.815 282.607 -190.448 283.18 -188.508 284.287 C-185.873 285.533 -183.161 286.079 -180.309 286.613 C-179.66 286.738 -179.011 286.863 -178.342 286.992 C-171.061 288.301 -163.747 288.74 -156.366 289.081 C-154.067 289.187 -151.769 289.31 -149.471 289.436 C-133.233 290.288 -117.111 290.049 -100.875 289.25 C-100.007 289.207 -99.14 289.165 -98.246 289.121 C-82.004 288.297 -66.043 286.626 -50 284 C-49.412 283.905 -48.824 283.811 -48.219 283.714 C-32.792 281.231 -17.793 278.149 -3 273 C-2.391 272.789 -1.782 272.578 -1.155 272.36 C7.647 269.218 17.469 264.723 22.379 256.359 C24.702 251.275 24.635 246.387 23 241.062 C18.46 230.146 6.721 224.338 -3.625 220 C-17.581 214.524 -32.37 211.666 -47.039 208.832 C-47.532 208.737 -48.026 208.641 -48.534 208.543 C-54.023 207.481 -59.516 206.438 -65.014 205.423 C-121.523 194.845 -121.523 194.845 -137.496 172.949 C-141.068 167.252 -142.466 161.724 -142 155 C-139.313 143.284 -131.724 135.843 -121.999 129.588 C-103.843 118.358 -82.868 112.124 -62.656 105.609 C-32.685 95.942 -0.244 82.477 15 53 C19.603 43.101 19.465 31.331 15.845 21.133 C13.994 16.466 11.253 12.772 8 9 C7.289 8.085 6.58 7.169 5.875 6.25 C4.015 4.018 2.089 2.015 0 0 Z " transform="translate(313,8)" />
+
+</g></g></svg></span>
+        <span class="title">玄印写作</span>
+      </div>
+      <div class="row-create">
+        <button type="button" class="create"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/><path d="M8 12h8"/><path d="M12 8v8"/></svg><span>新建对话</span></button>
+      </div>
+      <div class="row-tabs" role="tablist" aria-label="导航分类">
+        <button type="button" class="tab" role="tab" aria-selected="true">作品</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">设定</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">角色</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">正文</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">对话</button>
+      </div>
+      <div class="tree" aria-hidden="true">
+        <div class="trow d0"><i class="chev"></i><i class="ico"></i><span class="bar" style="width:92px"></span></div>
+        <div class="trow d1"><i class="chev"></i><i class="ico"></i><span class="bar" style="width:64px"></span></div>
+        <div class="trow d1"><i class="chev"></i><i class="ico"></i><span class="bar" style="width:108px"></span></div>
+      </div>
+      <div class="guides" aria-hidden="true">
+        <span class="guide" style="--x:16px;--y0:10px;--y1:32px"></span>
+        <span class="guide" style="--x:88px;--y0:8px;--y1:36px"></span>
+        <span class="guide logo" style="--y0:50px;--y1:86px"></span>
+        <span class="guide axis" style="--y0:10px;--y1:126px"></span>
+        <span class="guide" style="--x:16px;--y0:98px;--y1:126px"></span>
+        <span class="guide tabs" style="--y0:calc(128px + var(--tabs-mt));--y1:calc(128px + var(--tabs-mt) + var(--tabs-h))"></span>
+        <span class="guide tree" style="--y0:calc(130px + var(--tabs-mt) + var(--tabs-h) + var(--tabs-mb));--y1:calc(158px + var(--tabs-mt) + var(--tabs-h) + var(--tabs-mb))"></span>
+      </div>
+    </div>
+    <div class="card-foot">
+      <span class="k">左边界</span>同 A；Tabs 首项文字左缘 = <b>10</b>（放弃等宽，改为左对齐紧凑排列）<br>
+      <span class="k">规格</span>1px 基线 + 2px 选中线 · 无框 · 头部 196px
+    </div>
+  </section>
+
+  <section class="card" data-variant="c">
+    <div class="card-head"><b>方案 C</b><span class="tag rec">已选</span><span class="tag">胶囊轨道</span></div>
+    <div class="win">
+      <div class="row-controls">
+        <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="spacer" aria-hidden="true"></span>
+        <span class="ctl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></span>
+        <span class="ctl off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+        <span class="ctl"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></span>
+      </div>
+      <div class="row-brand">
+        <span class="logo"><svg class="seal-ink" viewBox="0 0 128 128" aria-hidden="true"><g fill="#e07a5f" transform="translate(0 0) scale(1) translate(0 0)"><g transform="translate(7.03202 1.50000) scale(0.2354049)">
+<path d="M0 0 C4.076 1.403 7.018 3.306 10.312 6.062 C10.79 6.459 11.267 6.855 11.758 7.263 C23.414 17.159 31.875 29.124 33.238 44.727 C33.576 57.929 28.411 68.347 19.5 78 C4.17 92.63 -17.756 100.116 -38.125 104.312 C-54.143 108.149 -72.745 120.084 -82 134 C-85.553 140.422 -87.352 147.546 -85.562 154.766 C-82.138 164.268 -73.761 170.673 -65 175 C-46.599 183.498 -26.235 186.861 -6.378 190.138 C49.954 199.446 49.954 199.446 69 216 C69.722 216.625 70.444 217.25 71.188 217.895 C77.574 223.847 82.543 230.842 83.203 239.734 C83.46 249.525 81.42 256.116 75.066 263.836 C60.829 278.746 37.883 283.646 18.359 287.031 C17.874 287.116 17.389 287.2 16.889 287.288 C6.622 289.057 -3.676 290.07 -14.051 290.957 C-39.997 293.178 -65.12 296.899 -90.469 302.945 C-91.022 303.077 -91.576 303.209 -92.146 303.344 C-97.699 304.666 -103.249 305.995 -108.785 307.383 C-128.092 312.21 -147.313 314.78 -167.188 315.938 C-191.267 317.553 -219.671 321.057 -237.006 339.771 C-240.667 344.3 -242.75 350.523 -242.312 356.355 C-241.043 363.035 -237.523 368.062 -232 372 C-208.867 386.917 -179.155 388.737 -152.512 391.802 C-104.944 397.278 -104.944 397.278 -84 405 C-83.729 405.098 -83.729 405.098 -82.356 405.593 C-70.021 410.112 -56.829 417.124 -50.5 429.188 C-47.728 436.352 -47.701 444.7 -50.625 451.812 C-51.375 453.231 -52.167 454.628 -53 456 C-53.378 456.652 -53.755 457.305 -54.145 457.977 C-60.589 467.75 -71.941 474.414 -82 480 C-65.772 474.237 -48.458 466.698 -39.824 450.746 C-39.552 450.17 -39.28 449.594 -39 449 C-38.759 448.537 -38.518 448.074 -38.27 447.598 C-35.706 441.662 -36.109 432.952 -37.938 426.875 C-44.629 411.906 -61.246 404.689 -75.484 398.96 C-86.79 394.647 -98.562 391.64 -110.238 388.516 C-111.05 388.298 -111.862 388.08 -112.699 387.856 C-116.752 386.771 -120.808 385.696 -124.868 384.639 C-136.028 381.708 -147.467 378.629 -157.438 372.625 C-157.928 372.335 -158.418 372.044 -158.923 371.745 C-163.766 368.745 -168.588 364.752 -170 359 C-170.835 352.826 -169.642 348.043 -166 343 C-147.385 321.558 -112.644 316.46 -85.871 313.508 C-84.744 313.381 -83.617 313.253 -82.489 313.126 C-71.87 311.939 -61.232 310.966 -50.59 310.015 C44.306 301.519 44.306 301.519 78.641 275.818 C79.863 274.957 79.863 274.957 82 274 C83.73 274.949 83.73 274.949 85 277 C86.12 281.232 85.963 284.596 85.062 288.875 C83.493 297.454 82.903 304.408 88 312 C92.555 317.134 99.029 319.573 105.136 322.361 C132.384 334.861 152.462 350.389 163.736 378.859 C169.755 395.389 168.986 415.442 161.692 431.442 C158.32 438.377 154.147 444.285 149 450 C148.741 450.3 148.741 450.3 147.43 451.816 C135.569 464.661 118.515 473.333 102.625 480 C90.806 485.027 83.678 491.771 77.84 503.289 C74.033 510.609 69.345 515.919 61.301 518.527 C54.133 520 47.049 520.001 40.609 516.195 C38.192 514.4 36.566 512.559 35 510 C34.629 509.404 34.257 508.809 33.875 508.195 C31 503.384 31 503.384 31 501 C19.514 494.53 2.948 498.485 -9.438 499.938 C-61.095 505.892 -113.401 505.001 -164.999 498.615 C-170.813 497.923 -176.221 497.813 -182 499 C-182.289 499.059 -182.289 499.059 -183.75 499.355 C-188.224 500.905 -190.038 505.007 -192.319 508.866 C-195.156 513.555 -198.556 516.9 -203.883 518.602 C-212.226 520.172 -220.639 519.335 -227.902 514.816 C-232.645 511.153 -235.335 506.546 -238.223 501.375 C-245.011 489.361 -252.606 482.077 -264.164 474.523 C-285.397 460.617 -302.789 443.099 -308.54 417.607 C-312.344 396.053 -306.658 374.604 -294.312 356.812 C-293.242 355.513 -292.132 354.246 -291 353 C-290.587 352.536 -290.174 352.071 -289.749 351.593 C-279.542 340.257 -267.907 332.175 -254.156 325.707 C-253.558 325.425 -252.959 325.142 -252.342 324.852 C-249.361 323.453 -246.37 322.087 -243.353 320.766 C-235.517 317.254 -229.799 313.634 -225.829 305.644 C-224.878 302.61 -224.797 299.917 -224.91 296.781 C-224.931 295.59 -224.951 294.398 -224.971 293.207 C-225.014 291.351 -225.063 289.494 -225.116 287.638 C-225.165 285.832 -225.195 284.026 -225.223 282.219 C-225.244 281.67 -225.266 281.121 -225.289 280.555 C-225.352 275.58 -223.638 272.963 -220.52 269.227 C-200.754 250.683 -163.742 248.475 -138.188 245.312 C-137.235 245.193 -136.282 245.074 -135.301 244.95 C-118.901 243.033 -102.443 242.812 -85.951 242.815 C-83.737 242.815 -81.523 242.808 -79.31 242.794 C-35.061 242.526 -35.061 242.526 -27 248 C-25.824 250.418 -25.824 250.418 -26 253 C-31.341 257.347 -39.331 256.424 -45.797 256.406 C-47.059 256.414 -48.322 256.424 -49.584 256.435 C-52.256 256.457 -54.927 256.472 -57.599 256.481 C-64.552 256.508 -71.505 256.602 -78.457 256.703 C-78.799 256.708 -78.799 256.708 -80.53 256.733 C-114.331 257.233 -157.655 257.879 -187.848 274.863 C-190 276 -190 276 -192 276 C-192.103 276.928 -192.206 277.856 -192.312 278.812 C-192.371 279.335 -192.429 279.857 -192.488 280.395 C-191.815 282.607 -190.448 283.18 -188.508 284.287 C-185.873 285.533 -183.161 286.079 -180.309 286.613 C-179.66 286.738 -179.011 286.863 -178.342 286.992 C-171.061 288.301 -163.747 288.74 -156.366 289.081 C-154.067 289.187 -151.769 289.31 -149.471 289.436 C-133.233 290.288 -117.111 290.049 -100.875 289.25 C-100.007 289.207 -99.14 289.165 -98.246 289.121 C-82.004 288.297 -66.043 286.626 -50 284 C-49.412 283.905 -48.824 283.811 -48.219 283.714 C-32.792 281.231 -17.793 278.149 -3 273 C-2.391 272.789 -1.782 272.578 -1.155 272.36 C7.647 269.218 17.469 264.723 22.379 256.359 C24.702 251.275 24.635 246.387 23 241.062 C18.46 230.146 6.721 224.338 -3.625 220 C-17.581 214.524 -32.37 211.666 -47.039 208.832 C-47.532 208.737 -48.026 208.641 -48.534 208.543 C-54.023 207.481 -59.516 206.438 -65.014 205.423 C-121.523 194.845 -121.523 194.845 -137.496 172.949 C-141.068 167.252 -142.466 161.724 -142 155 C-139.313 143.284 -131.724 135.843 -121.999 129.588 C-103.843 118.358 -82.868 112.124 -62.656 105.609 C-32.685 95.942 -0.244 82.477 15 53 C19.603 43.101 19.465 31.331 15.845 21.133 C13.994 16.466 11.253 12.772 8 9 C7.289 8.085 6.58 7.169 5.875 6.25 C4.015 4.018 2.089 2.015 0 0 Z " transform="translate(313,8)" />
+
+</g></g></svg><svg class="seal-paper" viewBox="0 0 128 128" aria-hidden="true"><g fill="#b03524" transform="translate(0 0) scale(1) translate(0 0)"><g transform="translate(7.03202 1.50000) scale(0.2354049)">
+<path d="M0 0 C4.076 1.403 7.018 3.306 10.312 6.062 C10.79 6.459 11.267 6.855 11.758 7.263 C23.414 17.159 31.875 29.124 33.238 44.727 C33.576 57.929 28.411 68.347 19.5 78 C4.17 92.63 -17.756 100.116 -38.125 104.312 C-54.143 108.149 -72.745 120.084 -82 134 C-85.553 140.422 -87.352 147.546 -85.562 154.766 C-82.138 164.268 -73.761 170.673 -65 175 C-46.599 183.498 -26.235 186.861 -6.378 190.138 C49.954 199.446 49.954 199.446 69 216 C69.722 216.625 70.444 217.25 71.188 217.895 C77.574 223.847 82.543 230.842 83.203 239.734 C83.46 249.525 81.42 256.116 75.066 263.836 C60.829 278.746 37.883 283.646 18.359 287.031 C17.874 287.116 17.389 287.2 16.889 287.288 C6.622 289.057 -3.676 290.07 -14.051 290.957 C-39.997 293.178 -65.12 296.899 -90.469 302.945 C-91.022 303.077 -91.576 303.209 -92.146 303.344 C-97.699 304.666 -103.249 305.995 -108.785 307.383 C-128.092 312.21 -147.313 314.78 -167.188 315.938 C-191.267 317.553 -219.671 321.057 -237.006 339.771 C-240.667 344.3 -242.75 350.523 -242.312 356.355 C-241.043 363.035 -237.523 368.062 -232 372 C-208.867 386.917 -179.155 388.737 -152.512 391.802 C-104.944 397.278 -104.944 397.278 -84 405 C-83.729 405.098 -83.729 405.098 -82.356 405.593 C-70.021 410.112 -56.829 417.124 -50.5 429.188 C-47.728 436.352 -47.701 444.7 -50.625 451.812 C-51.375 453.231 -52.167 454.628 -53 456 C-53.378 456.652 -53.755 457.305 -54.145 457.977 C-60.589 467.75 -71.941 474.414 -82 480 C-65.772 474.237 -48.458 466.698 -39.824 450.746 C-39.552 450.17 -39.28 449.594 -39 449 C-38.759 448.537 -38.518 448.074 -38.27 447.598 C-35.706 441.662 -36.109 432.952 -37.938 426.875 C-44.629 411.906 -61.246 404.689 -75.484 398.96 C-86.79 394.647 -98.562 391.64 -110.238 388.516 C-111.05 388.298 -111.862 388.08 -112.699 387.856 C-116.752 386.771 -120.808 385.696 -124.868 384.639 C-136.028 381.708 -147.467 378.629 -157.438 372.625 C-157.928 372.335 -158.418 372.044 -158.923 371.745 C-163.766 368.745 -168.588 364.752 -170 359 C-170.835 352.826 -169.642 348.043 -166 343 C-147.385 321.558 -112.644 316.46 -85.871 313.508 C-84.744 313.381 -83.617 313.253 -82.489 313.126 C-71.87 311.939 -61.232 310.966 -50.59 310.015 C44.306 301.519 44.306 301.519 78.641 275.818 C79.863 274.957 79.863 274.957 82 274 C83.73 274.949 83.73 274.949 85 277 C86.12 281.232 85.963 284.596 85.062 288.875 C83.493 297.454 82.903 304.408 88 312 C92.555 317.134 99.029 319.573 105.136 322.361 C132.384 334.861 152.462 350.389 163.736 378.859 C169.755 395.389 168.986 415.442 161.692 431.442 C158.32 438.377 154.147 444.285 149 450 C148.741 450.3 148.741 450.3 147.43 451.816 C135.569 464.661 118.515 473.333 102.625 480 C90.806 485.027 83.678 491.771 77.84 503.289 C74.033 510.609 69.345 515.919 61.301 518.527 C54.133 520 47.049 520.001 40.609 516.195 C38.192 514.4 36.566 512.559 35 510 C34.629 509.404 34.257 508.809 33.875 508.195 C31 503.384 31 503.384 31 501 C19.514 494.53 2.948 498.485 -9.438 499.938 C-61.095 505.892 -113.401 505.001 -164.999 498.615 C-170.813 497.923 -176.221 497.813 -182 499 C-182.289 499.059 -182.289 499.059 -183.75 499.355 C-188.224 500.905 -190.038 505.007 -192.319 508.866 C-195.156 513.555 -198.556 516.9 -203.883 518.602 C-212.226 520.172 -220.639 519.335 -227.902 514.816 C-232.645 511.153 -235.335 506.546 -238.223 501.375 C-245.011 489.361 -252.606 482.077 -264.164 474.523 C-285.397 460.617 -302.789 443.099 -308.54 417.607 C-312.344 396.053 -306.658 374.604 -294.312 356.812 C-293.242 355.513 -292.132 354.246 -291 353 C-290.587 352.536 -290.174 352.071 -289.749 351.593 C-279.542 340.257 -267.907 332.175 -254.156 325.707 C-253.558 325.425 -252.959 325.142 -252.342 324.852 C-249.361 323.453 -246.37 322.087 -243.353 320.766 C-235.517 317.254 -229.799 313.634 -225.829 305.644 C-224.878 302.61 -224.797 299.917 -224.91 296.781 C-224.931 295.59 -224.951 294.398 -224.971 293.207 C-225.014 291.351 -225.063 289.494 -225.116 287.638 C-225.165 285.832 -225.195 284.026 -225.223 282.219 C-225.244 281.67 -225.266 281.121 -225.289 280.555 C-225.352 275.58 -223.638 272.963 -220.52 269.227 C-200.754 250.683 -163.742 248.475 -138.188 245.312 C-137.235 245.193 -136.282 245.074 -135.301 244.95 C-118.901 243.033 -102.443 242.812 -85.951 242.815 C-83.737 242.815 -81.523 242.808 -79.31 242.794 C-35.061 242.526 -35.061 242.526 -27 248 C-25.824 250.418 -25.824 250.418 -26 253 C-31.341 257.347 -39.331 256.424 -45.797 256.406 C-47.059 256.414 -48.322 256.424 -49.584 256.435 C-52.256 256.457 -54.927 256.472 -57.599 256.481 C-64.552 256.508 -71.505 256.602 -78.457 256.703 C-78.799 256.708 -78.799 256.708 -80.53 256.733 C-114.331 257.233 -157.655 257.879 -187.848 274.863 C-190 276 -190 276 -192 276 C-192.103 276.928 -192.206 277.856 -192.312 278.812 C-192.371 279.335 -192.429 279.857 -192.488 280.395 C-191.815 282.607 -190.448 283.18 -188.508 284.287 C-185.873 285.533 -183.161 286.079 -180.309 286.613 C-179.66 286.738 -179.011 286.863 -178.342 286.992 C-171.061 288.301 -163.747 288.74 -156.366 289.081 C-154.067 289.187 -151.769 289.31 -149.471 289.436 C-133.233 290.288 -117.111 290.049 -100.875 289.25 C-100.007 289.207 -99.14 289.165 -98.246 289.121 C-82.004 288.297 -66.043 286.626 -50 284 C-49.412 283.905 -48.824 283.811 -48.219 283.714 C-32.792 281.231 -17.793 278.149 -3 273 C-2.391 272.789 -1.782 272.578 -1.155 272.36 C7.647 269.218 17.469 264.723 22.379 256.359 C24.702 251.275 24.635 246.387 23 241.062 C18.46 230.146 6.721 224.338 -3.625 220 C-17.581 214.524 -32.37 211.666 -47.039 208.832 C-47.532 208.737 -48.026 208.641 -48.534 208.543 C-54.023 207.481 -59.516 206.438 -65.014 205.423 C-121.523 194.845 -121.523 194.845 -137.496 172.949 C-141.068 167.252 -142.466 161.724 -142 155 C-139.313 143.284 -131.724 135.843 -121.999 129.588 C-103.843 118.358 -82.868 112.124 -62.656 105.609 C-32.685 95.942 -0.244 82.477 15 53 C19.603 43.101 19.465 31.331 15.845 21.133 C13.994 16.466 11.253 12.772 8 9 C7.289 8.085 6.58 7.169 5.875 6.25 C4.015 4.018 2.089 2.015 0 0 Z " transform="translate(313,8)" />
+
+</g></g></svg></span>
+        <span class="title">玄印写作</span>
+      </div>
+      <div class="row-create">
+        <button type="button" class="create"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/><path d="M8 12h8"/><path d="M12 8v8"/></svg><span>新建对话</span></button>
+      </div>
+      <div class="row-tabs" role="tablist" aria-label="导航分类">
+        <button type="button" class="tab" role="tab" aria-selected="true">作品</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">设定</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">角色</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">正文</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">对话</button>
+      </div>
+      <div class="tree" aria-hidden="true">
+        <div class="trow d0"><i class="chev"></i><i class="ico"></i><span class="bar" style="width:92px"></span></div>
+        <div class="trow d1"><i class="chev"></i><i class="ico"></i><span class="bar" style="width:64px"></span></div>
+        <div class="trow d1"><i class="chev"></i><i class="ico"></i><span class="bar" style="width:108px"></span></div>
+      </div>
+      <div class="guides" aria-hidden="true">
+        <span class="guide" style="--x:16px;--y0:10px;--y1:32px"></span>
+        <span class="guide" style="--x:88px;--y0:8px;--y1:36px"></span>
+        <span class="guide logo" style="--y0:50px;--y1:86px"></span>
+        <span class="guide axis" style="--y0:10px;--y1:126px"></span>
+        <span class="guide" style="--x:16px;--y0:98px;--y1:126px"></span>
+        <span class="guide tabs" style="--y0:calc(128px + var(--tabs-mt));--y1:calc(128px + var(--tabs-mt) + var(--tabs-h))"></span>
+        <span class="guide tree" style="--y0:calc(130px + var(--tabs-mt) + var(--tabs-h) + var(--tabs-mb));--y1:calc(158px + var(--tabs-mt) + var(--tabs-h) + var(--tabs-mb))"></span>
+      </div>
+    </div>
+    <div class="card-foot">
+      <span class="k">左边界</span>同 A；轨道左缘 = <b>10</b>，选中胶囊在轨道内<br>
+      <span class="k">规格</span>轨道 34px（3px 内边距 + 28px 胶囊）· 头部 202px · <span style="color:#e0a35f">偏离 v8「无外底板」</span>
+    </div>
+  </section>
+
+</main>
+
+<div class="wrap">
+  <section class="panel">
+    <h2>规格对照（CSS px，zoom = 1）</h2>
+    <table>
+      <thead><tr><th style="width:150px">项</th><th>现状</th><th>方案 A</th><th>方案 B</th><th>方案 C（已选）</th></tr></thead>
+      <tbody>
+        <tr><td>左基准线</td><td>无（14 / 20 / 20 / 8 / 12 四条线）</td><td colspan="3"><b>16</b>（交通灯可见左缘 · 新建对话图标盒；Tabs 组与 Logo 盒左缘不参与左对齐）</td></tr>
+        <tr><td>系统窗口按钮</td><td>名义 (14, 14)，可见圆心 y≈21（窗控按钮中心 y=22）</td><td colspan="3">可见左缘 16、圆心 y=22（与 28px 窗控按钮同心）；本机实测圆径 14、圆心距 23</td></tr>
+        <tr><td>窗控按钮</td><td>盒左缘 88（8 内边距 + 76 占位 + 4 间隔）</td><td colspan="3">盒左缘 88（基准线 16 + 占位 68 + 间隔 4，位置不变），与交通灯右缘保持 12px；按钮 28×28、图标 16px 不变</td></tr>
+        <tr><td>品牌行</td><td>高 44、左右 20、Logo 30px</td><td colspan="3">高 40、标题 17px 衬线 600 不变；Logo <b>24px</b>（已选，可调 24 / 28 / 32），盒左缘 = 24 − 尺寸 ÷ 2 = 12，标题左缘 = Logo 右缘 + 10 = 46</td></tr>
+        <tr><td>入口名称</td><td>新对话</td><td colspan="3"><b>新建对话</b>（用户 2026-12-16 指示，覆盖 v8 条款；现状卡仍按真实现状显示「新对话」）</td></tr>
+        <tr><td>新建对话</td><td>图标 18px / 线宽 1.7，图标盒左缘 20</td><td colspan="3">图标 16px / 线宽 2（与窗控一致），图标盒左缘 16；按钮 32px、图文 10px 不变；行高亮左缘 6（与树区行高亮一致）</td></tr>
+        <tr><td>Tabs 组</td><td>外组 36px、左右 8、间隔 4、选中框 28px</td><td>左右内缩 <b>10</b>（可调 16 / 12 / 10）、间隔 2、内边距 2、选中框 28px；未选项悬停加极淡底</td><td>左右内缩 10、间隔 10、左对齐紧凑；1px 基线 + 2px 选中线</td><td>左右内缩 10、轨道 34px（内边距 3）+ 28px 胶囊</td></tr>
+        <tr><td>logo 中心线</td><td>Logo 中心 35（盒 20 + 30/2）· 交通灯圆心 21 · 新建对话图标中心 29（三者各不相同）</td><td colspan="3">Logo 盒以中心轴 <b>x = 24</b> 居中，与新建对话图标中心 24 同轴（用户 2026-12-17 指示：只对齐中心线，左缘不参与对齐，尺寸可适当扩大）；交通灯圆心 23（原生圆径 14 不可改，差 1px，如需严格同轴可把 <code>trafficLightPosition.x</code> 设为 17）</td></tr>
+        <tr><td>头部总高</td><td>212px</td><td>196px</td><td>196px</td><td>202px</td></tr>
+        <tr><td>树区左缘</td><td>首行 chevron 12px</td><td colspan="3"><b>已选同步基准线</b>：树区容器左内边距 6 → 10px，首行内容左缘 = 16px，整树右移 4px</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <h2>设计说明</h2>
+    <ul>
+      <li>左边界 16px 基准线：系统窗口按钮可见左缘、新建对话图标盒左缘 = 16；<b>Logo 盒左缘与 Tabs 组左缘不参与左对齐</b>（用户 2026-12-17 指示）。Logo 只保证中心线落在 x = 24；Tabs 组左右内缩 10px（已选，可调 16 / 12 / 10）。方案 C 轨道有 3px 内边距：200px 侧栏下单个胶囊 33.2px（现状 v8 为 33.6px，基本持平；相对内缩 16px 的 30.8px 加宽 2.4px）。</li>
+      <li>窗控按钮的 28×28 与图标 16px 保持不变，以维持三栏 caption 高度与对齐契约（<code>tests/browser/caption-alignment.test.ts</code>）；按钮盒左缘 88 也保持不变，只改占位宽度与交通灯位置。</li>
+      <li>图标规格收敛为一套：头部图标 16px / 线宽 2（现状为窗控 16/2 与新对话 18/1.7 两套）；Logo 28px 落在 28px 控件网格上。</li>
+      <li>入口名称由「新对话」改为<b>「新建对话」</b>（用户 2026-12-16 指示，覆盖已批准的 v8 条款）；图标仍为 Lucide MessageCirclePlus，动作 <code>requestNewConversation</code> 不变。现状卡保留「新对话」以如实反映当前产品。</li>
+      <li>垂直节奏（已选）：窗控 44 → 品牌 40（+4）→ 新建对话 32（+8）→ Tabs 轨道 34（+20）→ 树区（+20），头部 202px（方案 C），比现状 212px 仍紧凑 10px。Tabs 上下间距 20px（用户 2026-12-17 指示调大），可在顶部切换 12 / 16 / 20 预览。</li>
+      <li><b>logo 中心线</b>（用户 2026-12-17 指示）：Logo 左缘<b>不</b>参与 16px 左对齐，只保证中心线与上下图标同轴（x = 24），因此尺寸不必受 16px 约束，可适当扩大。默认 28px（盒左缘 10、右缘 38），可在顶部切换 24 / 28 / 32 预览。</li>
+      <li>中心轴线为粉色虚线（x=24）；交通灯圆心 23 与图标中心 24 相差 1px，若要严格同轴需把 <code>trafficLightPosition.x</code> 设为 17（交通灯左缘随之右移 1px）。</li>
+      <li>Windows 无系统窗口按钮：窗控行左内边距即基准线 16px，后退按钮盒左缘 = 16；win32 caption 规则（行高 44、底部 12px 留白、按钮中心 y=16）不变。</li>
+      <li><b>已选方案 C 胶囊轨道</b>（用户 2026-12-17 选定）：引入外底板轨道，偏离 2026-10-13 批准的左侧导航 v8「无外底板」条款，以本次批准为准；方案 A / B 保留在设计稿中仅供对照。</li>
+      <li>缩放档位（appearance.zoom 0.75–2）下原生交通灯不随渲染层放大，基准线对齐只在 zoom = 1 成立，除非主进程按 zoom 同步 <code>setTrafficLightPosition</code>。</li>
+      <li>交通灯可见几何按本机 macOS 27.0.1 实测绘制（圆径 14、圆心距 23、可见左缘 = 名义 x）；其它版本可能有 1–3px 差异，实现须在真机校准。</li>
+      <li>审核控制条、蓝色基准线、树区占位条均为审核用，不进入产品；树区占位条不代表真实作品数据。</li>
+    </ul>
+  </section>
+
+  <section class="panel">
+    <h2>参数结论（2026-12-17 用户选定，其余可在顶部切换预览）</h2>
+    <table>
+      <thead><tr><th style="width:52px">#</th><th>问题</th><th style="width:280px">结论</th></tr></thead>
+      <tbody>
+        <tr><td>Q1</td><td>左基准线取值</td><td>16px（备选 12 / 14 / 20）</td></tr>
+        <tr><td>Q2</td><td>Tabs 方案</td><td>已选 <b>C 胶囊轨道</b>（2026-12-17）</td></tr>
+        <tr><td>Q3</td><td>树区左缘是否同步对齐到基准线（整树右移 4px）</td><td>已选 <b>同步基准线</b>（2026-12-17）</td></tr>
+        <tr><td>Q4</td><td>缩放档位下是否同步移动原生交通灯</td><td>同步（各缩放档都对齐）</td></tr>
+        <tr><td>Q5</td><td>新建对话图标 18px/1.7 → 16px/2</td><td>接受</td></tr>
+        <tr><td>Q6</td><td>logo 中心线对齐方式</td><td>已定（用户 2026-12-17）：只对齐中心线 x=24，Logo 左缘不参与左对齐</td></tr>
+        <tr><td>Q7</td><td>Logo 尺寸（中心线对齐后不再受 16px 约束）</td><td>已选 <b>24px</b>（2026-12-17）</td></tr>
+        <tr><td>Q8</td><td>Tabs 组左右内缩（左缘不必对齐后可否加宽）</td><td>已选 <b>10px</b>（可切换 16 / 12 / 10 预览；200px 侧栏单个胶囊 30.8 → 33.2px，现状 v8 为 33.6px）</td></tr>
+        <tr><td>Q9</td><td>Tabs 组上下间距（用户 2026-12-17 指示调大）</td><td>已选 <b>20px</b>（2026-12-17）</td></tr>
+      </tbody>
+    </table>
+  </section>
+</div>
+
+<script>
+(function () {
+  var stage = document.getElementById('stage');
+  var root = document.documentElement;
+  function press(group, value) {
+    document.querySelectorAll('.seg[data-group="' + group + '"] button').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset[group] === value));
+    });
+  }
+  function setTheme(v) { root.className = v; press('theme', v); }
+  function setPlatform(v) { stage.dataset.platform = v; press('platform', v); }
+  function setWidth(v) { stage.style.setProperty('--sb-width', v + 'px'); press('width', v); }
+  function setLogo(v) { stage.dataset.logo = v; press('logo', v); }
+  function setTabs(v) { stage.dataset.tabs = v; press('tabs', v); }
+  function setTabsGap(v) { stage.dataset.tabsgap = v; press('tabsgap', v); }
+  function setTree(v) { stage.dataset.tree = v; press('tree', v); }
+  function setGuides(v) { stage.dataset.guides = v; press('guides', v); }
+  function setHover(v) {
+    press('hover', v);
+    document.querySelectorAll('.create').forEach(function (n) { n.classList.toggle('sim', v === 'on'); });
+    document.querySelectorAll('.tab').forEach(function (n, i) { n.classList.toggle('sim', v === 'on' && i === 1); });
+  }
+  function setTab(index) {
+    press('tab', String(index));
+    document.querySelectorAll('.card').forEach(function (card) {
+      card.querySelectorAll('.tab').forEach(function (t, i) { t.setAttribute('aria-selected', String(i === index)); });
+    });
+  }
+  document.querySelectorAll('.seg button').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var group = button.parentElement.dataset.group, value = button.dataset[group];
+      if (group === 'theme') setTheme(value);
+      else if (group === 'platform') setPlatform(value);
+      else if (group === 'width') setWidth(value);
+      else if (group === 'logo') setLogo(value);
+      else if (group === 'tabs') setTabs(value);
+      else if (group === 'tabsgap') setTabsGap(value);
+      else if (group === 'tree') setTree(value);
+      else if (group === 'guides') setGuides(value);
+      else if (group === 'hover') setHover(value);
+      else if (group === 'tab') setTab(Number(value));
+    });
+  });
+  document.querySelectorAll('.tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      var tabs = Array.prototype.slice.call(tab.parentElement.children);
+      setTab(tabs.indexOf(tab));
+    });
+  });
+})();
+</script>
+</body>
+</html>

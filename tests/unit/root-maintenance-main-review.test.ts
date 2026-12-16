@@ -147,7 +147,7 @@ async function reopenRig(overrides:Record<string,unknown>={}){
   on(){}once(){}setMenu(){}show(){}async loadURL(){loads++}
  }
  const run=evaluate<()=>Promise<{closed:boolean;businessClosed:boolean}>>(`let window=null,businessClosed=true;
- ${declaration('restoreBusiness')}\n${declaration('createWindow')}
+ ${declaration('restoreBusiness')}\nfunction applyWindowButtonPosition(){}\nfunction trafficLightPosition(){return null}\n${declaration('createWindow')}
  return async()=>{await createWindow();return{closed:businessGate.closed,businessClosed}}
  `,{worker:{threadId:1},workLease:null,workRestore:null,workBackups:undefined,resumeWorkBackups:async()=>{},businessGate:gate,modelService:{resume(){}},repository:{read:async()=>({settings:{appearance:{theme:'paper',zoom:1}}})},nativeTheme:{shouldUseDarkColors:false},nativeWindowAppearance,BrowserWindow:Window,join:(...args:string[])=>args.join('/'),__dirname:'/bundle/main',refreshMenus(){},send(){},
   closeChannel:{cancel(){}},recoveryExports:{cancelWindow(){},flush:async()=>{}},fileExports:{cancelWindow(){},flush:async()=>{}},configurationFiles:{cancelWindow(){}},authority:{revokeOwner(){}},modelConfiguration:{cancelOwner(){}},avatarAssets:{cancelOwner(){}},responseOwners:new Map(),draftSession:null,closePermits:new WeakSet(),quitting:false,closingFlow:null,migrationHandoff:null,beginClose(){},draftJournal:{activate:()=>()=>{}},randomUUID,...overrides,

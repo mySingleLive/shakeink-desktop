@@ -1,5 +1,9 @@
 # UI 批准与实施边界
 
+<!-- USER-2026-12-17-SIDEBAR-HEADER-ALIGNMENT BEGIN -->
+> **2026-12-17 用户「选方案 C，并按图中方案继续」：批准左上角（系统窗口按钮 / 品牌行 / 新建对话 / 分类 Tabs）左边界对齐与图标规格统一设计（docs/646）。** 调研 `docs/646-sidebar-header-alignment-research.md`；设计稿 `design/sidebar-header-alignment/index.html`（审核控制条、基准线与树区占位条不进入产品）。批准配置（按设计稿截图）：① Tabs 采用**方案 C 胶囊轨道**（轨道高 34px、底板前景色 6%、左右内缩 10px、上下间距 20px），**覆盖** 2026-10-13 批准的左侧导航 v8「无外底板」条款；② Logo **24px**，以中心轴 x=24 居中，左缘不参与 16px 左对齐；③ 左基准线 16px 保留给系统窗口按钮可见左缘与「新建对话」图标盒左缘；④ 树区左缘**同步基准线**（容器左内边距 6 → 10px，整树右移 4px）；⑤ 入口名称「新对话」改为「新建对话」；⑥ 图标统一 16px / 线宽 2（窗控与新建对话一致）；⑦ 系统窗口按钮 `trafficLightPosition` 由 (14,14) 改为 (16,15) 并随缩放同步；⑧ 窗控按钮 28×28、图标 16px、按钮盒左缘 88 不变。方案 `docs/646-sidebar-header-alignment-plan.md`（独立审核 `docs/646-sidebar-header-alignment-plan-review.md`），用例 `docs/646-sidebar-header-alignment-test-cases.md`（独立审核 `docs/646-sidebar-header-alignment-test-cases-review.md`）。本条不代表实现或验收已完成。
+<!-- USER-2026-12-17-SIDEBAR-HEADER-ALIGNMENT END -->
+
 <!-- USER-2026-12-15-MENU-UNIFICATION BEGIN -->
 > **2026-12-15 用户「批准，按推荐项实现」：批准菜单 / 下拉框 / 弹出菜单统一风格设计稿（docs/644）。** 调研 `docs/644-menu-unification-research.md`（含「图一」像素实测）；设计稿 `design/menu-unification/index.html`（阅读说明 `design/menu-unification/README.md`）。批准配置：① 禁止使用操作系统本地菜单与原生 `<select>` 下拉，全部自绘，且只能用图一这一种风格（容器 `--popover` 底 / 1px `--border` / 圆角 6px / 内边距 4px / 两层中性阴影；列表项行高 28px、字号 14px、图标槽 16px、项圆角 4px、1px 通栏分隔线）；② 悬停与键盘高亮 = 前景色 8%、按下 12%、选中 = `--primary` + 右侧 ✓、危险 = `--destructive`、禁用 = 40% 不透明度；③ Q1–Q8 取推荐项（系统菜单栏不纳入；Monaco 内置弹层用主题 colors + CSS 覆盖；悬停信息卡 / 预览卡不纳入；文本菜单「编辑器操作」改为统一风格子菜单；图标槽按菜单内是否有图标决定；分 P0/P1/P2 三阶段；原生文件 / 消息对话框与 `window.confirm` 不纳入；密度按图一实测 28px / 14px / 16px）。**本条覆盖 2026-10-13 批准的「文本右键菜单正式产品使用 Electron 原生菜单」（同一要求以后者为准）。** 方案 `docs/644-menu-unification-plan.md`（独立审核 `docs/644-menu-unification-plan-review.md`），用例 `docs/644-menu-unification-test-cases.md`（独立审核 `docs/644-menu-unification-test-cases-review.md`）。本条不代表实现或验收已完成。
 <!-- USER-2026-12-15-MENU-UNIFICATION END -->

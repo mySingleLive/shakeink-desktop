@@ -1191,11 +1191,11 @@ async function we06idle(id) {
   layerChecks(id, "无生成时", r)
 }
 /** A conversation whose composer is available: the seeded one waits on a navigation question (the question panel
- * replaces the composer), so start 新对话 bound to the work (sidebar button, as an author would). */
+ * replaces the composer), so start 新建对话 bound to the work (sidebar button, as an author would). */
 async function freshChat() {
   await fullscreen(false); await dismissNoModel()
   if (await page.getByTestId("composer-editor").first().isVisible().catch(() => false)) return true
-  await page.locator(".create-actions").getByRole("button", { name: /新对话/ }).first().click().catch(() => {}); await sleep(1500)
+  await page.locator(".create-actions").getByRole("button", { name: /新建对话/ }).first().click().catch(() => {}); await sleep(1500)
   const ok2 = await page.getByTestId("composer-editor").first().waitFor({ state: "visible", timeout: 15000 }).then(() => true, () => false)
   out.freshChats = (out.freshChats ?? 0) + 1; return ok2
 }
@@ -1369,7 +1369,7 @@ async function stagedCommit(ids, committed) {
   for (const id of ids) { check(id, "三阶段保存：修改 → 发送 → 真实模型落库（commitStagedChanges）", done, { answers }); note(id, "落库后停止该轮（不等待评审与自愈），避免 AI 再次改写作者内容") }
   return done
 }
-const FRESH_NOTE = "WE-06 生成中轮次与三阶段保存的发送在侧栏「新对话」中进行（种子会话停在任务导航问题上，问题面板取代了输入框）"
+const FRESH_NOTE = "WE-06 生成中轮次与三阶段保存的发送在侧栏「新建对话」中进行（种子会话停在任务导航问题上，问题面板取代了输入框）"
 async function onlineEdits() {
   if (want("WE-02")) await run("WE-02", we02)
   if (want("WE-20")) await run("WE-20", async id => { const r = await editSetting(id); later.setting = r.setting; later.concept = r.concept })
