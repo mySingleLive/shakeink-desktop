@@ -10,6 +10,20 @@ export class ComposerHistory {
   entry.position=null;entry.draft="";this.entries.set(key,entry)
   if(this.entries.size>100)this.entries.delete(this.entries.keys().next().value!)
  }
+ remove(key:string,value:string){
+  const entry=this.entries.get(key)
+  if(!entry||!entry.values.includes(value))return
+  let position:number|null=null
+  if(entry.position!==null){
+   let surviving=0
+   for(let i=0;i<=entry.position;i++)if(entry.values[i]!==value)surviving++
+   position=surviving-1
+   if(position<0)position=null
+  }
+  entry.values=entry.values.filter(v=>v!==value)
+  entry.position=position!==null?Math.min(position,entry.values.length-1):null
+  if(entry.position===null)entry.draft=""
+ }
  move(key:string,direction:-1|1,current:string):string{
   const entry=this.entries.get(key)
   if(!entry?.values.length)return current

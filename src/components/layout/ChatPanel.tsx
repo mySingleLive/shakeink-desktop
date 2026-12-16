@@ -32,7 +32,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  ChevronUp,
   ClipboardList,
   Cog,
   Copy,
@@ -89,11 +88,11 @@ import { ChangesCard } from "@/components/chat/ChangesCard"
 import { FileCards } from "@/components/chat/FileCard"
 import {
   entityRefFromElement,
-  escapeHtml,
   linkifyHtml,
   openEntityRef,
 } from "@/components/chat/entity-refs"
 import { Collapse } from "@/components/chat/Collapse"
+import { UserMessage, usePreserveAnchor, copyTextToClipboard } from "@/components/chat/UserMessage"
 import { InternalFailuresFold, WorkLogRows, isFoldableInternalFailure } from "@/components/chat/GroupedToolRows"
 import { SubAgentRow, isSubAgentTool } from "@/components/chat/SubAgentRow"
 import { deriveChatProgress, ProgressPanel } from "@/components/chat/ProgressPanel"
@@ -151,11 +150,10 @@ import {
   type ChipData,
 } from "@/components/chat/composer-editor"
 import { hasChipDrag, readChipDrag } from "@/components/chat/chip-drag"
-import { StagedChips, StagedHistoryChips } from "@/components/chat/StagedChips"
+import { StagedChips } from "@/components/chat/StagedChips"
 import { ComposerChipHoverCard } from "@/components/chat/ComposerChipHoverCard"
 import { useStagedChangesStore } from "@/stores/staged-changes"
 import { useStoryActivityStore } from "@/stores/story-activity"
-import { stagedMessageSummary } from "@/lib/staged-save"
 
 interface ConversationSummary {
   id: string
@@ -175,135 +173,6 @@ async function fetchConversations(): Promise<ConversationSummary[]> {
   if (!res.ok) throw new Error("加载会话列表失败")
   const data = (await res.json()) as { conversations: ConversationSummary[] }
   return data.conversations
-}
-
-/**
- * 展开/收起保持触发点视口锚点（§5.3：展开块在视口内时不跳滚）。
- * toggle 前记录元素视口位置，随后 240ms（覆盖 200ms 折叠过渡）逐帧按位移差
- * 补偿最近滚动祖先的 scrollTop，让触发元素在动画全程保持视口位置不动。
- */
-function usePreserveAnchor() {
-  const anchorRef = useRef<{ el: HTMLElement; top: number } | null>(null)
-  useLayoutEffect(() => {
-    const anchor = anchorRef.current
-    if (!anchor) return
-    anchorRef.current = null
-    let scroller = anchor.el.parentElement
-    while (scroller && scroller.scrollHeight - scroller.clientHeight < 1) {
-      scroller = scroller.parentElement
-    }
-    if (!scroller) return
-    const started = performance.now()
-    let lastDelta = 0
-    const tick = (now: number) => {
-      const delta = anchor.el.getBoundingClientRect().top - anchor.top
-      const adjust = delta - lastDelta
-      if (Math.abs(adjust) >= 0.5) {
-        scroller!.scrollTop += adjust
-        lastDelta = delta
-      }
-      if (now - started < 240) requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
-  })
-  return (el: HTMLElement, toggle: () => void) => {
-    anchorRef.current = { el, top: el.getBoundingClientRect().top }
-    toggle()
-  }
-}
-
-/** 用户消息：列内右侧胶囊气泡（实体名同样渲染为可点芯片；先转义再芯片化）。
- *  hover 出幽灵复制钮（§2.3）；渲染高度超 ~8 行（160px）时半折叠 + 渐变遮罩（§2.4，折叠 200ms 过渡） */
-function UserMessage({
-  mid,
-  content,
-  entityIndex,
-  stagedBatches,
-}: {
-  mid: string
-  content: string
-  entityIndex: EntityIndex
-  stagedBatches?: ChatMessageView["stagedBatches"]
-}) {
-  // 三阶段保存：摘要首行（【修改】「X」N 处）由芯片替代渲染，正文只保留用户实际输入
-  const displayContent = useMemo(() => {
-    if (!stagedBatches?.length) return content
-    const summary = stagedMessageSummary(stagedBatches)
-    return content.startsWith(summary) ? content.slice(summary.length).replace(/^\n+/, "") : content
-  }, [content, stagedBatches])
-  const html = useMemo(
-    () => linkifyHtml(escapeHtml(displayContent), entityIndex, { explicitOnly: true }),
-    [displayContent, entityIndex]
-  )
-  const preserveAnchor = usePreserveAnchor()
-  const innerRef = useRef<HTMLDivElement>(null)
-  const [foldable, setFoldable] = useState(false)
-  const [folded, setFolded] = useState(true)
-  /** 内容自然高度（量内层无约束容器，展开/折叠切换时 max-height 两端都是确定值才能过渡） */
-  const [fullHeight, setFullHeight] = useState<number | null>(null)
-
-  // 渲染高度量测：超过阈值才出现「展开」入口（ResizeObserver 回调异步，不触发渲染期 setState）
-  useEffect(() => {
-    const el = innerRef.current
-    if (!el) return
-    const ro = new ResizeObserver(() => {
-      setFoldable(el.scrollHeight > 170)
-      setFullHeight(el.scrollHeight)
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-
-  const collapsed = foldable && folded
-  return (
-    <div
-      data-mid={mid}
-      className="chat-msg-enter group relative w-fit max-w-[min(78%,640px)] self-end rounded-bubble border border-(--chat-line) bg-chat-surface px-3.5 py-2 text-[13px] leading-[1.65] shadow-1 dark:border-[rgba(255,248,240,0.07)] dark:bg-accent"
-    >
-      <CopyButton
-        text={displayContent}
-        title="复制消息"
-        className="absolute -top-2 right-2 z-10 opacity-0 transition-opacity group-hover:opacity-100"
-      />
-      {stagedBatches?.length ? <div className="mb-1.5"><StagedHistoryChips batches={stagedBatches} /></div> : null}
-      {displayContent && (
-      <div
-        className={cn(
-          "transition-[max-height] duration-200 ease-in-out motion-reduce:transition-none",
-          foldable && "overflow-hidden"
-        )}
-        style={foldable ? { maxHeight: collapsed ? 160 : (fullHeight ?? "none") } : undefined}
-      >
-        <div
-          ref={innerRef}
-          data-text-preview
-          className="whitespace-pre-wrap"
-          dangerouslySetInnerHTML={{ __html: html }}
-        />
-      </div>
-      )}
-      {collapsed && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[26px] rounded-b-bubble bg-gradient-to-b from-transparent to-(--chat-surface) dark:to-(--accent)" />
-      )}
-      {foldable && (
-        <button
-          type="button"
-          onClick={(e) => preserveAnchor(e.currentTarget, () => setFolded((v) => !v))}
-          className="relative mt-1 flex items-center gap-0.5 text-[11.5px] text-muted-foreground transition-colors hover:text-foreground"
-        >
-          {collapsed ? (
-            <>
-              展开 <ChevronDown className="size-3" />
-            </>
-          ) : (
-            <>
-              收起 <ChevronUp className="size-3" />
-            </>
-          )}
-        </button>
-      )}
-    </div>
-  )
 }
 
 /** 助手消息正文：Markdown 渲染（表格 / 代码高亮 / 标题 / 加粗等）+ 实体芯片，排版复用 globals.css 的 .markdown-body */
@@ -360,7 +229,11 @@ function CopyButton({
       aria-label={title}
       onClick={async (e) => {
         e.stopPropagation()
-        await navigator.clipboard.writeText(text)
+        const copied = await copyTextToClipboard(text)
+        if (!copied) {
+          toast.error("复制失败，请重试")
+          return
+        }
         setOk(true)
         setTimeout(() => setOk(false), 1200)
       }}
@@ -939,9 +812,15 @@ export function ChatPanel({
   const pendingPlan = useChatStore(s => s.pendingPlan)
   /** 创建作品向导对话入口留下的待创建书名（首条消息发送时才真正落库） */
   const pendingNovelTitle = useChatStore((s) => s.pendingNovelTitle)
-  const { messages, loadConversation, resetConversation, send, stop, retryTurn, skipQuestion, reconcilePending, cancelFollowing, following, approvePlan, skipPlan, isLoadingConversation, conversationLoadError, activeNovelId: conversationNovelId, setActiveNovelId: setConversationNovelId } =
+  const { messages, loadConversation, resetConversation, send, stop, retryTurn, skipQuestion, reconcilePending, cancelFollowing, following, approvePlan, skipPlan, withdrawMessage, isLoadingConversation, conversationLoadError, activeNovelId: conversationNovelId, setActiveNovelId: setConversationNovelId } =
     useAgentChat(userId)
   const [inputHistory]=useState(()=>new ComposerHistory())
+  /** 用户消息就地编辑：editingId 指向正在编辑的消息（受控文本在 editingText） */
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editingText, setEditingText] = useState("")
+  /** 撤回 / 编辑发送在途：禁用操作并延后会话切换 */
+  const [withdrawInFlight, setWithdrawInFlight] = useState(false)
+  const withdrawInFlightRef = useRef(false)
   useEffect(()=>{
     if(conversationId&&recoveryStatus==="ready"&&!isLoadingConversation)inputHistory.seed(conversationId,messages.filter(message=>message.role==="user").map(message=>message.content))
   },[conversationId,messages,inputHistory,recoveryStatus,isLoadingConversation])
@@ -1123,11 +1002,16 @@ export function ChatPanel({
   /** 编辑器 → store 最近一次同步的草稿值（识别外部 draft 变化，避免回写打断输入/光标） */
   const lastSyncedRef = useRef<string>("")
   /** 最新 sendText 闭包：新建会话订阅回调的 autoSend 延迟发送经它取重渲染后的新闭包 */
-  const sendTextRef = useRef<((text: string) => Promise<void>) | null>(null)
+  const sendTextRef = useRef<((text: string, storySelection?: StorySelection, expectedOwner?: string) => Promise<boolean>) | null>(null)
+  /** 撤回回填/编辑失败回填后，等 DOM 重建完成再聚焦主输入框并把光标放到末尾 */
+  const pendingComposerFocusRef = useRef(false)
+  /** 最新新建会话处理函数：撤回在途结束后补处理被暂存的请求 */
+  const processNewConversationRef = useRef<() => void>(() => {})
 
-  // 侧栏树等外部组件请求切换会话：加载后清除请求标记
+  // 侧栏树等外部组件请求切换会话：加载后清除请求标记（撤回在途时暂存，结束后按最新值处理）
   useEffect(() => {
     if (!requestedConversationId) return
+    if (withdrawInFlightRef.current) return
     clearRequestedConversation()
     void loadConversation(requestedConversationId)
   }, [requestedConversationId, loadConversation, clearRequestedConversation])
@@ -1157,45 +1041,52 @@ export function ChatPanel({
   // setState 会被 react-hooks/set-state-in-effect 拦，订阅回调是受支持的模式）。
   // 带载荷时关联指定小说（heroNovelPick 同步钉住，空会话的首条消息以它为准）并预填草稿；
   // 无载荷时跟随当前激活 tab（订阅触发时现读 tabs store，比对依赖数组更及时）。
+  const consumeNewConversationRequest = () => {
+    const state = useChatStore.getState()
+    if (!state.newConversationRequested) return
+    const payload = state.newConversationPayload
+    // 必须先清标记再应用：下面的 store 写（setConversationId/setDraft 等）会同步重入
+    // 通知本订阅，标记不清会无限递归直至栈溢出
+    clearNewConversationRequest()
+    if (payload) {
+      // autoSend 守卫（读实时 store，且必须先于 resetConversation 读——reset 会清掉
+      // pendingQuestion）：生成中/问答面板待回答时不自动发，降级为只填草稿
+      const { isGenerating: generating, pendingQuestion: pendingQ, recoveryStatus: recovery, creatingNovel: creating } = useChatStore.getState()
+      const autoText =
+        payload.autoSend && recovery === "ready" && !creating && !generating && !pendingQ ? (payload.draft?.trim() ?? "") : ""
+      resetConversation(payload.novelId, payload.draft ?? "", payload.action ?? null, payload)
+      setHeroNovelPick(payload.novelId)
+      if (autoText) {
+        // 与手动发送完全相同的入口（sendText），但 defer 一帧：上面的 resetConversation /
+        // setHeroNovelPick 本轮重渲染提交后，sendText 新闭包里的 conversationId 才是 null、
+        // composerNovelId 才指向 payload.novelId；同 tick 直发会带着旧闭包的旧会话/旧关联
+        // 发出去。setTimeout(0) 宏任务晚于 React 的同步 store 刷新与批量 flush，此时
+        // sendTextRef 已指向新闭包。发送即消费草稿，清空输入框（同手动发送）。
+        const draftId = useChatStore.getState().draftId
+        setTimeout(() => {
+          const current = useChatStore.getState()
+          if (current.draftId === draftId && current.recoveryStatus === "ready" && !current.isGenerating && !current.creatingNovel && !current.pendingQuestion && !current.pendingPlan && current.draft.trim() === autoText) void sendTextRef.current?.(autoText)
+        }, 0)
+      } else if (payload.draft) {
+        setDraft(payload.draft)
+        // 向导/入口预填草稿后 composer 获得焦点（UI 稿 §7），用户可直接续改
+        textareaRef.current?.focus()
+      }
+    } else {
+      const { tabs: openTabs, activeTabId: activeId } = useTabsStore.getState()
+      resetConversation(openTabs.find((t) => t.id === activeId)?.novelId ?? null)
+      // 一并清掉上一轮（含创建作品向导）钉住的 hero 选择，恢复「跟随激活 tab」
+      setHeroNovelPick(undefined)
+    }
+  }
+  processNewConversationRef.current = consumeNewConversationRequest
   useEffect(() => {
     return useChatStore.subscribe((state) => {
       if (!state.newConversationRequested) return
-      const payload = state.newConversationPayload
-      // 必须先清标记再应用：下面的 store 写（setConversationId/setDraft 等）会同步重入
-      // 通知本订阅，标记不清会无限递归直至栈溢出
-      clearNewConversationRequest()
-      if (payload) {
-        // autoSend 守卫（读实时 store，且必须先于 resetConversation 读——reset 会清掉
-        // pendingQuestion）：生成中/问答面板待回答时不自动发，降级为只填草稿
-        const { isGenerating: generating, pendingQuestion: pendingQ, recoveryStatus: recovery, creatingNovel: creating } = useChatStore.getState()
-        const autoText =
-          payload.autoSend && recovery === "ready" && !creating && !generating && !pendingQ ? (payload.draft?.trim() ?? "") : ""
-        resetConversation(payload.novelId, payload.draft ?? "", payload.action ?? null, payload)
-        setHeroNovelPick(payload.novelId)
-        if (autoText) {
-          // 与手动发送完全相同的入口（sendText），但 defer 一帧：上面的 resetConversation /
-          // setHeroNovelPick 本轮重渲染提交后，sendText 新闭包里的 conversationId 才是 null、
-          // composerNovelId 才指向 payload.novelId；同 tick 直发会带着旧闭包的旧会话/旧关联
-          // 发出去。setTimeout(0) 宏任务晚于 React 的同步 store 刷新与批量 flush，此时
-          // sendTextRef 已指向新闭包。发送即消费草稿，清空输入框（同手动发送）。
-          const draftId = useChatStore.getState().draftId
-          setTimeout(() => {
-            const current = useChatStore.getState()
-            if (current.draftId === draftId && current.recoveryStatus === "ready" && !current.isGenerating && !current.creatingNovel && !current.pendingQuestion && !current.pendingPlan && current.draft.trim() === autoText) void sendTextRef.current?.(autoText)
-          }, 0)
-        } else if (payload.draft) {
-          setDraft(payload.draft)
-          // 向导/入口预填草稿后 composer 获得焦点（UI 稿 §7），用户可直接续改
-          textareaRef.current?.focus()
-        }
-      } else {
-        const { tabs: openTabs, activeTabId: activeId } = useTabsStore.getState()
-        resetConversation(openTabs.find((t) => t.id === activeId)?.novelId ?? null)
-        // 一并清掉上一轮（含创建作品向导）钉住的 hero 选择，恢复「跟随激活 tab」
-        setHeroNovelPick(undefined)
-      }
+      if (withdrawInFlightRef.current) return
+      processNewConversationRef.current()
     })
-  }, [resetConversation, clearNewConversationRequest, setDraft])
+  }, [])
 
   useEffect(() => {
     if (nearBottomRef.current) {
@@ -1256,14 +1147,40 @@ export function ChatPanel({
    * 首条消息发送前才以 pendingNovelTitle 创建小说并关联本会话；建书失败则放弃本次发送。
    */
   const sendBusyRef = useRef<symbol | null>(null)
-  const sendText = useCallback(async (text: string, storySelection?: StorySelection) => {
+  const sendText = useCallback(async (text: string, storySelection?: StorySelection, expectedOwner?: string): Promise<boolean> => {
     const before = useChatStore.getState()
-    if (sendBusyRef.current || before.recoveryStatus !== "ready" || before.isGenerating || before.creatingNovel) return
-    if (!hasSelectedModel(before.modelChoice.modelId, queryClient.getQueryData<ModelsResponse>(["chat-models"]))) return
+    const ownerOf = (state: typeof before) => JSON.stringify([state.accountId, state.conversationId, state.draftId])
+    const beforeOwner = ownerOf(before)
+    const preserveDraft = expectedOwner !== undefined
+    const beforeDraft = before.draft
+    /** 未受理唯一回填点：owner 已切换只提示不回填；等待期间补输按 D6 追加；同源草稿恢复原样 */
+    const restoreDraft = () => {
+      const cur = useChatStore.getState()
+      if ((expectedOwner !== undefined && ownerOf(cur) !== expectedOwner) || ownerOf(cur) !== beforeOwner) {
+        toast.info("会话已切换，内容未放回输入框")
+        return
+      }
+      const currentDraft = cur.draft
+      if (currentDraft.trim() && currentDraft !== beforeDraft && currentDraft.trim() !== text.trim()) {
+        cur.setDraft(currentDraft.replace(/\s+$/, "") + "\n" + text)
+      } else if (beforeDraft.trim() && beforeDraft.trim() === text.trim()) {
+        cur.setDraft(beforeDraft)
+      } else if (beforeDraft) {
+        cur.setDraft(beforeDraft.replace(/\s+$/, "") + "\n" + text)
+      } else {
+        cur.setDraft(text)
+      }
+      pendingComposerFocusRef.current = true
+    }
+    if (expectedOwner !== undefined && beforeOwner !== expectedOwner) { restoreDraft(); return false }
+    if (sendBusyRef.current) { restoreDraft(); return false }
+    if (before.recoveryStatus !== "ready" || before.isGenerating || before.creatingNovel) { restoreDraft(); return false }
+    if (!hasSelectedModel(before.modelChoice.modelId, queryClient.getQueryData<ModelsResponse>(["chat-models"]))) { restoreDraft(); return false }
     // 延迟建书前预检长度：超长草稿不能先建书再被消息上限拒绝。
     if (before.pendingNovelTitle && !(before.draftNovelId ?? composerNovelId) && text.trim().length > CHAT_MESSAGE_MAX) {
       toast.error(`消息最长 ${CHAT_MESSAGE_MAX} 字，当前 ${text.trim().length} 字，请精简后发送`)
-      return
+      restoreDraft()
+      return false
     }
     const sending = Symbol()
     sendBusyRef.current = sending
@@ -1282,25 +1199,29 @@ export function ChatPanel({
         const data = await res.json().catch(() => null) as { novel?: NovelSummaryItem; error?: string } | null
         if (!res.ok || !data?.novel) throw new Error(data?.error ?? "创建作品失败，请稍后重试")
         queryClient.invalidateQueries({ queryKey: ["novels"] })
-        if (!stillCurrent()) return
+        if (!stillCurrent()) { restoreDraft(); return false }
         novelId = data.novel.id
         const created = data.novel
         queryClient.setQueryData<NovelList<NovelSummaryItem>>(["novels"], current => appendCreatedNovel(current, created))
         setConversationNovelId(novelId)
         useChatStore.setState({ pendingNovelTitle: null, pendingNovelTitleResolved: false, pendingNovelPosition: null, novelCreationRequestId: null, pendingNovelTarget: null, creatingNovel: false })
       }
-      if (!stillCurrent()) return
-      useChatStore.setState({ creatingNovel: false, draft: "" })
+      if (!stillCurrent()) { restoreDraft(); return false }
+      useChatStore.setState({ creatingNovel: false, ...(preserveDraft ? {} : { draft: "" }) })
       nearBottomRef.current = true
       const pending = send(text, novelId, undefined, undefined, storySelection)
       if (sendBusyRef.current === sending) sendBusyRef.current = null
-      const accepted = await pending
-      if (!accepted && stillCurrent() && !useChatStore.getState().draft) useChatStore.getState().setDraft(text)
+      let accepted = false
+      try { accepted = await pending } catch { accepted = false }
+      if (!accepted) { restoreDraft(); return false }
       queryClient.invalidateQueries({ queryKey: ["chat-conversations"] })
+      return true
     } catch (error) {
       // docs/625: main-process create errors arrive with Electron's remote-call prefix; show the message only.
       const message = error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (?:[A-Za-z]*Error: )?/u, "") : ""
       toast.error(/[\u4e00-\u9fff]/.test(message) ? message : "创建请求结果待确认，书名和草稿已保留；重试会核对同一请求")
+      restoreDraft()
+      return false
     } finally {
       if (sendBusyRef.current === sending) sendBusyRef.current = null
       if (stillCurrent()) useChatStore.setState({ creatingNovel: false })
@@ -1570,6 +1491,137 @@ export function ChatPanel({
     el.style.height = "auto"
     el.style.height = `${Math.min(el.scrollHeight, 420)}px`
   }, [draft])
+
+  // 撤回回填 / 编辑失败回填：DOM 重建后的下一帧聚焦主输入框并把光标置于末尾（仅 canSend 时）
+  useEffect(() => {
+    if (!pendingComposerFocusRef.current) return
+    const el = textareaRef.current
+    if (!el || !canSend || !el.isConnected) return
+    pendingComposerFocusRef.current = false
+    el.focus()
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    range.collapse(false)
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+  }, [draft, canSend])
+
+  /** 输入框回填（D6）：空草稿直接填入，已有草稿末尾追加（不覆盖旧草稿），并重建 DOM 后置光标于末尾 */
+  const fillComposer = (text: string) => {
+    const current = useChatStore.getState()
+    const existing = current.draft
+    const next = existing ? existing.replace(/\s+$/, "") + "\n" + text : text
+    lastSyncedRef.current = ""
+    current.setDraft(next)
+    pendingComposerFocusRef.current = true
+  }
+
+  /** 在途锁释放后处理被暂存的会话切换 / 新建请求（按最新值优先） */
+  const processDeferredNavigation = async () => {
+    const state = useChatStore.getState()
+    if (state.requestedConversationId) {
+      const target = state.requestedConversationId
+      clearRequestedConversation()
+      await loadConversation(target)
+      return
+    }
+    if (state.newConversationRequested) processNewConversationRef.current()
+  }
+
+  /** 编辑态有效性：会话就绪、非加载/生成中，且目标消息仍在列表中；否则自动退出并丢弃编辑文本 */
+  const editingVisible = editingId !== null && recoveryStatus === "ready" && !isLoadingConversation && !isGenerating && messages.some((m) => m.id === editingId)
+  useEffect(() => {
+    if (editingId === null || editingVisible) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 派生退出编辑态（切换/重载会话、撤回其他消息、收到新回合状态）
+    setEditingId(null)
+    setEditingText("")
+  }, [editingId, editingVisible])
+
+  const lastUserId = useMemo(() => [...messages].reverse().find((m) => m.role === "user")?.id ?? null, [messages])
+  const actionBusyReason = useMemo(() => {
+    if (isLoadingConversation) return "正在加载会话，请稍后再撤回或编辑"
+    if (recoveryStatus !== "ready") return "会话正在恢复，恢复后可撤回或编辑"
+    if (creatingNovel) return "正在创建作品，请稍后再撤回或编辑"
+    if (isGenerating) return "AI 正在生成，结束后可撤回或编辑"
+    if (following !== null) return "后台仍在执行，请稍后再撤回或编辑"
+    if (queuedMessages.length > 0) return "有排队中的消息，请先处理后再撤回或编辑"
+    if (pendingQuestion) return "有待回答的问题，处理后再撤回或编辑"
+    if (pendingPlan) return "有待批准的计划，处理后再撤回或编辑"
+    if (suspendedExecution) return "有执行结果待核对，核对后可撤回或编辑"
+    if (pendingRequest) return "有上次发送结果待核对，核对后可撤回或编辑"
+    return null
+  }, [isGenerating, following, queuedMessages.length, pendingQuestion, pendingPlan, suspendedExecution, pendingRequest, isLoadingConversation, recoveryStatus, creatingNovel])
+
+  /** 撤回消息：成功按 D6 回填主输入框、移除输入历史并提示；失败保持现场 */
+  const handleWithdraw = async (mid: string, displayContent: string) => {
+    if (withdrawInFlightRef.current) return
+    const before = useChatStore.getState()
+    if (!before.conversationId) return
+    const historyKey = before.conversationId ?? before.draftId
+    const beforeOwner = JSON.stringify([before.accountId, before.conversationId, before.draftId])
+    const index = messages.findIndex((m) => m.id === mid)
+    const removedViews = index >= 0 ? messages.slice(index) : []
+    withdrawInFlightRef.current = true
+    setWithdrawInFlight(true)
+    try {
+      const result = await withdrawMessage(mid, "withdraw")
+      for (const m of removedViews) if (m.role === "user") inputHistory.remove(historyKey, m.content)
+      const hasWriteEffects = removedViews.some((m) => m.hasWriteEffects === true)
+      toast.success(hasWriteEffects ? "已撤回 " + result.removed + " 条消息；已写入的正文修改保留" : "已撤回 " + result.removed + " 条消息")
+      fillComposer(displayContent)
+    } catch (error) {
+      const cur = useChatStore.getState()
+      const curOwner = JSON.stringify([cur.accountId, cur.conversationId, cur.draftId])
+      if (curOwner === beforeOwner) toast.error(error instanceof Error ? error.message : "撤回失败，请稍后重试")
+    } finally {
+      withdrawInFlightRef.current = false
+      setWithdrawInFlight(false)
+      void processDeferredNavigation()
+    }
+  }
+
+  /** 编辑态发送：先撤回原消息（mode=edit），再按原归属发送编辑文本；未受理由 sendText 统一回填 */
+  const handleEditSend = async (text: string) => {
+    const id = editingId
+    if (!id || withdrawInFlightRef.current) return
+    const before = useChatStore.getState()
+    if (!before.conversationId) return
+    const historyKey = before.conversationId ?? before.draftId
+    const editOwner = JSON.stringify([before.accountId, before.conversationId, before.draftId])
+    const index = messages.findIndex((m) => m.id === id)
+    const removedViews = index >= 0 ? messages.slice(index) : []
+    withdrawInFlightRef.current = true
+    setWithdrawInFlight(true)
+    try {
+      await withdrawMessage(id, "edit")
+      for (const m of removedViews) if (m.role === "user") inputHistory.remove(historyKey, m.content)
+      setEditingId(null)
+      setEditingText("")
+      await processDeferredNavigation()
+      const accepted = await sendText(text, undefined, editOwner)
+      if (accepted) inputHistory.remember(historyKey, text)
+      if (!accepted) {
+        const cur = useChatStore.getState()
+        const curOwner = JSON.stringify([cur.accountId, cur.conversationId, cur.draftId])
+        if (curOwner === editOwner) toast.info("原消息已撤回，编辑内容已放回输入框")
+      }
+    } catch (error) {
+      const cur = useChatStore.getState()
+      const curOwner = JSON.stringify([cur.accountId, cur.conversationId, cur.draftId])
+      if (curOwner !== editOwner) {
+        setEditingId(null)
+        setEditingText("")
+      } else {
+        toast.error(error instanceof Error ? error.message : "撤回失败，请稍后重试")
+      }
+      await processDeferredNavigation()
+    } finally {
+      withdrawInFlightRef.current = false
+      setWithdrawInFlight(false)
+      void processDeferredNavigation()
+    }
+  }
 
   /** 编辑器 DOM → 纯文本草稿同步到 store（chip 还原为 @[类型/名称] 序列） */
   const syncFromEditor = () => {
@@ -1917,7 +1969,34 @@ export function ChatPanel({
               {conversationId && !!planQuery.data?.recent.length && <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">历史计划（{planQuery.data.recent.length}）</summary>{planQuery.data.recent.map(plan => <SopPlanCard key={plan.id} conversationId={conversationId} planId={plan.id} streaming={false} />)}</details>}
               {messages.map((m, mi) =>
                 m.role === "user" ? (
-                  <UserMessage key={m.id} mid={m.id} content={m.content} entityIndex={entityIndex} stagedBatches={m.stagedBatches} />
+                  <UserMessage
+                    key={m.id}
+                    mid={m.id}
+                    content={m.content}
+                    entityIndex={entityIndex}
+                    stagedBatches={m.stagedBatches}
+                    createdAt={m.createdAt}
+                    novelId={entityNovelId}
+                    accepted={!!m.turnId}
+                    isLastUser={m.id === lastUserId}
+                    busyReason={actionBusyReason}
+                    actionPending={withdrawInFlight}
+                    editing={editingVisible && editingId === m.id}
+                    editingText={editingText}
+                    onEditingText={setEditingText}
+                    onStartEdit={(display) => {
+                      if (withdrawInFlightRef.current) return
+                      setEditingId(m.id)
+                      setEditingText(display)
+                    }}
+                    onCancelEdit={() => {
+                      setEditingId(null)
+                      setEditingText("")
+                    }}
+                    onSendEdit={(text) => void handleEditSend(text)}
+                    editCanSend={canSend && modelAvailable && editingText.trim().length > 0 && editingText.trim().length <= CHAT_MESSAGE_MAX}
+                    onWithdraw={(display) => void handleWithdraw(m.id, display)}
+                  />
                 ) : (
                   <AttemptHistory key={m.id} historical={!!m.turnId && messages.some((later, li) => li > mi && later.turnId === m.turnId && later.role === "assistant")} >
                   <AssistantMessage
@@ -2079,6 +2158,7 @@ export function ChatPanel({
           <CandidateActionPanel novelId={entityNovelId} conversationId={conversationId} onLayout={compensateCardDockGrowth} />
         ) : (
         <div
+          data-testid="composer-shell"
           className={cn(
             "relative mx-auto w-full rounded-composer border border-(--chat-line-strong) bg-chat-surface",
             showWelcome

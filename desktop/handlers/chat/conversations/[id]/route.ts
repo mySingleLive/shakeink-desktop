@@ -35,7 +35,7 @@ export async function GET(_request: Request, ctx: RouteContext) {
   const turnState = latest ? await getChatTurn(result.conversation.userId, latest.id) : null
   const messages = await prisma.message.findMany({
     where: { conversationId: id },
-    orderBy: { createdAt: "asc" },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   })
   const turns = await prisma.chatTurn.findMany({ where: { conversationId: id }, select: { id: true, interaction: true, action: true } })
   const attempts = await prisma.chatAttempt.findMany({ where: { turn: { conversationId: id } } })

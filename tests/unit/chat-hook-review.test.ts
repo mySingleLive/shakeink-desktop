@@ -14,40 +14,142 @@ function gatedJson(body: ReturnType<typeof deferred<unknown>>, entered: ReturnTy
   response.json = () => { entered.resolve(); return body.promise }
   return response
 }
-function controlledHook() {
+interface Slot {
+  read: () => any
+  write: (next: any) => void
+}
+
+interface ControlledHookOptions {
+  state?: Record<string, any>
+  messages?: any[]
+  following?: string | null
+  execution?: any
+  storyActivity?: any
+  cardSelection?: any
+}
+
+function controlledHook(options: ControlledHookOptions = {}) {
+  const storeSetCalls: Array<Record<string, any>> = []
+  const clearQueuedCalls: unknown[] = []
+  const toastCalls: Array<{ method: string; text: string }> = []
+  const invalidateQueriesCalls: unknown[] = []
+  const sopPlanCalls: unknown[][] = []
+  const cardClearCalls: unknown[] = []
+  const storyActivitySetCalls: unknown[] = []
   const state: Record<string, any> = {
     accountId: "local-author", conversationId: "conversation-a", draftId: "draft-a", draftNovelId: "novel-a",
     recoveryStatus: "ready", modelChoice: { modelId: "model-a", effort: null }, modelChoiceExplicit: true,
     mode: "standard", modeExplicit: true, pendingRequest: null, draftAction: null, pendingQuestion: null,
-    pendingPlan: null, isGenerating: false, queuedMessages: [], setIsGenerating(value: boolean) { state.isGenerating = value },
+    pendingPlan: null, isGenerating: false, queuedMessages: [], queuePaused: false, creatingNovel: false,
+    suspendedExecution: false, recoveryNotice: null, draft: "",
+    setIsGenerating(value: boolean) { state.isGenerating = value },
+    setDraft(value: string) { state.draft = value },
+    clearQueuedMessages() { clearQueuedCalls.push(true); state.queuedMessages = [] },
+    requestChatFocus() { state.chatFocusNonce = (state.chatFocusNonce ?? 0) + 1 },
+    clearRequestedConversation() { state.requestedConversationId = null },
+    setMode(value: string) { state.mode = value },
+    setModelChoice(value: unknown) { state.modelChoice = value },
   }
-  const store = { getState: () => ({ ...state }), setState: (value: Record<string, unknown> | ((s: typeof state) => Record<string, unknown>)) => Object.assign(state, typeof value === "function" ? value(state) : value) }
-  const queryClient = { invalidateQueries() {}, clear() {} }
-  const output = { exports: {} as { useAgentChat(id: string): { send(text: string, novel: string | null): Promise<boolean>; retryTurn(id: string): Promise<void>; resetConversation(novel: string | null): void } } }
+  Object.assign(state, options.state ?? {})
+  const store = {
+    getState: () => ({ ...state }),
+    setState: (value: Record<string, unknown> | ((s: Record<string, any>) => Record<string, unknown>)) => {
+      const patch = typeof value === "function" ? value(state) : value
+      storeSetCalls.push({ ...patch })
+      Object.assign(state, patch)
+    },
+  }
+  const queryClient = { invalidateQueries(args?: unknown) { invalidateQueriesCalls.push(args) }, clear() {} }
+  const storyActivityState: Record<string, any> = { activity: options.storyActivity ?? null }
+  const storyActivityStore = {
+    getState: () => storyActivityState,
+    setState(value: Record<string, unknown> | ((s: Record<string, any>) => Record<string, unknown>)) {
+      const patch = typeof value === "function" ? value(storyActivityState) : value
+      storyActivitySetCalls.push({ ...patch })
+      Object.assign(storyActivityState, patch)
+    },
+  }
+  const cardSelectionState: Record<string, any> = { selection: options.cardSelection ?? null }
+  const cardSelectionStore = {
+    getState: () => ({ ...cardSelectionState, clearCard: () => { cardClearCalls.push(true); cardSelectionState.selection = null } }),
+  }
+  const toast = {
+    error(text: string) { toastCalls.push({ method: "error", text }) },
+    success(text: string) { toastCalls.push({ method: "success", text }) },
+    info(text: string) { toastCalls.push({ method: "info", text }) },
+    warning(text: string) { toastCalls.push({ method: "warning", text }) },
+  }
+  const slots: Slot[] = []
+  const presets: Record<number, unknown> = {}
+  if (options.execution !== undefined) presets[1] = options.execution
+  if (options.messages !== undefined) presets[2] = options.messages
+  if (options.following !== undefined) presets[5] = options.following
+  const reactMock = {
+    useState: (initial: unknown) => {
+      const index = slots.length
+      const hasPreset = Object.prototype.hasOwnProperty.call(presets, index)
+      let current: any = hasPreset ? presets[index] : (typeof initial === "function" ? (initial as () => unknown)() : initial)
+      const slot: Slot = {
+        read: () => current,
+        write: (next: any) => { current = typeof next === "function" ? next(current) : next },
+      }
+      slots.push(slot)
+      return [current, slot.write]
+    },
+    useCallback: (fn: unknown) => fn,
+    useEffect() {},
+    useRef: (initial: unknown) => ({ current: initial }),
+  }
+  const output = { exports: {} as { useAgentChat(id: string): {
+    send(text: string, novel: string | null, recovery?: unknown, approval?: unknown, storySelection?: unknown): Promise<boolean>
+    retryTurn(id: string): Promise<void>
+    resetConversation(novel: string | null, draft?: string, action?: unknown, pending?: unknown): void
+    loadConversation(id: string, options?: unknown): Promise<boolean>
+    withdrawMessage(messageId: string, mode?: "withdraw" | "edit"): Promise<{ removed: number }>
+  } } }
   const code = transformSync(readFileSync(new URL("../../src/components/chat/use-agent-chat.ts", import.meta.url), "utf8"), { loader: "ts", format: "cjs" }).code
   class SilentPublisher { constructor(..._args: unknown[]) {} push() {} flush() {} dispose() {} }
+  class MockSessionRepository {
+    constructor(..._args: unknown[]) {}
+    get() { return undefined }
+    save() {}
+    remove() {}
+  }
+  async function* emptySSE() {}
   new Function("module", "exports", "require", code)(output, output.exports, (name: string) => {
-    if (name === "react") return { useState: (initial: unknown) => { let value: any = typeof initial === "function" ? (initial as () => unknown)() : initial; return [value, (next: any) => { value = typeof next === "function" ? next(value) : next }] }, useCallback: (fn: unknown) => fn, useEffect() {}, useRef: (initial: unknown) => ({ current: initial }) }
+    if (name === "react") return reactMock
     if (name === "@tanstack/react-query") return { useQueryClient: () => queryClient }
     if (name === "@/stores/chat") return { useChatStore: store }
     if (name === "@/stores/desktop") return { useDesktopStore: { getState: () => ({ bootstrap: { settings: defaultState.settings } }) } }
     if (name === "@desktop/core/settings") return { defaultState }
     if (name === "@desktop/shared/task-defaults") return { taskDefaultsSchema }
     if (name === "@/lib/desktop/chat-defaults") return { chatTaskOverrides, newChatChoices, restoreChatChoices }
-    if (name === "@/lib/chat-session") return { ChatSessionRepository: class {}, browserSessionStorage: () => null }
+    if (name === "@/lib/chat-session") return { ChatSessionRepository: MockSessionRepository, emptyChatSession: {}, browserSessionStorage: () => null }
     if (name === "@/lib/chat-stream") return { ChatExecutionController, startChatStream: (id: string) => ({ message: { id, role: "assistant", toolCalls: [] }, status: "running", writeStarted: false }), finalizeAttempt: (s: any, status: string) => ({ ...s, status }), reduceChatStream: (s: unknown) => s }
     if (name === "@/lib/chat-parts") return { FramePublisher: SilentPublisher, parseChatParts: () => [] }
     if (name === "@/lib/chat-protocol") return { connectionFeedback: () => "ok", STALE_INTERACTION_CODES }
     if (name === "@/lib/ai/error-classification") return { ERROR_TEXT: {}, classifyWireError: () => ({ message: "fixture" }) }
-    if (name === "@/stores/staged-changes") return { useStagedChangesStore: { getState: () => ({ takeForSend: () => [], markSent() {} }) } }
-    if (name === "@/stores/story-activity") return { useStoryActivityStore: { getState: () => ({ activity: null }), setState() {} } }
+    if (name === "@/lib/sse") return { readSSE: emptySSE }
+    if (name === "@/stores/staged-changes") return { useStagedChangesStore: { getState: () => ({ takeForSend: () => [], markSent() {} }), setState() {} } }
+    if (name === "@/stores/story-activity") return { useStoryActivityStore: storyActivityStore }
+    if (name === "@/stores/tabs") return { useTabsStore: { getState: () => ({ activeTabId: null, openTab() {} }) }, buildTabId: (...parts: unknown[]) => parts.join(":") }
+    if (name === "@/lib/story-task") return { storyTaskNavigationSchema: { safeParse: () => ({ success: false }) } }
+    if (name === "@/components/chat/use-card-selection") return { useCardSelection: cardSelectionStore }
+    if (name === "./SopPlanCard") return { invalidateSopPlan: (client: unknown, conversationId: unknown) => { sopPlanCalls.push([client, conversationId]) } }
     if (name === "./types") return { WRITE_TOOLS: new Set(), TOOL_LABELS: {} }
     if (name === "./scene-receipts") return { applySceneCommitReceipt() {} }
-    if (name === "sonner") return { toast: { error() {} } }
+    if (name === "sonner") return { toast }
     return {}
   })
   const hook = output.exports.useAgentChat("local-author")
-  return { state, hook }
+  return {
+    state, hook, slots, slot: (index: number) => slots[index],
+    read: (index: number) => slots[index].read(),
+    write: (index: number, next: any) => slots[index].write(next),
+    execution: slots[1]?.read(),
+    queryClient, storeSetCalls, clearQueuedCalls, toastCalls, invalidateQueriesCalls, sopPlanCalls, cardClearCalls,
+    storyActivitySetCalls, storyActivityState, cardSelectionState,
+  }
 }
 async function withFetch(run: () => Promise<void>) { const prior = globalThis.fetch; try { await run() } finally { globalThis.fetch = prior } }
 function turn(conversationId = "conversation-a") { return { turn: { id: "turn-a", conversationId, latestAttemptId: "attempt-a", status: "failed", interaction: null }, attempts: [], messages: [], recovery: { latest: true, canRetry: true, canResume: false, hasEffects: false, unknownExternal: false } } }
@@ -143,4 +245,486 @@ test("VERSION_CONFLICT 仍恢复待答问答面板，保留「查看最新选项
   await f.hook.send("【回答问题】合成待答问题\n我的回答：合成选择", "novel-a")
   assert.deepEqual(f.state.pendingQuestion, pending)
   assert.equal(f.state.isGenerating, false)
+}))
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
+}
+function messageView(id: string, role: "user" | "assistant", content = id) { return { id, role, content, toolCalls: [] } }
+function messageRecord(id: string, role: "USER" | "ASSISTANT", content = id, createdAt = "2026-01-02T03:04:05.000Z") { return { id, role, content, createdAt } }
+function assertResetAfterFallbackReload(f: ReturnType<typeof controlledHook>, label: string) {
+  const resetCall = f.storeSetCalls.find(call =>
+    call.isGenerating === false && call.pendingQuestion === null && call.pendingPlan === null
+    && call.suspendedExecution === false && call.recoveryNotice === null && call.pendingRequest === null
+    && call.draftAction === null && call.queuePaused === false)
+  assert.ok(resetCall, label + "必须先执行统一状态复位")
+  assert.equal(f.clearQueuedCalls.length, 1, label + "必须清理队列")
+  assert.deepEqual(f.state.queuedMessages, [])
+  assert.ok(f.storyActivitySetCalls.some(call => (call as any).activity === null), label + "必须清空 storyActivity")
+  assert.equal(f.storyActivityState.activity, null)
+  assert.equal(f.cardClearCalls.length, 1, label + "必须清空选卡")
+  assert.equal(f.cardSelectionState.selection, null)
+  assert.equal(f.sopPlanCalls.length, 1, label + "必须失效 SOP 计划")
+  assert.equal(f.sopPlanCalls[0][0], f.queryClient)
+  assert.equal(f.sopPlanCalls[0][1], "conversation-a")
+  assert.ok(f.invalidateQueriesCalls.some(call => JSON.stringify(call) === JSON.stringify({ queryKey: ["chat-conversations"] })), label + "必须刷新会话列表缓存")
+  assert.equal(f.state.pendingQuestion, null)
+  assert.equal(f.state.pendingPlan, null)
+  assert.equal(f.state.suspendedExecution, false)
+  assert.equal(f.state.recoveryNotice, null)
+  assert.equal(f.state.pendingRequest, null)
+  assert.equal(f.state.draftAction, null)
+}
+
+function turnStateFixture(overrides: Record<string, any> = {}) {
+  const base = {
+    turn: { id: "turn-a", conversationId: "conversation-a", latestAttemptId: "attempt-a", status: "succeeded", interaction: null },
+    attempts: [] as any[],
+    messages: [] as any[],
+    recovery: { latest: true, canRetry: false, canResume: false, hasEffects: false, unknownExternal: false },
+  }
+  return { ...base, ...overrides, turn: { ...base.turn, ...(overrides.turn ?? {}) }, recovery: { ...base.recovery, ...(overrides.recovery ?? {}) } }
+}
+
+test("WD-K01 withdrawMessage 前置校验矩阵：任一条件不满足即抛错且不发请求", async () => withFetch(async () => {
+  const cases: Array<{ name: string; options: ControlledHookOptions }> = [
+    { name: "recoveryStatus", options: { state: { recoveryStatus: "restoring" } } },
+    { name: "isGenerating", options: { state: { isGenerating: true } } },
+    { name: "following", options: { following: "turn-follow" } },
+    { name: "creatingNovel", options: { state: { creatingNovel: true } } },
+    { name: "conversationId null", options: { state: { conversationId: null } } },
+    { name: "execution.busy", options: { execution: { busy: true, revision: 0, cancel() {} } } },
+  ]
+  for (const item of cases) {
+    let fetchCount = 0
+    globalThis.fetch = async () => { fetchCount++; return jsonResponse({ removed: 1, turnState: null }) }
+    const f = controlledHook(item.options)
+    await assert.rejects(f.hook.withdrawMessage("u2", "withdraw"), Error, item.name)
+    assert.equal(fetchCount, 0, item.name + " 不应发出请求")
+  }
+}))
+
+test("WD-K02 归属基准在 cancel() 之后取，响应返回后应用 turnState 且不重载会话", async () => withFetch(async () => {
+  const responseGate = deferred<Response>()
+  const entered = deferred<void>()
+  const f = controlledHook({ messages: [messageView("u1", "user"), messageView("a1", "assistant"), messageView("u2", "user"), messageView("a2", "assistant")] })
+  const execution = f.slot(1).read() as ChatExecutionController
+  const revisionBefore = execution.revision
+  const originalCancel = execution.cancel.bind(execution)
+  const cancelRevisions: number[] = []
+  let cancelCalls = 0
+  execution.cancel = () => { cancelCalls++; originalCancel(); cancelRevisions.push(execution.revision) }
+  let snapshot: { owner: string; rev: number } | null = null
+  const urls: string[] = []
+  globalThis.fetch = async (url) => {
+    const target = String(url)
+    urls.push(target)
+    if (target === "/api/chat/conversations/conversation-a/withdraw") {
+      snapshot = { owner: JSON.stringify([f.state.accountId, f.state.conversationId, f.state.draftId]), rev: execution.revision }
+      entered.resolve()
+      return responseGate.promise
+    }
+    return jsonResponse({ conversation: { id: "conversation-a", novelId: "novel-a" }, messages: [], turnState: null })
+  }
+  const running = f.hook.withdrawMessage("u2", "withdraw")
+  await entered.promise
+  assert.equal(cancelCalls, 1)
+  assert.equal(cancelRevisions.length, 1)
+  assert.ok(snapshot)
+  const captured = snapshot as { owner: string; rev: number }
+  assert.equal(captured.rev, cancelRevisions[0], "请求发出时基准 revision 必须等于 cancel 之后的 revision")
+  assert.ok(captured.rev > revisionBefore, "基准 revision 必须在 cancel 之后取")
+  responseGate.resolve(jsonResponse({ removed: 2, turnState: turnStateFixture({ turn: { id: "turn-running", status: "running" } }) }))
+  assert.deepEqual(await running, { removed: 2 })
+  assert.equal(f.slot(5).read(), "turn-running", "applyTurnState 应被应用（running 回合更新 following）")
+  assert.equal(urls.filter(u => u === "/api/chat/conversations/conversation-a").length, 0, "owner/rev 未变时不得重载会话")
+}))
+
+test("WD-K03 请求地址、方法与请求体：mode 区分 withdraw 与 edit", async () => withFetch(async () => {
+  for (const mode of ["withdraw", "edit"] as const) {
+    const calls: Array<{ url: string; method?: string; headers?: unknown; body?: unknown }> = []
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url: String(url), method: init?.method, headers: init?.headers, body: init?.body ? JSON.parse(String(init.body)) : undefined })
+      return jsonResponse({ removed: 2, turnState: turnStateFixture() })
+    }
+    const f = controlledHook({ messages: [messageView("u1", "user"), messageView("a1", "assistant"), messageView("u2", "user"), messageView("a2", "assistant")] })
+    const result = await f.hook.withdrawMessage("u2", mode)
+    assert.deepEqual(result, { removed: 2 })
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].url, "/api/chat/conversations/conversation-a/withdraw")
+    assert.equal(calls[0].method, "POST")
+    assert.equal((calls[0].headers as Record<string, string>)["Content-Type"], "application/json")
+    assert.deepEqual(calls[0].body, { messageId: "u2", mode })
+  }
+}))
+
+test("WD-K04 撤回成功后 messages 截断到目标消息之前，不触发会话重载", async () => withFetch(async () => {
+  const urls: string[] = []
+  globalThis.fetch = async (url) => {
+    const target = String(url)
+    urls.push(target)
+    if (target === "/api/chat/conversations/conversation-a/withdraw") return jsonResponse({ removed: 2, turnState: turnStateFixture() })
+    return jsonResponse({ conversation: { id: "conversation-a", novelId: "novel-a" }, messages: [], turnState: null })
+  }
+  const f = controlledHook({ messages: [messageView("u1", "user"), messageView("a1", "assistant"), messageView("u2", "user"), messageView("a2", "assistant")] })
+  await f.hook.withdrawMessage("u2", "withdraw")
+  assert.deepEqual(f.slot(2).read().map((m: any) => m.id), ["u1", "a1"])
+  assert.equal(urls.length, 1)
+}))
+
+test("WD-K05 撤回成功后重置 hook 可观测状态与相关缓存", async () => withFetch(async () => {
+  const responseGate = deferred<Response>()
+  const entered = deferred<void>()
+  const sentinelQuestion = pendingQuestionFixture()
+  const sentinelPlan = { turnId: "turn-x", id: "plan-x", revision: 1, kind: "planApproval", state: "pending", payload: { title: "合成计划", summary: "合成摘要", steps: [] } }
+  const f = controlledHook({
+    messages: [messageView("u1", "user"), messageView("a1", "assistant"), messageView("u2", "user"), messageView("a2", "assistant")],
+    state: {
+      pendingQuestion: sentinelQuestion, pendingPlan: sentinelPlan, suspendedExecution: true, recoveryNotice: "合成提示",
+      pendingRequest: { clientRequestId: "req-1", body: "{}" }, draftAction: { kind: "outlineRebuild" },
+      queuedMessages: [{ id: "q1" }], queuePaused: true, isGenerating: false,
+    },
+    storyActivity: { conversationId: "conversation-a", toolCallId: "tool-1", title: "合成活动", text: "", state: "working" },
+    cardSelection: { conversationId: "conversation-a", novelId: "novel-a", chapterId: "ch-1", chapterTitle: "合成章节", candidateId: "cand-1", label: "合成候选" },
+  })
+  const execution = f.slot(1).read() as ChatExecutionController
+  const originalCancel = execution.cancel.bind(execution)
+  let cancelCalls = 0
+  execution.cancel = () => { cancelCalls++; originalCancel() }
+  globalThis.fetch = async (url) => {
+    if (String(url) === "/api/chat/conversations/conversation-a/withdraw") { entered.resolve(); return responseGate.promise }
+    return jsonResponse({ conversation: { id: "conversation-a", novelId: "novel-a" }, messages: [], turnState: null })
+  }
+  const running = f.hook.withdrawMessage("u2", "withdraw")
+  await entered.promise
+  f.slot(5).write("turn-follow")
+  f.state.isGenerating = true
+  responseGate.resolve(jsonResponse({ removed: 2, turnState: turnStateFixture({ turn: { status: "succeeded" } }) }))
+  await running
+  assert.equal(f.slot(5).read(), null)
+  assert.equal(cancelCalls, 1)
+  assert.equal(f.state.isGenerating, false)
+  const resetCall = f.storeSetCalls.find(call => "pendingRequest" in call && call.pendingRequest === null && "draftAction" in call && call.draftAction === null)
+  assert.ok(resetCall, "必须显式重置 store 状态")
+  assert.equal(resetCall.pendingQuestion, null)
+  assert.equal(resetCall.pendingPlan, null)
+  assert.equal(resetCall.suspendedExecution, false)
+  assert.equal(resetCall.recoveryNotice, null)
+  assert.equal(resetCall.queuePaused, false)
+  assert.equal(resetCall.isGenerating, false)
+  assert.equal(f.state.pendingQuestion, null)
+  assert.equal(f.state.pendingPlan, null)
+  assert.equal(f.state.suspendedExecution, false)
+  assert.equal(f.state.recoveryNotice, null)
+  assert.equal(f.state.pendingRequest, null)
+  assert.equal(f.state.draftAction, null)
+  assert.equal(f.clearQueuedCalls.length, 1)
+  assert.deepEqual(f.state.queuedMessages, [])
+  assert.equal(f.state.queuePaused, false)
+  assert.ok(f.storyActivitySetCalls.some(call => call && (call as any).activity === null))
+  assert.equal(f.storyActivityState.activity, null)
+  assert.equal(f.cardClearCalls.length, 1)
+  assert.equal(f.cardSelectionState.selection, null)
+  assert.equal(f.sopPlanCalls.length, 1)
+  assert.equal(f.sopPlanCalls[0][0], f.queryClient)
+  assert.equal(f.sopPlanCalls[0][1], "conversation-a")
+  assert.ok(f.invalidateQueriesCalls.some(call => JSON.stringify(call) === JSON.stringify({ queryKey: ["chat-conversations"] })))
+}))
+
+test("WD-K06 响应 turnState 非空且归属未变时 applyTurnState 重建 pendingQuestion / pendingPlan / messages / following", async () => withFetch(async () => {
+  const messages = [messageView("u1", "user"), messageView("a1", "assistant"), messageView("u2", "user"), messageView("a2", "assistant")]
+  const fetchFor = (turnState: any) => async (url: unknown) => {
+    if (String(url) === "/api/chat/conversations/conversation-a/withdraw") return jsonResponse({ removed: 2, turnState })
+    return jsonResponse({ conversation: { id: "conversation-a", novelId: "novel-a" }, messages: [], turnState: null })
+  }
+  const questionInteraction = { kind: "question", id: "ia-q", revision: 1, state: "pending", payload: { questions: [{ question: "合成待答问题", options: ["合成选择"] }], markerStyle: "letters" } }
+  let f = controlledHook({ messages })
+  globalThis.fetch = fetchFor(turnStateFixture({
+    turn: { id: "turn-q", status: "waiting_user", interaction: questionInteraction },
+    messages: [{ id: "srv-a", role: "ASSISTANT", content: "合成回答", createdAt: "2026-01-02T03:04:05.000Z", turnId: "turn-q" }],
+  }))
+  await f.hook.withdrawMessage("u2", "withdraw")
+  assert.deepEqual(f.state.pendingQuestion, {
+    questions: [{ question: "合成待答问题", options: ["合成选择"] }], markerStyle: "letters",
+    interaction: { turnId: "turn-q", id: "ia-q", revision: 1, action: "answer" },
+  })
+  assert.equal(f.state.pendingPlan, null)
+  assert.deepEqual(f.slot(2).read().map((m: any) => m.id), ["u1", "a1", "srv-a"])
+  assert.equal(f.slot(5).read(), null)
+
+  const planPayload = { title: "合成计划提案", summary: "合成摘要", steps: [] }
+  const planInteraction = { kind: "planApproval", id: "ia-p", revision: 1, state: "pending", payload: planPayload }
+  f = controlledHook({ messages })
+  globalThis.fetch = fetchFor(turnStateFixture({ turn: { id: "turn-p", status: "waiting_user", interaction: planInteraction } }))
+  await f.hook.withdrawMessage("u2", "withdraw")
+  assert.deepEqual(f.state.pendingPlan, { ...planInteraction, turnId: "turn-p", payload: planPayload })
+  assert.equal(f.state.pendingQuestion, null)
+
+  f = controlledHook({ messages })
+  globalThis.fetch = fetchFor(turnStateFixture({ turn: { id: "turn-run", status: "running" } }))
+  await f.hook.withdrawMessage("u2", "withdraw")
+  assert.equal(f.slot(5).read(), "turn-run")
+  assert.equal(f.state.suspendedExecution, true)
+}))
+
+test("WD-K07 turnState 为 null 且 removed > 0 时重载会话并恢复草稿快照", async () => withFetch(async () => {
+  const calls: Array<{ url: string; method: string }> = []
+  const detail = {
+    conversation: { id: "conversation-a", novelId: "novel-a" },
+    messages: [messageRecord("srv-u1", "USER", "合成用户一"), messageRecord("srv-a1", "ASSISTANT", "合成回答一")],
+    turnState: null,
+  }
+  globalThis.fetch = async (url, init) => {
+    const target = String(url)
+    calls.push({ url: target, method: init?.method ?? "GET" })
+    if (target === "/api/chat/conversations/conversation-a/withdraw") return jsonResponse({ removed: 2, turnState: null })
+    if (target === "/api/chat/conversations/conversation-a") return jsonResponse(detail)
+    throw new Error("unexpected request " + target)
+  }
+  const f = controlledHook({
+    messages: [messageView("u1", "user"), messageView("a1", "assistant"), messageView("u2", "user"), messageView("a2", "assistant")],
+    state: { draft: "已有草稿", draftId: "draft-snapshot" },
+  })
+  const result = await f.hook.withdrawMessage("u2", "withdraw")
+  assert.deepEqual(result, { removed: 2 })
+  assert.equal(calls.filter(c => c.url === "/api/chat/conversations/conversation-a" && c.method === "GET").length, 1)
+  assert.deepEqual(f.slot(2).read().map((m: any) => m.id), ["srv-u1", "srv-a1"])
+  assert.equal(f.slot(2).read()[0].role, "user")
+  assert.equal(f.slot(2).read()[1].role, "assistant")
+  assert.equal(f.state.draft, "已有草稿")
+  assert.equal(f.state.draftId, "draft-snapshot")
+}))
+
+test("WD-K08 请求在途会话被切换（owner 变化）时不改界面、不重载，只提示会话已切换", async () => withFetch(async () => {
+  const responseGate = deferred<Response>()
+  const entered = deferred<void>()
+  const calls: string[] = []
+  globalThis.fetch = async (url) => {
+    const target = String(url)
+    calls.push(target)
+    if (target === "/api/chat/conversations/conversation-a/withdraw") { entered.resolve(); return responseGate.promise }
+    return jsonResponse({ conversation: { id: "conversation-a", novelId: "novel-a" }, messages: [], turnState: null })
+  }
+  const f = controlledHook({
+    messages: [messageView("u1", "user"), messageView("a1", "assistant"), messageView("u2", "user"), messageView("a2", "assistant")],
+    state: { draft: "原草稿", draftId: "draft-a" },
+  })
+  const running = f.hook.withdrawMessage("u2", "withdraw")
+  await entered.promise
+  f.state.conversationId = "conversation-b"; f.state.draftId = "draft-b"; f.state.draft = "新会话草稿"
+  responseGate.resolve(jsonResponse({ removed: 2, turnState: turnStateFixture({ turn: { conversationId: "conversation-b" } }) }))
+  await assert.rejects(running, /会话已切换，请重新核对/)
+  assert.deepEqual(f.slot(2).read().map((m: any) => m.id), ["u1", "a1", "u2", "a2"])
+  assert.equal(calls.filter(c => c === "/api/chat/conversations/conversation-a").length, 0)
+  assert.equal(calls.length, 1)
+  assert.equal(f.toastCalls.length, 1)
+  assert.ok(f.toastCalls[0].text.includes("会话已切换，请重新核对"))
+  assert.equal(f.state.conversationId, "conversation-b")
+  assert.equal(f.state.draftId, "draft-b")
+  assert.equal(f.state.draft, "新会话草稿")
+  assert.equal(f.storeSetCalls.length, 0)
+}))
+
+test("WD-K09 owner 未变但执行基准 revision 变化时重载会话并保留草稿快照", async () => withFetch(async () => {
+  const responseGate = deferred<Response>()
+  const entered = deferred<void>()
+  const calls: Array<{ url: string; method: string }> = []
+  const detail = {
+    conversation: { id: "conversation-a", novelId: "novel-a" },
+    messages: [messageRecord("srv-u1", "USER", "合成用户一"), messageRecord("srv-a1", "ASSISTANT", "合成回答一")],
+    turnState: null,
+  }
+  globalThis.fetch = async (url, init) => {
+    const target = String(url)
+    calls.push({ url: target, method: init?.method ?? "GET" })
+    if (target === "/api/chat/conversations/conversation-a/withdraw") { entered.resolve(); return responseGate.promise }
+    if (target === "/api/chat/conversations/conversation-a") return jsonResponse(detail)
+    throw new Error("unexpected request " + target)
+  }
+  const sentinelQuestion = pendingQuestionFixture()
+  const sentinelPlan = { turnId: "turn-x", id: "plan-x", revision: 1, kind: "planApproval", state: "pending", payload: { title: "合成计划", summary: "合成摘要", steps: [] } }
+  const f = controlledHook({
+    messages: [messageView("u1", "user"), messageView("a1", "assistant"), messageView("u2", "user"), messageView("a2", "assistant")],
+    state: {
+      draft: "撤回前草稿", draftId: "draft-before",
+      pendingQuestion: sentinelQuestion, pendingPlan: sentinelPlan, suspendedExecution: true, recoveryNotice: "合成提示",
+      pendingRequest: { clientRequestId: "req-reset-1", body: "{}" }, draftAction: { kind: "outlineRebuild" },
+      queuedMessages: [{ id: "q-reset-1" }], queuePaused: true, isGenerating: false,
+    },
+    storyActivity: { conversationId: "conversation-a", toolCallId: "tool-reset-1", title: "合成活动", text: "", state: "working" },
+    cardSelection: { conversationId: "conversation-a", novelId: "novel-a", chapterId: "ch-reset-1", chapterTitle: "合成章节", candidateId: "cand-reset-1", label: "合成候选" },
+  })
+  const execution = f.slot(1).read() as ChatExecutionController
+  const running = f.hook.withdrawMessage("u2", "withdraw")
+  await entered.promise
+  execution.cancel()
+  responseGate.resolve(jsonResponse({ removed: 2, turnState: turnStateFixture() }))
+  await running
+  assert.equal(calls.filter(c => c.url === "/api/chat/conversations/conversation-a" && c.method === "GET").length, 1)
+  assert.deepEqual(f.slot(2).read().map((m: any) => m.id), ["srv-u1", "srv-a1"])
+  assert.equal(f.state.draft, "撤回前草稿")
+  assert.equal(f.state.draftId, "draft-before")
+  assertResetAfterFallbackReload(f, "revision 变化分支")
+}))
+
+test("WD-K10 本地找不到目标消息时重载会话并保留草稿与草稿 id", async () => withFetch(async () => {
+  const calls: Array<{ url: string; method: string }> = []
+  const detail = {
+    conversation: { id: "conversation-a", novelId: "novel-a" },
+    messages: [messageRecord("srv-u1", "USER", "合成用户一"), messageRecord("srv-a1", "ASSISTANT", "合成回答一")],
+    turnState: null,
+  }
+  globalThis.fetch = async (url, init) => {
+    const target = String(url)
+    calls.push({ url: target, method: init?.method ?? "GET" })
+    if (target === "/api/chat/conversations/conversation-a/withdraw") return jsonResponse({ removed: 1, turnState: turnStateFixture() })
+    if (target === "/api/chat/conversations/conversation-a") return jsonResponse(detail)
+    throw new Error("unexpected request " + target)
+  }
+  const sentinelQuestion = pendingQuestionFixture()
+  const sentinelPlan = { turnId: "turn-x", id: "plan-x", revision: 1, kind: "planApproval", state: "pending", payload: { title: "合成计划", summary: "合成摘要", steps: [] } }
+  const f = controlledHook({
+    messages: [messageView("u1", "user"), messageView("a1", "assistant")],
+    state: {
+      draft: "保留中的草稿", draftId: "draft-keep",
+      pendingQuestion: sentinelQuestion, pendingPlan: sentinelPlan, suspendedExecution: true, recoveryNotice: "合成提示",
+      pendingRequest: { clientRequestId: "req-reset-2", body: "{}" }, draftAction: { kind: "outlineRebuild" },
+      queuedMessages: [{ id: "q-reset-2" }], queuePaused: true, isGenerating: false,
+    },
+    storyActivity: { conversationId: "conversation-a", toolCallId: "tool-reset-2", title: "合成活动", text: "", state: "working" },
+    cardSelection: { conversationId: "conversation-a", novelId: "novel-a", chapterId: "ch-reset-2", chapterTitle: "合成章节", candidateId: "cand-reset-2", label: "合成候选" },
+  })
+  await f.hook.withdrawMessage("u-missing", "withdraw")
+  assert.equal(calls.filter(c => c.url === "/api/chat/conversations/conversation-a" && c.method === "GET").length, 1)
+  assert.deepEqual(f.slot(2).read().map((m: any) => m.id), ["srv-u1", "srv-a1"])
+  assert.equal(f.state.draft, "保留中的草稿")
+  assert.equal(f.state.draftId, "draft-keep")
+  assertResetAfterFallbackReload(f, "本地找不到目标消息分支")
+}))
+
+test("WD-K11 撤回请求非 2xx 时 rejects 且界面与 store 状态不变、不重载、不应用 turnState", async () => withFetch(async () => {
+  const calls: string[] = []
+  const preset = [messageView("u1", "user"), messageView("a1", "assistant"), messageView("u2", "user"), messageView("a2", "assistant")]
+  const sentinelQuestion = pendingQuestionFixture()
+  const sentinelPlan = { turnId: "turn-x", id: "plan-x", revision: 1, kind: "planApproval", state: "pending", payload: { title: "合成计划", summary: "合成摘要", steps: [] } }
+  const pendingRequest = { clientRequestId: "req-keep", body: "{}" }
+  const draftAction = { kind: "outlineRebuild" }
+  globalThis.fetch = async (url) => {
+    const target = String(url)
+    calls.push(target)
+    if (target === "/api/chat/conversations/conversation-a/withdraw") {
+      return jsonResponse({ error: "请先停止当前任务", code: "CONVERSATION_BUSY", removed: 2, turnState: turnStateFixture({ turn: { status: "running" } }) }, 409)
+    }
+    return jsonResponse({ conversation: { id: "conversation-a", novelId: "novel-a" }, messages: [], turnState: null })
+  }
+  const f = controlledHook({
+    messages: preset,
+    state: {
+      pendingQuestion: sentinelQuestion, pendingPlan: sentinelPlan, suspendedExecution: true, recoveryNotice: "保留提示",
+      pendingRequest, draftAction, queuedMessages: [{ id: "q-keep" }], queuePaused: true, draft: "保留草稿", draftId: "draft-a",
+    },
+  })
+  await assert.rejects(f.hook.withdrawMessage("u2", "withdraw"), /请先停止当前任务/)
+  assert.deepEqual(f.slot(2).read().map((m: any) => m.id), ["u1", "a1", "u2", "a2"])
+  assert.deepEqual(f.state.pendingQuestion, sentinelQuestion)
+  assert.deepEqual(f.state.pendingPlan, sentinelPlan)
+  assert.equal(f.state.suspendedExecution, true)
+  assert.equal(f.state.recoveryNotice, "保留提示")
+  assert.equal(f.state.pendingRequest, pendingRequest)
+  assert.equal(f.state.draftAction, draftAction)
+  assert.equal(f.state.queuePaused, true)
+  assert.deepEqual(f.state.queuedMessages, [{ id: "q-keep" }])
+  assert.equal(f.slot(5).read(), null)
+  assert.equal(f.storeSetCalls.length, 0)
+  assert.equal(f.clearQueuedCalls.length, 0)
+  assert.equal(calls.length, 1)
+}))
+
+test("WD-K12 时间字段：toMessageView 映射 createdAt、非有限值兜底 undefined，乐观用户消息与服务端 id 替换保留", async () => withFetch(async () => {
+  const createdAtIso = "2026-01-02T03:04:05.000Z"
+  globalThis.fetch = async () => jsonResponse({
+    conversation: { id: "conversation-a", novelId: "novel-a" },
+    messages: [messageRecord("srv-u1", "USER", "合成用户一", createdAtIso), messageRecord("srv-a1", "ASSISTANT", "合成回答一", "not-a-date")],
+  })
+  let f = controlledHook()
+  await f.hook.loadConversation("conversation-a")
+  const loaded = f.slot(2).read()
+  assert.equal(loaded.length, 2)
+  assert.equal(loaded[0].createdAt, Date.parse(createdAtIso))
+  assert.equal(loaded[1].createdAt, undefined)
+
+  const chatGate = deferred<Response>()
+  const entered = deferred<void>()
+  let reconcileCreatedAt = "2026-01-02T03:04:05.000Z"
+  globalThis.fetch = async (url) => {
+    const target = String(url)
+    if (target === "/api/chat") { entered.resolve(); return chatGate.promise }
+    if (target === "/api/chat/turns/turn-srv") {
+      return jsonResponse(turnStateFixture({
+        turn: { id: "turn-srv", status: "interrupted", latestAttemptId: "attempt-srv" },
+        messages: [{ id: "user-srv", role: "USER", content: "合成用户文本", createdAt: reconcileCreatedAt, turnId: "turn-srv" }],
+      }))
+    }
+    throw new Error("unexpected request " + target)
+  }
+  f = controlledHook()
+  const running = f.hook.send("合成用户文本", "novel-a")
+  await entered.promise
+  const optimistic = f.slot(2).read().find((m: any) => m.role === "user")
+  assert.ok(optimistic)
+  assert.equal(typeof optimistic.createdAt, "number")
+  assert.ok(Number.isFinite(optimistic.createdAt))
+  assert.ok(optimistic.id.startsWith("local-"))
+  reconcileCreatedAt = new Date(optimistic.createdAt).toISOString()
+  chatGate.resolve(new Response(new ReadableStream({ start(controller) { controller.close() } }), {
+    status: 200,
+    headers: {
+      "Content-Type": "text/event-stream",
+      "X-Conversation-Id": "conversation-a",
+      "X-Turn-Id": "turn-srv",
+      "X-Attempt-Id": "attempt-srv",
+      "X-Assistant-Message-Id": "assistant-srv",
+      "X-User-Message-Id": "user-srv",
+    },
+  }))
+  const accepted = await running
+  assert.equal(accepted, true)
+  const replaced = f.slot(2).read().find((m: any) => m.id === "user-srv")
+  assert.ok(replaced, "服务端受理后应以服务端 id 替换乐观用户消息")
+  assert.equal(replaced.createdAt, optimistic.createdAt)
+}))
+
+test("WD-K13 请求在途 owner 已变时即使响应含非空 turnState 也不应用、不改 messages、不重载", async () => withFetch(async () => {
+  const responseGate = deferred<Response>()
+  const entered = deferred<void>()
+  const calls: string[] = []
+  globalThis.fetch = async (url) => {
+    const target = String(url)
+    calls.push(target)
+    if (target === "/api/chat/conversations/conversation-a/withdraw") { entered.resolve(); return responseGate.promise }
+    return jsonResponse({ conversation: { id: "conversation-b", novelId: "novel-b" }, messages: [], turnState: null })
+  }
+  const sentinelQuestion = pendingQuestionFixture()
+  const sentinelPlan = { turnId: "turn-sentinel", id: "plan-sentinel", revision: 1, kind: "planApproval", state: "pending", payload: { title: "哨兵计划", summary: "哨兵摘要", steps: [] } }
+  const f = controlledHook({
+    messages: [messageView("u1", "user"), messageView("a1", "assistant"), messageView("u2", "user"), messageView("a2", "assistant")],
+    state: { pendingQuestion: sentinelQuestion, pendingPlan: sentinelPlan, draft: "原草稿", draftId: "draft-a" },
+  })
+  const running = f.hook.withdrawMessage("u2", "withdraw")
+  await entered.promise
+  f.state.conversationId = "conversation-b"; f.state.draftId = "draft-b"; f.state.draft = "新会话草稿"
+  responseGate.resolve(jsonResponse({
+    removed: 2,
+    turnState: turnStateFixture({
+      turn: { id: "turn-new", status: "waiting_user", interaction: { kind: "question", id: "ia-new", revision: 1, state: "pending", payload: { questions: [{ question: "新问题", options: ["新选项"] }] } } },
+    }),
+  }))
+  await assert.rejects(running, /会话已切换，请重新核对/)
+  assert.deepEqual(f.state.pendingQuestion, sentinelQuestion)
+  assert.deepEqual(f.state.pendingPlan, sentinelPlan)
+  assert.deepEqual(f.slot(2).read().map((m: any) => m.id), ["u1", "a1", "u2", "a2"])
+  assert.equal(calls.filter(c => c === "/api/chat/conversations/conversation-a").length, 0)
+  assert.equal(calls.length, 1)
+  assert.ok(f.toastCalls.some(t => t.text.includes("会话已切换")))
+  assert.equal(f.storeSetCalls.length, 0)
 }))

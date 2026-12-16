@@ -32,6 +32,7 @@ import { focusStoryArtifact, storyDraftText } from "./story-focus"
 
 import type { CostEstimate } from "./cost-estimate"
 import { invalidateSopPlan } from "./SopPlanCard"
+import { useCardSelection } from "@/components/chat/use-card-selection"
 import {
   WRITE_TOOLS,
   TOOL_LABELS,
@@ -171,10 +172,12 @@ function toMessageView(m: MessageRecord): ChatMessageView | null {
         })
       )
     : []
+  const createdAt = Date.parse(m.createdAt)
   return {
     id: m.id,
     role: m.role === "USER" ? "user" : "assistant",
     content: m.content,
+    createdAt: Number.isFinite(createdAt) ? createdAt : undefined,
     interaction: m.interaction,
     status: m.attempt ? (["queued", "running"].includes(m.attempt.status) ? "running" : m.attempt.status as ChatMessageView["status"]) : undefined,
     error: m.attempt?.errorMessage ?? undefined, errorCode: m.attempt?.errorCode ?? undefined,
@@ -502,7 +505,7 @@ export function useAgentChat(userId: string) {
     if (transmittedBatches.length) useStagedChangesStore.getState().markSent(transmittedBatches.map(b => b.batchKey), transmittedBatches, true)
     useChatStore.setState({ pendingRequest: store.pendingRequest ?? { clientRequestId: requested.clientRequestId, body }, isGenerating: true, suspendedExecution: true, recoveryNotice: null, pendingQuestion: null, pendingPlan: null, queuePaused: true })
     const initial = state.message
-    setMessages(prev => [...prev.map(m => ({ ...m, canRetry: false, canResume: false })), ...(!recovery ? [{ id: localUserId, role: "user" as const, content: message, toolCalls: [], ...(stagedBatches.length > 0 ? { stagedBatches } : {}) }] : []), initial])
+    setMessages(prev => [...prev.map(m => ({ ...m, canRetry: false, canResume: false })), ...(!recovery ? [{ id: localUserId, role: "user" as const, content: message, toolCalls: [], createdAt: Date.now(), ...(stagedBatches.length > 0 ? { stagedBatches } : {}) }] : []), initial])
     const frames = new FramePublisher<ChatMessageView>(snapshot => setMessages(prev => prev.map(m => m.id === snapshot.id ? snapshot : m)), run => requestAnimationFrame(run), id => cancelAnimationFrame(id))
     // 工具参数也是逐字流；同一帧只解析和展示最新草稿，避免每个 JSON token 重绘整个工作台。
     const draftFrames = new FramePublisher<{ toolCallId: string; raw: string }>(draft => {
@@ -799,5 +802,80 @@ export function useAgentChat(userId: string) {
     const pending = useChatStore.getState().pendingRequest
     if (pending) { const body = JSON.parse(pending.body); await send(body.message ?? "", body.novelId ?? null, body.retryOfTurnId ? { turnId: body.retryOfTurnId, resume: body.resume } : undefined) }
   }, [send])
-  return { messages, activeNovelId, setActiveNovelId: updateActiveNovelId, loadConversation, resetConversation, send, stop, retryTurn, skipQuestion, reconcilePending, cancelFollowing, following, approvePlan, skipPlan, isLoadingConversation, conversationLoadError }
+  const withdrawMessage = useCallback(async (messageId: string, mode: "withdraw" | "edit" = "withdraw"): Promise<{ removed: number }> => {
+    const before = useChatStore.getState()
+    if (before.recoveryStatus !== "ready") throw new Error("当前状态暂不可撤回消息，请稍后再试")
+    if (before.isGenerating) throw new Error("正在生成中，请先停止当前任务")
+    if (following !== null) throw new Error("后台仍在跟随执行，请稍后再试")
+    if (before.creatingNovel) throw new Error("正在创建作品，请稍后再试")
+    if (!before.conversationId) throw new Error("当前没有可撤回的会话")
+    if (execution.busy) throw new Error("当前有任务正在处理，请稍后再试")
+    const conversationId = before.conversationId
+    stopRef.current?.()
+    execution.cancel()
+    setFollowing(null)
+    // 归属基准必须在 cancel() 之后取：cancel() 会递增 generation（revision）。
+    const baseline = useChatStore.getState()
+    const owner = JSON.stringify([baseline.accountId, conversationId, baseline.draftId])
+    const rev = execution.revision
+    const response = await fetch(`/api/chat/conversations/${conversationId}/withdraw`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messageId, mode }),
+    })
+    if (!response.ok) {
+      let message = "撤回失败，请稍后重试"
+      try {
+        const body = await response.json() as { error?: unknown }
+        if (typeof body?.error === "string" && body.error) message = body.error
+      } catch {}
+      throw new Error(message)
+    }
+    const data = await response.json() as { removed?: unknown; turnState?: TurnState | null }
+    const removed = typeof data.removed === "number" ? data.removed : 0
+    const reloadPreservingDraft = async () => {
+      const snapshot = useChatStore.getState()
+      await loadConversation(conversationId)
+      const after = useChatStore.getState()
+      if (after.accountId === snapshot.accountId && after.conversationId === conversationId) {
+        useChatStore.setState({ draft: snapshot.draft, draftId: snapshot.draftId })
+      }
+    }
+    const current = useChatStore.getState()
+    if (JSON.stringify([current.accountId, current.conversationId, current.draftId]) !== owner) {
+      toast.info("会话已切换，请重新核对")
+      throw new Error("会话已切换，请重新核对")
+    }
+    /** 成功分支统一复位：先在每条成功路径执行，再由 turnState / reload 重建 */
+    const resetWithdrawnState = () => {
+      useChatStore.setState({
+        isGenerating: false, pendingQuestion: null, pendingPlan: null, suspendedExecution: false,
+        recoveryNotice: null, pendingRequest: null, draftAction: null, queuePaused: false,
+      })
+      useChatStore.getState().clearQueuedMessages()
+      setFollowing(null)
+      useStoryActivityStore.setState({ activity: null })
+      useCardSelection.getState().clearCard()
+      invalidateSopPlan(queryClient, conversationId)
+      queryClient.invalidateQueries({ queryKey: ["chat-conversations"] })
+    }
+    if (execution.revision !== rev) {
+      resetWithdrawnState()
+      await reloadPreservingDraft()
+      return { removed }
+    }
+    const index = messages.findIndex(m => m.id === messageId)
+    if (index < 0) {
+      resetWithdrawnState()
+      await reloadPreservingDraft()
+      return { removed }
+    }
+    setMessages(prev => {
+      const i = prev.findIndex(m => m.id === messageId)
+      return i < 0 ? prev : prev.slice(0, i)
+    })
+    resetWithdrawnState()
+    if (data.turnState) applyTurnState(data.turnState)
+    else if (removed > 0) await reloadPreservingDraft()
+    return { removed }
+  }, [applyTurnState, execution, following, loadConversation, messages, queryClient])
+  return { messages, activeNovelId, setActiveNovelId: updateActiveNovelId, loadConversation, resetConversation, send, stop, retryTurn, skipQuestion, reconcilePending, cancelFollowing, following, approvePlan, skipPlan, withdrawMessage, isLoadingConversation, conversationLoadError }
 }

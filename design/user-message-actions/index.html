@@ -1,0 +1,874 @@
+<!doctype html>
+<html lang="zh-CN" class="ink">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>用户消息内容框改版 · 设计审核稿</title>
+<style>
+/* 令牌取自 src/app/globals.css（宣纸 .paper / 玄墨 .ink / 对话区 .chatpane），仅作审核还原 */
+html.paper {
+  --background:#f4edda; --foreground:#2b251b; --card:#faf5e8; --popover:#fcf8ee;
+  --primary:#b03524; --muted:#eae1c8; --muted-foreground:#7d7157; --destructive:#9b2c1f;
+  --border:#d8cba6; --input:#cfc29b; --success:#64804a; --warning:#8f6b23; --hover-wash:rgba(96,74,38,.06);
+  --chat-bg:#f0e7d1; --chat-surface:#f9f4e4; --chat-overlay:#fefcf4;
+  --chat-line:rgba(96,74,38,.12); --chat-line-strong:rgba(96,74,38,.18);
+  --bubble-user:#f9f4e4; --bubble-user-border:rgba(96,74,38,.12);
+  --btn-cancel-bg:rgba(96,74,38,.12); --btn-send-bg:#2b251b; --btn-send-fg:#faf5e8;
+  --popover-foreground:#2b251b; --menu-shadow:0 2px 6px rgba(96,74,38,.1), 0 16px 40px -12px rgba(96,74,38,.3);
+  color-scheme: light;
+}
+html.ink {
+  --background:#0d0b0a; --foreground:#ece7e1; --card:#141110; --popover:#171312;
+  --primary:#e07a5f; --muted:#181413; --muted-foreground:#9a918a; --destructive:#e5534b;
+  --border:rgba(255,248,240,.09); --input:rgba(255,248,240,.13); --success:#7cb083; --warning:#d9a45b; --hover-wash:rgba(255,248,240,.05);
+  --chat-bg:#0d0b0a; --chat-surface:#171312; --chat-overlay:#1f1a17;
+  --chat-line:rgba(255,248,240,.09); --chat-line-strong:rgba(255,248,240,.13);
+  --bubble-user:#221e1b; --bubble-user-border:transparent;
+  --btn-cancel-bg:rgba(255,248,240,.12); --btn-send-bg:#f4f0ea; --btn-send-fg:#141110;
+  --popover-foreground:#ece7e1; --menu-shadow:0 2px 6px rgba(0,0,0,.45), 0 16px 40px -12px rgba(0,0,0,.75);
+  color-scheme: dark;
+}
+html { --menu-highlight:color-mix(in srgb, var(--foreground) 8%, transparent); --menu-pressed:color-mix(in srgb, var(--foreground) 12%, transparent); }
+* { box-sizing: border-box; }
+body {
+  margin:0; background:var(--background); color:var(--foreground);
+  font-family:"Noto Sans SC",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:14px; line-height:1.6;
+}
+.mono { font-family:"JetBrains Mono","SF Mono",Menlo,monospace; }
+.page { max-width:1180px; margin:0 auto; padding:28px 24px 72px; }
+header.top { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px 20px; margin-bottom:8px; }
+header.top h1 { margin:0; font-size:20px; font-weight:600; letter-spacing:.01em; }
+header.top p { margin:0; color:var(--muted-foreground); font-size:12.5px; }
+.spacer { flex:1; }
+.theme { display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+.theme button { all:unset; cursor:pointer; padding:5px 12px; font-size:12.5px; color:var(--muted-foreground); }
+.theme button[aria-pressed="true"] { background:var(--muted); color:var(--foreground); }
+.note { margin:12px 0 28px; padding:10px 14px; border:1px solid var(--border); border-radius:12px; color:var(--muted-foreground); font-size:12.5px; }
+.note b { color:var(--foreground); font-weight:600; }
+.toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:14px; margin:0 0 22px; font-size:12.5px; color:var(--muted-foreground); }
+.toolbar label { display:inline-flex; align-items:center; gap:6px; cursor:pointer; }
+section.case { margin:0 0 34px; }
+section.case > h2 { margin:0 0 4px; font-size:15px; font-weight:600; }
+section.case > p.why { margin:0 0 12px; color:var(--muted-foreground); font-size:12.5px; }
+.cols { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+@media (max-width: 900px) { .cols { grid-template-columns:1fr; } }
+.col > .tag { display:inline-block; margin-bottom:6px; padding:1px 8px; border:1px solid var(--border); border-radius:999px; font-size:11.5px; color:var(--muted-foreground); }
+.col.after > .tag { border-color:var(--chat-line-strong); color:var(--foreground); }
+.pane { background:var(--chat-bg); border:1px solid var(--chat-line); border-radius:12px; padding:18px 18px 20px; }
+.pane + .pane { margin-top:10px; }
+.pane .caption { margin:0 0 12px; font-size:12px; color:var(--muted-foreground); }
+.pane .caption.after-note { margin:12px 0 0; }
+.stream { display:flex; flex-direction:column; gap:16px; }
+
+/* ── 现状：气泡 + 右上角外沿复制钮 ───────────────────── */
+.old { position:relative; width:fit-content; max-width:min(78%,640px); align-self:flex-end;
+  border:1px solid var(--chat-line); background:var(--chat-surface); border-radius:14px;
+  padding:8px 14px; font-size:13px; line-height:1.65; box-shadow:0 1px 2px rgba(96,74,38,.14); }
+html.ink .old { border-color:rgba(255,248,240,.07); background:#1c1815; box-shadow:none; }
+.old .oldcopy { position:absolute; top:-8px; right:8px; width:22px; height:22px; display:flex; align-items:center; justify-content:center;
+  border:1px solid var(--chat-line); border-radius:6px; background:var(--popover); color:var(--muted-foreground); }
+
+/* ── 改后：气泡 + 下方操作行 ─────────────────────────── */
+.msg { display:flex; flex-direction:column; align-items:flex-end; width:fit-content; max-width:min(78%,640px); align-self:flex-end; }
+.bubble { position:relative; border:1px solid var(--bubble-user-border); background:var(--bubble-user); border-radius:16px;
+  padding:10px 14px; font-size:13.5px; line-height:1.7; white-space:pre-wrap; word-break:break-word; }
+.bubble .chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+.bubble .chip { display:inline-flex; align-items:center; gap:5px; padding:1px 8px; border:1px solid var(--border); border-radius:999px;
+  background:var(--popover); font-size:11px; color:var(--muted-foreground); }
+.fold { position:relative; overflow:hidden; max-height:160px; }
+.fold.open { max-height:none; }
+.fade { position:absolute; inset:auto 0 0 0; height:26px; background:linear-gradient(to bottom, transparent, var(--bubble-user)); pointer-events:none; }
+.fold.open + .fade { display:none; }
+.foldbtn { margin-top:6px; display:inline-flex; align-items:center; gap:3px; border:0; background:none; padding:0; cursor:pointer;
+  font-size:11.5px; color:var(--muted-foreground); }
+.foldbtn:hover { color:var(--foreground); }
+.meta { width:0; min-width:100%; margin-top:6px; display:flex; align-items:center; justify-content:flex-end; gap:10px;
+  opacity:0; pointer-events:none; transition:opacity .12s ease; }
+.msg:hover .meta, .msg:focus-within .meta, .msg.pinned .meta, .pinned-all .msg .meta { opacity:1; pointer-events:auto; }
+.msg.editing .meta { display:none; }
+/* 编辑态：气泡等宽，左右边缘与下方 AI 输入框对齐 */
+.msg.editing { width:100%; max-width:none; align-self:stretch; }
+.msg.editing .bubble { width:100%; }
+.time { font-size:12px; color:var(--muted-foreground); font-variant-numeric:tabular-nums; }
+.acts { display:flex; align-items:center; gap:2px; }
+.act { width:24px; height:24px; display:flex; align-items:center; justify-content:center; border:0; border-radius:6px;
+  background:none; color:var(--muted-foreground); cursor:pointer; transition:background-color .12s ease, color .12s ease; }
+.act:hover { background:var(--hover-wash); color:var(--foreground); }
+.act[disabled] { opacity:.45; cursor:not-allowed; background:none; color:var(--muted-foreground); }
+.act svg { width:15px; height:15px; }
+/* 复制成功：对勾不加任何颜色规则，保持与其他图标一致的 muted / hover 颜色，不转绿 */
+.hint { margin-top:4px; font-size:11.5px; color:var(--muted-foreground); }
+@media (prefers-reduced-motion: reduce) { .meta, .act { transition:none; } }
+
+/* ── 编辑态：气泡原地变可编辑 + 右下角 取消 / 发送 ───── */
+.bubble.editing { padding:12px 14px 12px; cursor:text; }
+.editor { min-height:66px; outline:none; white-space:pre-wrap; word-break:break-word; font-size:13.5px; line-height:1.7; }
+.editor:empty::before { content:attr(data-placeholder); color:var(--muted-foreground); }
+.editbar { display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-top:10px; }
+.btn-cancel, .btn-send { border:0; border-radius:8px; padding:7px 20px; font-size:13px; line-height:1.4; cursor:pointer; }
+.btn-cancel { background:var(--btn-cancel-bg); color:var(--foreground); }
+.btn-cancel:hover { background:var(--hover-wash); }
+.btn-send { background:var(--btn-send-bg); color:var(--btn-send-fg); }
+.btn-send[disabled] { opacity:.4; cursor:not-allowed; }
+
+/* ── 自绘文本右键菜单（还原 src/app/globals.css 的 .ui-menu* 与 TextContextMenuHost） ── */
+.ui-menu { position:fixed; z-index:3100; min-width:176px; background:var(--popover); color:var(--popover-foreground);
+  border:1px solid var(--border); border-radius:6px; padding:4px; box-shadow:var(--menu-shadow);
+  animation:ui-menu-in 100ms ease-out; }
+@keyframes ui-menu-in { from { opacity:0; transform:scale(.95); } to { opacity:1; transform:scale(1); } }
+@media (prefers-reduced-motion: reduce) { .ui-menu { animation:none; } }
+.ui-menu-item { display:flex; align-items:center; gap:8px; min-height:28px; padding:0 8px 0 6px; border-radius:4px;
+  font-size:14px; white-space:nowrap; user-select:none; cursor:default; }
+.ui-menu-item:hover, .ui-menu-item[data-highlighted] { background:var(--menu-highlight); }
+.ui-menu-item:active { background:var(--menu-pressed); }
+.ui-menu-item[data-disabled] { opacity:.4; pointer-events:none; }
+.ui-menu-separator { height:1px; margin:4px -4px; background:var(--border); }
+.ui-menu-shortcut { margin-left:auto; font-size:12px; letter-spacing:.02em; color:var(--muted-foreground); }
+
+/* ── 助手气泡（示意，非本次改版范围） ─────────────────── */
+.assistant { max-width:min(86%,680px); font-size:13.5px; line-height:1.85; color:var(--foreground); }
+.assistant .who { font-size:11.5px; color:var(--muted-foreground); margin-bottom:2px; }
+
+/* ── 输入框示意 ─────────────────────────────────────── */
+.composer { margin-top:14px; border:1px solid var(--chat-line-strong); border-radius:14px; background:var(--chat-surface); padding:10px 12px; }
+.composer .ph { min-height:22px; font-size:13.5px; line-height:1.7; white-space:pre-wrap; color:var(--foreground); }
+.composer .ph:empty::before { content:attr(data-placeholder); color:var(--muted-foreground); }
+.composer .ph:focus { outline:none; }
+.composer .bar { display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-top:8px; }
+.composer .send { padding:3px 12px; border-radius:8px; background:var(--primary); color:#fff; font-size:12px; border:0; }
+.toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); padding:8px 16px; border-radius:999px;
+  background:var(--popover); border:1px solid var(--chat-line-strong); font-size:12.5px; color:var(--foreground);
+  opacity:0; pointer-events:none; transition:opacity .18s ease; }
+.toast.show { opacity:1; }
+
+/* ── 状态格 ─────────────────────────────────────────── */
+.states { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+.state { background:var(--chat-bg); border:1px solid var(--chat-line); border-radius:12px; padding:14px; }
+.state .label { font-size:11.5px; color:var(--muted-foreground); margin-bottom:10px; }
+.narrow { max-width:360px; }
+
+/* ── 表格 ───────────────────────────────────────────── */
+table { width:100%; border-collapse:collapse; font-size:12.5px; }
+th, td { padding:7px 10px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+th { color:var(--muted-foreground); font-weight:500; }
+td.rec { color:var(--foreground); }
+.pill { display:inline-block; padding:0 7px; border-radius:999px; border:1px solid var(--border); font-size:11px; color:var(--muted-foreground); }
+h2.sec { margin:38px 0 10px; font-size:16px; font-weight:600; }
+ul.plain { margin:6px 0 0; padding-left:18px; color:var(--muted-foreground); font-size:12.5px; }
+ul.plain li { margin:3px 0; }
+.decide td:first-child { white-space:nowrap; }
+.decide label { display:flex; align-items:flex-start; gap:6px; margin:2px 0; cursor:pointer; }
+.decide input { margin-top:3px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>用户消息内容框改版 · 设计审核稿</h1>
+      <p>对应调研 <span class="mono">docs/645-user-message-actions-research.md</span> · 现状 / 改后对比 · 仅作审核媒介，不进入产品</p>
+    </div>
+    <div class="spacer"></div>
+    <div class="theme" role="group" aria-label="主题">
+      <button type="button" data-theme="ink" aria-pressed="true">玄墨</button>
+      <button type="button" data-theme="paper" aria-pressed="false">宣纸</button>
+    </div>
+  </header>
+
+  <div class="note">
+    <b>审核说明</b>　页面里的悬停、复制、撤回、编辑演示都可以真实操作。示例文案仅用于审核，不进入产品。
+    撤回与编辑演示只模拟界面结果，真实回滚由服务端实现，范围见第七节；编辑后「发送」的语义待确认（决策 D9）。
+  </div>
+
+  <div class="toolbar">
+    <label><input type="checkbox" id="pin"> 固定显示所有操作行（免悬停预览）</label>
+    <span>默认：操作行仅在鼠标悬停该条消息（或键盘聚焦）时出现</span>
+  </div>
+
+  <!-- 一、现状 vs 改后 -->
+  <section class="case">
+    <h2>一、现状与改后对比</h2>
+    <p class="why">现状：复制钮绝对定位在气泡右上角外沿，悬停才出现，且没有时间与撤回入口。改后：气泡下方一行放 时间 + 撤回 +（最后一条消息才有）编辑 + 复制，整行右对齐贴气泡右缘，随悬停出现。</p>
+    <div class="cols">
+      <div class="col before">
+        <span class="tag">现状</span>
+        <div class="pane">
+          <p class="caption">复制钮压在气泡右上角外沿（图中为悬停态）</p>
+          <div class="stream">
+            <div class="old">帮我把第三章的开头改得更紧张一些<button class="oldcopy" title="复制消息" aria-label="复制消息">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+            </button></div>
+          </div>
+        </div>
+      </div>
+      <div class="col after">
+        <span class="tag">改后</span>
+        <div class="pane">
+          <p class="caption">悬停这条消息即可看到下方操作行（该条是最后一条用户消息，故带编辑按钮）</p>
+          <div class="stream">
+            <div class="msg" data-role="user">
+              <div class="bubble">帮我把第三章的开头改得更紧张一些</div>
+              <div class="meta">
+                <span class="time" title="2026年12月16日 08:34">08:34</span>
+                <span class="acts">
+                  <button class="act" data-act="withdraw" title="撤回这条消息" aria-label="撤回这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
+                  <button class="act" data-act="edit" title="编辑这条消息" aria-label="编辑这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+                  <button class="act" data-act="copy" title="复制消息" aria-label="复制消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 二、状态 -->
+  <section class="case">
+    <h2>二、操作行的状态</h2>
+    <p class="why">默认完全隐藏且不可点（避免误触）；悬停或键盘聚焦时出现；复制成功后整行保持 1.2 秒以便看清反馈；生成中撤回与编辑禁用并说明原因；编辑按钮只出现在最后一条用户消息上。</p>
+    <div class="states">
+      <div class="state">
+        <div class="label">默认（未悬停）— 操作行不可见、不可点</div>
+        <div class="msg" data-role="user"><div class="bubble">这一条没有操作行</div>
+          <div class="meta"><span class="time">08:34</span><span class="acts">
+            <button class="act" data-act="withdraw" title="撤回这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
+            <button class="act" data-act="copy" title="复制消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+          </span></div></div>
+      </div>
+      <div class="state">
+        <div class="label">悬停 / 键盘聚焦 — 整行淡入（120ms）</div>
+        <div class="msg pinned" data-role="user"><div class="bubble">鼠标移上来就能看到</div>
+          <div class="meta"><span class="time">08:34</span><span class="acts">
+            <button class="act" data-act="withdraw" title="撤回这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
+            <button class="act" data-act="copy" title="复制消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+          </span></div></div>
+      </div>
+      <div class="state">
+        <div class="label">复制成功 — 图标变对勾（保持原图标颜色），整行保持 1.2 秒</div>
+        <div class="msg pinned" data-role="user"><div class="bubble">点右边的复制试试</div>
+          <div class="meta"><span class="time">08:34</span><span class="acts">
+            <button class="act" data-act="withdraw" title="撤回这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
+            <button class="act ok" title="已复制"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></button>
+          </span></div></div>
+      </div>
+      <div class="state">
+        <div class="label">生成中 — 撤回与编辑禁用，悬停提示原因</div>
+        <div class="msg pinned" data-role="user"><div class="bubble">这条之后 AI 正在生成</div>
+          <div class="meta"><span class="time">08:35</span><span class="acts">
+            <button class="act" disabled title="AI 正在生成，结束后可撤回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
+            <button class="act" disabled title="AI 正在生成，结束后可编辑"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+            <button class="act" data-act="copy" title="复制消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+          </span></div></div>
+        <div class="hint">生成中 / 有排队消息 / 待回答问题时：撤回与编辑禁用，复制可用</div>
+      </div>
+      <div class="state">
+        <div class="label">最后一条用户消息 — 撤回与复制之间多出编辑</div>
+        <div class="msg pinned" data-role="user"><div class="bubble">只有最后一条能编辑</div>
+          <div class="meta"><span class="time">08:36</span><span class="acts">
+            <button class="act" data-act="withdraw" title="撤回这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
+            <button class="act" data-act="edit" title="编辑这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+            <button class="act" data-act="copy" title="复制消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+          </span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 三、撤回演示 -->
+  <section class="case">
+    <h2>三、撤回演示（可操作）</h2>
+    <p class="why">点击任意一条用户消息下方的撤回：这条消息及其之后的全部消息一起消失，内容回到输入框。上面两条消息不受影响。最后一条用户消息额外带编辑按钮。</p>
+    <div class="pane">
+      <div class="stream" id="demo">
+        <div class="msg" data-role="user"><div class="bubble">先帮我梳理一下前三章的节奏问题</div>
+          <div class="meta"><span class="time">08:30</span><span class="acts">
+            <button class="act" data-act="withdraw" title="撤回这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
+            <button class="act" data-act="copy" title="复制消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+          </span></div></div>
+        <div class="assistant" data-role="assistant"><div class="who">AI</div>前三章的问题集中在第二章：铺垫过长，冲突出现得太晚。</div>
+        <div class="msg" data-role="user"><div class="bubble">那把第二章结尾提前到第一章末尾，你觉得可行吗？</div>
+          <div class="meta"><span class="time">08:32</span><span class="acts">
+            <button class="act" data-act="withdraw" title="撤回这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
+            <button class="act" data-act="copy" title="复制消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+          </span></div></div>
+        <div class="assistant" data-role="assistant"><div class="who">AI</div>可行，但需要把主角的动机提前交代，否则第一章末尾会显得突兀。</div>
+        <div class="msg" data-role="user"><div class="bubble">好，那就按这个思路改第一章结尾</div>
+          <div class="meta"><span class="time">08:34</span><span class="acts">
+            <button class="act" data-act="withdraw" title="撤回这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
+            <button class="act" data-act="edit" title="编辑这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+            <button class="act" data-act="copy" title="复制消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+          </span></div></div>
+        <div class="assistant" data-role="assistant"><div class="who">AI</div>已按新结尾重写第一章末尾，并同步了第二章的开场衔接。</div>
+      </div>
+      <div class="composer">
+        <div class="ph" id="ph" contenteditable="true" data-placeholder="输入消息…"></div>
+        <div class="bar"><span class="pill">输入框为空时直接填入；已有草稿则追加在末尾</span><button class="send" type="button">发送</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 四、变体 -->
+  <section class="case">
+    <h2>四、与其他消息形态共存</h2>
+    <p class="why">操作行放在气泡外，不改变气泡内部的折叠、渐变遮罩与暂存芯片布局。前三个示例不是最后一条用户消息，因此没有编辑按钮。</p>
+    <div class="cols">
+      <div class="col">
+        <span class="tag">长消息折叠（&gt;160px 半折叠）</span>
+        <div class="pane">
+          <div class="msg" data-role="user">
+            <div class="bubble">
+              <div class="fold" id="fold">把下面这段改写得更克制一些，不要太多形容词：
+
+她推开门，屋里没有人。桌上放着一杯还冒着热气的茶，茶叶舒展着，像是在等一个不会回来的人。窗外的雨下了整整一夜，屋檐滴水的声音在空荡荡的房间里显得格外清晰。她走过去，手指碰到杯壁，温度还在。
+
+她忽然明白，有些告别是没有声音的。
+
+她把茶杯端起来，又放下，转身走向门口。走廊尽头的灯忽明忽暗，像是在替谁数着剩下的日子。她数不清，也不打算数清。
+
+走到楼梯口的时候，她听见楼下传来脚步声，很轻，但确实是人。她停住了。</div>
+              <div class="fade"></div>
+              <button class="foldbtn" type="button" data-act="fold">展开 ▾</button>
+            </div>
+            <div class="meta"><span class="time">08:41</span><span class="acts">
+              <button class="act" data-act="withdraw" title="撤回这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
+              <button class="act" data-act="copy" title="复制消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+            </span></div>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <span class="tag">带暂存批次芯片（三阶段保存）</span>
+        <div class="pane">
+          <div class="msg" data-role="user">
+            <div class="bubble"><div class="chips"><span class="chip">修改 「第三章」 3 处</span><span class="chip">新增 「伏笔」 1 处</span></div>把这批修改一起提交，并说明改动理由</div>
+            <div class="meta"><span class="time">08:47</span><span class="acts">
+              <button class="act" data-act="withdraw" title="撤回这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
+              <button class="act" data-act="copy" title="复制消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+            </span></div>
+          </div>
+          <p class="caption after-note">撤回这类消息时，回填输入框的只是用户输入的文字；暂存批次如何处置见决策 D5；这类消息能否编辑见 D12。</p>
+        </div>
+      </div>
+      <div class="col">
+        <span class="tag">窄面板（对话面板 360px）</span>
+        <div class="pane narrow">
+          <div class="msg" data-role="user">
+            <div class="bubble">这条消息比较长，在窄面板里会换行，操作行仍然贴着气泡右缘</div>
+            <div class="meta"><span class="time">昨天 21:07</span><span class="acts">
+              <button class="act" data-act="withdraw" title="撤回这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
+              <button class="act" data-act="copy" title="复制消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+            </span></div>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <span class="tag">连续多条用户消息</span>
+        <div class="pane">
+          <div class="stream" style="gap:10px">
+            <div class="msg" data-role="user"><div class="bubble">再补一句</div>
+              <div class="meta"><span class="time">08:50</span><span class="acts">
+                <button class="act" data-act="withdraw" title="撤回这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
+                <button class="act" data-act="copy" title="复制消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+              </span></div></div>
+            <div class="msg" data-role="user"><div class="bubble">还有，结尾那句也一起改</div>
+              <div class="meta"><span class="time">08:50</span><span class="acts">
+                <button class="act" data-act="withdraw" title="撤回这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
+                <button class="act" data-act="edit" title="编辑这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+                <button class="act" data-act="copy" title="复制消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+              </span></div></div>
+          </div>
+          <p class="caption after-note">操作行隐藏时不占视觉重量；悬停哪条就只显示哪条。编辑按钮只跟最后一条用户消息走，撤回或编辑发送后会自动转移到新的最后一条。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 五、编辑演示 -->
+  <section class="case">
+    <h2>五、编辑最后一条消息（可操作）</h2>
+    <p class="why">只有当前会话最后一条用户消息带编辑按钮（撤回与复制之间）。点击后气泡原地变成可编辑状态并等宽（左右与下方 AI 输入框对齐，位置与底部不动），原文回填、光标置于末尾，右下角出现「取消」「发送」，操作行隐藏。取消恢复原样，不留痕迹；编辑期间其后的 AI 回复保持显示，点「发送」时才回滚移除。在编辑框内点右键弹出自绘文本菜单，与 AI 输入框同一套样式与分组，不出现系统菜单。</p>
+    <div class="pane">
+      <div class="stream" id="editdemo">
+        <div class="msg" data-role="user"><div class="bubble">先按现在的版本把第二章结尾往前挪</div>
+          <div class="meta"><span class="time">15:02</span><span class="acts">
+            <button class="act" data-act="withdraw" title="撤回这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
+            <button class="act" data-act="copy" title="复制消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+          </span></div></div>
+        <div class="assistant" data-role="assistant"><div class="who">AI</div>已把第二章结尾前移，并调整了与第三章的衔接。</div>
+        <div class="msg" data-role="user"><div class="bubble">## 修改：
+- 把第二章结尾提前到第一章末尾
+- 主角动机在第一章交代清楚</div>
+          <div class="meta"><span class="time">15:14</span><span class="acts">
+            <button class="act" data-act="withdraw" title="撤回这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
+            <button class="act" data-act="edit" title="编辑这条消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+            <button class="act" data-act="copy" title="复制消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+          </span></div></div>
+        <div class="assistant" data-role="assistant"><div class="who">AI</div>已按这两条改写第一章末尾与第二章开头。</div>
+      </div>
+      <div class="composer">
+        <div class="ph" contenteditable="true" data-placeholder="输入消息…"></div>
+        <div class="bar"><span class="pill">AI 输入框（示意）</span><button class="send" type="button">发送</button></div>
+      </div>
+      <p class="caption after-note">「发送」按已确认的 D9 口径演示：替换该消息并重新生成后续（等同撤回该条及其后全部，再发送编辑后的内容）。</p>
+    </div>
+  </section>
+
+  <!-- 六、规格 -->
+  <h2 class="sec">六、规格</h2>
+  <table>
+    <thead><tr><th>项目</th><th>现状</th><th>改后</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>气泡圆角</td><td>14px</td><td class="rec">16px</td><td>略增圆润度，贴近参考图</td></tr>
+      <tr><td>气泡内边距</td><td>8px 14px</td><td class="rec">10px 14px</td><td>上下更舒展</td></tr>
+      <tr><td>正文字号 / 行高</td><td>13px / 1.65</td><td class="rec">13.5px / 1.7</td><td>与助手正文 13.5px 对齐</td></tr>
+      <tr><td>气泡底色（玄墨）</td><td>#1c1815 + 细边</td><td class="rec">#221e1b，无边</td><td>比对话底色 #0d0b0a 高一档，气泡边界更清楚</td></tr>
+      <tr><td>气泡底色（宣纸）</td><td>#f9f4e4 + 细边</td><td class="rec">不变</td><td>宣纸下细边承担边界作用</td></tr>
+      <tr><td>最大宽度</td><td>min(78%, 640px)</td><td class="rec">不变</td><td>避免与现有排版冲突</td></tr>
+      <tr><td>操作行位置</td><td>—</td><td class="rec">气泡下方 6px，整组右对齐，贴气泡右缘</td><td>实现上用 width:0 + min-width:100% + justify-content:flex-end：操作行不撑宽短气泡，短气泡时内容向左溢出</td></tr>
+      <tr><td>时间</td><td>无</td><td class="rec">12px，等宽数字，muted</td><td>格式见决策 D7；title 显示完整时间</td></tr>
+      <tr><td>图标按钮</td><td>22px 带边框方钮</td><td class="rec">24px 命中区，无边框，15px 图标</td><td>悬停底色 --hover-wash，颜色由 muted 转 foreground</td></tr>
+      <tr><td>按钮顺序</td><td>仅复制</td><td class="rec">时间 · 撤回 ·（编辑）· 复制</td><td>编辑只出现在最后一条用户消息</td></tr>
+      <tr><td>编辑按钮</td><td>无</td><td class="rec">仅最后一条用户消息；铅笔图标；位于撤回与复制之间</td><td>其余用户消息不显示；撤回或编辑发送后自动转移到新的最后一条</td></tr>
+      <tr><td>编辑态</td><td>—</td><td class="rec">气泡原地变可编辑且等宽，左右边缘与下方 AI 输入框对齐；位置与底部保持原位；右下角「取消」「发送」，操作行隐藏</td><td>最小高度约 3 行，随输入自动增高；内容为空时「发送」禁用；底部不与输入框对齐</td></tr>
+      <tr><td>编辑态按钮</td><td>—</td><td class="rec">取消 = 次要按钮（灰底）；发送 = 主按钮（玄墨下白底黑字，宣纸下深底浅字）</td><td>与参考图一致；圆角 8px，内边距 7px 20px</td></tr>
+      <tr><td>编辑态快捷键</td><td>—</td><td class="rec">Enter 发送、Shift+Enter 换行、Esc 取消</td><td>实际以已提交的快捷键设置为准，与输入框一致</td></tr>
+      <tr><td>编辑态输入能力</td><td>—</td><td class="rec">多行、@ 提及芯片、粘贴纯文本</td><td>与输入框一致；附件 / 图片拖入不支持（见 D10）</td></tr>
+      <tr><td>编辑态右键菜单</td><td>—</td><td class="rec">沿用 AI 输入框的自绘文本菜单，不回落系统菜单</td><td>分组：引用到对话 ｜ 撤销 / 重做 ｜ 剪切 / 复制 / 粘贴 / 粘贴为纯文本 / 删除 / 全选；可用项随选区与可编辑状态变化；Esc、点击外部、滚动、失焦、缩放关闭；右键按下不折叠选区</td></tr>
+      <tr><td>显隐</td><td>右上角钮淡入</td><td class="rec">整行 opacity 0→1，120ms；隐藏时 pointer-events:none</td><td>同时响应 :focus-within，键盘可达；编辑态下整行隐藏</td></tr>
+      <tr><td>复制反馈</td><td>图标变对勾 1.2s（对勾为绿色）</td><td class="rec">图标变对勾 1.2s，对勾保持原图标颜色（不变绿）；整行保持可见 1.2s</td><td>否则鼠标移开就看不到反馈；颜色不随状态变化，保持克制</td></tr>
+      <tr><td>动效降级</td><td>—</td><td class="rec">prefers-reduced-motion 下无过渡</td><td>与现有 .chat-msg-enter 约定一致</td></tr>
+    </tbody>
+  </table>
+
+  <!-- 七、行为口径 -->
+  <h2 class="sec">七、撤回与编辑行为（设计口径）</h2>
+  <ul class="plain">
+    <li><b>撤回范围</b>：该条用户消息及其后的全部消息（含助手回复）从对话中移除；服务端同时删除对应的回合、尝试、工具执行与写副作用记录，并修正会话摘要游标。</li>
+    <li><b>撤回不动的部分</b>：AI 在这些回合里已经写入小说正文或设定的内容不会撤销（见 D1），撤回后用 toast 说明。</li>
+    <li><b>撤回可用前提</b>：AI 生成中、有排队消息、问答面板待回答时会话处于忙状态，撤回按钮禁用并提示原因（D3）。</li>
+    <li><b>撤回回填</b>：消息内容回到输入框并聚焦、光标置于末尾；输入框已有草稿时追加在末尾（D6）。带暂存批次的消息只回填用户输入的文字（D5）。</li>
+    <li><b>编辑范围</b>：只有当前会话最后一条用户消息可编辑；进入编辑态后原文回填、光标置于末尾，气泡等宽并与下方 AI 输入框左右对齐，取消即恢复原样且不产生任何记录。</li>
+    <li><b>编辑发送（已确认）</b>：替换该消息并重新生成后续，即等同撤回该条及其后全部，再发送编辑后的内容。</li>
+    <li><b>编辑可用前提</b>：忙状态（生成中 / 排队 / 待回答）下编辑按钮同样禁用（D11）。</li>
+    <li><b>编辑期间的其他消息（已确认）</b>：被编辑消息之后的 AI 回复保持原样显示，不隐藏也不变淡；回滚发生在点「发送」时，该消息及其后全部消息一并移除，再发送编辑后的内容。</li>
+    <li><b>编辑态右键菜单（已确认）</b>：沿用 AI 输入框的自绘文本菜单，不回落系统菜单；其中「引用到对话」追加到下方 AI 输入框草稿，不改动被编辑的消息。</li>
+    <li><b>失败处理</b>：服务端回滚或发送失败时界面保持原样，toast 提示失败原因，不做本地假截断。</li>
+    <li><b>反馈</b>：撤回成功 toast「已撤回 N 条消息」，N 为被移除的消息条数（D2）。</li>
+  </ul>
+
+  <!-- 八、决策 -->
+  <h2 class="sec">八、需要你确认的决策</h2>
+  <p class="why" style="margin-bottom:10px">可直接在页面里选择后告诉我结论，或在对话里回复。带「建议」的选项已预选。</p>
+  <table class="decide">
+    <thead><tr><th>编号</th><th>问题</th><th>选项</th></tr></thead>
+    <tbody>
+      <tr><td>D1</td><td>撤回是否连带撤销 AI 已写入的小说正文/设定？</td><td>
+        <label><input type="radio" name="d1" checked> 建议：不撤销，只回滚对话上下文，toast 说明正文修改保留</label>
+        <label><input type="radio" name="d1"> 撤销：连同正文一起回退（需版本回退能力，风险高）</label>
+      </td></tr>
+      <tr><td>D2</td><td>撤回是否需要二次确认？</td><td>
+        <label><input type="radio" name="d2" checked> 建议：不弹确认，toast「已撤回 N 条消息」</label>
+        <label><input type="radio" name="d2"> 弹确认框，列出将被移除的消息条数</label>
+      </td></tr>
+      <tr><td>D3</td><td>生成中 / 忙状态能否撤回？</td><td>
+        <label><input type="radio" name="d3" checked> 建议：禁用按钮并提示原因</label>
+        <label><input type="radio" name="d3"> 允许：先停止生成再回滚</label>
+      </td></tr>
+      <tr><td>D4</td><td>会话摘要覆盖被撤回区间时如何处理？</td><td>
+        <label><input type="radio" name="d4" checked> 建议：清空摘要与游标</label>
+        <label><input type="radio" name="d4"> 按剩余消息重新生成摘要（可能残留被撤回内容的语义）</label>
+      </td></tr>
+      <tr><td>D5</td><td>带暂存批次（三阶段保存）的消息撤回后，批次如何处置？</td><td>
+        <label><input type="radio" name="d5" checked> 建议：只回填文字，批次丢弃（当前无恢复能力，改动最小）</label>
+        <label><input type="radio" name="d5"> 恢复为可编辑的暂存修改（需新增恢复能力）</label>
+      </td></tr>
+      <tr><td>D6</td><td>输入框回填方式？</td><td>
+        <label><input type="radio" name="d6" checked> 建议：空则直接填入，已有草稿则追加在末尾</label>
+        <label><input type="radio" name="d6"> 始终覆盖现有草稿</label>
+      </td></tr>
+      <tr><td>D7</td><td>时间显示格式？</td><td>
+        <label><input type="radio" name="d7" checked> 建议：当天 HH:mm；跨天「昨天 HH:mm」/「M月D日 HH:mm」；title 显示完整时间</label>
+        <label><input type="radio" name="d7"> 始终显示完整日期时间</label>
+      </td></tr>
+      <tr><td>D8</td><td>用量与档案记录（UsageRecord / SubAgentRun / 计划节点）是否随回滚清理？</td><td>
+        <label><input type="radio" name="d8" checked> 建议：全部保留，接受孤儿引用</label>
+        <label><input type="radio" name="d8"> 一并清理（会破坏用量对账与评审档案）</label>
+      </td></tr>
+      <tr><td>D9</td><td>编辑后点「发送」的语义？</td><td>
+        <label><input type="radio" name="d9" checked disabled> <b>已确认</b>：替换该消息并重新生成后续（等同撤回该条及其后全部，再发送编辑后的内容）</label>
+        <label style="opacity:.55"><input type="radio" name="d9" disabled> （未采用）只改这条消息的文字，保留其后已有的 AI 回复</label>
+      </td></tr>
+      <tr><td>D10</td><td>编辑态的输入能力范围？</td><td>
+        <label><input type="radio" name="d10" checked> 建议：与输入框一致的多行、@ 提及芯片、粘贴纯文本、快捷键；不支持附件 / 图片拖入</label>
+        <label><input type="radio" name="d10"> 只做纯文本多行编辑，不支持 @ 提及芯片</label>
+      </td></tr>
+      <tr><td>D11</td><td>生成中 / 忙状态能否编辑？</td><td>
+        <label><input type="radio" name="d11" checked> 建议：与撤回一致，禁用编辑按钮并提示原因</label>
+        <label><input type="radio" name="d11"> 允许：先停止生成再进入编辑态</label>
+      </td></tr>
+      <tr><td>D13</td><td>编辑态的宽度、位置与其后消息的处理？</td><td>
+        <label><input type="radio" name="d13" checked disabled> <b>已确认</b>：气泡等宽、左右与下方 AI 输入框对齐，位置与底部不动；编辑期间其后的 AI 回复保持显示，点「发送」时才回滚移除</label>
+      </td></tr>
+      <tr><td>D14</td><td>编辑态右键菜单里的「引用到对话」如何处理？</td><td>
+        <label><input type="radio" name="d14" checked disabled> <b>已确认</b>：追加到下方 AI 输入框草稿，不改动被编辑的消息</label>
+        <label style="opacity:.55"><input type="radio" name="d14" disabled> （未采用）编辑态下置灰不可用</label>
+        <label style="opacity:.55"><input type="radio" name="d14" disabled> （未采用）原地插入到当前编辑框内</label>
+      </td></tr>
+      <tr><td>D12</td><td>带暂存批次（三阶段保存）的消息能否编辑？</td><td>
+        <label><input type="radio" name="d12" checked> 建议：可编辑文字，批次处置与 D5 一致</label>
+        <label><input type="radio" name="d12"> 这类消息不显示编辑按钮</label>
+      </td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var NL = String.fromCharCode(10);
+  var root = document.documentElement;
+  document.querySelectorAll(".theme button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      root.className = b.dataset.theme;
+      document.querySelectorAll(".theme button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+    });
+  });
+
+  var pin = document.getElementById("pin");
+  pin.addEventListener("change", function () { document.body.classList.toggle("pinned-all", pin.checked); });
+
+  var toast = document.getElementById("toast");
+  var toastTimer = null;
+  function showToast(text) {
+    toast.textContent = text;
+    toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove("show"); }, 2400);
+  }
+
+  var SVG = {
+    withdraw: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'
+  };
+
+  function actButton(act, title) {
+    var b = document.createElement("button");
+    b.className = "act";
+    b.setAttribute("data-act", act);
+    b.setAttribute("title", title);
+    b.setAttribute("aria-label", title);
+    b.innerHTML = SVG[act];
+    return b;
+  }
+
+  function buildMsg(text, time) {
+    var msg = document.createElement("div");
+    msg.className = "msg";
+    msg.setAttribute("data-role", "user");
+    msg.innerHTML = '<div class="bubble"></div><div class="meta"><span class="time"></span><span class="acts"></span></div>';
+    msg.querySelector(".bubble").textContent = text;
+    msg.querySelector(".time").textContent = time;
+    var acts = msg.querySelector(".acts");
+    acts.appendChild(actButton("withdraw", "撤回这条消息"));
+    acts.appendChild(actButton("copy", "复制消息"));
+    return msg;
+  }
+
+  /* 编辑按钮只跟最后一条用户消息走 */
+  function refreshEditButtons(scope) {
+    var msgs = scope.querySelectorAll('.msg[data-role="user"]');
+    msgs.forEach(function (m, i) {
+      var acts = m.querySelector(".acts");
+      if (!acts) return;
+      var has = acts.querySelector('[data-act="edit"]');
+      if (i === msgs.length - 1) {
+        if (!has) acts.insertBefore(actButton("edit", "编辑这条消息"), acts.querySelector('[data-act="copy"]'));
+      } else if (has) {
+        has.remove();
+      }
+    });
+  }
+
+  function placeCaretEnd(el) {
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    var sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  function syncSendState(msg) {
+    var editor = msg.querySelector(".editor");
+    var send = msg.querySelector(".btn-send");
+    if (editor && send) send.disabled = editor.innerText.trim().length === 0;
+  }
+
+  function enterEdit(msg) {
+    if (msg.classList.contains("editing")) return;
+    var bubble = msg.querySelector(".bubble");
+    msg.dataset.originalHtml = bubble.innerHTML;
+    var text = bubble.innerText.replace("展开 ▾", "").replace("收起 ▴", "").trim();
+    bubble.classList.add("editing");
+    bubble.innerHTML = '<div class="editor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="输入消息…"></div>' +
+      '<div class="editbar"><button type="button" class="btn-cancel" data-act="edit-cancel">取消</button>' +
+      '<button type="button" class="btn-send" data-act="edit-send">发送</button></div>';
+    var editor = bubble.querySelector(".editor");
+    editor.textContent = text;
+    msg.classList.add("editing");
+    editor.focus();
+    placeCaretEnd(editor);
+    syncSendState(msg);
+  }
+
+  function exitEdit(msg) {
+    var bubble = msg.querySelector(".bubble");
+    bubble.classList.remove("editing");
+    bubble.innerHTML = msg.dataset.originalHtml || "";
+    msg.classList.remove("editing");
+  }
+
+  function nowLabel() {
+    var d = new Date();
+    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
+
+  /* D9 建议口径：替换该消息并重新生成后续 */
+  function sendEdit(msg) {
+    var editor = msg.querySelector(".editor");
+    var text = editor ? editor.innerText.trim() : "";
+    if (!text) return;
+    var stream = msg.parentElement;
+    var nodes = Array.prototype.slice.call(stream.children);
+    var removed = nodes.slice(nodes.indexOf(msg));
+    removed.forEach(function (n) { n.remove(); });
+    stream.appendChild(buildMsg(text, nowLabel()));
+    var pending = document.createElement("div");
+    pending.className = "assistant";
+    pending.setAttribute("data-role", "assistant");
+    pending.innerHTML = '<div class="who">AI</div>正在生成…（示意）';
+    stream.appendChild(pending);
+    refreshEditButtons(stream);
+    showToast("已按编辑后的内容重新发送，移除 " + removed.length + " 条消息");
+  }
+
+  function withdraw(msg) {
+    var demo = document.getElementById("demo");
+    if (!demo.contains(msg)) {
+      showToast("示意：真实撤回会移除这条及其后的全部消息，并回填输入框");
+      return;
+    }
+    var nodes = Array.prototype.slice.call(demo.children);
+    var removed = nodes.slice(nodes.indexOf(msg));
+    var text = msg.querySelector(".bubble").innerText.trim();
+    removed.forEach(function (n) { n.remove(); });
+    var ph = document.getElementById("ph");
+    var existing = ph.innerText.trim();
+    ph.innerText = existing ? existing + NL + text : text;
+    ph.focus();
+    placeCaretEnd(ph);
+    refreshEditButtons(demo);
+    showToast("已撤回 " + removed.length + " 条消息");
+  }
+
+  document.addEventListener("input", function (e) {
+    var editor = e.target.closest && e.target.closest(".editor");
+    if (editor) syncSendState(editor.closest(".msg"));
+  });
+
+  document.addEventListener("keydown", function (e) {
+    var editor = e.target.closest && e.target.closest(".editor");
+    if (!editor) return;
+    var msg = editor.closest(".msg");
+    if (e.key === "Escape") { e.preventDefault(); exitEdit(msg); }
+    else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendEdit(msg); }
+  });
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-act]");
+    if (!btn || btn.disabled) return;
+    e.stopPropagation();
+    var act = btn.dataset.act;
+    var msg = btn.closest(".msg");
+
+    if (act === "fold") {
+      var fold = document.getElementById("fold");
+      var open = fold.classList.toggle("open");
+      btn.textContent = open ? "收起 ▴" : "展开 ▾";
+      return;
+    }
+    if (!msg) return;
+
+    if (act === "copy") {
+      var text = msg.querySelector(".bubble").innerText.replace("展开 ▾", "").replace("收起 ▴", "").trim();
+      if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).catch(function () {}); }
+      btn.classList.add("ok");
+      btn.innerHTML = SVG.check;
+      msg.classList.add("pinned");
+      setTimeout(function () { btn.classList.remove("ok"); btn.innerHTML = SVG.copy; msg.classList.remove("pinned"); }, 1200);
+    } else if (act === "withdraw") {
+      withdraw(msg);
+    } else if (act === "edit") {
+      enterEdit(msg);
+    } else if (act === "edit-cancel") {
+      exitEdit(msg);
+    } else if (act === "edit-send") {
+      sendEdit(msg);
+    }
+  });
+
+  /* ── 自绘文本右键菜单：编辑态与输入框共用同一套样式与分组，不回落系统菜单 ── */
+  var textMenu = null;
+
+  function closeTextMenu() {
+    if (!textMenu) return;
+    textMenu.remove();
+    textMenu = null;
+  }
+
+  function copyToClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(function () {});
+  }
+
+  function pasteFromClipboard() {
+    if (!navigator.clipboard || !navigator.clipboard.readText) { showToast("示意：实际由本地剪贴板桥接粘贴"); return; }
+    navigator.clipboard.readText().then(function (t) {
+      if (t) { restore(); document.execCommand("insertText", false, t); }
+    }).catch(function () { showToast("设计稿环境未授权读取剪贴板；实际由本地剪贴板桥接"); });
+  }
+
+  function quoteToDraft(text, root) {
+    var pane = root.closest(".pane");
+    var ph = pane ? pane.querySelector(".composer .ph") : null;
+    var quoted = text.split(NL).map(function (line) { return "> " + line; }).join(NL);
+    if (!ph) { showToast("示意：引用会追加到当前对话草稿末尾"); return; }
+    var existing = ph.innerText.replace(/\s+$/, "");
+    ph.innerText = existing ? existing + NL + NL + quoted + NL : quoted + NL;
+    ph.focus();
+    placeCaretEnd(ph);
+    showToast("已引用到下方输入框草稿");
+  }
+
+  function restore() {}
+
+  function openTextMenu(event, root) {
+    event.preventDefault();
+    event.stopPropagation();
+    closeTextMenu();
+    var s = document.getSelection();
+    var range = null, text = "";
+    if (s && s.rangeCount === 1) {
+      var r = s.getRangeAt(0);
+      if (root.contains(r.startContainer) && root.contains(r.endContainer)) { range = r.cloneRange(); text = s.toString(); }
+    }
+    var editable = root.isContentEditable;
+    var hasText = text.length > 0;
+    var enabled = function (id) { try { return document.queryCommandEnabled(id); } catch (e) { return false; } };
+    restore = function () {
+      if (!root.isConnected) return;
+      root.focus({ preventScroll: true });
+      if (range) { var sel = document.getSelection(); sel.removeAllRanges(); sel.addRange(range); }
+    };
+    var items = [
+      { id: "text.quote", label: "引用到对话", disabled: !text.trim(), run: function () { quoteToDraft(text, root); } },
+      "-",
+      { id: "text.undo", label: "撤销", shortcut: "⌘Z", disabled: !editable || !enabled("undo"), run: function () { restore(); document.execCommand("undo", false); } },
+      { id: "text.redo", label: "重做", shortcut: "⇧⌘Z", disabled: !editable || !enabled("redo"), run: function () { restore(); document.execCommand("redo", false); } },
+      "-",
+      { id: "text.cut", label: "剪切", shortcut: "⌘X", disabled: !(hasText && editable && enabled("cut")), run: function () { copyToClipboard(text); restore(); document.execCommand("delete", false); } },
+      { id: "text.copy", label: "复制", shortcut: "⌘C", disabled: !hasText, run: function () { copyToClipboard(text); } },
+      { id: "text.paste", label: "粘贴", shortcut: "⌘V", disabled: !editable, run: pasteFromClipboard },
+      { id: "text.pastePlain", label: "粘贴为纯文本", shortcut: "⇧⌘V", disabled: !editable, run: pasteFromClipboard },
+      { id: "text.delete", label: "删除", disabled: !(hasText && editable && enabled("delete")), run: function () { restore(); document.execCommand("delete", false); } },
+      { id: "text.selectAll", label: "全选", shortcut: "⌘A", disabled: false, run: function () { root.focus({ preventScroll: true }); var r2 = document.createRange(); r2.selectNodeContents(root); var sel2 = document.getSelection(); sel2.removeAllRanges(); sel2.addRange(r2); } }
+    ];
+    var el = document.createElement("div");
+    el.className = "ui-menu";
+    el.setAttribute("data-text-context-menu", "true");
+    el.setAttribute("role", "menu");
+    el.setAttribute("aria-label", "文本菜单");
+    items.forEach(function (it) {
+      if (it === "-") {
+        var sep = document.createElement("div");
+        sep.className = "ui-menu-separator";
+        sep.setAttribute("role", "separator");
+        el.appendChild(sep);
+        return;
+      }
+      var row = document.createElement("div");
+      row.className = "ui-menu-item";
+      row.setAttribute("role", "menuitem");
+      row.setAttribute("data-command", it.id);
+      if (it.disabled) row.setAttribute("data-disabled", "");
+      row.appendChild(document.createTextNode(it.label));
+      if (it.shortcut) {
+        var sc = document.createElement("span");
+        sc.className = "ui-menu-shortcut";
+        sc.textContent = it.shortcut;
+        row.appendChild(sc);
+      }
+      row.addEventListener("mousedown", function (e) { e.preventDefault(); });
+      row.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (it.disabled) return;
+        closeTextMenu();
+        it.run();
+      });
+      el.appendChild(row);
+    });
+    document.body.appendChild(el);
+    var pad = 8, box = el.getBoundingClientRect();
+    var x = event.clientX, y = event.clientY;
+    if (x + box.width > window.innerWidth - pad) x = Math.max(pad, x - box.width);
+    if (y + box.height > window.innerHeight - pad) y = Math.max(pad, window.innerHeight - pad - box.height);
+    el.style.left = Math.round(x) + "px";
+    el.style.top = Math.round(y) + "px";
+    textMenu = el;
+  }
+
+  function textMenuTarget(node) {
+    return node && node.closest ? node.closest(".editor, .composer .ph") : null;
+  }
+
+  /* 右键按下不折叠选区（对应真实实现的 protectTextContextMouseDown） */
+  document.addEventListener("mousedown", function (e) {
+    if (e.button === 2 && textMenuTarget(e.target)) e.preventDefault();
+  }, true);
+
+  document.addEventListener("contextmenu", function (e) {
+    var root = textMenuTarget(e.target);
+    if (root) openTextMenu(e, root);
+  });
+
+  document.addEventListener("pointerdown", function (e) {
+    if (textMenu && !(e.target instanceof Node && textMenu.contains(e.target))) closeTextMenu();
+  }, true);
+  window.addEventListener("scroll", closeTextMenu, true);
+  window.addEventListener("blur", closeTextMenu);
+  window.addEventListener("resize", closeTextMenu);
+
+  document.addEventListener("keydown", function (e) {
+    if (!textMenu) return;
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeTextMenu(); return; }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") return;
+    var rows = Array.prototype.slice.call(textMenu.querySelectorAll('[role="menuitem"]:not([data-disabled])'));
+    if (!rows.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var current = rows.findIndex(function (r) { return r.hasAttribute("data-highlighted"); });
+    if (e.key === "Enter") { if (current >= 0) rows[current].click(); return; }
+    var next = e.key === "ArrowDown" ? current + 1 : current - 1;
+    rows.forEach(function (r) { r.removeAttribute("data-highlighted"); });
+    rows[(next + rows.length) % rows.length].setAttribute("data-highlighted", "true");
+  }, true);
+
+  refreshEditButtons(document.getElementById("demo"));
+  refreshEditButtons(document.getElementById("editdemo"));
+})();
+</script>
+</body>
+</html>

@@ -23,7 +23,7 @@ import { taskDefaults } from "@desktop/service/task-defaults"
 import { reviewSelectionSchema } from '@desktop/shared/model-task'
 import { resolveLocalModel } from '@desktop/service/models'
 
-type Tx = Prisma.TransactionClient
+export type Tx = Prisma.TransactionClient
 export class ChatProtocolError extends ContentError {
   constructor(code: string, message: string, status = 409, public turnId?: string) { super(code, message, status) }
 }
@@ -54,7 +54,7 @@ export async function selectMissingReviewModel(userId: string, conversationId: s
     return tx.conversation.update({ where: { id: conversationId }, data: { reviewModelId: model.id } })
   }, CHAT_TRANSACTION_OPTIONS)
 }
-async function lockConversation(tx: Tx, id: string, userId: string) {
+export async function lockConversation(tx: Tx, id: string, userId: string) {
   await tx.$queryRaw`SELECT id FROM "Conversation" WHERE id = ${id} AND "userId" = ${userId} FOR UPDATE`
   const conversation = await tx.conversation.findFirst({ where: { id, userId } })
   if (!conversation) throw new ChatProtocolError("CONVERSATION_NOT_FOUND", "会话不存在或无权访问", 404)

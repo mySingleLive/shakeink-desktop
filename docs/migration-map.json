@@ -2781,6 +2781,19 @@
       "status": "planned"
     },
     {
+      "path": "src/app/api/chat/conversations/[id]/withdraw/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "disposition": "migrate-handler",
+      "reason": "桌面新增：用户消息撤回 / 编辑发送（无上游 Web 对应）",
+      "local": "desktop/handlers/chat/conversations/[id]/withdraw/route.ts",
+      "testIds": [
+        "API-chat_conversations_id_withdraw-POST"
+      ],
+      "status": "planned"
+    },
+    {
       "path": "src/app/api/chat/conversations/route.ts",
       "methods": [
         "GET"
