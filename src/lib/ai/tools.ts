@@ -1836,7 +1836,7 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
 
     drawChapterCandidates: tool({
       description:
-        "正文抽卡：为本章并发生成 N 份（默认 3，至多 5）差异化候选稿，在对话中以候选卡片展示；全部候选保留待作者选稿，不自动采用、不替换正文（committed 恒为 false）。前置：先 checkChapterNarrative 确认 ready（本工具也会复检，不完备返回 NARRATIVE_NOT_READY 报告而不生成）；章大纲须已 approveOutline。作者要以某张候选为基础继续改进时，传 baseCandidateId + feedback 再抽 3 份。作者「换一批」时（含候选卡片「换一批」按钮与问答面板的两个换一批选项发来的固定文案）：不传 baseCandidateId——「直接换一批」不带 feedback，「根据要求换一批：…」feedback 传作者要求原文；文案指定「重新抽 N 张」传 count=N，指定「字数范围调整为 X～Y 字」传 wordMin=X、wordBudget=Y（悬浮框设置，仅本批候选，不改卷章大纲）。作者从评审视图「正文改进对话框」发起改进时（action 带 draw 载荷）：传 baseOnCurrent=true 以当前正文为底稿，feedback 传对话框勾选的改进项编译文本（必传），count/wordMin/wordBudget 按对话框设置原样传。作者选稿后：采用走候选稿采用流程，采用≠定稿。",
+        "正文抽卡：为本章并发生成 N 份（默认 3，至多 5）差异化候选稿，在对话中以候选卡片展示；全部候选保留待作者选稿，不自动采用、不替换正文（committed 恒为 false）。前置：先 checkChapterNarrative 确认 ready（本工具也会复检，不完备返回 NARRATIVE_NOT_READY 报告而不生成）；章大纲须已 approveOutline。作者要以某张候选为基础继续改进时，传 baseCandidateId + feedback 再抽 3 份；底稿改进文案指定「再抽 N 份」传 count=N，指定「字数范围调整为 X～Y 字」传 wordMin=X、wordBudget=Y（仅本批候选，不改卷章大纲）。作者「换一批」时（含候选卡片「换一批」按钮与问答面板的两个换一批选项发来的固定文案）：不传 baseCandidateId——「直接换一批」不带 feedback，「根据要求换一批：…」feedback 传作者要求原文；文案指定「重新抽 N 张」传 count=N，指定「字数范围调整为 X～Y 字」传 wordMin=X、wordBudget=Y（悬浮框设置，仅本批候选，不改卷章大纲）。作者从评审视图「正文改进对话框」发起改进时（action 带 draw 载荷）：传 baseOnCurrent=true 以当前正文为底稿，feedback 传对话框勾选的改进项编译文本（必传），count/wordMin/wordBudget 按对话框设置原样传。作者选稿后：采用走候选稿采用流程，采用≠定稿。",
       inputSchema: z.object({
         chapterId: z.string().describe("章节 id"),
         expectedVersion: z.number().int().positive().describe("从 getOutline/getChapterContent/approveOutline 读取的当前 version"),

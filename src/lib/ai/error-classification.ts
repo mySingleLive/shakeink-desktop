@@ -64,6 +64,7 @@ export const INTERNAL_TOOL_ERROR_CODES: ReadonlySet<string> = new Set([
   "PLAN_ITEM_STALE",
   "VERSION_CONFLICT",
   "EXECUTION_REVOKED",
+  "WRITING_DRAW_REQUIRED",
 ])
 
 export function isInternalToolErrorCode(code: string | null | undefined): boolean {

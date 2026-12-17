@@ -33,7 +33,11 @@ export type PlanProposal = z.infer<typeof planProposalSchema>
 /** 有效交互立即结束；入参错误最多允许模型修正一次。completeStoryTask 返回 autoProceed（单选项免弹面板）时不停轮：模型须按指令继续执行该任务。 */
 export function stopForInteraction(steps: readonly { toolCalls: readonly { toolName: string }[]; toolResults: readonly { toolName: string; output: unknown }[] }[]) {
   const names = new Set(["askUserQuestion", "proposePlan", "requestStoryApproval", "requestContentApproval", "requestStoryRemoval", "completeStoryTask"])
-  return steps.flatMap(step => step.toolCalls).filter(call => call.toolName === "askUserQuestion" || call.toolName === "proposePlan").length >= 2 || steps.at(-1)?.toolResults.some(result => names.has(result.toolName) && !!result.output && typeof result.output === "object" && "ok" in result.output && result.output.ok === true && !("alreadyApproved" in result.output && result.output.alreadyApproved === true) && !("autoProceed" in result.output)) === true
+  // 「问答调用 ≥2 次即停」保留原有保护（入参错误最多允许模型修正一次），但被写作闸门拦下的调用不计入：
+  // 写作子任务必须继续走到抽卡，不能因为模型先问了两次「下一步怎么走」就把回合终止。
+  const asked = steps.flatMap(step => step.toolResults).filter(result => (result.toolName === "askUserQuestion" || result.toolName === "proposePlan")
+    && !(!!result.output && typeof result.output === "object" && (result.output as { code?: unknown }).code === "WRITING_DRAW_REQUIRED")).length
+  return asked >= 2 || steps.at(-1)?.toolResults.some(result => names.has(result.toolName) && !!result.output && typeof result.output === "object" && "ok" in result.output && result.output.ok === true && !("alreadyApproved" in result.output && result.output.alreadyApproved === true) && !("autoProceed" in result.output)) === true
 }
 
 /** 同参数连续失败三次即停止空转；读工具不能掩盖尚未修正的失败。 */
@@ -65,6 +69,8 @@ export function unresolvedToolFailures(calls: readonly { toolName: string; input
     const key = toolOperationKey(call)
     if (call.output.ok !== false) { latest.delete(key); continue }
     const output = call.output as { code?: unknown; message?: unknown }
+    // 写作闸门的拦截是服务端摩擦（要求先抽卡），不是真实失败：不得把已成功抽卡的回合判为失败。
+    if (output.code === "WRITING_DRAW_REQUIRED") continue
     latest.set(key, {
       code: typeof output.code === "string" ? output.code : "TOOL_FAILED",
       message: typeof output.message === "string" ? output.message : "部分操作未完成，请查看失败的工具",

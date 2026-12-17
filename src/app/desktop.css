@@ -764,3 +764,45 @@ mark.selection-ai-flash { background: color-mix(in oklab, var(--success) 28%, tr
 @font-face { font-family: "Zhuque Fangsong (technical preview)"; src: url("/fonts/reader/ZhuqueFangsong-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: "Smiley Sans"; src: url("/fonts/reader/SmileySans-Oblique.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: "LXGW WenKai"; src: url("/fonts/reader/LXGWWenKai-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+
+/* ============================================================
+   docs/649 候选稿页面：章首候选维度标签、顶栏容器查询、改进浮层与抽卡设置浮层
+   ============================================================ */
+/* 章首 meta：三个分色标签（样式类同对话侧抽卡卡片）+ 字数档文本；去掉段间「·」 */
+.chapter-reader .chapter-reader-meta.candidate-meta { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px; }
+.chapter-reader .chapter-reader-meta.candidate-meta span + span::before { content:none; }
+.chapter-reader[data-reader-align="left"] .chapter-reader-meta.candidate-meta { justify-content:flex-start; }
+.chapter-reader .candidate-meta-text { letter-spacing:.04em; }
+
+/* 顶栏：容器 ≤640px 时隐藏次要文本（章首 meta 已有同样信息） */
+.candidate-topbar { container-type:inline-size; }
+@container (max-width: 640px) { .candidate-topbar .candidate-top-info { display:none; } }
+
+/* 改进浮层：与阅读设置浮层同一套容器令牌 */
+.candidate-improve-popup { width:420px; max-width:480px; padding:16px; border-radius:var(--menu-radius); border:1px solid var(--border); background:var(--popover); color:var(--popover-foreground); box-shadow:var(--menu-shadow); font-family:var(--font-ui); outline:none; }
+.candidate-improve-popup textarea { display:block; width:100%; resize:none; border-radius:8px; border:1px solid var(--input); background:var(--background); color:var(--foreground); padding:8px 12px; font-size:14px; line-height:1.6; outline:none; }
+.candidate-improve-popup textarea:focus { border-color:var(--ring); }
+.candidate-improve-popup textarea::placeholder { color:var(--muted-foreground); opacity:.7; }
+.candidate-improve-notice { margin:8px 0 0; font-size:12px; color:var(--muted-foreground); }
+.candidate-improve-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-top:12px; }
+
+/* 抽卡设置浮层：结构与文案同对话侧抽卡卡片，容器皮肤用内容区弹出层令牌 */
+.candidate-draw-settings { width:248px; display:flex; flex-direction:column; gap:8px; padding:12px; border-radius:var(--menu-radius); border:1px solid var(--border); background:var(--popover); color:var(--popover-foreground); box-shadow:var(--menu-shadow); font-family:var(--font-ui); outline:none; text-align:left; }
+.candidate-draw-settings .title { margin:0; font-size:12px; font-weight:500; color:var(--foreground); }
+.candidate-draw-settings .row { display:flex; align-items:center; gap:8px; font-size:12px; }
+.candidate-draw-settings .key { width:54px; flex:none; color:var(--muted-foreground); }
+.candidate-draw-settings .counts { margin-left:auto; display:flex; overflow:hidden; border:1px solid var(--border); border-radius:8px; }
+.candidate-draw-settings .counts button { padding:3px 10px; font-size:11.5px; line-height:1.5; color:var(--muted-foreground); background:transparent; border:0; border-left:1px solid var(--border); cursor:pointer; }
+.candidate-draw-settings .counts button:first-child { border-left:0; }
+.candidate-draw-settings .counts button:hover { background:var(--hover-wash); }
+.candidate-draw-settings .counts button[aria-pressed="true"] { background:var(--selected-surface); color:var(--primary); font-weight:500; }
+.candidate-draw-settings .num { width:62px; padding:3px 6px; text-align:right; font-size:12px; line-height:1.5; color:var(--foreground); background:transparent; border:1px solid var(--input); border-radius:8px; outline:none; }
+.candidate-draw-settings .num.first { margin-left:auto; }
+.candidate-draw-settings .num:focus { border-color:var(--ring); }
+.candidate-draw-settings .sep { flex:none; color:var(--muted-foreground); }
+.candidate-draw-settings .error { margin:0; font-size:11px; color:var(--muted-foreground); }
+.candidate-draw-settings .hint { margin:0; font-size:10.5px; color:var(--muted-foreground); }
+.candidate-draw-settings .actions { display:flex; align-items:center; justify-content:space-between; margin-top:2px; }
+.candidate-draw-settings .reset { padding:4px 6px; font-size:11.5px; color:var(--muted-foreground); background:transparent; border:0; border-radius:8px; cursor:pointer; }
+.candidate-draw-settings .reset:hover { background:var(--hover-wash); color:var(--foreground); }
+

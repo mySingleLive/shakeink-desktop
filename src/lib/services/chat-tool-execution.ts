@@ -12,6 +12,8 @@ import { ChatProtocolError } from "./chat-turn"
 import { beforeStoryTool, afterStoryTool } from "./story-tool-runtime"
 import { readStoryArtifacts } from "./story-artifacts"
 import { waitWithAbort } from "@/lib/abortable-stream"
+import { writingDrawGate } from "./writing-draw-gate"
+import type { ChatAction } from "@/lib/chat-parts"
 
 const EXTERNAL_TOOLS = new Set(["generateCharacterImage", "generateNovelCover", "startNovelFromChat"])
 // 评审只增加版本绑定的报告；中断后的半条运行档案不是未确认的正文覆盖。
@@ -135,7 +137,12 @@ export function bindChatTools(tools: ToolSet, scope: () => ChatExecutionScope): 
     ...definition,
     execute: async (input: unknown, options: Parameters<NonNullable<typeof definition.execute>>[1]) => {
       try {
-        return await executeChatTool(scope(), name, options.toolCallId, input, async () => {
+        const current = scope()
+        // 写作子任务（正文抽卡）闸门：抽卡前只放行读工具与 approveOutline / drawChapterCandidates；命中即返回带错误码的工具结果，不产生工具审计行。
+        const turn = await db.chatTurn.findUnique({ where: { id: current.turnId }, select: { action: true, conversation: { select: { novelId: true } } } })
+        const gate = turn ? await writingDrawGate({ userId: current.userId, novelId: turn.conversation.novelId, action: turn.action as ChatAction | null, turnId: current.turnId, attemptId: current.attemptId, toolNames: Object.keys(tools) }) : null
+        if (gate?.blocked.includes(name)) return { ok: false, code: "WRITING_DRAW_REQUIRED", internal: true, message: gate.note }
+        return await executeChatTool(current, name, options.toolCallId, input, async () => {
           const before = await beforeStoryTool(scope(), name, input)
           const result = definition.execute!(input, options)
           if (result && typeof result === "object" && Symbol.asyncIterator in result) throw new Error("工具流需显式持久化，当前仅支持单结果工具")

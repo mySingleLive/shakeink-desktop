@@ -526,15 +526,18 @@ test("CR611-58: no end marker while generating; it returns after the commit", ()
 }))
 
 test("CR611-59: other commentable previews are unchanged", () => scenario({ mode: "candidate" }, async ({ page, remount }) => {
-  for (const mode of ["candidate", "plain"]) {
-    await remount(mode); await page.locator(firstP).first().waitFor()
-    assert.equal(await page.locator(".chapter-reader, [data-preview-chrome], [data-reader-size]").count(), 0, mode)
-    assert.equal(await settingsButton(page).count(), 0, mode)
-    assert.equal(await page.locator(firstP).first().evaluate(el => el.closest("[data-block]")!.parentElement!.className), "relative mx-auto max-w-[720px] px-11 pb-24 pt-8", mode)
-    const p = await style(page, firstP, ["font-size", "text-indent", "margin-top", "margin-bottom"])
-    const expected = mode === "candidate" ? ["16px", "32px", "7.2px", "7.2px"] : ["16px", "0px", "12px", "12px"]
-    assert.deepEqual([p["font-size"], p["text-indent"], p["margin-top"], p["margin-bottom"]], expected, mode)
-  }
+  // docs/649: the candidate preview now uses the chapter reader; plain previews stay unchanged.
+  await remount("plain"); await page.locator(firstP).first().waitFor()
+  assert.equal(await page.locator(".chapter-reader, [data-preview-chrome], [data-reader-size]").count(), 0, "plain")
+  assert.equal(await settingsButton(page).count(), 0, "plain")
+  assert.equal(await page.locator(firstP).first().evaluate(el => el.closest("[data-block]")!.parentElement!.className), "relative mx-auto max-w-[720px] px-11 pb-24 pt-8", "plain")
+  const p = await style(page, firstP, ["font-size", "text-indent", "margin-top", "margin-bottom"])
+  assert.deepEqual([p["font-size"], p["text-indent"], p["margin-top"], p["margin-bottom"]], ["16px", "0px", "12px", "12px"], "plain")
+
+  await remount("candidate"); await page.locator(firstP).first().waitFor()
+  assert.equal(await page.locator(".chapter-reader").count(), 1, "candidate")
+  assert.equal(await settingsButton(page).count(), 1, "candidate")
+  assert.equal(await page.locator(".chapter-reader-end > span").innerText(), "候选稿完", "candidate")
 }))
 
 test("CR611-60a/60b: history and candidate comparison previews are unchanged", () => scenario({}, async ({ page }) => {
@@ -667,16 +670,20 @@ test("CR611-74: width and fill persist across reload and chapters", () => scenar
   assert.equal(await pageWidth(page), await page.locator(".chapter-reader").evaluate(el => el.clientWidth))
 }))
 
-test("CR611-75: narrow panels always fill; other previews ignore Ctrl + wheel", () => scenario({ width: 560 }, async ({ page, cdp, remount }) => {
+test("CR611-75: narrow panels always fill; the candidate preview zooms like the chapter reader", () => scenario({ width: 560 }, async ({ page, cdp, remount }) => {
   const before = await page.evaluate(() => localStorage.getItem("chapter-reader-v1"))
   await wheelAt(page, cdp, firstP, -100); await page.waitForTimeout(100)
   assert.equal(await pageWidth(page), await page.locator(".chapter-reader").evaluate(el => el.clientWidth))
   assert.equal(await page.evaluate(() => localStorage.getItem("chapter-reader-v1")), before)
   assert.equal(await page.evaluate(() => window.visualViewport!.scale), 1)
+  // docs/649: the candidate preview is a reader now — one Ctrl + wheel notch scales it once (single listener) and persists.
   await remount("candidate", 1200); await page.locator(firstP).first().waitFor()
-  await wheelAt(page, cdp, firstP, -100); await page.waitForTimeout(100)
-  assert.equal(await page.evaluate(() => localStorage.getItem("chapter-reader-v1")), before)
-  assert.equal(await page.locator(".chapter-reader").count(), 0)
+  assert.equal(await page.locator(".chapter-reader").count(), 1)
+  const start = await pageWidth(page)
+  await wheelAt(page, cdp, firstP, -100); await settled(page)
+  const after = await pageWidth(page)
+  assert.ok(Math.abs(after - start * Math.exp(0.12)) <= 2, `candidate page width ${after} vs ${Math.round(start * Math.exp(0.12))}`)
+  assert.notEqual(await page.evaluate(() => localStorage.getItem("chapter-reader-v1")), before)
 }))
 
 // ---------- 2026-11-28 user: 阅读设置 gains 正文字体 and 页面缩放 (slider + percentage, default 100%) ----------

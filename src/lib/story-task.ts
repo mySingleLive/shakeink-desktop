@@ -83,6 +83,6 @@ export const STORY_TASK_TOOL_HINTS: Partial<Record<StoryTaskAction["task"], stri
   revise: ["getStoryArtifact", "getStoryImpact", "loadCreationTools"],
   world: ["getWorlds", "createWorld", "updateWorld", "upsertSetting"], character: ["createCharacter", "getCharacter", "updateCharacter"],
   plot: ["getNovelPlanning", "proposeNovelPlanning", "applyNovelPlanningProposal", "getStoryImpact", "askUserQuestion"], arc: ["getCharacter", "getNovelPlanning", "generateCharacterArc"],
-  outline: ["getNovelPlanning", "getNarrativeChapter", "proposeNovelPlanning", "applyNovelPlanningProposal", "askUserQuestion", "approveOutline", "linkStoryArtifacts"], writing: ["getOutline", "approveOutline", "generateChapterContent", "requestContentApproval"],
+  outline: ["getNovelPlanning", "getNarrativeChapter", "proposeNovelPlanning", "applyNovelPlanningProposal", "askUserQuestion", "approveOutline", "linkStoryArtifacts"], writing: ["getOutline", "checkChapterNarrative", "approveOutline", "drawChapterCandidates", "getChapterCandidates"],
   improve: ["getWorlds", "updateWorld", "getStoryArtifact", "reviewStoryCheckpoint", "getStoryImpact", "improveChapterContent", "updateChapterOutline", "updateCharacter", "upsertSetting"], discuss: [], choose: ["askUserQuestion"],
 }

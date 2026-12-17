@@ -8,7 +8,9 @@ import { commitChapterContent, ownedChapter, type ContentReceipt } from "./conte
 import { submitGeneratedContent, type CreateCandidateInput } from "./content-candidate"
 import { countChineseWords } from "@/lib/text"
 import { currentChatExecution } from "@/lib/chat-execution"
-import { resolveLocalModel, resolveLocalRuntime } from "@desktop/service/models"
+import { resolveLocalModel, resolveLocalRuntime, snapshotForRecord } from "@desktop/service/models"
+import { taskDefaults } from "@desktop/service/task-defaults"
+import { modelIdForRole } from "@desktop/shared/task-defaults"
 import { fitNovelSections } from "@/lib/ai/context-fit"
 import { safeInputBudget } from "@/lib/ai/local-budget"
 import { chapterProjection, planningSchema } from "@/lib/planning/domain"
@@ -86,6 +88,29 @@ export async function chapterForReceipt(receipt: ContentReceipt): Promise<Chapte
  *
  * wordCount 由调用方按作者要求传入（如开篇章要短、高潮章要长）；不传取默认值。
  */
+/**
+ * 本地小窗口收缩所需的运行时事实（docs/621 C7）。
+ *
+ * 只做尽力而为的探测：与本次生成实际使用的模型同源，且绝不因此弹模型引导或中断生成。
+ * - 聊天回合内：复用本轮已解析模型的授权快照（streamGeneration 用的同一个模型），不再向主进程请求解析；
+ * - 回合外（面板直连生成）：按冻结/全局任务默认取模型 id，用 selection 意图解析（失败不发 model-required 引导）；
+ * - 没有可用 id 时不发起任何解析；任何失败都降级为「不收缩上下文」，由真正的生成链路决定成败。
+ */
+async function chapterGenerationRuntime(userId: string) {
+  try {
+    const execution = currentChatExecution()
+    if (execution?.userId === userId && execution.resolvedModel) {
+      return await resolveLocalRuntime(snapshotForRecord(execution.resolvedModel.modelRecord))
+    }
+    const defaults = execution?.userId === userId && execution.taskDefaults ? execution.taskDefaults : await taskDefaults()
+    const modelId = modelIdForRole(defaults, "text")
+    if (!modelId) return undefined
+    return await resolveLocalRuntime(await resolveLocalModel(userId, "text", modelId, "selection"))
+  } catch {
+    return undefined
+  }
+}
+
 export async function prepareChapterGeneration(
   chapterId: string,
   userId: string,
@@ -112,7 +137,7 @@ export async function prepareChapterGeneration(
     buildChapterSections(novelId, chapterId),
   ])
   // 本地小窗口：按安全预算收缩章节上下文（docs/621 C7）；章纲、叙事约束与前一章结尾不截断。
-  const runtime = await resolveLocalRuntime(await resolveLocalModel(userId, "text", null)).catch(() => undefined)
+  const runtime = await chapterGenerationRuntime(userId)
   const fitted = runtime ? fitNovelSections({ ...rawSections, foreshadows: materialContext.foreshadows }, Math.max(1500, Math.floor(safeInputBudget(runtime.contextWindow) * 0.55))) : null
   if (fitted && !fitted.fits) throw new ContentError("MODEL_CONTEXT_OVERFLOW", "本章创作上下文收缩后仍超过本地模型可用预算；请缩小本章范围，或在模型「高级配置」提高上下文上限", 413)
   const sections = fitted ? fitted.value : { ...rawSections, foreshadows: materialContext.foreshadows }

@@ -44,6 +44,7 @@ import { drawResultOf } from "@/lib/draw-redraw"
 import { STORY_APPROVAL_OPTIONS } from "@/lib/story-workflow"
 import { compactCreationTools } from "@/lib/ai/compact-tools"
 import { nextStepDirective } from "@/lib/ai/next-step-directive"
+import { writingDrawGate } from "@/lib/services/writing-draw-gate"
 import { toolRequiredFieldHints } from "@/lib/ai/tool-argument-example"
 import { planningAdjustmentOf, planningAdjustmentQuestion, planningAdjustmentToolAllowed } from "@/lib/planning-adjustment"
 import {runConversationTask,refreshConversationTask,finishConversationTask} from "@desktop/service/conversation-runtime"
@@ -352,16 +353,20 @@ export async function POST(request: Request) {
                     const next = costConfig.enabled || taskMode || !!compact ? compactCompletedMessages(stepMessages) : stepMessages
                     const bound = conversation.novelId ? conversation : await prisma.conversation.findFirst({ where: { id: conversation.id, userId }, select: { novelId: true } })
                     const currentContext = bound?.novelId ? await storyStepContext({ userId, novelId: bound.novelId }, action) : ""
-                    // 小窗口弱模型：按流程状态给出「下一步必须执行」的工具指令（实测 0.5b 只有被点名时才会调工具）。
-                    const directive = compactProfile ? await nextStepDirective({ userId, novelId: bound?.novelId ?? null, calledTools: [...calls.values()].map(call => ({ name: call.toolName, ok: (call.output as { ok?: boolean; message?: string } | null)?.ok !== false, message: (call.output as { message?: string } | null)?.message })) }) : null
-                    const currentSystem = system + currentContext + (compact?.instruction() ?? "") + (directive?.text ?? "")
+                    // 写作子任务（正文抽卡）闸门：抽卡前只放行读工具与 approveOutline / drawChapterCandidates，并把本步唯一动作与精确参数告诉模型。
+                    const gate = bound?.novelId ? await writingDrawGate({ userId, novelId: bound.novelId, action, turnId: scope.turnId, attemptId: scope.attemptId, toolNames: Object.keys(tools) }) : null
+                    // 小窗口弱模型：按流程状态给出「下一步必须执行」的工具指令（实测 0.5b 只有被点名时才会调工具）；闸门生效时改由闸门指令驱动。
+                    const directive = compactProfile && !gate ? await nextStepDirective({ userId, novelId: bound?.novelId ?? null, action, gateActive: !!gate, calledTools: [...calls.values()].map(call => ({ name: call.toolName, ok: (call.output as { ok?: boolean; message?: string } | null)?.ok !== false, message: (call.output as { message?: string } | null)?.message })) }) : null
+                    const stepNote = [directive?.text, gate?.note].filter(Boolean).join("\n")
+                    const currentSystem = system + currentContext + (compact?.instruction() ?? "") + (stepNote ? `\n${stepNote}` : "")
                     // 指令同时贴到最后一条用户消息末尾：实测弱模型对用户消息里的明确指令最敏感。
-                    const withDirective = directive ? withLastUserNote(next, directive.text.trim()) : next
+                    const withDirective = stepNote ? withLastUserNote(next, stepNote.trim()) : next
                     const baseActive = (compact?.activeTools() ?? Object.keys(tools)).filter(n => bound?.novelId ? n !== "startNovelFromChat" : ["startNovelFromChat", "askUserQuestion", "proposePlan"].includes(n))
-                    // 实测：0.5b 在 13 个工具并存时完全不调用工具，2 个工具约一半概率，只给下一步那一个工具最可靠。
-                    const activeTools = directive && tools[directive.tool] ? [directive.tool] : baseActive
+                    const gatedActive = gate ? baseActive.filter(name => !gate.blocked.includes(name)) : baseActive
+                    // 实测：0.5b 在 13 个工具并存时完全不调用工具，2 个工具约一半概率，只给下一步那一个工具最可靠；闸门生效时同样只给本步唯一动作。
+                    const activeTools = gate && "next" in gate && tools[gate.next.tool] ? [gate.next.tool] : directive && tools[directive.tool] ? [directive.tool] : gatedActive
                     const activeTokenCount = await estimateToolTokens(Object.fromEntries(activeTools.map(name => [name, tools[name]])))
-                    if (directive && tools[directive.tool]) {
+                    if (directive && tools[directive.tool] && !gate) {
                       // 极简提示（实测唯一可靠形态）：紧凑系统提示 + 状态快照 + 工具目录 + 本轮契约合计近 3K token，
                       // 会把指令淹没；0.5b 只在「一句角色 + 作者原文 + 唯一动作 + 一个工具」下稳定调用工具。
                       const reminder = turnFormatReminder(input.mode)

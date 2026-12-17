@@ -10,6 +10,7 @@
  * - 只指示「下一步该调用哪个工具」，不代替模型填参数、不绕过作者认可边界。
  */
 import { getStoryWorkflow } from "@/lib/services/story-workflow"
+import type { ChatAction } from "@/lib/chat-parts"
 import { prisma } from "@/lib/db"
 import { isDeferredNovelTitle } from "@/lib/novel-title"
 
@@ -41,7 +42,14 @@ function once(called: readonly ToolAttempt[], tool: string, detail: string, exam
 /**
  * 按当前流程状态给出下一步必须调用的工具；无法判定时返回 null（不干预）。
  */
-export async function nextStepDirective(scope: { userId: string; novelId: string | null; calledTools?: readonly ToolAttempt[] }): Promise<NextStepDirective | null> {
+export async function nextStepDirective(scope: { userId: string; novelId: string | null; calledTools?: readonly ToolAttempt[]; action?: ChatAction | null; gateActive?: boolean }): Promise<NextStepDirective | null> {
+  // 写作子任务（正文抽卡）：闸门生效时由闸门指令驱动（不走「只给一个工具 + 丢弃系统提示」的极简分支）；
+  // 闸门未生效（本章叙事卡尚未就绪等）时，弱模型仍需要一个确定的下一步：先检查叙事卡。
+  if (scope.action?.kind === "storyTask" && scope.action.task === "writing") {
+    if (scope.gateActive) return null
+    const chapterId = scope.action.targetKey?.replace(/^chapter-(?:outline|content):/, "")
+    return chapterId ? once(scope.calledTools ?? [], "checkChapterNarrative", "作者选择了正文抽卡，但本章叙事卡尚未就绪：先检查本章叙事卡，按缺项补齐后再抽卡。", { chapterId }) : null
+  }
   const called = scope.calledTools ?? []
   const calledNames = called.map(attempt => attempt.name)
   if (!scope.novelId) {

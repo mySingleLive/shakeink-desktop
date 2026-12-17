@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>候选稿页面改用正文页同款布局 · UI 设计稿 v8</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ecebe6;color:#2b251b;font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
+main{max-width:1240px;margin:0 auto;padding:28px 24px 72px}
+h1.page{margin:0;font-size:22px;font-weight:600}
+.intro{margin:8px 0 18px;color:#6f665a;max-width:1000px}
+.note{font-size:12px;color:#6f665a}
+section{margin:30px 0}
+h2.sec{margin:0 0 10px;font-size:16px;font-weight:600}
+h3.sub{margin:18px 0 8px;font-size:14px;font-weight:600}
+.controls{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;padding:12px 14px;background:#fff;border:1px solid #d9d2c4;border-radius:8px;margin-bottom:16px}
+.group{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.group>span{margin-right:4px;color:#6f665a;font-size:12px}
+.controls button{font:inherit;font-size:12px;cursor:pointer;border:1px solid #d3ccbf;border-radius:6px;background:transparent;padding:4px 10px;min-height:28px;color:inherit}
+.controls button[aria-pressed="true"]{background:#373329;color:#faf8f0;border-color:#373329}
+.caption{font-size:12px;color:#6f665a;margin:0 0 6px}
+.frame{width:100%}
+.frame.narrow{max-width:560px}
+.annot{margin:10px 0 0;padding:10px 12px;background:#fff;border:1px dashed #cfc6b4;border-radius:8px;font-size:13px;color:#4d4430}
+
+/* ===== 面板主题令牌（取自 src/app/globals.css 宣纸 / 玄墨） ===== */
+.panel{
+  --font-ui:"Noto Sans SC",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  --font-serif:"Noto Serif SC","Songti SC","STSong",serif;
+  --font-mono:"JetBrains Mono","SF Mono",Menlo,monospace;
+  --font-kai:"Kaiti SC","STKaiti","KaiTi",var(--font-serif);
+  --background:#f4edda;--foreground:#2b251b;--card:#faf5e8;--popover:#fcf8ee;--popover-foreground:#2b251b;
+  --primary:#b03524;--primary-foreground:#faf3e3;--secondary:#e7dcc0;--secondary-foreground:#4d4430;
+  --muted:#eae1c8;--muted-foreground:#7d7157;--destructive:#9b2c1f;--border:#d8cba6;--input:#cfc29b;
+  --sidebar:#efe6cf;--editor-bg:#f9f4e4;--success:#64804a;--warning:#8f6b23;
+  --shadow-1:0 1px 2px rgba(96,74,38,.14);--hover-wash:rgba(96,74,38,.06);
+  --menu-shadow:0 2px 6px rgba(96,74,38,.1),0 16px 40px -12px rgba(96,74,38,.3);
+  --menu-highlight:color-mix(in srgb,var(--foreground) 8%,transparent);
+  --score-high:#5d8a46;--score-mid:#c4712f;--score-low:#a43425;--score-track:rgba(96,74,38,.13);
+  --reader-desk:#efe7d2;--reader-page:#fbf6e9;--reader-ink:#33291c;--reader-meta:#75664b;--reader-rule:#c9b78f;
+  --reader-seal:#b03524;--reader-shadow:0 1px 2px rgba(96,74,38,.10),0 10px 30px -12px rgba(96,74,38,.22);
+  position:relative;display:flex;flex-direction:column;height:760px;overflow:hidden;
+  border:1px solid var(--border);border-radius:9px;background:var(--background);color:var(--foreground);
+  box-shadow:0 9px 25px rgba(41,35,23,.08);font-family:var(--font-ui);
+}
+.panel.ink{
+  --background:#0d0b0a;--foreground:#ece7e1;--card:#141110;--popover:#171312;--popover-foreground:#ece7e1;
+  --primary:#e07a5f;--primary-foreground:#1d110b;--secondary:#1a1614;--secondary-foreground:#ded7cf;
+  --muted:#181413;--muted-foreground:#9a918a;--destructive:#e5534b;--border:rgba(255,248,240,.09);--input:rgba(255,248,240,.13);
+  --sidebar:#100d0c;--editor-bg:#100d0c;--success:#7cb083;--warning:#d9a45b;
+  --shadow-1:none;--hover-wash:rgba(255,248,240,.05);
+  --menu-shadow:0 2px 6px rgba(0,0,0,.45),0 16px 40px -12px rgba(0,0,0,.75);
+  --score-high:#7cb083;--score-mid:#d98e4f;--score-low:#e5534b;--score-track:rgba(255,248,240,.1);
+  --reader-desk:#0f0d0c;--reader-page:#1a1716;--reader-ink:#d6cec4;--reader-meta:#8f857c;--reader-rule:#4a3f37;
+  --reader-seal:#e07a5f;--reader-shadow:0 0 0 1px rgba(255,248,240,.05);
+}
+.frame.narrow .panel{height:860px}
+
+/* ===== 顶栏（与正文页同款：面包屑 + 徽标 + 次要文本 + 右侧操作） ===== */
+.topbar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--card);flex-shrink:0;flex-wrap:wrap;container-type:inline-size}
+.top-left{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto;flex-wrap:wrap;row-gap:6px}
+@container (max-width:640px){.topbar .info{display:none}}
+.crumb{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 200px;margin:0;font-size:12.5px;line-height:1.4;font-weight:400;white-space:nowrap;color:var(--muted-foreground)}
+.crumb .vol{flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.crumb .sep{opacity:.6}
+.crumb .chap{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--foreground);font-weight:500}
+/* 标签：与对话侧抽卡卡片一致（rounded-full px-2 py-[1px] text-[11px] + 语义色） */
+.tag{display:inline-flex;align-items:center;border-radius:999px;padding:1px 8px;font-size:11px;line-height:1.5;white-space:nowrap;flex-shrink:0}
+.tag.gray{background:var(--muted);color:var(--muted-foreground)}
+.tag.theme{background:color-mix(in srgb,var(--primary) 10%,transparent);color:var(--primary)}
+.tag.green{background:color-mix(in srgb,var(--success) 12%,transparent);color:var(--success)}
+.tag.green-outline{border:1px solid color-mix(in srgb,var(--success) 40%,transparent);color:var(--success)}
+.tag.red{background:color-mix(in srgb,var(--destructive) 10%,transparent);color:var(--destructive)}
+/* 候选稿标签（v5 已确认方案 B）：同形状同字号，加深中性底 + 正文色 + 中等字重 */
+.tag.cand{background:color-mix(in srgb,var(--foreground) 12%,transparent);color:var(--foreground);font-weight:500}
+/* 顶栏信息文字（v6）：平铺文字，无标签形状、无底色，只保留语义文字色 */
+.t{display:inline-flex;align-items:center;font-size:12px;line-height:1.5;white-space:nowrap;flex-shrink:0;color:var(--muted-foreground);font-weight:400}
+.badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:500;white-space:nowrap;flex-shrink:0;background:var(--secondary);color:var(--secondary-foreground);border:1px solid transparent}
+.badge.destructive{background:color-mix(in srgb,var(--destructive) 10%,transparent);color:var(--destructive)}
+.badge.success{background:transparent;border-color:color-mix(in srgb,var(--success) 40%,transparent);color:var(--success)}
+.badge.muted{background:var(--muted);color:var(--muted-foreground)}
+.badge.primary{background:var(--primary);color:var(--primary-foreground)}
+.info{font-size:12px;color:var(--muted-foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;font-variant-numeric:tabular-nums}
+.info .over{color:var(--destructive)}
+.top-actions{display:flex;align-items:center;gap:8px;margin-left:auto;flex-shrink:0;position:relative}
+.btn[aria-expanded="true"]{background:var(--muted)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:28px;padding:0 10px;border-radius:6px;border:1px solid transparent;font-size:12.8px;font-weight:500;white-space:nowrap;font-family:inherit}
+.btn.primary{background:var(--primary);color:var(--primary-foreground)}
+.btn.outline{border-color:var(--border);background:var(--background);color:var(--foreground)}
+.btn.success{border-color:color-mix(in srgb,var(--success) 40%,transparent);color:var(--success);background:transparent}
+.btn.ghost{background:transparent;color:var(--muted-foreground)}
+.btn[disabled]{opacity:.5}
+.btn.icon{width:28px;padding:0;font-size:16px;line-height:1}
+
+/* ===== 横幅区（正文页同款位置：顶栏之下、编辑器之上） ===== */
+.strip{flex-shrink:0;border-bottom:1px solid var(--border);padding:8px 16px;font-size:12px}
+.strip p{margin:0}
+.strip.warn{background:color-mix(in srgb,var(--warning) 6%,transparent);color:var(--warning)}
+.strip.err{background:color-mix(in srgb,var(--destructive) 6%,transparent);color:var(--destructive)}
+/* 改进浮层：与阅读设置浮层同一套容器令牌（--popover 底 / 1px --border / 圆角 6px / --menu-shadow） */
+.ipop{position:absolute;right:0;top:calc(100% + 6px);z-index:45;width:420px;max-width:480px;padding:16px;border-radius:6px;border:1px solid var(--border);background:var(--popover);color:var(--popover-foreground);box-shadow:var(--menu-shadow);font-family:var(--font-ui)}
+.ipop textarea{display:block;width:100%;resize:none;border-radius:8px;border:1px solid var(--input);background:var(--background);color:var(--foreground);padding:8px 12px;font:14px/1.6 var(--font-ui);outline:none}
+.ipop .btn{height:32px;padding:0 12px;font-size:14px}
+.ipop .row{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.btn-wrap{position:relative;display:inline-flex}
+/* 抽卡设置浮层：结构与交互同对话侧抽卡卡片（DrawRedrawControl），容器皮肤用内容区弹出层令牌 */
+.dpop{position:absolute;right:0;top:calc(100% + 6px);z-index:50;width:248px;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:6px;border:1px solid var(--border);background:var(--popover);color:var(--popover-foreground);box-shadow:var(--menu-shadow);font-family:var(--font-ui);text-align:left}
+.dpop .dt{margin:0;font-size:12px;font-weight:500;color:var(--foreground)}
+.dpop .dr{display:flex;align-items:center;gap:8px;font-size:12px}
+.dpop .dk{width:54px;flex:none;color:var(--muted-foreground)}
+.dpop .seg{margin-left:auto;display:flex;overflow:hidden;border:1px solid var(--border);border-radius:8px}
+.dpop .seg-i{padding:3px 10px;font-size:11.5px;color:var(--muted-foreground);border-left:1px solid var(--border)}
+.dpop .seg-i:first-child{border-left:0}
+.dpop .seg-i.on{background:color-mix(in srgb,var(--primary) 10%,transparent);color:var(--primary);font-weight:500}
+.dpop .num{width:62px;padding:3px 6px;text-align:right;font-size:12px;border:1px solid var(--input);border-radius:8px;background:transparent}
+.dpop .num.m1{margin-left:auto}
+.dpop .sep{color:var(--muted-foreground);flex:none}
+.dpop .dh{margin:0;font-size:10.5px;color:var(--muted-foreground)}
+.dpop .da{display:flex;align-items:center;justify-content:space-between;margin-top:2px}
+.dpop .reset{font-size:11.5px;color:var(--muted-foreground);padding:4px 6px;border-radius:8px}
+.dpop .da .btn{height:28px;padding:0 10px;font-size:12px}
+
+/* ===== 编辑器外框（ClassicEditorChrome：工具条 / 正文区 / 状态栏） ===== */
+.editor{position:relative;display:flex;flex-direction:column;min-height:0;flex:1;background:var(--editor-bg)}
+.ed-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;height:36px;flex-shrink:0;padding:0 12px;border-bottom:1px solid var(--border);background:var(--editor-bg);font-size:12px;color:var(--muted-foreground);container-type:inline-size}
+@container (max-width:640px){.rtrigger .txt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
+.ed-toolbar .left,.ed-toolbar .right{display:flex;align-items:center;gap:8px;min-width:0}
+.ed-toolbar .right{flex-shrink:0}
+.ed-toolbar .left>*{white-space:nowrap;flex-shrink:0}
+.words{font-family:var(--font-mono);font-size:12px}
+.cbtn{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 6px;border-radius:4px;background:transparent;color:var(--muted-foreground);font-size:12px}
+.rtrigger{display:inline-flex;align-items:center;gap:4px;font-size:12px;line-height:1;color:var(--muted-foreground);background:transparent;padding:4px 8px;border-radius:4px;white-space:nowrap}
+.modes{display:flex;align-items:center;gap:2px;border:1px solid var(--border);background:var(--muted);border-radius:6px;padding:2px}
+.modes span{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:4px;font-size:12px;color:var(--muted-foreground);white-space:nowrap}
+.modes span.on{background:var(--card);color:var(--foreground);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.ed-status{display:flex;align-items:center;gap:12px;height:26px;flex-shrink:0;padding:0 12px;border-top:1px solid var(--border);background:var(--sidebar);font-family:var(--font-kai);font-size:12px;color:var(--muted-foreground)}
+.ed-status .sp{flex:1}
+
+/* ===== 阅读器（.chapter-reader / .chapter-reader-page，样式取自 desktop.css:529-672） ===== */
+.reader{flex:1;min-height:0;overflow-y:auto;container-type:inline-size;background:var(--reader-desk);color:var(--reader-ink);font-family:var(--font-serif);font-size:18px;line-height:1.95}
+.page{--reader-gap:calc((100cqw - var(--reader-width,760px)) / 2);max-width:var(--reader-width,760px);padding:56px 64px 48px;background:var(--reader-page);margin:clamp(0px,var(--reader-gap),28px) auto clamp(0px,var(--reader-gap),40px);border-radius:clamp(0px,var(--reader-gap),4px);box-shadow:var(--reader-shadow)}
+@container (max-width:819px){.page{margin:0;max-width:none;min-height:100%;padding:36px 40px 40px;box-shadow:none;border-radius:0}}
+.head{text-align:center;margin-bottom:44px}
+.head .vol{font-size:13px;line-height:1.6;letter-spacing:.18em;color:var(--reader-meta);margin:0 0 14px}
+.head h1{margin:0;font-family:inherit;font-size:28.8px;line-height:1.4;font-weight:700;letter-spacing:.08em;color:var(--reader-ink)}
+.head h1 .no{display:block;font-size:.56em;font-weight:600;letter-spacing:.3em;color:var(--reader-seal);margin-bottom:8px}
+.head .meta{margin:16px 0 0;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;font:12px/1.6 var(--font-ui);letter-spacing:.04em;color:var(--reader-meta)}
+.head .meta .meta-text{margin-left:4px}
+.orn{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:22px;color:var(--reader-rule)}
+.orn::before,.orn::after{content:"";width:64px;height:1px;background:linear-gradient(90deg,transparent,var(--reader-rule))}
+.orn::after{transform:scaleX(-1)}
+.orn i{width:6px;height:6px;transform:rotate(45deg);border:1px solid var(--reader-seal);opacity:.75}
+.body p{margin:0 0 .75em;text-indent:2em;text-align:justify;letter-spacing:.02em}
+.end{margin:48px 0 0;text-align:center;font-size:13px;line-height:1.6;letter-spacing:.3em;color:var(--reader-meta)}
+.end>span::before,.end>span::after{content:"—";margin:0 12px;color:var(--reader-rule);letter-spacing:0}
+.end small{display:block;margin-top:6px;letter-spacing:.04em;font:12px var(--font-ui);opacity:.8}
+
+/* ===== 悬浮评分指示器（.score-float，46px，锚在面板根右下） ===== */
+.score{position:absolute;right:16px;bottom:96px;width:46px;height:46px;border-radius:50%;padding:0;background:conic-gradient(var(--score-c,var(--score-track)) calc(var(--pct,0)*1%),var(--score-track) 0);box-shadow:var(--shadow-1);display:inline-flex;align-items:center;justify-content:center;z-index:30}
+.score::before{content:"";position:absolute;inset:3.5px;border-radius:50%;background:var(--popover);border:1px solid var(--border)}
+.score b{position:relative;z-index:1;font-family:var(--font-mono);font-size:15px;font-weight:600;color:var(--score-c,var(--muted-foreground));line-height:1}
+.score.empty{background:transparent;box-shadow:none}
+.score.empty::before{display:none}
+.score .ic{position:relative;z-index:2;color:var(--muted-foreground);font-size:14px}
+.score.reviewing{background:transparent}
+.score.reviewing::after{content:"";position:absolute;inset:0;z-index:0;border-radius:50%;background:conic-gradient(var(--primary) 25%,var(--score-track) 0);animation:spin 1.1s linear infinite}
+.score.reviewing::before{z-index:1}
+.score.reviewing .ic{color:var(--primary)}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ===== 阅读设置浮层（ChapterReaderSettings，本条不改，仅展示接入后的样子） ===== */
+.rpop{position:absolute;right:12px;top:42px;z-index:40;width:280px;padding:12px;border-radius:6px;border:1px solid var(--border);background:var(--popover);color:var(--popover-foreground);box-shadow:var(--menu-shadow);font-family:var(--font-ui)}
+.rpop .lbl{font-size:11.5px;color:var(--muted-foreground);margin:0 0 6px}
+.rpop .row{display:flex;gap:6px;margin-bottom:12px}
+.rpop .row:last-child{margin-bottom:0}
+.rpop .row button{flex:1;font-size:12px;line-height:1.5;padding:4px 0;border-radius:6px;border:1px solid var(--border);background:transparent;color:inherit}
+.rpop .row button[aria-pressed="true"]{border-color:var(--primary);color:var(--primary)}
+.rpop .tgs{margin-bottom:12px}
+.rpop .tg{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;padding:5px 0}
+.rpop .tg+.tg{border-top:1px solid var(--border)}
+.rpop .swt{width:28px;height:16px;border-radius:999px;background:var(--border);position:relative;flex:none}
+.rpop .swt::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff}
+.rpop .swt.on{background:var(--primary)}
+.rpop .swt.on::after{left:14px}
+.rpop .zoom{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.rpop .zoom input[type=range]{flex:1;accent-color:var(--primary)}
+.rpop .zoom span{font-size:12px;color:var(--muted-foreground);min-width:40px;text-align:right}
+.rpop .row .sw{flex:none;width:26px;height:26px;border-radius:50%;padding:0}
+
+/* ===== 正文页 ⋯ 菜单（docs/644 统一菜单基元，仅对照用） ===== */
+.menu{position:absolute;right:12px;top:44px;z-index:40;min-width:120px;width:192px;padding:4px;border-radius:6px;border:1px solid var(--border);background:var(--popover);color:var(--popover-foreground);box-shadow:var(--menu-shadow);font-size:14px;line-height:1.4}
+.menu .it{display:flex;align-items:center;gap:8px;min-height:28px;padding:0 8px 0 6px;border-radius:4px}
+.menu .it .ic{width:16px;flex:none;color:var(--muted-foreground);font-size:12px;text-align:center}
+.menu .it.hl{background:var(--menu-highlight)}
+.menu .it.dis{opacity:.4}
+.menu .sep{height:1px;background:var(--border);margin:4px -4px}
+
+/* ===== 评审视图占位（复用 ScoreReportPanel，本条不改其内部） ===== */
+.placeholder{flex:1;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--muted-foreground);font-size:13px;background:var(--editor-bg)}
+
+/* ===== 现状（改动前）候选稿 ===== */
+.legacy-root{display:flex;flex-direction:column;height:100%;background:var(--editor-bg)}
+.legacy-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--card)}
+.legacy-top h2{margin:0;flex:1;min-width:0;font:600 16px/1.4 var(--font-serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-flex;align-items:center;border-radius:999px;padding:1px 8px;font-size:11px;white-space:nowrap}
+.pill.variant{background:color-mix(in srgb,var(--primary) 10%,transparent);color:var(--primary)}
+.pill.status{background:color-mix(in srgb,var(--success) 12%,transparent);color:var(--success)}
+.legacy-preview{flex:1;min-height:0;overflow-y:auto;padding:32px 44px 96px}
+.legacy-preview .inner{max-width:720px;margin:0 auto;font:15px/2.05 var(--font-serif)}
+.legacy-preview p{margin:.45em 0;text-indent:2em}
+.legacy-bar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--border);background:var(--card)}
+
+table.spec{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.spec th,table.spec td{border:1px solid #ddd6c8;padding:8px 10px;text-align:left;vertical-align:top}
+table.spec th{background:#f6f1e4;font-weight:600;white-space:nowrap}
+table.spec code{font-family:"SF Mono",Menlo,monospace;font-size:12px}
+.q{border:1px solid #ddd6c8;border-radius:8px;background:#fff;padding:12px 14px;margin-bottom:10px}
+.q h3{margin:0 0 6px;font-size:14px}
+.q .rec{color:#4d6b3a;font-weight:600}
+.q .alt{color:#6f665a;font-size:13px;margin:6px 0 0}
+details{margin:12px 0}
+summary{cursor:pointer;font-weight:600}
+ul.keep{margin:6px 0;padding-left:20px}
+ul.keep li{margin:4px 0}
+</style>
+</head>
+<body>
+<main>
+  <h1 class="page">候选稿页面 · 改用正文页同款布局 / 样式 / Markdown 编辑器（设计稿 v8）</h1>
+  <p class="intro">
+    目标：正文抽卡的<strong>候选全文页面</strong>（tab type=<code>chapter-candidate</code>）改用正文页面同款顶栏、阅读排版与编辑器外框；候选稿特有的按钮与功能全部保留。
+    调研文档：<a href="../../docs/649-candidate-reader-layout-research.md">docs/649-candidate-reader-layout-research.md</a>。
+    <strong>页面内的作品名、章节名、正文、字数、评分等均为审核示例，不进入产品；顶部控制条仅用于审核，不进入产品。</strong>
+  </p>
+  <p class="note"><strong>v2 修订（2026-12-18 审核意见）</strong>：点击「以此为基础改进…」时，改进输入框改为<strong>锚在该按钮下方的弹出框</strong>，不再在顶栏下方插入输入框与按钮。硬检查警告与采用失败提示仍在顶栏下的横幅区。<br>补充修订（同日）：浮层加宽加大——宽 420px（最大 480px）、内边距 16px、输入框 5 行 14px、按钮 default 尺寸。<br><strong>v3 修订（同日）</strong>：鼠标悬浮在「生成 N 张新候选」按钮上时，弹出与对话侧抽卡卡片同款的<strong>抽卡设置浮层</strong>（抽卡数量 1–5、字数范围、重置），主按钮由「换一批」改为<strong>「生成新候选」</strong>；主按钮文案随数量变化。<br><strong>v4 修订（同日）</strong>：候选稿 / 变体 / 状态等信息文字统一改为<strong>标签形态</strong>并分色——候选稿灰色系、变体主题色系、状态按语义（可采用绿色系），后两者与对话侧抽卡卡片的标签样式完全一致。<br><strong>v5 修订（同日）</strong>：候选稿标签再突出一些，同时保持与另外两个标签协调——已确认采用方案 B「加深中性底 + 正文色文字 + 中等字重」。<br><strong>v6 修订（同日）</strong>：<strong>顶栏</strong>的候选稿 / 变体 / 状态改为平铺文字——无标签形状、无底色，只保留语义文字色；阅读器章首 meta 仍用标签形态。<br><strong>v7 修订（同日）</strong>：顶栏这三项改用<strong>普通正文色</strong>，不再使用主题色 / 绿色 / 朱红等语义色；阅读器章首 meta 的分色标签不变。<br><strong>v8 修订（同日）</strong>：顶栏这三项改为与右侧「字数 / 档位 / 基于修订」次要文本<strong>完全相同的颜色与样式</strong>（12px 次要文字色、常规字重）。</p>
+
+  <section>
+    <h2 class="sec">一、目标态（可交互审核）</h2>
+    <div class="controls" id="controls">
+      <div class="group"><span>主题</span>
+        <button data-set="theme" data-val="paper">宣纸</button>
+        <button data-set="theme" data-val="ink">玄墨</button>
+      </div>
+      <div class="group"><span>面板宽度</span>
+        <button data-set="width" data-val="wide">宽</button>
+        <button data-set="width" data-val="narrow">窄（560）</button>
+      </div>
+      <div class="group"><span>候选状态</span>
+        <button data-set="status" data-val="ready">可采用</button>
+        <button data-set="status" data-val="needs_review">待检查</button>
+        <button data-set="status" data-val="reviewing">正在评审</button>
+        <button data-set="status" data-val="accepted">已采用</button>
+        <button data-set="status" data-val="incomplete">未通过检查</button>
+        <button data-set="status" data-val="discarded">已丢弃</button>
+      </div>
+      <div class="group"><span>视图</span>
+        <button data-set="view" data-val="preview">预览</button>
+        <button data-set="view" data-val="review">评审</button>
+      </div>
+      <div class="group"><span>抽卡数量</span>
+        <button data-set="count" data-val="1">1</button>
+        <button data-set="count" data-val="2">2</button>
+        <button data-set="count" data-val="3">3</button>
+        <button data-set="count" data-val="4">4</button>
+        <button data-set="count" data-val="5">5</button>
+      </div>
+      <div class="group"><span>开关</span>
+        <button data-set="replace" data-val="true">换用（版本不一致）</button>
+        <button data-set="over" data-val="true">超档</button>
+        <button data-set="improve" data-val="true">改进框</button>
+        <button data-set="drawSettings" data-val="true">抽卡设置浮层</button>
+        <button data-set="settings" data-val="true">阅读设置浮层</button>
+        <button data-set="error" data-val="true">采用失败提示</button>
+      </div>
+    </div>
+    <div id="stage"></div>
+    <p class="annot" id="annot"></p>
+  </section>
+
+  <section>
+    <h2 class="sec">二、与正文页对照（证明同款）</h2>
+    <p class="note">三张面板使用同一套令牌与同一套组件结构：① 正文页（现状，不改）② 候选稿目标态 ③ 候选稿现状（改动前）。</p>
+    <details open>
+      <summary>展开对照</summary>
+      <p class="caption">① 正文页（现状 · 本条不改）</p>
+      <div class="frame" id="cmp-chapter"></div>
+      <p class="caption" style="margin-top:18px">② 候选稿 · 目标态</p>
+      <div class="frame" id="cmp-target"></div>
+      <p class="caption" style="margin-top:18px">③ 候选稿 · 现状（改动前）</p>
+      <div class="frame" id="cmp-legacy"></div>
+    </details>
+  </section>
+
+  <section>
+    <h2 class="sec">三、规格（实现依据）</h2>
+    <table class="spec">
+      <tr><th style="width:120px">区域</th><th style="width:260px">规格</th><th>说明 / 来源</th></tr>
+      <tr><td>根容器</td><td><code>relative flex h-full flex-col</code>（不自带底色）</td><td>与正文页同构；去掉候选现有 <code>bg-editor</code>，底色由编辑器提供（<code>ChapterContentPanel.tsx:305</code>）</td></tr>
+      <tr><td>顶栏</td><td><code>flex shrink-0 items-center gap-2 border-b bg-card px-4 py-2.5</code>，允许换行</td><td>与正文页同一套类；因右侧多两个候选按钮，保留 <code>flex-wrap</code>（窄面板时按钮组换到第二行仍右对齐）</td></tr>
+      <tr><td>顶栏左</td><td>面包屑 <code>.chapter-crumb</code>（卷 › 章）+ 三项平铺文字（候选稿 / 变体 / 状态，无标签形状、无底色）+ 次要文本</td><td>面包屑与正文页同源（<code>chapterHeading</code>）；v8：顶栏三项为平铺文字（无胶囊、无底色），颜色与样式同右侧次要文本（<code>text-xs text-muted-foreground</code>、常规字重），不使用语义色；阅读器章首 meta 仍用分色标签（样式与对话侧抽卡卡片一致）；次要文本 <code>text-xs text-muted-foreground</code>（同 <code>SaveStatusIndicator</code>）：<code>N 字 / 档 min–max（超档）· 基于修订 N</code>；顶栏容器 ≤640px 时隐藏次要文本（Q7）</td></tr>
+      <tr><td>顶栏右</td><td>「采用这张」/「替换当前正文，采用这张」（主按钮，<code>size=sm</code>）+「以此为基础改进…」（<code>outline</code>，<code>size=sm</code>）</td><td>候选特有，保留原 testid 与原禁用/加载文案；已采用态为「已采用 · 让参谋继续推进」（<code>outline</code> + success 描边）。<strong>底部操作条取消</strong>（Q2-A）。「以此为基础改进…」为浮层触发器，展开时 <code>aria-expanded=true</code>（<code>Button outline</code> 已有展开态底色）</td></tr>
+      <tr><td>横幅区</td><td>顶栏之下、编辑器之上，<code>border-b</code>：硬检查警告（<code>bg-warning/6</code> + <code>text-warning</code>，逐条 ⚠）、采用失败提示（<code>role=alert</code>，<code>bg-destructive/6</code>）</td><td>两条均为候选特有内容，样式沿用候选现有实现，只改位置（由底部移到正文页横幅位）。改进输入框<strong>不在此处</strong>（v2）</td></tr>
+      <tr><td>改进浮层</td><td>点击「以此为基础改进…」后弹出：锚在按钮下方、右对齐（<code>side=bottom align=end sideOffset=6</code>）；宽 420px（最大 480px）、内边距 16px、圆角 6px、<code>--popover</code> 底、1px <code>--border</code>、<code>--menu-shadow</code>；内容为原 textarea（占位文案不变，5 行 / 14px）+「收起 / 生成 N 张新候选」（按钮用 default 尺寸 h-8，N 取抽卡设置，默认 3）</td><td>容器令牌与阅读设置浮层（<code>.chapter-reader-popup</code>）同源；实现用 Base UI <code>Popover</code> + <code>useContentDrawerPopup</code>（与 <code>ChapterReaderSettings</code> 同构），Portal 渲染避免被面板裁剪；Esc / 外部点击 / 点「收起」关闭，发送成功后关闭（沿用现有 <code>setImproveOpen(false)</code>）；文案与提交链路不变</td></tr>
+      <tr><td>编辑器</td><td>同一 <code>MarkdownEditor</code>（<code>ClassicEditorChrome</code>）：<code>className="min-h-0 flex-1 rounded-none border-0"</code>，<code>modes=["preview","review"]</code>，受控 <code>mode</code></td><td>与正文页同一组件与同一外框；候选仍为只读两档（Q1）。新增 <code>reader={reader}</code></td></tr>
+      <tr><td>工具条</td><td>左「字数 N」（<code>font-mono text-xs</code>）+ 评论开关与计数；右「Aa 阅读设置」+ 模式条（预览 / 评审）</td><td>与正文页同款；阅读设置仅在「预览」档出现（<code>MarkdownEditor.tsx:518</code>），「评审」档不显示</td></tr>
+      <tr><td>正文区</td><td><code>reader</code>：书页 + 章首 + 结尾标记 + 阅读设置（与正文共用 <code>useChapterReaderStore</code>）</td><td>章首：卷名 / 章节号 / 章题与正文一致；meta 改为候选维度：三个分色标签（候选稿 / 变体 / 状态，样式见 v4 / v5，与对话侧抽卡卡片一致；<strong>与顶栏的平铺文字不同</strong>）+ 文本「N 字 · 档 min–max」；结尾「候选稿完」+ 字数（Q4）</td></tr>
+      <tr><td>抽卡设置浮层</td><td>鼠标悬浮在「生成 N 张新候选」上 120ms 弹出、移出 250ms 关闭；框内交互后钉住，Esc / 点外部 / 提交后关闭。结构与文案同对话侧抽卡卡片：标题「抽卡设置」、抽卡数量 1–5 分段、字数范围（min ～ max +「字」）、校验提示（1 ≤ 下限 ≤ 上限 ≤ 20000）、说明「仅作用本批候选，不改卷章大纲；默认取本章当前规划档」、「重置」+ 主按钮<strong>「生成新候选」</strong>。宽 248px，锚在按钮下方右对齐</td><td>复用对话侧既有实现（<code>CandidateDrawCard.tsx</code> 的 <code>DrawRedrawControl</code>）的结构、交互与校验（<code>redrawWordRangeError</code>）；设置记忆复用 <code>useDrawRedrawSettings</code>（按 chapterId 会话内记忆，不持久化），与对话侧同一章共用一份（Q8）；容器皮肤用内容区弹出层令牌（<code>--popover</code> / <code>--border</code> / <code>--menu-shadow</code>），不引入对话区 <code>--chat-line*</code> 令牌；点「生成新候选」= 保存设置并立即按设置发送改进抽卡，与直接点主按钮同一动作</td></tr>
+      <tr><td>状态栏</td><td><code>h-[26px]</code>：无「行/列」（无编辑档），右侧「Markdown · 宣纸/玄墨」</td><td>与正文页同款（<code>MarkdownEditor.tsx:626-635</code>）</td></tr>
+      <tr><td>评分指示器</td><td>46px 圆形，锚在<strong>面板根</strong>右下（<code>bottom-24 right-4</code>），点击切「评审」视图</td><td>与正文页同位（取消底部操作条后不再被顶高）；候选维度 <code>candidateId</code> 隔离不变</td></tr>
+      <tr><td>评论</td><td>候选维度 <code>CANDIDATE_CONTENT</code> 不变；选区评论 / 块评论按钮保留</td><td>已丢弃稿 <code>readOnly</code>：评论按钮隐藏（现状保持）；结尾标记需显式放行（<code>useChapterReader</code> 在 readOnly 时 footer 为 null）</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2 class="sec">四、保留的候选特有能力（逐项核对）</h2>
+    <ul class="keep">
+      <li>采用三形态：普通采用 / 换用（<code>replaceMode</code>，候选 <code>baseVersion</code> 与当前章版本不一致）/ 已采用态只发推进消息——链路与文案不变，仅位置从底部移到顶栏右侧。</li>
+      <li>「以此为基础改进…」内联反馈 → <code>chat:send-message</code>——输入框与「收起 / 生成 3 张新候选」不变，仅位置从底部移到横幅区。</li>
+      <li>候选维度评审：编辑器「评审」视图 + 右下角评分指示器（<code>candidateId</code> 隔离）。</li>
+      <li>候选维度行内评论（<code>CANDIDATE_CONTENT</code>）；已丢弃稿显式只读。</li>
+      <li>候选信息：变体名、状态、字数与档位（含超档）、基于修订、硬检查未通过警告、采用失败提示。</li>
+      <li>预览 / 评审视图记忆（按 tab.id）不变。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2 class="sec">五、待确认问题（设计稿已按推荐项绘制）</h2>
+    <div class="q"><h3>Q1 · 候选稿是否开放「编辑 / 分屏」（可写回）？</h3>
+      <p class="rec">推荐：否。保持只读「预览 + 评审」。</p>
+      <p class="alt">依据：候选当前没有任何内容写回链路（服务层无内容更新函数、路由无 PATCH/PUT、采用时校验 <code>candidateHash</code> 与版本 CAS）。开放编辑需新增写回服务 / 路由 / 哈希与版本语义，并重新审视采用与评审口径，属另一条需求。</p></div>
+    <div class="q"><h3>Q2 · 候选特有操作（采用 / 以此为基础改进…）放在哪？</h3>
+      <p class="rec">推荐：A · 顶栏右侧按钮组，取消底部操作条（本设计稿）。</p>
+      <p class="alt">备选 B：保留底部操作条（与正文页「无底栏」的布局不一致）。<strong>已按 2026-12-18 审核意见修订</strong>：改进输入框不插入顶栏下的横幅区，而是以锚在按钮上的弹出框呈现（v2）。</p></div>
+    <div class="q"><h3>Q3 · 候选页是否设 <code>⋯</code> 菜单？</h3>
+      <p class="rec">推荐：不设。顶栏右侧只放候选特有的两个按钮。</p>
+      <p class="alt">备选：加「复制全文 / 导出候选稿」。导出可复用 <code>createManuscriptExport(format, title, source)</code>（传入任意 source）；但「全选 / 复制」在候选页没有 Monaco 可执行，需另做预览区实现——属新增能力，不在本次范围。正文专属项（版本历史 / 候选稿 / 定稿检查 / 生成 / AI 评审 / 剪切 / 粘贴）不进候选页。</p></div>
+    <div class="q"><h3>Q4 · 章首与结尾的候选维度文案？</h3>
+      <p class="rec">推荐：章首 meta 显示「候选稿 · 变体 · 状态 · N 字 · 档 min–max」，结尾用「候选稿完」+ 字数；卷名 / 章节号 / 章题与正文一致。</p>
+      <p class="alt">说明：阅读器章首默认显示的是<strong>章节</strong>状态，候选页需改为候选维度信息，否则会误导。章首显示开关（卷名 / 章节号 / 字数）与阅读设置共用。</p></div>
+    <div class="q"><h3>Q5 · 阅读设置是否与正文共用同一套？</h3>
+      <p class="rec">推荐：是。阅读设置为全局单例并持久化，改一处两处生效。</p>
+      <p class="alt">影响：候选页的页面缩放 / 字号 / 背景 / 字体与正文页保持一致；不需要候选维度的独立设置。</p></div>
+    <div class="q"><h3>Q6 · 候选页是否启用框选 AI 工具栏（润色 / 扩写 / 续写 / 修改要求）？</h3>
+      <p class="rec">推荐：否。该工具栏依赖正文写回链路，且既有批准范围为「仅作品正文」。</p>
+      <p class="alt">保留：选区评论与系统复制。</p></div>
+    <div class="q"><h3>Q7 · 顶栏是否保留「基于修订 N / 档位 / 超档」？</h3>
+      <p class="rec">推荐：保留，改为正文同款次要文本（12px <code>muted-foreground</code>），超档仍用 <code>destructive</code>。</p>
+      <p class="alt">窄面板（顶栏容器 ≤640px）隐藏该次要文本：变体 / 状态 / 字数 / 档位在章首 meta 中仍有，「基于修订 N」仅在宽面板顶栏可见。若需窄面板也保留，可改为换行显示，请在本条确认。</p></div>
+    <div class="q"><h3>Q8 · 抽卡设置是否与对话侧抽卡卡片共用同一份记忆？</h3>
+      <p class="rec">推荐：是。复用 <code>useDrawRedrawSettings</code>（按 chapterId 会话内记忆），同一章在候选面板与对话卡片里看到同一组数量 / 字数设置。</p>
+      <p class="alt">备选：候选面板单独一份记忆（两处设置可能不一致）。</p></div>
+    <div class="q"><h3>Q9 · 浮层默认字数范围取自哪里？（按设计稿推荐执行）</h3>
+      <p class="rec">按设计稿原推荐：取候选当前档位（<code>wordBounds(detail.wordRequirement)</code>，面板已有数据、零新增读取）。</p>
+      <p class="alt">已知局限：候选批次若曾用覆盖档生成，候选档位与本章规划档不同，浮层说明「默认取本章当前规划档」与实际默认值会有出入。后续可选：把说明改为「默认取本稿当前字数档」，或改为读取本章规划档（候选详情接口顶层附加 <code>chapterWordRange</code>）——本次不做。</p></div>
+    <div class="q"><h3>Q10 · 数量与字数范围要真正生效，需要同步协议文案与提示词——是否纳入本次范围？</h3>
+      <p class="rec">推荐：纳入，但作为独立子项验收。</p>
+      <p class="alt">依据：<code>improveMessage</code> 现在写死「再抽 3 份候选」；<code>drawChapterCandidates</code> 的 schema 已支持 <code>count</code>（1–5）与 <code>wordMin/wordBudget</code>（须同传），但工具描述与 <code>chat.system</code> 三点十只把「重新抽 N 张 / 字数范围调整为 X～Y 字」写在<strong>换一批</strong>条款下，底稿改进条款仍写「再抽 3 份」。因此需要：① <code>improveMessage</code> 增加可选设置（默认 3、无字数覆盖时文案不变，其他调用点不受影响）；② 同步工具描述与提示词条款，让底稿改进文案里的数量 / 字数同样生效。不改服务层与数据模型。</p></div>
+  </section>
+
+  <section>
+    <h2 class="sec">六、不做 / 风险</h2>
+    <ul class="keep">
+      <li>不改采用 / 评审 / 评论的任何服务与协议；不改候选数据模型。抽卡设置涉及协议文案与提示词同步（Q10），不属纯界面改动。</li>
+      <li>正文页、历史版本、对话内抽卡卡片与选卡操作面板保持原样。</li>
+      <li>本条覆盖三条既有批准范围（docs/630 候选稿排除、docs/611 阅读器为正文专用、docs/612 框选 AI 仅正文），需在本设计稿上确认后同步 <code>docs/implementation-boundaries.md</code> 与 <code>docs/requirements-traceability.json</code>。</li>
+      <li>若 Q1 选「开放编辑」，本条将扩为「界面 + 新增写回链路」，需重新评估范围与用例，不能按纯界面改动实施。</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+var S = {theme:"paper",width:"wide",status:"ready",replace:false,over:false,improve:false,settings:false,error:false,view:"preview",count:3,drawSettings:false};
+var VOL = "第一卷 铜秤", CHAP = "第一章 铜秤称过的孩子";
+var VARIANT = "沉浸氛围";
+var WORDS = "2,580", RANGE = "2,400–3,000", BASE = "3";
+var PARAS = [
+  "铜秤在案上摆了三日，秤星被磨得发亮。老周说，这秤称过米，称过盐，称过死人的骨头，就是没称过活人的分量。",
+  "孩子蹲在门槛上数蚂蚁，数到第七只时，秤砣响了一下。他没有回头，只是把手指按在青石缝里，像按住一句还没想好的话。",
+  "「你过来。」老周说。屋里光线暗，秤盘上那道旧刻痕像一条干掉的河。孩子站起来，膝盖上沾着两粒砂。"
+];
+var STATUS = {
+  ready:{label:"可采用",tag:"green",ok:true},
+  needs_review:{label:"待检查",tag:"gray",ok:true},
+  reviewing:{label:"正在评审",tag:"gray",ok:false},
+  accepted:{label:"已采用",tag:"green-outline",ok:false},
+  incomplete:{label:"未通过检查",tag:"red",ok:false},
+  discarded:{label:"已丢弃",tag:"gray",ok:false}
+};
+
+function paras(){ var out=""; for(var i=0;i<PARAS.length;i++){ out += "<p>" + PARAS[i] + "</p>"; } return out; }
+
+function scoreHTML(kind){
+  if(kind === "reviewing") return '<span class="score reviewing" title="评审进行中"><span class="ic">✦</span></span>';
+  if(kind === "empty") return '<span class="score empty" title="暂无评分"><span class="ic">✦</span></span>';
+  return '<span class="score" style="--pct:82;--score-c:var(--score-high)" title="AI 综合评分 82 分"><b>82</b></span>';
+}
+
+function swatches(theme){
+  var list = theme === "ink"
+    ? [["#1a1716","玄石（默认）"],["#15201b","墨绿"],["#161b25","夜蓝"],["#050505","纯黑"]]
+    : [["#fbf6e9","米黄（默认）"],["#e3eedb","护眼绿"],["#ffffff","纯白"]];
+  var out = "";
+  for(var i=0;i<list.length;i++){
+    out += '<button class="sw" aria-pressed="' + (i === 0 ? "true" : "false") + '" style="background:' + list[i][0] + ';border:1px solid ' + (theme === "ink" ? "rgba(255,248,240,.22)" : "#d8cba6") + '" title="' + list[i][1] + '"></button>';
+  }
+  return out;
+}
+
+function readerPopHTML(theme){
+  return '<div class="rpop" role="dialog" aria-label="阅读设置">'
+    + '<div class="lbl">章首对齐</div><div class="row"><button aria-pressed="true">居中</button><button aria-pressed="false">左对齐</button></div>'
+    + '<div class="lbl">章首显示</div><div class="tgs">'
+    + '<div class="tg"><span>卷名</span><span class="swt on"></span></div>'
+    + '<div class="tg"><span>章节号</span><span class="swt on"></span></div>'
+    + '<div class="tg"><span>字数</span><span class="swt on"></span></div></div>'
+    + '<div class="lbl">正文字体</div><div class="row"><button aria-pressed="true">跟随设置</button></div>'
+    + '<div class="lbl">页面缩放</div><div class="zoom"><input type="range" min="0" max="100" value="60" aria-label="页面缩放"><span>100%</span></div>'
+    + '<div class="lbl">字号</div><div class="row"><button aria-pressed="false">16</button><button aria-pressed="true">18</button><button aria-pressed="false">20</button><button aria-pressed="false">22</button></div>'
+    + '<div class="lbl">背景（' + (theme === "ink" ? "玄墨" : "宣纸") + '）</div><div class="row">' + swatches(theme) + '</div>'
+    + '</div>';
+}
+
+function drawSettingsHTML(s){
+  var seg = "";
+  for(var i=1;i<=5;i++){ seg += '<span class="seg-i' + (i === s.count ? " on" : "") + '">' + i + '</span>'; }
+  return '<div class="dpop" role="dialog" aria-label="抽卡设置">'
+    + '<p class="dt">抽卡设置</p>'
+    + '<div class="dr"><span class="dk">抽卡数量</span><div class="seg">' + seg + '</div></div>'
+    + '<div class="dr"><span class="dk">字数范围</span><span class="num m1">2,400</span><span class="sep">～</span><span class="num">3,000</span><span class="sep">字</span></div>'
+    + '<p class="dh">仅作用本批候选，不改卷章大纲；默认取本章当前规划档</p>'
+    + '<div class="da"><span class="reset">重置</span><span class="btn primary">生成新候选</span></div>'
+    + '</div>';
+}
+
+function improvePopHTML(s){
+  return '<div class="ipop" role="dialog" aria-label="以此为基础改进">'
+    + '<textarea rows="5" placeholder="说说要改什么，如：加强验尸细节、放慢节奏…（可留空）"></textarea>'
+    + '<div class="row"><span class="btn ghost">收起</span>'
+    + '<span class="btn-wrap"><span class="btn primary">生成 ' + s.count + ' 张新候选</span>'
+    + (s.drawSettings ? drawSettingsHTML(s) : "") + '</span></div>'
+    + '</div>';
+}
+
+function candidateHTML(s){
+  var st = STATUS[s.status];
+  var info = WORDS + " 字 / 档 " + RANGE + (s.over ? '<span class="over">（超档）</span>' : "") + " · 基于修订 " + BASE;
+  var acceptBtn;
+  if(s.status === "accepted"){
+    acceptBtn = '<span class="btn success">已采用 · 让参谋继续推进</span>';
+  } else {
+    var label = s.replace ? "替换当前正文，采用这张" : "采用这张";
+    acceptBtn = '<span class="btn primary"' + (st.ok ? "" : ' style="opacity:.5" title="该候选当前状态不可采用"') + '>' + label + '</span>';
+  }
+  var banners = "";
+  if(s.status === "incomplete"){
+    banners += '<div class="strip warn"><p>⚠ 结尾疑似被截断，未见收束段落</p><p>⚠ 正文出现未闭合的引号</p></div>';
+  }
+  if(s.error){
+    banners += '<div class="strip err" role="alert"><p>采用失败：当前正文已被其他修改更新（可刷新候选列表核对最新状态后重试）</p></div>';
+  }
+  var body;
+  if(s.view === "review"){
+    body = '<div class="placeholder">评审视图：复用 ScoreReportPanel（候选维度，candidateId 隔离）<br>本条不改其内部，仅随编辑器外框一起呈现</div>';
+  } else {
+    var meta = '<span class="tag cand">候选稿</span><span class="tag theme">' + VARIANT + '</span><span class="tag ' + st.tag + '">' + st.label + '</span><span class="meta-text">' + WORDS + ' 字 · 档 ' + RANGE + (s.over ? "（超档）" : "") + '</span>';
+    body = '<div class="reader"><div class="page">'
+      + '<div class="head"><div class="vol">第一卷 · 铜秤</div>'
+      + '<h1><span class="no">第一章</span><span>铜秤称过的孩子</span></h1>'
+      + '<div class="meta">' + meta + '</div>'
+      + '<div class="orn" aria-hidden="true"><i></i></div></div>'
+      + '<div class="body">' + paras() + '</div>'
+      + '<div class="end"><span>候选稿完</span><small>' + WORDS + ' 字</small></div>'
+      + '</div></div>';
+  }
+  var scoreKind = s.status === "reviewing" ? "reviewing" : (s.status === "discarded" ? "empty" : "num");
+  return '<div class="panel ' + s.theme + '">'
+    + '<div class="topbar">'
+    + '<div class="top-left">'
+    + '<h2 class="crumb" title="' + VOL + ' › ' + CHAP + '"><span class="vol">' + VOL + '</span><span class="sep" aria-hidden="true">›</span><span class="chap">' + CHAP + '</span></h2>'
+    + '<span class="t">候选稿</span>'
+    + '<span class="t theme">' + VARIANT + '</span>'
+    + '<span class="t">' + st.label + '</span>'
+    + '<span class="info" title="' + WORDS + ' 字 / 档 ' + RANGE + ' · 基于修订 ' + BASE + '">' + info + '</span>'
+    + '</div>'
+    + '<div class="top-actions">' + acceptBtn
+    + '<span class="btn outline" aria-expanded="' + (s.improve ? "true" : "false") + '">以此为基础改进…</span>'
+    + (s.improve ? improvePopHTML(s) : "") + '</div>'
+    + '</div>'
+    + banners
+    + '<div class="editor">'
+    + '<div class="ed-toolbar"><div class="left"><span class="words">字数 ' + WORDS + '</span>'
+    + '<span class="cbtn" title="显示/隐藏所有评论">💬 0</span></div>'
+    + '<div class="right">'
+    + (s.view === "preview" ? '<span class="rtrigger"><span aria-hidden="true">Aa</span><span class="txt">阅读设置</span></span>' : '')
+    + '<div class="modes"><span class="' + (s.view === "preview" ? "on" : "") + '">预览</span><span class="' + (s.view === "review" ? "on" : "") + '">评审</span></div>'
+    + '</div></div>'
+    + body
+    + (s.settings && s.view === "preview" ? readerPopHTML(s.theme) : "")
+    + '<div class="ed-status"><span class="sp"></span><span>Markdown</span><span>' + (s.theme === "ink" ? "玄墨" : "宣纸") + '</span></div>'
+    + '</div>'
+    + scoreHTML(scoreKind)
+    + '</div>';
+}
+
+function chapterHTML(theme){
+  return '<div class="panel ' + theme + '">'
+    + '<div class="topbar"><div class="top-left">'
+    + '<h2 class="crumb"><span class="vol">' + VOL + '</span><span class="sep" aria-hidden="true">›</span><span class="chap">' + CHAP + '</span></h2>'
+    + '<span class="badge">已生成</span>'
+    + '<span class="info">✓ 已保存</span>'
+    + '</div><div class="top-actions"><span class="btn ghost icon" title="正文功能菜单">⋯</span></div></div>'
+    + '<div class="editor">'
+    + '<div class="ed-toolbar"><div class="left"><span class="words">字数 ' + WORDS + '</span><span class="cbtn">💬 2</span></div>'
+    + '<div class="right"><span class="rtrigger"><span aria-hidden="true">Aa</span><span>阅读设置</span></span>'
+    + '<div class="modes"><span>编辑</span><span>分屏</span><span class="on">预览</span><span>评审</span></div></div></div>'
+    + '<div class="reader"><div class="page">'
+    + '<div class="head"><div class="vol">第一卷 · 铜秤</div>'
+    + '<h1><span class="no">第一章</span><span>铜秤称过的孩子</span></h1>'
+    + '<div class="meta"><span>' + WORDS + ' 字</span></div>'
+    + '<div class="orn" aria-hidden="true"><i></i></div></div>'
+    + '<div class="body">' + paras() + '</div>'
+    + '<div class="end"><span>本章完</span><small>' + WORDS + ' 字</small></div>'
+    + '</div></div>'
+    + '<div class="ed-status"><span>行 1，列 1</span><span class="sp"></span><span>Markdown</span><span>' + (theme === "ink" ? "玄墨" : "宣纸") + '</span></div>'
+    + '</div>'
+    + scoreHTML("num")
+    + '</div>';
+}
+
+function legacyHTML(theme){
+  return '<div class="panel ' + theme + '"><div class="legacy-root">'
+    + '<div class="legacy-top"><h2>《' + CHAP + '》候选稿 · ' + VARIANT + '</h2>'
+    + '<span class="pill variant">' + VARIANT + '</span><span class="pill status">可采用</span>'
+    + '<span class="info">' + WORDS + ' 字 / 档 ' + RANGE + '</span><span class="info">基于修订 ' + BASE + '</span></div>'
+    + '<div class="editor">'
+    + '<div class="ed-toolbar"><div class="left"><span class="words">字数 ' + WORDS + '</span><span class="cbtn">💬 0</span></div>'
+    + '<div class="right"><div class="modes"><span class="on">预览</span><span>评审</span></div></div></div>'
+    + '<div class="legacy-preview"><div class="inner">' + paras() + '</div></div>'
+    + '<div class="ed-status"><span class="sp"></span><span>Markdown</span><span>' + (theme === "ink" ? "玄墨" : "宣纸") + '</span></div>'
+    + '</div>'
+    + '<div class="legacy-bar"><span class="btn primary">采用这张</span><span class="btn outline">以此为基础改进…</span></div>'
+    + '</div>' + scoreHTML("num") + '</div>';
+}
+
+function annotate(s){
+  var parts = [];
+  parts.push("当前：主题 " + (s.theme === "ink" ? "玄墨" : "宣纸") + " · " + (s.width === "narrow" ? "窄面板（书页铺满，无桌面边）" : "宽面板（书页居中）") + " · 状态「" + STATUS[s.status].label + "」· " + (s.view === "preview" ? "预览" : "评审") + "视图。");
+  if(s.replace) parts.push("换用：候选 baseVersion 与当前章版本不一致，主按钮文案为「替换当前正文，采用这张」。");
+  if(s.over) parts.push("超档：字数超出档位上限，次要文本以 destructive 标出「（超档）」。");
+  if(s.status === "incomplete") parts.push("未通过检查：硬检查警告条位于顶栏之下，主按钮禁用（悬停提示原因）。");
+  if(s.status === "accepted") parts.push("已采用：不再发 REST，按钮转为「已采用 · 让参谋继续推进」。");
+  if(s.status === "discarded") parts.push("已丢弃：只读，选区评论与块评论按钮隐藏（现状保持），结尾标记仍显示。");
+  if(s.improve) parts.push("改进输入框以弹出框形式锚在「以此为基础改进…」按钮下方（右对齐），不再插入顶部横幅区；按钮呈展开态。主按钮文案随抽卡数量变化：生成 " + s.count + " 张新候选。");
+  if(s.improve && s.drawSettings) parts.push("悬浮主按钮弹出抽卡设置浮层：抽卡数量 1–5、字数范围、重置 / 生成新候选（不叫「换一批」）。");
+  if(s.error) parts.push("采用失败提示位于横幅区（role=alert）。");
+  if(s.settings && s.view === "preview") parts.push("阅读设置浮层与正文页为同一组件；「评审」档不显示阅读设置。");
+  return parts.join(" ");
+}
+
+function render(){
+  var btns = document.querySelectorAll("#controls button");
+  for(var i=0;i<btns.length;i++){
+    var k = btns[i].getAttribute("data-set"), v = btns[i].getAttribute("data-val");
+    btns[i].setAttribute("aria-pressed", String(S[k]) === v ? "true" : "false");
+  }
+  document.getElementById("stage").innerHTML =
+    '<p class="caption">候选稿 · 目标态（正文页同款顶栏 / 阅读排版 / 编辑器外框；候选特有操作保留在顶栏右侧）</p>'
+    + '<div class="frame ' + (s2n(S.width)) + '">' + candidateHTML(S) + '</div>';
+  document.getElementById("annot").textContent = annotate(S);
+  document.getElementById("cmp-chapter").innerHTML = chapterHTML(S.theme);
+  document.getElementById("cmp-target").innerHTML = candidateHTML(S);
+  document.getElementById("cmp-legacy").innerHTML = legacyHTML(S.theme);
+}
+function s2n(w){ return w === "narrow" ? "narrow" : ""; }
+
+var controls = document.getElementById("controls");
+controls.addEventListener("click", function(e){
+  var t = e.target;
+  if(!t || !t.getAttribute || !t.getAttribute("data-set")) return;
+  var k = t.getAttribute("data-set"), v = t.getAttribute("data-val");
+  if(typeof S[k] === "boolean"){ S[k] = !S[k]; } else if(k === "count"){ S[k] = Number(v); } else { S[k] = v; }
+  render();
+});
+render();
+</script>
+</body>
+</html>

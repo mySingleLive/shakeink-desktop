@@ -10,6 +10,7 @@ import { useShallow } from "zustand/react/shallow"
 import { useTheme } from "next-themes"
 import { Popover } from "@base-ui/react/popover"
 
+import { cn } from "@/lib/utils"
 import { Switch } from "@/components/ui/switch"
 import type { MarkdownEditorReader } from "@/components/editor/MarkdownEditor"
 import { chapterHeading } from "@/lib/chapter-reader"
@@ -260,36 +261,122 @@ export function zoomReaderTo(width: number | ((current: number) => number), el =
   if (instant) { cancelAnimationFrame(z.frame); step(el); return }
   if (!z.frame) z.frame = requestAnimationFrame(() => step(el))
 }
+/** One window listener for every mounted reader (docs/649). Each hook call used to add its own, so two
+    readers — chapter and candidate tabs both stay mounted — scaled the same page twice per notch. */
+let zoomListeners = 0
+let zoomHandler: ((event: WheelEvent) => void) | null = null
 export function useReaderPageZoom() {
   useEffect(() => {
-    const wheel = (event: WheelEvent) => {
-      if (!event.ctrlKey) return
-      const el = (event.target as Element | null)?.closest?.<HTMLElement>(".chapter-reader")
-      if (!el) return
-      event.preventDefault()
-      const dy = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaMode === 2 ? event.deltaY * el.clientHeight : event.deltaY
-      const factor = Math.min(1.25, Math.max(0.8, Math.exp(-dy * ZOOM_RATE)))
-      zoomReaderTo(current => current * factor, el, { x: event.clientX, y: event.clientY })
+    if (zoomListeners === 0) {
+      zoomHandler = (event: WheelEvent) => {
+        if (!event.ctrlKey) return
+        const el = (event.target as Element | null)?.closest?.<HTMLElement>(".chapter-reader")
+        if (!el) return
+        event.preventDefault()
+        const dy = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaMode === 2 ? event.deltaY * el.clientHeight : event.deltaY
+        const factor = Math.min(1.25, Math.max(0.8, Math.exp(-dy * ZOOM_RATE)))
+        zoomReaderTo(current => current * factor, el, { x: event.clientX, y: event.clientY })
+      }
+      window.addEventListener("wheel", zoomHandler, { passive: false, capture: true })
     }
-    window.addEventListener("wheel", wheel, { passive: false, capture: true })
-    return () => window.removeEventListener("wheel", wheel, { capture: true })
+    zoomListeners += 1
+    return () => {
+      zoomListeners -= 1
+      if (zoomListeners === 0 && zoomHandler) {
+        window.removeEventListener("wheel", zoomHandler, { capture: true })
+        zoomHandler = null
+      }
+    }
   }, [])
 }
 
-/** Props for MarkdownEditor's chapter reader layout. */
-export function useChapterReader(chapter: ChapterDetail, words: number, readOnly: boolean, hasContent: boolean): MarkdownEditorReader {
+/** Shared reader layout (settings toolbar, page attributes, width / font variables) for every reader. */
+function useReaderLayout(): Omit<MarkdownEditorReader, "header" | "footer"> {
   const { align, size, paperBackground, inkBackground, pageWidth, pageFill, font } = useChapterReaderStore(useShallow(s => ({ align: s.align, size: s.size, paperBackground: s.paperBackground, inkBackground: s.inkBackground, pageWidth: s.pageWidth, pageFill: s.pageFill, font: s.font })))
   useReaderPageZoom()
   const downloaded = useReaderFontDownloads(s => s.downloaded), ready = useReaderFontDownloads(s => s.ready)
   useEffect(() => { if (!ready) void useReaderFontDownloads.getState().load() }, [ready])
   useEffect(() => { if (downloaded.has(font)) void registerDownloadedFont(font) }, [font, downloaded])
   return useMemo(() => ({
-    header: <ChapterReaderHeader chapter={chapter} words={words} />,
-    footer: readOnly || !hasContent ? null : <ChapterReaderFooter words={words} />,
     toolbar: <ChapterReaderSettings />,
     className: "chapter-reader",
     contentClassName: "chapter-reader-page",
     attributes: { "data-reader-align": align, "data-reader-size": String(size), "data-reader-paper-bg": paperBackground, "data-reader-ink-bg": inkBackground, "data-reader-width": String(pageWidth), "data-reader-fill": String(pageFill), "data-reader-font": font },
     style: { "--reader-width": `${pageWidth}px`, ...(font === "inherit" ? {} : { "--reader-font": readerFontFamily(font, downloaded) }) } as CSSProperties,
-  }), [chapter, words, readOnly, hasContent, align, size, paperBackground, inkBackground, pageWidth, pageFill, font, downloaded])
+  }), [align, size, paperBackground, inkBackground, pageWidth, pageFill, font, downloaded])
+}
+
+/** Props for MarkdownEditor's chapter reader layout. */
+export function useChapterReader(chapter: ChapterDetail, words: number, readOnly: boolean, hasContent: boolean): MarkdownEditorReader {
+  const layout = useReaderLayout()
+  return useMemo(() => ({
+    ...layout,
+    header: <ChapterReaderHeader chapter={chapter} words={words} />,
+    footer: readOnly || !hasContent ? null : <ChapterReaderFooter words={words} />,
+  }), [layout, chapter, words, readOnly, hasContent])
+}
+
+/** 候选稿章首的候选维度信息：三个分色标签（与对话侧抽卡卡片同语义）+ 字数档文本。 */
+export interface CandidateReaderInfo {
+  variantLabel: string
+  statusLabel: string
+  statusTone: "ready" | "accepted" | "blocked" | "muted"
+  /** 「min–max」；无档位时为 null */
+  rangeLabel: string | null
+  outOfRange: boolean
+}
+
+const CANDIDATE_TAG = "shrink-0 rounded-full px-2 py-[1px] text-[11px]"
+const CANDIDATE_TONE: Record<CandidateReaderInfo["statusTone"], string> = {
+  ready: "bg-success/12 text-success",
+  accepted: "border border-success/40 text-success",
+  blocked: "bg-destructive/10 text-destructive",
+  muted: "bg-muted text-muted-foreground",
+}
+
+function CandidateReaderHeader({ chapter, info, words }: { chapter: ChapterDetail; info: CandidateReaderInfo; words: number }) {
+  const { showVolume, showNumber, showWords } = useChapterReaderStore(useShallow(s => ({ showVolume: s.showVolume, showNumber: s.showNumber, showWords: s.showWords })))
+  // 章节详情缺 volume（异常载荷）时回退到章题，避免候选正文整块崩溃
+  const h = useMemo(() => (chapter.volume ? chapterHeading(chapter) : null), [chapter])
+  return (
+    <div data-preview-chrome role="group" className="chapter-reader-head" aria-label="候选稿信息">
+      {showVolume && h && <div className="chapter-reader-volume">{h.volumeLabel}</div>}
+      <h1>
+        {showNumber && h?.numberLabel && <span className="chapter-reader-number">{h.numberLabel}</span>}
+        <span className="chapter-reader-title">{h?.titleLabel ?? chapter.title}</span>
+      </h1>
+      <div className="chapter-reader-meta candidate-meta">
+        <span data-testid="candidate-head-tag" data-tag="cand" className={cn(CANDIDATE_TAG, "bg-foreground/12 font-medium text-foreground")}>候选稿</span>
+        <span data-testid="candidate-head-tag" data-tag="variant" className={cn(CANDIDATE_TAG, "bg-primary/10 text-primary")}>{info.variantLabel}</span>
+        <span data-testid="candidate-head-tag" data-tag="status" className={cn(CANDIDATE_TAG, CANDIDATE_TONE[info.statusTone])}>{info.statusLabel}</span>
+        {showWords && (
+          <span className="candidate-meta-text">
+            {words.toLocaleString()} 字{info.rangeLabel ? ` · 档 ${info.rangeLabel}` : ""}
+            {info.outOfRange && <span className="text-destructive">（超档）</span>}
+          </span>
+        )}
+      </div>
+      <div className="chapter-reader-ornament" aria-hidden="true"><i /></div>
+    </div>
+  )
+}
+
+function CandidateReaderFooter({ words }: { words: number }) {
+  const showWords = useChapterReaderStore(s => s.showWords)
+  return (
+    <div data-preview-chrome className="chapter-reader-end">
+      <span>候选稿完</span>
+      {showWords && <small>{words.toLocaleString()} 字</small>}
+    </div>
+  )
+}
+
+/** 候选稿阅读器（docs/649）：与正文同款书页与阅读设置；章首 / 结尾为候选维度文案，结尾不受 readOnly 影响。 */
+export function useCandidateReader(chapter: ChapterDetail, info: CandidateReaderInfo, words: number, hasContent: boolean): MarkdownEditorReader {
+  const layout = useReaderLayout()
+  return useMemo(() => ({
+    ...layout,
+    header: <CandidateReaderHeader chapter={chapter} info={info} words={words} />,
+    footer: hasContent ? <CandidateReaderFooter words={words} /> : null,
+  }), [layout, chapter, info, words, hasContent])
 }

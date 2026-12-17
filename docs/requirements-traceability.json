@@ -1,5 +1,59 @@
 {
   "version": "1.0",
+  "candidateReaderLayoutRevision": {
+    "date": "2026-12-18",
+    "scope": "候选全文面板（tab type=chapter-candidate）改用正文页同款顶栏、阅读排版与编辑器外框；保留候选特有能力（采用三形态、改进抽卡、候选评审与评论、已丢弃只读、按 tab.id 视图记忆）",
+    "status": "已实现；类型检查通过；新增单元 11/11、新增浏览器 31/31、阅读器回归 45/45、受影响浏览器回归 105/105；真实 Electron 已核对候选稿页面（顶栏 / 章首标签 / 结尾 / 改进浮层 / 抽卡设置浮层 / 阅读设置共用）；全量 npm test 4893 通过 / 82 失败，失败项经 HEAD 对照确认为既有失败或并行干扰；未执行真实模型发送与全量 tests/browser",
+    "uiApproval": {
+      "date": "2026-12-18",
+      "userStatement": "「UI审核通过，继续」（设计稿 v8，含 v2–v8 多轮审核修订）",
+      "boundary": "docs/implementation-boundaries.md USER-2026-12-18-CANDIDATE-READER-LAYOUT"
+    },
+    "research": "docs/649-candidate-reader-layout-research.md",
+    "plan": "docs/649-candidate-reader-layout-plan.md",
+    "planReview": "docs/649-candidate-reader-layout-plan-review.md（v1 FAIL）、-review-2.md（v3 FAIL）、-review-3.md（v4 FAIL）、-review-4.md（v5 FAIL）；v6 复审 PASS",
+    "testCases": "docs/649-candidate-reader-layout-test-cases.md",
+    "testCasesReview": "docs/649-candidate-reader-layout-test-cases-review.md（v1 FAIL）、-review-2.md（v2 FAIL）、-review-3.md（v3 FAIL）；v4 复审 PASS",
+    "codeReview": "docs/649-candidate-reader-layout-code-review.md（PASS；三条非阻断建议已落实并复验）",
+    "verification": "docs/649-candidate-reader-layout-verification.md",
+    "approvedUi": "design/candidate-reader-layout/index.html",
+    "implementation": [
+      "src/components/content/CandidatePanel.tsx",
+      "src/components/content/candidate-draw-settings.tsx",
+      "src/components/content/ChapterReader.tsx",
+      "src/lib/candidate-improve.ts",
+      "src/lib/card-select-actions.ts",
+      "src/lib/prompts/chat-system.ts",
+      "src/lib/ai/tools.ts",
+      "src/app/desktop.css",
+      "tests/unit/candidate-improve.test.ts",
+      "tests/browser/candidate-reader-layout.test.ts",
+      "tests/browser/chapter-reader.test.ts"
+    ],
+    "testIds": [
+      "U-01..U-10（含 U-08b）",
+      "B-01..B-27（含 B-12b / B-17b / B-22b）",
+      "H-01",
+      "V-01..V-06"
+    ],
+    "evidence": [
+      "docs/evidence/candidate-reader-layout/typecheck-node24.log",
+      "docs/evidence/candidate-reader-layout/unit-candidate-improve-node24.log",
+      "docs/evidence/candidate-reader-layout/browser-candidate-reader-layout-node24.log",
+      "docs/evidence/candidate-reader-layout/browser-chapter-reader-node24.log",
+      "docs/evidence/candidate-reader-layout/browser-affected-node24.log",
+      "docs/evidence/candidate-reader-layout/npm-test-node24.log",
+      "docs/evidence/candidate-reader-layout/electron-04-candidate-panel.png",
+      "docs/evidence/candidate-reader-layout/electron-05-improve-popover.png",
+      "docs/evidence/candidate-reader-layout/electron-06-draw-settings.png"
+    ],
+    "pendingAcceptance": [
+      "真实模型发送（生成 N 张新候选 / 生成新候选）未在真机执行，避免消耗模型额度；消息文案与四态口径由单元与浏览器用例覆盖",
+      "全量 tests/browser 套件未完整跑完（已跑受影响文件）",
+      "已丢弃 / 换用 / 空稿候选未在真机逐项复现（本机数据无对应候选）",
+      "Windows 真机未验证"
+    ]
+  },
   "deferTitleRevision": {
     "date": "2026-12-10",
     "scope": "创建作品对话框 AI 起名菜单加「暂不起名」：名称只读并显示说明，作品先叫「未命名作品」（发送时编号），由 AI 在主题、设定、剧情成形后给出书名候选，作者选定后才改名；对话框内展开列表的悬停高亮",
@@ -11025,5 +11079,69 @@
         "status": "通过（WB-240d 的固定高度断言已按新行为更新）"
       }
     ]
+  },
+  "chapterDrawModelResolveRevision": {
+    "date": "2026-12-17",
+    "scope": "已配置并选中模型时正文抽卡仍被要求再次配置模型：章节正文生成前置的本地小窗口探测以显式 null 发起 invoke 语义模型解析，触发 MODEL_NOT_SELECTED 与 model-required 弹窗，且参数位 await 使 .catch 失效导致抽卡全部失败",
+    "status": "implemented-and-scoped-verified",
+    "research": "docs/chapter-draw-model-resolve/01-research.md",
+    "product": "docs/chapter-draw-model-resolve/02-technical-plan.md",
+    "testCases": "docs/chapter-draw-model-resolve/03-test-cases.md",
+    "implementation": "docs/chapter-draw-model-resolve/04-implementation.md",
+    "reviews": "docs/chapter-draw-model-resolve/05-reviews.md",
+    "verification": "docs/chapter-draw-model-resolve/06-verification.md",
+    "summary": "docs/chapter-draw-model-resolve/07-summary.md",
+    "testIds": [
+      "CD-I01",
+      "CD-I02",
+      "CD-I03",
+      "CD-I04",
+      "CD-I05",
+      "CD-I06",
+      "CD-E01"
+    ],
+    "changes": {
+      "main": "src/lib/services/chapter.ts 新增 chapterGenerationRuntime：聊天回合内复用本轮已解析模型的授权快照（不再向主进程解析）；回合外按任务默认 id 用 selection 意图解析（失败不发 model-required 引导）；无可用 id 时零 RPC；整段 try/catch 降级为不收缩上下文。其余文件无产品改动",
+      "semantics": "保留：显式 null 在真实调用中继续阻断、审核模型不落回文本模型、冻结快照语义、C7 收缩后仍超限抛 MODEL_CONTEXT_OVERFLOW；新增边界：回合外失效 id 的探测不自愈，只损失收缩精度"
+    },
+    "results": {
+      "tddRed": "修复前 CD-I01..I06 全红（栈顶 chapter.ts:115）、真实 E2E 红（3 条 MODEL_NOT_SELECTED 通知 + 3 次 id:null 解析）",
+      "scopedTests": "CD-I01..I06 7/7 通过（Node v24.18.0）",
+      "typecheck": "passed",
+      "fullSuiteExecuted": true,
+      "fullSuite": "npm test：4875 通过；41 条唯一失败 + 1 个文件级超时，全部位于不导入 chapter.ts/chapter-draw.ts/ai/tools/面板生成路由的领域",
+      "realSystemE2E": "scripts/verify-chapter-draw-model.ts 通过（真实 ollama qwen2.5:0.5b，隔离纯 CPU 实例）：3 份候选均有正文、0 条通知、0 次 id:null 解析"
+    },
+    "limits": "未做改动前后全量基线对比（本机 git 不可用）；未验证安装包、Windows 与作者真实 DeepSeek 密钥；作者本机默认 ollama 因 Metal 初始化失败无法运行模型，真实 E2E 使用隔离纯 CPU 实例"
+  },
+  "writingDrawFlowRevision": {
+    "date": "2026-12-18",
+    "scope": "任务菜单选择「正文抽卡」后参谋未立刻抽卡，而是先直写正文（generateChapterContent）并反问下一步：writing 子任务在动作说明、工具预装、回执判定三处仍指向直写；新增服务端闸门强制立刻抽卡并在抽卡后要求选稿",
+    "status": "implemented-and-verified",
+    "research": "docs/writing-draw-flow/01-research.md",
+    "product": "docs/writing-draw-flow/02-technical-plan.md",
+    "testCases": "docs/writing-draw-flow/03-test-cases.md",
+    "implementation": "docs/writing-draw-flow/04-implementation.md",
+    "reviews": "docs/writing-draw-flow/05-reviews.md",
+    "verification": "docs/writing-draw-flow/06-verification.md",
+    "summary": "docs/writing-draw-flow/07-summary.md",
+    "testIds": [
+      "WD-U01", "WD-U02", "WD-U03", "WD-U04", "WD-U05", "WD-U06",
+      "WD-I01", "WD-I02", "WD-I04", "WD-I05", "WD-I06", "WD-I07", "WD-I09", "WD-I10", "WD-I11", "WD-I12",
+      "WD-E01"
+    ],
+    "changes": {
+      "main": "新增 src/lib/services/writing-draw-gate.ts 三态闸门（pre-draw/select/approval），接入 route.prepareStep 与 chat-tool-execution.bindChatTools；chat-action/story-task/next-step-directive/chat-parts/error-classification/两档系统提示同步改为抽卡口径",
+      "semantics": "保留：叙事卡不足时的补卡→提案→作者采用闭环、章纲缺认可时的 requestStoryApproval、抽卡后三点十 3.5 选稿纪律、候选不自动采用、字数闸与批次幂等；新增：闸门按回合统计真正开抽，重试/续跑不重新锁死；闸门拦截不算未解决失败"
+    },
+    "results": {
+      "tddRed": "新增单元用例在实现前全部失败（工具提示仍含直写、指令块仍是旧文案、回执接受直写、writing 仍走精简档指令、被拦问答会终止回合、提示词无例外句）",
+      "scopedTests": "单元 WD-U01..U06 6/6；集成 WD-I01..I12 9/9（含父用例）；提示词预算用例 6/6",
+      "typecheck": "passed",
+      "fullSuiteExecuted": true,
+      "fullSuite": "npm test：4882 通过；失败集合与改动前基线逐条一致（82 行 / 44 唯一，含 1 个文件级超时），新增失败 0",
+      "realRouteE2E": "scripts/verify-writing-draw-flow.ts 通过（进程内真实 POST /api/chat，无 HTTP 监听；夹具供应商）：首轮只下发 drawChapterCandidates、立刻抽 3 份候选、随后选稿问答带 drawRedraw、回合 waiting_user、正文未写入"
+    },
+    "limits": "夹具供应商不代表真实模型；执行层兜底由集成用例覆盖、未在 E2E 触发；未验证安装包、Windows 与真实模型端到端；执行命令须用 Node 24（默认 shell 的 Node 20 不满足 engines）"
   }
 }

@@ -110,10 +110,26 @@ export function wordRangeAdjustment(
 /** 底稿改进消息（与 CandidatePanel「以此为基础改进」逐字一致；feedback 为空即「继续改进这张」） */
 export function improveMessage(
   input: { chapterTitle: string; label: string; chapterId: string; candidateId: string },
-  feedback?: string
+  feedback?: string,
+  settings?: {
+    count?: number
+    wordMin?: number
+    wordBudget?: number
+    defaults?: { wordMin: number; wordBudget: number }
+  }
 ): string {
   const note = feedback?.trim() || "（无具体意见，按三个改进方向各自判断）"
-  return `以《${input.chapterTitle}》候选稿 ${input.label}（chapterId: ${input.chapterId}，candidateId: ${input.candidateId}）为基础改进，再抽 3 份候选。我的意见：${note}`
+  const count = settings?.count ?? 3
+  const wordMin = settings?.wordMin
+  const wordBudget = settings?.wordBudget
+  const defaults = settings?.defaults
+  const wordClause =
+    wordMin !== undefined &&
+    wordBudget !== undefined &&
+    !(defaults && wordMin === defaults.wordMin && wordBudget === defaults.wordBudget)
+      ? `字数范围调整为 ${wordMin}～${wordBudget} 字（仅本批候选，不改卷章大纲）。`
+      : ""
+  return `以《${input.chapterTitle}》候选稿 ${input.label}（chapterId: ${input.chapterId}，candidateId: ${input.candidateId}）为基础改进，再抽 ${count} 份候选。${wordClause}我的意见：${note}`
 }
 
 /** 「其他」自由指示消息：带卡上下文，模型按既有纪律路由 */
