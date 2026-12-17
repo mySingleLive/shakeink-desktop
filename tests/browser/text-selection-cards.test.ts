@@ -63,6 +63,8 @@ window.mountCards=(kind,theme,empty=false)=>{
  window.cardsFixture={events,actions,active:()=>useTabsStore.getState().activeTabId,tabs:()=>useTabsStore.getState().tabs,selection:()=>useCardSelection.getState().selection,reference:()=>useSceneUiStore.getState().reference,stopSelection:()=>stopSelection(),addFutureCard:()=>{future=true;render()},addNestedControls:()=>{controls=true;render()},addRegressionBoundaries:()=>{boundaries=true;render()},dispose:()=>{root.unmount();query.clear()}};
 };` },
   bundle: true, write: false, outfile: "isolated-selection-cards.js", platform: "browser", format: "iife",
+  // LevelSystemEditor 的等级体系字段用 Markdown 编辑器（live 预览），其 KaTeX 样式需要字体 loader
+  loader: { ".ttf": "dataurl", ".woff": "dataurl", ".woff2": "dataurl" },
   tsconfig: "tsconfig.json", define: { "process.env.NODE_ENV": '"production"' },
 }).then(result => ({
   js: result.outputFiles!.find(file => file.path.endsWith(".js"))!.text,

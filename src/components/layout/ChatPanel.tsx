@@ -58,6 +58,7 @@ import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { formatDuration } from "@/lib/duration"
 import { renderMarkdownBlocks } from "@/lib/markdown"
+import { ChatDiagram } from "@/components/chat/ChatDiagram"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -180,14 +181,20 @@ function AssistantMarkdown({
   content,
   entityIndex,
   caret,
+  streaming,
 }: {
   content: string
   entityIndex: EntityIndex
   /** 流式中在最后一个文本节点后附行内 blink 光标（§3.6，不独立成行） */
   caret?: boolean
+  /** 消息仍在流式生成：图表先显示源码，定稿后再绘制（docs/647 Q3/Q4） */
+  streaming?: boolean
 }) {
   const blocks = useMemo(() => renderMarkdownBlocks(content), [content])
-  return <div className="markdown-body chat-message min-w-0 max-w-full">{blocks.map((html, i) => <AssistantBlock key={i} html={html} entityIndex={entityIndex} caret={caret && i === blocks.length - 1} />)}</div>
+  const last = blocks.length - 1
+  return <div className="markdown-body chat-message min-w-0 max-w-full">{blocks.map((block, i) => block.kind === "diagram"
+    ? <ChatDiagram key={i} source={block.source} streaming={streaming} caret={caret && i === last} />
+    : <AssistantBlock key={i} html={block.html} entityIndex={entityIndex} caret={caret && i === last} />)}</div>
 }
 const AssistantBlock = memo(function AssistantBlock({ html, entityIndex, caret }: { html: string; entityIndex: EntityIndex; caret?: boolean }) {
   const rendered = useMemo(() => {
@@ -582,10 +589,10 @@ function AssistantMessage({
         <SubAgentRow key={call.toolCallId} call={call} index={entityIndex} novelId={novelId} />
       ))}
       {!ordered && message.content && (
-        <AssistantMarkdown content={message.content} entityIndex={entityIndex} caret={streaming} />
+        <AssistantMarkdown content={message.content} entityIndex={entityIndex} caret={streaming} streaming={streaming} />
       )}
       {ordered && message.parts?.map((part, index) => {
-        if (part.type === "text") return <AssistantMarkdown key={part.id} content={part.text} entityIndex={entityIndex} caret={streaming && index === message.parts!.length - 1} />
+        if (part.type === "text") return <AssistantMarkdown key={part.id} content={part.text} entityIndex={entityIndex} caret={streaming && index === message.parts!.length - 1} streaming={streaming} />
         if (part.type === "tool") {
           const call = visibleCalls.find(c => c.toolCallId === part.toolCallId)
           if (!call) return null

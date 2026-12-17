@@ -101,7 +101,9 @@ const cache = new Map<string, Result>()
 const pending = new Map<string, Promise<Result | null>>()
 export const LOAD_FAILED = "图表组件加载失败"
 /** Some canvas on the page is still waiting for a drawing of `source`. */
-const wanted = (source: string) => [...document.querySelectorAll<Canvas>(".cm-md-diagram-canvas")].some(c => c.__diagram?.source === source)
+const wanted = (source: string) =>
+  [...document.querySelectorAll<Canvas>(".cm-md-diagram-canvas")].some(c => c.__diagram?.source === source) ||
+  [...document.querySelectorAll<HTMLElement & { __chatDiagram?: { source: string } }>(".chat-diagram-canvas")].some(c => c.__chatDiagram?.source === source)
 function configure(mermaid: Mermaid, theme: string) {
   if (configured === theme) return
   const ink = theme === "ink"
@@ -184,6 +186,8 @@ export function renderDiagram(source: string): Promise<Result | null> {
 }
 /** Cached result for the current theme, if any (read-only views show it without waiting). */
 const cached = (source: string) => cache.get(themeName() + "\n" + source)
+/** The same cached result for the chat diagram card (docs/647): a hit paints at once, without a source flash. */
+export const cachedDiagram = cached
 
 /**
  * The drawing as nodes, parsed inert in a <template>. Defense in depth on top of Mermaid's strict sanitizing: nothing
@@ -206,6 +210,9 @@ function svgNodes(svg: string): DocumentFragment {
   }
   return content
 }
+
+/** Exported for the chat diagram card (docs/647): the same defense in depth as the live widget. */
+export const diagramSvgNodes = svgNodes
 
 /* ---------- painting ---------- */
 

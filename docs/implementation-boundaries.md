@@ -1,5 +1,9 @@
 # UI 批准与实施边界
 
+<!-- USER-2026-12-17-AI-MARKDOWN-RICH BEGIN -->
+> **2026-12-17 用户「UI设计审核通过，继续」：批准 AI 生成 Markdown 丰富元素设计稿（docs/647）。** 调研 `docs/647-ai-markdown-rich-research.md`；设计稿 `design/ai-markdown-rich/index.html`（说明 `design/ai-markdown-rich/README.md`；审核控制条、示例作品「青冥界」及全部样例内容不进入产品）。批准配置（按设计稿绘制，即 Q1–Q8 推荐项）：① 对话内图表默认渲染为**只读卡片**（沿用编辑器图表卡片规格，无编辑入口）；② 卡片右上角提供「查看源码」切换，hover / 聚焦显示；③ 流式期间先显示源码，静默 400ms 后绘制；④ 语法错误与组件加载失败显示**源码 + 一行提示**，不弹错误卡；⑤ AI 使用图表每条回复最多 2 张，仅在纯文本表达力不足时使用；⑥ 提示词覆盖 `chat.system`、`chat.system.compact`、剧作家模板与写工具字段描述；⑦ 等级体系 / 势力的纯文本字段本次不改（列为后续项）；⑧ 对话内公式 / 高亮 / 下划线本次不做。设定面板（世界观介绍、文风、金手指、伏笔等）渲染不改，只补提示词。本条不代表实现或验收已完成。
+<!-- USER-2026-12-17-AI-MARKDOWN-RICH END -->
+
 <!-- USER-2026-12-17-SIDEBAR-HEADER-ALIGNMENT BEGIN -->
 > **2026-12-17 用户「选方案 C，并按图中方案继续」：批准左上角（系统窗口按钮 / 品牌行 / 新建对话 / 分类 Tabs）左边界对齐与图标规格统一设计（docs/646）。** 调研 `docs/646-sidebar-header-alignment-research.md`；设计稿 `design/sidebar-header-alignment/index.html`（审核控制条、基准线与树区占位条不进入产品）。批准配置（按设计稿截图）：① Tabs 采用**方案 C 胶囊轨道**（轨道高 34px、底板前景色 6%、左右内缩 10px、上下间距 20px），**覆盖** 2026-10-13 批准的左侧导航 v8「无外底板」条款；② Logo **24px**，以中心轴 x=24 居中，左缘不参与 16px 左对齐；③ 左基准线 16px 保留给系统窗口按钮可见左缘与「新建对话」图标盒左缘；④ 树区左缘**同步基准线**（容器左内边距 6 → 10px，整树右移 4px）；⑤ 入口名称「新对话」改为「新建对话」；⑥ 图标统一 16px / 线宽 2（窗控与新建对话一致）；⑦ 系统窗口按钮 `trafficLightPosition` 由 (14,14) 改为 (16,15) 并随缩放同步；⑧ 窗控按钮 28×28、图标 16px、按钮盒左缘 88 不变。方案 `docs/646-sidebar-header-alignment-plan.md`（独立审核 `docs/646-sidebar-header-alignment-plan-review.md`），用例 `docs/646-sidebar-header-alignment-test-cases.md`（独立审核 `docs/646-sidebar-header-alignment-test-cases-review.md`）。本条不代表实现或验收已完成。
 <!-- USER-2026-12-17-SIDEBAR-HEADER-ALIGNMENT END -->

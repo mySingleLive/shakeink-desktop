@@ -41,6 +41,11 @@ export interface MonacoMarkdownEditorProps {
    * 本组件处于 next/dynamic(ssr:false) 边界内，可安全调用 useMonacoComments。
    */
   comments?: Omit<MonacoCommentsArgs, "editor" | "value" | "enabled">
+  /**
+   * docs/648 撑开模式（MarkdownEditor live.grow）：容器高度跟随 Monaco 的内容高度，编辑器内部不再出现纵向滚动条。
+   * 缺省（false）时容器与行为与现状完全一致。
+   */
+  grow?: boolean
 }
 
 export default function MonacoMarkdownEditor({
@@ -52,6 +57,7 @@ export default function MonacoMarkdownEditor({
   onMountEditor,
   commentsEnabled,
   comments,
+  grow,
 }: MonacoMarkdownEditorProps) {
   const [editorInstance, setEditorInstance] = useState<Parameters<OnMount>[0] | null>(null)
   const appearance = useDesktopStore(state => state.bootstrap?.settings.appearance)
@@ -95,6 +101,19 @@ export default function MonacoMarkdownEditor({
     bridge: comments?.bridge,
   })
 
+  /* docs/648 撑开模式：高度取 getContentHeight()——已含 padding，以及 scrollBeyondLastLine=false 时的横向滚动条高度。
+     它只取决于内容与宽度，不取决于容器高度，所以不会与 automaticLayout 形成反馈环；宽度变化（自动换行）会改变
+     内容高度，因此同时监听布局变化。 */
+  const [contentHeight, setContentHeight] = useState<number | null>(null)
+  useEffect(() => {
+    if (!grow || !editorInstance) { setContentHeight(null); return }
+    const sync = () => setContentHeight(editorInstance.getContentHeight())
+    sync()
+    const frame = requestAnimationFrame(sync)
+    const disposables = [editorInstance.onDidContentSizeChange(sync), editorInstance.onDidLayoutChange(sync)]
+    return () => { cancelAnimationFrame(frame); for (const d of disposables) d.dispose() }
+  }, [grow, editorInstance])
+
   const handleMount: OnMount = (editor) => {
     setEditorInstance(editor)
     onMountEditor?.(editor)
@@ -102,7 +121,7 @@ export default function MonacoMarkdownEditor({
   }
 
   return (
-    <div className="relative h-full min-h-0 w-full min-w-0">
+    <div className={grow ? "relative min-h-0 w-full min-w-0 flex-auto" : "relative h-full min-h-0 w-full min-w-0"} style={grow && contentHeight !== null ? { height: contentHeight } : undefined}>
       {value === "" && placeholder ? (
         <div className="pointer-events-none absolute left-[76px] top-[22px] z-10 text-sm text-muted-foreground/60">
           {placeholder}

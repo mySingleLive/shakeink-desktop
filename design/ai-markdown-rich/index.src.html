@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="zh-CN" class="paper">
+<head>
+<meta charset="utf-8">
+<title>AI 生成 Markdown 丰富元素 · 设计稿 v1</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>/*__PRODUCT_CSS__*/</style>
+<style>
+/* 设计稿自身样式：只用产品令牌，不引入 Tailwind 工具类（设计稿目录不在 Tailwind 扫描范围内） */
+html, body { margin: 0; }
+body { background: var(--background); color: var(--foreground); font-family: var(--font-ui); font-size: 13.5px; }
+.review { position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 10px 16px; background: var(--popover); border-bottom: 1px solid var(--border); font-size: 12.5px; }
+.review b { font-size: 13px; }
+.review .muted { color: var(--muted-foreground); }
+.review .seg { display: inline-flex; align-items: center; gap: 4px; }
+.review .seg > span { color: var(--muted-foreground); margin-right: 2px; }
+.review button { height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--muted-foreground); font: inherit; cursor: pointer; }
+.review button.on { background: color-mix(in oklab, var(--primary) 14%, transparent); border-color: color-mix(in oklab, var(--primary) 40%, var(--border)); color: var(--primary); }
+.stage { padding: 22px 16px 6px; }
+.scene { display: none; }
+body[data-scene="chat"] .scene[data-scene="chat"],
+body[data-scene="stream"] .scene[data-scene="stream"],
+body[data-scene="error"] .scene[data-scene="error"],
+body[data-scene="setting"] .scene[data-scene="setting"],
+body[data-scene="plain"] .scene[data-scene="plain"] { display: block; }
+.scene-note { margin: 0 auto 12px; max-width: 960px; color: var(--muted-foreground); font-size: 12.5px; line-height: 1.7; }
+.chatpane { background: var(--chat-bg); border: 1px solid var(--border); border-radius: 12px; padding: 18px 16px; }
+.chat-col { margin: 0 auto; display: flex; flex-direction: column; gap: 16px; max-width: 960px; }
+body[data-width="narrow"] .chat-col, body[data-width="narrow"] .scene-note { max-width: 560px; }
+.msg-user { align-self: flex-end; max-width: 78%; padding: 8px 12px; border: 1px solid var(--chat-line); border-radius: 14px; background: var(--chat-surface); font-size: 13.5px; line-height: 1.7; }
+.msg-ai { min-width: 0; }
+.msg-sep { align-self: center; color: var(--muted-foreground); font-size: 11.5px; }
+/* 对话内图表卡片：与编辑器 .cm-md-diagram-card 同规格（1px 边框 / 10px 圆角 / --card 底 / 18px 20px 内边距） */
+.chat-diagram { margin: 10px 0; }
+.chat-diagram-card { position: relative; padding: 18px 20px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.chat-diagram-card:hover { border-color: color-mix(in oklab, var(--primary) 30%, var(--border)); }
+.chat-diagram-canvas { display: flex; flex-direction: column; align-items: center; overflow-x: auto; min-height: 48px; }
+.chat-diagram-canvas > svg { max-width: 100%; height: auto; }
+.chat-diagram-src { align-self: stretch; margin: 0; white-space: pre-wrap; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.7; color: var(--muted-foreground); }
+.chat-diagram-error { align-self: stretch; margin-top: 12px; padding: 6px 10px; border-radius: 6px; background: color-mix(in oklab, var(--primary) 9%, transparent); color: var(--primary); font-size: 12.5px; text-align: left; }
+.chat-diagram-btn { position: absolute; top: 8px; right: 8px; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--popover); color: var(--muted-foreground); font: 12px var(--font-ui); cursor: pointer; opacity: 0; }
+.chat-diagram-card:hover .chat-diagram-btn, .chat-diagram-btn:focus-visible { opacity: 1; }
+.chat-diagram-btn:hover { color: var(--foreground); }
+/* 源码态：不套卡片，直接退化为对话里的普通代码块（与其它代码块一致） */
+.chat-diagram-card.is-src, .chat-diagram-card.is-src:hover { padding: 0; border-color: transparent; background: transparent; }
+.chat-diagram-card.is-src .chat-diagram-canvas { min-height: 0; align-items: stretch; }
+.chat-diagram-canvas > .chat-diagram-src { margin: 0; }
+.chat-diagram-card.is-src .chat-diagram-error { margin-top: 8px; }
+/* 审核控制：静态截图里也能看到「查看源码」按钮（产品中仅 hover / 聚焦显示） */
+body.force-buttons .chat-diagram-btn { opacity: 1; }
+body[data-scene="world"] .scene[data-scene="world"],
+body[data-scene="writing"] .scene[data-scene="writing"],
+body[data-scene="foreshadow"] .scene[data-scene="foreshadow"] { display: block; }
+/* 设定内容样例卡：一个字段一张卡，标题行写明「AI 选用」的元素 */
+.sample { margin: 0 auto 18px; max-width: 960px; padding: 16px 20px 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+body[data-width="narrow"] .sample { max-width: 560px; }
+.sample-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 12px; padding-bottom: 9px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted-foreground); }
+.sample-title { font-size: 13px; font-weight: 600; color: var(--foreground); }
+.sample-tags { margin-left: auto; }
+.sample-body { min-width: 0; }
+.sample-src { display: none; margin: 14px 0 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--sidebar); font-family: var(--font-mono); font-size: 12px; line-height: 1.7; white-space: pre-wrap; color: var(--muted-foreground); }
+body.show-source .sample-src { display: block; }
+.chat-caret { color: var(--primary); }
+.editor-frame { margin: 0 auto; max-width: 960px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); padding: 20px 22px; }
+.editor-frame .frame-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); color: var(--muted-foreground); font-size: 12px; }
+.plain-field { margin: 0 auto; max-width: 960px; }
+.plain-field label { display: block; margin-bottom: 6px; color: var(--muted-foreground); font-size: 12px; }
+.plain-field textarea { width: 100%; min-height: 190px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--foreground); font: 13px/1.75 var(--font-ui); resize: vertical; }
+.notes { margin: 26px auto 60px; max-width: 960px; padding: 0 16px; }
+.notes h2 { margin: 28px 0 10px; font-size: 16px; font-family: var(--font-serif); }
+.notes p, .notes li { line-height: 1.8; color: var(--foreground); }
+.notes .muted { color: var(--muted-foreground); }
+.notes table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.notes th, .notes td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+.notes th { background: var(--hover-wash); font-weight: 600; }
+.notes code { font-family: var(--font-mono); font-size: .92em; background: var(--hover-wash); padding: 1px 4px; border-radius: 4px; }
+</style>
+</head>
+<body class="paper" data-scene="chat" data-width="wide">
+
+<header class="review">
+  <div><b>AI 生成 Markdown 丰富元素 · 设计稿 v1</b> <span class="muted">docs/647 · 审核用控制条，不进入产品</span></div>
+  <div class="seg"><span>场景</span>
+    <button data-scene="chat" class="on">对话回复</button>
+    <button data-scene="stream">流式中</button>
+    <button data-scene="error">异常</button>
+    <button data-scene="setting">设定面板</button>
+    <button data-scene="world">设定样例</button>
+    <button data-scene="writing">文风 · 金手指</button>
+    <button data-scene="foreshadow">伏笔</button>
+    <button data-scene="plain">纯文本字段</button>
+  </div>
+  <div class="seg"><span>主题</span><button data-theme="paper" class="on">宣纸</button><button data-theme="ink">玄墨</button></div>
+  <div class="seg"><span>宽度</span><button data-width="wide" class="on">宽 960</button><button data-width="narrow">窄 560</button></div>
+  <div class="seg"><span>审核</span><button data-force="buttons">常显「查看源码」</button><button data-force="source">显示 Markdown 源码</button></div>
+</header>
+
+<main class="stage">
+
+  <!-- 场景一：对话回复（本次新增） -->
+  <section class="scene" data-scene="chat">
+    <p class="scene-note">场景一 · 对话中的 AI 回复：多层级标题 + 表格 + 图表（流程图 / 线框图 / 思维导图 / 时间线）。图表为<b>只读卡片</b>，hover 卡片右上角出现「查看源码」。示例内容为虚构作品，仅用于审核。</p>
+    <div class="chatpane"><div class="chat-col">
+      <div class="msg-user">帮我梳理一下青冥界的宗门格局和入门流程。</div>
+      <div class="msg-ai markdown-body chat-message">
+        <h2>青冥界的宗门格局</h2>
+        <p>青冥界以三大宗门为首，另有若干小宗门依附其间。宗门按灵脉划分势力范围，彼此既有合作也有争夺。</p>
+        <h3>三大宗门</h3>
+        <table>
+          <thead><tr><th>宗门</th><th>驻地</th><th>擅长</th><th>与主角关系</th></tr></thead>
+          <tbody>
+            <tr><td>太虚剑宗</td><td>断云山脉</td><td>剑修</td><td>主角师门</td></tr>
+            <tr><td>万象丹阁</td><td>临渊城</td><td>丹药</td><td>合作</td></tr>
+            <tr><td>幽冥教</td><td>北荒</td><td>魂术</td><td>敌对</td></tr>
+          </tbody>
+        </table>
+        <h3>入门流程</h3>
+        <div class="chat-diagram"><div class="chat-diagram-card">
+          <button type="button" class="chat-diagram-btn">查看源码</button>
+          <div class="chat-diagram-canvas" data-diagram="flow"></div>
+        </div></div>
+        <p>以上是骨架；灵根品类与试炼内容可以再往下补。</p>
+      </div>
+      <div class="msg-sep">· 第二条回复 ·</div>
+      <div class="msg-ai markdown-body chat-message">
+        <h3>社会层级</h3>
+        <div class="chat-diagram"><div class="chat-diagram-card">
+          <button type="button" class="chat-diagram-btn">查看源码</button>
+          <div class="chat-diagram-canvas" data-diagram="block"></div>
+        </div></div>
+        <h3>概念总览</h3>
+        <div class="chat-diagram"><div class="chat-diagram-card">
+          <button type="button" class="chat-diagram-btn">查看源码</button>
+          <div class="chat-diagram-canvas" data-diagram="mindmap"></div>
+        </div></div>
+        <h3>纪元时间线</h3>
+        <div class="chat-diagram"><div class="chat-diagram-card">
+          <button type="button" class="chat-diagram-btn">查看源码</button>
+          <div class="chat-diagram-canvas" data-diagram="timeline"></div>
+        </div></div>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- 场景二：流式中 -->
+  <section class="scene" data-scene="stream">
+    <p class="scene-note">场景二 · 流式生成中：图表源码尚未写完时，卡片内显示<b>源码代码块</b>（不绘制、不报错）；源码静默 400ms 后才绘制（与编辑器只读视图一致）。</p>
+    <div class="chatpane"><div class="chat-col">
+      <div class="msg-user">再画一张入门流程图。</div>
+      <div class="msg-ai markdown-body chat-message">
+        <h3>入门流程</h3>
+        <div class="chat-diagram"><div class="chat-diagram-card is-src">
+          <div class="chat-diagram-canvas" data-diagram="flow" data-mode="src"></div>
+        </div></div>
+        <p>正在生成…<span class="chat-caret">▍</span></p>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- 场景三：异常 -->
+  <section class="scene" data-scene="error">
+    <p class="scene-note">场景三 · 异常：语法错误显示源码 + 一行提示；组件加载失败显示提示 + 源码。两种情况都<b>不弹错误卡、不打断阅读</b>。</p>
+    <div class="chatpane"><div class="chat-col">
+      <div class="msg-ai markdown-body chat-message">
+        <h3>语法错误</h3>
+        <div class="chat-diagram"><div class="chat-diagram-card is-src">
+          <div class="chat-diagram-canvas" data-diagram="flow" data-mode="src"></div>
+          <div class="chat-diagram-error" role="status">图表源码第 3 行有语法错误</div>
+        </div></div>
+        <h3>组件加载失败</h3>
+        <div class="chat-diagram"><div class="chat-diagram-card is-src">
+          <div class="chat-diagram-canvas" data-diagram="block" data-mode="src"></div>
+          <div class="chat-diagram-error" role="status">图表组件加载失败</div>
+        </div></div>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- 场景四：设定面板（现状已支持） -->
+  <section class="scene" data-scene="setting">
+    <p class="scene-note">场景四 · 设定面板（世界观介绍 / 文风 / 伏笔内容与备注 / AI 实时预览）：<b>现状已支持</b>表格与图表，本次不改渲染，只补提示词让 AI 真的去用。图表卡片沿用编辑器 <code>.cm-md-diagram-card</code>；此处正文排版用 <code>.markdown-body</code> 近似示意。</p>
+    <div class="editor-frame">
+      <div class="frame-head"><span>世界观介绍 · 青冥界</span><span>预览</span></div>
+      <div class="markdown-body">
+        <h2>青冥界</h2>
+        <p>灵气自地脉涌出，宗门按灵脉划分势力范围。</p>
+        <h3>社会层级</h3>
+        <div class="cm-editor cm-live">
+          <div class="cm-md-diagram"><div class="cm-md-diagram-card">
+            <div class="cm-md-diagram-canvas" data-diagram="block"></div>
+          </div></div>
+        </div>
+        <h3>纪元</h3>
+        <table>
+          <thead><tr><th>纪元</th><th>大事</th></tr></thead>
+          <tbody><tr><td>太古</td><td>灵脉初开</td></tr><tr><td>上古</td><td>宗门林立</td></tr><tr><td>中古</td><td>幽冥之乱</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 场景五：世界观内各项设定（AI 输出样例） -->
+  <section class="scene" data-scene="world">
+    <p class="scene-note">场景五 · 世界观内各项设定的 Markdown 文本（AI 输出样例）：体系构成、社会层级、地形用<b>线框图</b>，平铺数据用<b>表格</b>，沿革用<b>时间线</b>，概念解释用<b>多级标题 + 表格 / 引用块</b>。示例内容为虚构作品，仅用于审核；真实面板是可编辑的实时预览编辑器（双击或「编辑××」进入源码）。顶部「显示 Markdown 源码」可查看 AI 实际写出的原文。</p>
+    <div data-samples="world"></div>
+  </section>
+
+  <!-- 场景六：文风 / 金手指（AI 输出样例） -->
+  <section class="scene" data-scene="writing">
+    <p class="scene-note">场景六 · 文风与金手指（AI 输出样例）：文风用<b>多级标题 + 表格 + 引用块</b>写清做法与避免项；金手指的三个字段用<b>表格</b>与<b>流程图</b>说明功能、限制与代价。</p>
+    <div data-samples="writing"></div>
+  </section>
+
+  <!-- 场景七：伏笔（AI 输出样例） -->
+  <section class="scene" data-scene="foreshadow">
+    <p class="scene-note">场景七 · 伏笔内容与备注（AI 输出样例）：内容用<b>多级标题 + 表格 + 时间线</b>写清谜面、真相与兑现计划；备注是写作备忘，用<b>任务列表</b>，不进 AI 上下文。</p>
+    <div data-samples="foreshadow"></div>
+  </section>
+
+  <!-- 场景八：纯文本字段（现状缺口） -->
+  <section class="scene" data-scene="plain">
+    <p class="scene-note">场景八 · 等级体系 / 势力的文本字段目前是纯 <code>Textarea</code>：AI 写进来的 Markdown（表格、<code>```mermaid</code>）<b>不会渲染</b>。是否纳入本次范围待确认（Q7，推荐本次不改）。</p>
+    <div class="plain-field">
+      <label>等级体系 · 体系规则（现状：纯文本框）</label>
+      <textarea readonly>境界共九重，每三重一道门槛。
+
+| 境界 | 门槛 | 代价 |
+| --- | --- | --- |
+| 前三重 | 感应灵气 | 损耗寿元 |
+| 中三重 | 凝练灵核 | 心魔侵扰 |
+
+```mermaid
+flowchart LR
+  A[感应] --> B[凝核] --> C[化神]
+```</textarea>
+      <label>势力 · 简介与关系（现状：纯文本框）</label>
+      <textarea readonly>太虚剑宗：坐落断云山脉，以剑修闻名；与万象丹阁长期合作，共同抵御幽冥教。
+幽冥教：盘踞北荒，以魂术侵蚀灵脉；与三宗为敌。
+
+| 势力 | 驻地 | 关系 |
+| --- | --- | --- |
+| 太虚剑宗 | 断云山脉 | 合作 |
+| 幽冥教 | 北荒 | 敌对 |</textarea>
+    </div>
+  </section>
+
+</main>
+
+<section class="notes">
+  <h2>规格对照</h2>
+  <table>
+    <thead><tr><th>元素</th><th>对话 AI 回复（现状 → 本次）</th><th>设定面板（现状）</th></tr></thead>
+    <tbody>
+      <tr><td>多层级标题</td><td>已有（h1–h4 有样式）→ 不变</td><td>已有</td></tr>
+      <tr><td>表格</td><td>已有（横向滚动）→ 不变</td><td>已有（逐格编辑）</td></tr>
+      <tr><td>流程图 / 线框图 / 思维导图 / 时间线</td><td>显示为代码块 → <b>渲染为只读卡片</b></td><td>已有</td></tr>
+      <tr><td>时序 / 状态 / 类 / 关系 / 甘特 / 饼</td><td>同上（同一套渲染）</td><td>已有</td></tr>
+      <tr><td>公式 / 高亮 / 下划线</td><td>本次不做（Q8）</td><td>已有</td></tr>
+      <tr><td>图表卡片规格</td><td>1px <code>--border</code> / 10px 圆角 / <code>--card</code> 底 / 18px 20px 内边距；无编辑按钮</td><td>同规格（有「编辑××」按钮）</td></tr>
+      <tr><td>源码切换</td><td>hover / 聚焦显示「查看源码」</td><td>双击或「编辑××」进入源码</td></tr>
+      <tr><td>流式</td><td>先源码，静默 400ms 后绘制</td><td>同</td></tr>
+      <tr><td>语法错误</td><td>源码 + 「图表源码第 N 行有语法错误」</td><td>同（只读视图显示源码）</td></tr>
+      <tr><td>加载失败</td><td>「图表组件加载失败」+ 源码</td><td>同</td></tr>
+    </tbody>
+  </table>
+
+  <h2>设计说明</h2>
+  <ol>
+    <li><b>只读卡片</b>：对话里的图表不可编辑；编辑发生在设定面板。卡片沿用编辑器图表卡片的视觉规格，保证同一张图在两处长得一样。</li>
+    <li><b>查看源码</b>：AI 写出的图可能与作者预期不符，作者需要能核对与复制源码；按钮默认隐藏，hover 或键盘聚焦时出现。</li>
+    <li><b>不打断阅读</b>：流式、语法错误、加载失败三种状态都退化为「源码 + 一行提示」，不弹错误卡、不占位闪烁。</li>
+    <li><b>安全与离线</b>：对话图表复用 <code>src/components/editor/live/diagram.ts</code>（Mermaid strict + 二次清洗 + 本地打包懒加载），不为对话新开宽松渲染链路。</li>
+    <li><b>提示词</b>（无界面）：新增「表达元素选择」段——何时用多级标题 / 表格 / 图表；图表只用 <code>```mermaid</code> 围栏与产品支持的 10 类图种；禁止原始 HTML、外链、<code>%%{init}%%</code>；节点文字简短；每条回复图表数量上限。</li>
+    <li><b>设定面板不改渲染</b>：AI 写入的 Markdown 与作者手写同等渲染。</li>
+  </ol>
+
+  <h2>待确认（设计稿按推荐项绘制）</h2>
+  <table>
+    <thead><tr><th>#</th><th>问题</th><th>推荐</th></tr></thead>
+    <tbody>
+      <tr><td>Q1</td><td>对话内图表默认渲染还是默认源码？</td><td>默认渲染</td></tr>
+      <tr><td>Q2</td><td>是否提供「查看源码」切换？</td><td>提供（hover / 聚焦显示）</td></tr>
+      <tr><td>Q3</td><td>流式期间图表如何呈现？</td><td>先源码，静默 400ms 后绘制</td></tr>
+      <tr><td>Q4</td><td>语法错误如何呈现？</td><td>源码 + 一行提示</td></tr>
+      <tr><td>Q5</td><td>AI 使用图表的频率约束？</td><td>每条回复最多 2 张，仅在纯文本表达力不足时使用</td></tr>
+      <tr><td>Q6</td><td>提示词改动覆盖范围？</td><td>chat.system + compact + 剧作家模板 + 写工具字段描述</td></tr>
+      <tr><td>Q7</td><td>等级体系 / 势力的纯文本字段是否改为 Markdown 渲染？</td><td>本次不改，列为后续项</td></tr>
+      <tr><td>Q8</td><td>对话内是否同时支持公式 / 高亮 / 下划线？</td><td>本次不做</td></tr>
+    </tbody>
+  </table>
+  <p class="muted">本设计稿只验证设计产物本身，不代表产品实现、Electron 真实渲染或验收。</p>
+</section>
+
+<script>/*__MARKED__*/</script>
+<script>/*__DIAGRAMS__*/</script>
+<script>
+(function () {
+  var D = window.__DIAGRAMS || { sources: {}, svg: { paper: {}, ink: {} } };
+  var theme = function () { return document.documentElement.classList.contains("ink") ? "ink" : "paper" };
+  function fill(el, mode) {
+    var key = el.getAttribute("data-diagram");
+    if (!key) return;
+    if (mode === "src") {
+      var pre = document.createElement("pre"); pre.className = "chat-diagram-src";
+      pre.textContent = D.sources[key] || "";
+      el.replaceChildren(pre);
+      return;
+    }
+    el.innerHTML = (D.svg[theme()] || {})[key] || "";
+  }
+  function paint() {
+    document.querySelectorAll("[data-diagram]").forEach(function (el) {
+      fill(el, el.getAttribute("data-mode") === "src" ? "src" : "svg");
+    });
+  }
+  /* 设定内容样例：markdown 源 → marked 渲染；```mermaid key=<键> 围栏换成图表卡片 */
+  function card(s) {
+    var sec = document.createElement("section"); sec.className = "sample";
+    var head = document.createElement("header"); head.className = "sample-head";
+    var title = document.createElement("span"); title.className = "sample-title"; title.textContent = s.panel;
+    var field = document.createElement("span"); field.className = "sample-field"; field.textContent = s.field;
+    var tags = document.createElement("span"); tags.className = "sample-tags"; tags.textContent = "AI 选用：" + s.elements.join(" · ");
+    head.append(title, field, tags);
+    var body = document.createElement("div"); body.className = "markdown-body sample-body";
+    var text = s.markdown.replace(/```mermaid\s+key=([\w-]+)\n[\s\S]*?```/g, function (_, key) {
+      return '<div class="diagram-slot" data-key="' + key + '"></div>';
+    });
+    if (window.__markedParse) body.innerHTML = window.__markedParse(text); else body.textContent = s.markdown;
+    body.querySelectorAll(".diagram-slot").forEach(function (slot) {
+      var wrap = document.createElement("div"); wrap.className = "chat-diagram";
+      var c = document.createElement("div"); c.className = "chat-diagram-card";
+      var canvas = document.createElement("div"); canvas.className = "chat-diagram-canvas";
+      canvas.setAttribute("data-diagram", slot.getAttribute("data-key"));
+      c.append(canvas); wrap.append(c); slot.replaceWith(wrap);
+    });
+    var src = document.createElement("pre"); src.className = "sample-src"; src.textContent = s.markdown;
+    sec.append(head, body, src);
+    return sec;
+  }
+  function renderSamples() {
+    var groups = {};
+    (D.samples || []).forEach(function (s) { (groups[s.group] = groups[s.group] || []).push(s); });
+    document.querySelectorAll("[data-samples]").forEach(function (host) {
+      var list = groups[host.getAttribute("data-samples")] || [];
+      host.replaceChildren.apply(host, list.map(card));
+    });
+  }
+  window.__apply = paint;
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest ? e.target.closest("button") : null;
+    if (!t) return;
+    if (t.hasAttribute("data-scene")) {
+      document.body.setAttribute("data-scene", t.getAttribute("data-scene"));
+      t.parentElement.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === t) });
+      paint();
+    } else if (t.hasAttribute("data-theme")) {
+      document.documentElement.className = t.getAttribute("data-theme");
+      document.body.className = t.getAttribute("data-theme");
+      t.parentElement.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === t) });
+      paint();
+    } else if (t.hasAttribute("data-width")) {
+      document.body.setAttribute("data-width", t.getAttribute("data-width"));
+      t.parentElement.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === t) });
+    } else if (t.hasAttribute("data-force")) {
+      var forced = t.getAttribute("data-force") === "source" ? "show-source" : "force-buttons";
+      var on = document.body.classList.toggle(forced);
+      t.classList.toggle("on", on);
+    } else if (t.classList.contains("chat-diagram-btn")) {
+      var card = t.closest(".chat-diagram-card"), canvas = card.querySelector(".chat-diagram-canvas");
+      var toSrc = canvas.getAttribute("data-mode") !== "src";
+      canvas.setAttribute("data-mode", toSrc ? "src" : "svg");
+      card.classList.toggle("is-src", toSrc);
+      t.textContent = toSrc ? "查看图表" : "查看源码";
+      fill(canvas, toSrc ? "src" : "svg");
+    }
+  });
+  renderSamples();
+  paint();
+})();
+</script>
+</body>
+</html>

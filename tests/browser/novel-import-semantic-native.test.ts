@@ -21,6 +21,15 @@ test.before(async()=>{
 test.after(async()=>{await browser?.close()})
 const prose=(name:string)=>`${name}_首句\n\n${name}_末句`
 async function visibleValue(input:Locator,value:string){await input.scrollIntoViewIfNeeded();assert.equal(await input.isVisible(),true);assert.equal(await input.inputValue(),value);if(await input.evaluate(element=>element.tagName==='TEXTAREA'))assert.equal(await input.evaluate(element=>element.scrollHeight<=element.clientHeight),true,'the first and last native textarea lines must both fit visibly')}
+/** 等级体系的两个文本字段是随内容撑开的 Markdown 编辑器（.md-live-grow）：全文可见、无内部滚动条、框高随内容增长。 */
+async function growMarkdown(section:Locator,index:number,name:string){
+ const editor=section.locator('.cm-editor.cm-live').nth(index);await editor.scrollIntoViewIfNeeded()
+ const content=editor.locator('.cm-content');await content.getByText(name+'_首句',{exact:false}).waitFor();await content.getByText(name+'_末句',{exact:false}).waitFor()
+ assert.equal(await content.getAttribute('contenteditable'),'true','the field stays editable')
+ const box=await editor.evaluate(element=>{const scroller=element.querySelector('.cm-scroller')!;return {height:element.getBoundingClientRect().height,min:parseFloat(getComputedStyle(element).minHeight),scroll:scroller.scrollHeight,client:scroller.clientHeight}})
+ assert.ok(box.scroll<=box.client+1,'the whole Markdown source must stay visible without an inner scrollbar')
+ assert.ok(box.height>box.min,'the editor box must grow with its content')
+}
 async function realMarkdown(page:Page,container:Locator,name:string){
  // docs/630: the live editor opens in 预览; its 代码 view button mounts Monaco (registered in docs/630 test cases §6.3).
  await container.getByRole('button',{name:'代码',exact:true}).click()
@@ -42,7 +51,8 @@ test('NI-SEM-B01: existing setting editors read and edit the nine native importe
   try{await page.waitForFunction(()=>typeof window.mountSemanticNative==='function')}catch(cause){throw new Error('Native consumer fixture module did not initialize: '+JSON.stringify({pageErrors:errors,consoleErrors}),{cause})}
   await page.evaluate(source=>{window.semanticNative=window.mountSemanticNative(source)},worker)
   let consumer=page.locator('[data-native-consumer]')
-  await visibleValue(consumer.getByPlaceholder('一两句话概述这套等级体系'),prose('LEVEL_SYSTEM_介绍'));await visibleValue(consumer.getByPlaceholder('晋升、互斥、代价等适用于整套体系的通用规则，如「途径之间不可交互晋升」'),prose('LEVEL_SYSTEM_规则'))
+  const levelSystem=consumer.locator('section[aria-label="等级体系"]');await levelSystem.waitFor()
+  await growMarkdown(levelSystem,0,'LEVEL_SYSTEM_介绍');await growMarkdown(levelSystem,1,'LEVEL_SYSTEM_规则')
   await consumer.getByRole('button',{name:'查看 首等级 详情',exact:true}).waitFor();await consumer.getByRole('button',{name:'查看 末等级 详情',exact:true}).waitFor();await consumer.getByRole('button',{name:'查看 首等级 详情',exact:true}).click()
   await visibleValue(consumer.getByPlaceholder('一两句话概述该等级，也可展开详写'),prose('首等级_介绍'));await visibleValue(consumer.getByPlaceholder('能力描述'),prose('首等级_能力描述'));await consumer.getByRole('button',{name:'查看 子等级 详情',exact:true}).click();await visibleValue(consumer.getByPlaceholder('一两句话概述该等级，也可展开详写'),prose('子等级_介绍'))
   const condition=consumer.getByPlaceholder('晋升到该等级所需的条件、仪式或代价');await visibleValue(condition,prose('子等级_条件'));await condition.fill(prose('子等级_条件')+' EDITED')

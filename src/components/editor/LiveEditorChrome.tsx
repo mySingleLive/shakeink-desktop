@@ -19,7 +19,7 @@
  *   scrolled into view (BUG-630-05, review S1, WE-12).
  */
 import dynamic from "next/dynamic"
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode, type Ref } from "react"
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode, type Ref } from "react"
 import { Text } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { cn } from "@/lib/utils"
@@ -45,8 +45,9 @@ import { LiveSelectionAi } from "./live/LiveSelectionAi"
 import type { MonacoMarkdownEditorProps } from "./MonacoMarkdownEditor"
 import type { EditorMode } from "./MarkdownEditor"
 
-/** MarkdownEditor `live`: opt-in live preview; `ai` enables the text selection AI (phase 7) for that content kind. */
-export interface LiveEditorOptions { ai?: { novelId: string; kind: TextKind } }
+/** MarkdownEditor `live`: opt-in live preview; `ai` enables the text selection AI (phase 7) for that content kind;
+ *  `grow` makes the editor's height follow its content (docs/648: the foreshadow panel's two editors); `min` in px. */
+export interface LiveEditorOptions { ai?: { novelId: string; kind: TextKind }; grow?: { min?: number } }
 
 type Monaco = Parameters<NonNullable<MonacoMarkdownEditorProps["onMountEditor"]>>[0]
 type LiveMode = "edit" | "split" | "preview"
@@ -122,6 +123,8 @@ export function LiveEditorChrome({ value, onChange, readOnly, placeholder, class
   const [monaco, setMonaco] = useState<Monaco | null>(null)
   const [liveView, setLiveView] = useState<EditorView | null>(null)
   const modeRef = useRef(mode); modeRef.current = mode
+  /** docs/648: a content-sized editor (live.grow): the shell keeps its own height (never pinned or shrunk by the outside slot). */
+  const grow = !!live.grow
   /** Selection + top offset taken from the editor that was active, for the one that becomes active. */
   const transfer = useRef<Position | null>(null)
   const switched = useRef(false)
@@ -264,7 +267,7 @@ export function LiveEditorChrome({ value, onChange, readOnly, placeholder, class
       return shell.getBoundingClientRect().bottom > box.bottom - parseFloat(style.paddingBottom) - parseFloat(style.borderBottomWidth) + 1
     }
     const sync = () => {
-      if (!slot.childElementCount) { shell.removeAttribute("data-outside"); shell.removeAttribute("data-fit"); shell.style.removeProperty("--md-live-h"); return }
+      if (grow || !slot.childElementCount) { shell.removeAttribute("data-outside"); shell.removeAttribute("data-fit"); shell.style.removeProperty("--md-live-h"); return }
       if (shell.hasAttribute("data-outside") || shell.hasAttribute("data-fit")) return
       shell.style.setProperty("--md-live-h", `${height}px`); shell.setAttribute("data-outside", "")
       if (overflowsParent()) { shell.removeAttribute("data-outside"); shell.style.removeProperty("--md-live-h"); shell.setAttribute("data-fit", "") }
@@ -273,13 +276,16 @@ export function LiveEditorChrome({ value, onChange, readOnly, placeholder, class
     const resize = new ResizeObserver(() => {
       if (!slot.childElementCount) { height = root.offsetHeight; slotHeight = 0; return }
       const h = slot.offsetHeight
-      if (h > slotHeight + 0.5) requestAnimationFrame(() => { if (slot.childElementCount) revealSlot(slot) })
+      // docs/648: in grow mode the editor's own height follows its content (CodeMirror replaces estimated line
+      // heights as it draws more of the document), which moves the slot below it; reveal it again on every
+      // resize while it holds the panel, not only when the slot itself grows.
+      if (h > slotHeight + 0.5 || grow) requestAnimationFrame(() => { if (slot.childElementCount) revealSlot(slot) })
       slotHeight = h
     })
     const slotChanges = new MutationObserver(sync)
     resize.observe(root); resize.observe(slot); slotChanges.observe(slot, { childList: true }); sync()
     return () => { resize.disconnect(); slotChanges.disconnect() }
-  }, [])
+  }, [grow])
   useEffect(() => {
     const view = liveRef.current?.view()
     if (mode !== "split" || !monaco || !view) return
@@ -352,13 +358,13 @@ export function LiveEditorChrome({ value, onChange, readOnly, placeholder, class
   }, rootRef)
 
   return (
-    <div className={cn("md-live-shell", className)}>
+    <div className={cn("md-live-shell", grow && "md-live-auto", className)} style={grow ? { "--md-live-min": `${live.grow?.min ?? 0}px` } as CSSProperties : undefined}>
       <div ref={rootRef} tabIndex={-1} data-live-editor="" data-live-ai={live.ai?.kind}
         className="desktop-markdown-editor relative flex min-h-0 flex-col overflow-hidden rounded-lg border bg-editor">
         {/* Not "grid min-h-0 flex-1": tests/browser/workspace-surfaces.test.ts keys the classic split grid on that class. */}
         <div className="md-live-grid" data-view={mode}>
           <div className="md-live-cell md-live-code">
-            {mode !== "preview" && <MonacoMarkdownEditor value={value} onChange={onChange} readOnly={readOnly} theme={theme} placeholder={placeholder} onMountEditor={onMountEditor}
+            {mode !== "preview" && <MonacoMarkdownEditor value={value} onChange={onChange} readOnly={readOnly} theme={theme} placeholder={placeholder} onMountEditor={onMountEditor} grow={grow}
               commentsEnabled={hasComments} comments={comments && { showAll: comments.showAll, readOnly, threads: comments.threads, isExpanded: comments.isExpanded,
                 onToggleThread: comments.onToggleThread, onCreateComment: comments.onCreateComment, renderBubble: comments.renderBubble, bridge: comments.bridge }} />}
           </div>
@@ -386,7 +392,7 @@ export function LiveEditorChrome({ value, onChange, readOnly, placeholder, class
             ))}
           </div>
         </div>
-        {live.ai && liveView && <LiveSelectionAi ai={live.ai} view={liveView} monaco={monaco} mode={mode} readOnly={!!readOnly} value={value}
+        {live.ai && liveView && <LiveSelectionAi ai={live.ai} view={liveView} monaco={monaco} mode={mode} readOnly={!!readOnly} value={value} grow={grow}
           root={() => rootRef.current} outside={() => outsideRef.current} bridge={comments?.bridge ?? bridge} composerSink={composerSink} />}
       </div>
       <div ref={outsideRef} className="md-live-outside" />

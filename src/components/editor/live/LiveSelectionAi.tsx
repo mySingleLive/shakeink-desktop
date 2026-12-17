@@ -44,6 +44,8 @@ export interface LiveSelectionAiProps {
   value: string
   root(): HTMLElement | null
   outside(): HTMLElement | null
+  /** docs/648: the editor grows with its content; what the author sees is the panel column that scrolls it. */
+  grow?: boolean
   bridge?: SelectionCommentBridge
   composerSink?: MutableRefObject<SelectionCommentBridge["onComposerChange"]>
 }
@@ -53,12 +55,34 @@ const lineRects = (a: { left: number; top: number; bottom: number }, b: { left: 
   Math.abs(a.top - b.top) < 2 ? [new DOMRect(a.left, a.top, Math.max(1, b.left - a.left), a.bottom - a.top)]
     : [new DOMRect(a.left, a.top, Math.max(1, content.right - a.left), a.bottom - a.top), new DOMRect(content.left, b.top, Math.max(1, b.left - content.left), b.bottom - b.top)]
 
-export function LiveSelectionAi({ ai, view, monaco, mode, readOnly, value, root, outside, bridge, composerSink }: LiveSelectionAiProps) {
+export function LiveSelectionAi({ ai, view, monaco, mode, readOnly, value, root, outside, grow = false, bridge, composerSink }: LiveSelectionAiProps) {
   const modeRef = useRef(mode); modeRef.current = mode
   const monacoRef = useRef(monaco); monacoRef.current = monaco
   const record = useRef<Record | null>(null)
   /** The source of the editor the author edits: the live preview, or Monaco in the code and split views. */
   const editableText = () => modeRef.current === "preview" ? view.state.sliceDoc() : monacoRef.current?.getModel()?.getValue() ?? view.state.sliceDoc()
+
+  /**
+   * docs/648: in a content-sized editor (grow) nothing scrolls inside the editor, so the visible area is the panel
+   * column that scrolls it — the first overflow-y auto/scroll ancestor with room to scroll (the one LiveEditorChrome's
+   * revealSlot scrolls). The selection card, the request box and the table cards measure against that area.
+   */
+  const column = () => {
+    if (!grow) return null
+    for (let e = root()?.parentElement ?? null; e; e = e.parentElement) {
+      const y = getComputedStyle(e).overflowY
+      if ((y === "auto" || y === "scroll") && e.scrollHeight > e.clientHeight) return e
+    }
+    return null
+  }
+  const viewportOf = (box: DOMRect) => {
+    const c = column()
+    if (!c) return box
+    const r = c.getBoundingClientRect(), top = Math.max(box.top, r.top), bottom = Math.min(box.bottom, r.bottom)
+    const left = Math.max(box.left, r.left), right = Math.min(box.right, r.right)
+    return new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top))
+  }
+  const scrollByOf = (fallback: (dy: number) => void) => (dy: number) => { const c = column(); if (c) c.scrollTop += dy; else fallback(dy) }
 
   /** Writes `text` over source [start, end) in the editable editor; `history: false` for a reverse no editor may undo. */
   const write = (start: number, end: number, text: string, history: boolean): Record["editor"] | null => {
@@ -141,7 +165,7 @@ export function LiveSelectionAi({ ai, view, monaco, mode, readOnly, value, root,
   const layer = useSelectionAiLayer(host, {
     root, bridge,
     // v18: inside the editor, 16 px above its bottom edge; editors under 300 px get it below them.
-    panelHost: () => { const r = root(); return r && r.offsetHeight < 300 ? outside() : r },
+    panelHost: () => { if (grow) return outside(); const r = root(); return r && r.offsetHeight < 300 ? outside() : r },
   })
   const actions = layer.selectionActions
   const actionsRef = useRef(actions); actionsRef.current = actions
@@ -180,8 +204,8 @@ export function LiveSelectionAi({ ai, view, monaco, mode, readOnly, value, root,
           const s = view.state.selection.main, a = view.coordsAtPos(s.from, 1), b = view.coordsAtPos(s.to, -1)
           return a && b && !s.empty ? lineRects(a, b, view.contentDOM.getBoundingClientRect()) : []
         },
-        viewport: () => view.scrollDOM.getBoundingClientRect(),
-        scrollBy: dy => { view.scrollDOM.scrollTop += dy },
+        viewport: () => viewportOf(view.scrollDOM.getBoundingClientRect()),
+        scrollBy: scrollByOf(dy => { view.scrollDOM.scrollTop += dy }),
         reselect: () => { view.focus(); view.dispatch({ selection: { anchor: from, head: to } }) },
         collapse: () => { view.dispatch({ selection: { anchor: view.state.selection.main.to } }); view.focus() },
         format: view.state.readOnly ? undefined : liveFormatTarget(view, () => publish()),
@@ -235,8 +259,8 @@ export function LiveSelectionAi({ ai, view, monaco, mode, readOnly, value, root,
           return lineRects({ left: hostBox.left + p.left, top: hostBox.top + p.top, bottom: hostBox.top + p.top + lineHeight }, { left: hostBox.left + q.left, top: hostBox.top + q.top, bottom: hostBox.top + q.top + lineHeight },
             new DOMRect(hostBox.left + layout.contentLeft, hostBox.top, right - hostBox.left - layout.contentLeft, hostBox.height))
         },
-        viewport: () => e.getDomNode()?.getBoundingClientRect() ?? null,
-        scrollBy: dy => e.setScrollTop(e.getScrollTop() + dy),
+        viewport: () => { const b = e.getDomNode()?.getBoundingClientRect(); return b ? viewportOf(b) : null },
+        scrollBy: scrollByOf(dy => e.setScrollTop(e.getScrollTop() + dy)),
         reselect: () => { e.setSelection(range); e.focus() },
         format: readOnly ? undefined : monacoFormatTarget(e, () => publish()),
       })
@@ -268,7 +292,7 @@ export function LiveSelectionAi({ ai, view, monaco, mode, readOnly, value, root,
     const src = view.state.sliceDoc(), s = toSource(src, t.from), e = toSource(src, t.to)
     const target: SelectionTarget = t.type === "text" ? { type: "text", cell: true } : t.type === "table" ? { type: "table", from: s, to: e } : { type: "cells", from: s, to: e, range: t.range!, rows: t.rows! }
     return { snapshot: { ...selectionSnapshot(src, s, e), line: view.state.doc.lineAt(t.to).number }, view: "live", target, rects: rect,
-      viewport: () => view.scrollDOM.getBoundingClientRect(), scrollBy: dy => { view.scrollDOM.scrollTop += dy }, reselect: () => {}, ...extra }
+      viewport: () => viewportOf(view.scrollDOM.getBoundingClientRect()), scrollBy: scrollByOf(dy => { view.scrollDOM.scrollTop += dy }), reselect: () => {}, ...extra }
   }
   const cellShown = useRef(false)
   useEffect(() => {

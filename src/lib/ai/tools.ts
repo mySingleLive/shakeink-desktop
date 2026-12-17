@@ -720,7 +720,7 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
         name: worldNameSchema.describe("世界名称"),
         parentName: worldNameSchema.optional().describe("兼容父世界名称；有多个匹配时必须使用 parentId"),
         parentId: worldIdSchema.optional().describe("父世界 ID，优先于名称"),
-        description: z.string().optional().describe("世界观文字介绍"),
+        description: z.string().optional().describe("世界观总览（Markdown，1800~3000 字，起到统揽全局的作用：分节 + 设定总览表 + 2~3 张 ```mermaid 图表 + 全局小结）"),
       }),
       execute: async ({ name, parentName, parentId: selectedParentId, description }) => {
         try {
@@ -747,7 +747,7 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
         name: worldNameSchema.optional().describe("兼容当前唯一名称"),
         newName: worldNameSchema.optional().describe("新名称"),
         baseline: z.object({ version: z.null(), updatedAt: z.string(), hash: z.string() }).describe("getWorlds 返回的原世界基线"),
-        description: z.string().optional().describe("新的世界观介绍"),
+        description: z.string().optional().describe("新的世界观介绍（Markdown 总览：分节 + 设定总览表 + ```mermaid 图表 + 全局小结；小修小补只改对应段落，不要重写整篇）"),
         parentId: worldIdSchema.nullable().optional().describe("新父世界 ID；null 为根级"),
         parentName: worldNameSchema
           .nullable()
@@ -785,12 +785,12 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
 
     upsertSetting: tool({
       description: `创建或更新一条设定（按 作用域+类型+名称 覆盖）。世界级类型必须用 world 指定所属世界；世界地图（MAP）可再传 parentMap 创建/更新子地图（上级地图还不存在时会自动建一个同名占位地图，之后再 upsert 它本身即可补全内容）。content 为 JSON 对象，结构按类型固定：
-- POWER_SYSTEM/MAP/SOCIETY/CULTURE/GEOGRAPHY/WORLD_HISTORY（纯文本）：{ "text": "正文" }
-- LEVEL_SYSTEM：{ "scope": "CHARACTER/ITEM/GENERAL", "form": "SINGLE/MULTI_PATHWAY", "description": "体系介绍", "rules": "等级规则", "levels": [LevelNode], "pathways": [{ "name": "途径名", "aliases": ["别名"], "tags": ["标签"], "description": "途径介绍", "levels": [LevelNode] }] }。LevelNode = { "name": "等级名", "aliases": ["别名"], "tags": ["标签"], "condition": "进阶条件", "description": "描述", "abilities": [{ "name": "能力名", "description": "能力描述" }], "children": [LevelNode] }。scope 为体系使用对象：CHARACTER 角色 / ITEM 物品 / GENERAL 通用（角色物品均可，缺省按 GENERAL）；form 为组织形态：SINGLE 单途径（一条等级阶梯，读写 levels）、MULTI_PATHWAY 多途径（多条并行途径，各自一套 levels，读写 pathways，如《诡秘之主》22 条神之途径）；创建后 form 不可更改。description 概述体系本身，rules 写晋升/互斥/代价等通用规则（如「途径之间不可交互晋升」），均可为空字符串。levels 数组顺序即等级从低到高的次序；children 可无限嵌套子等级（如 炼气 → 炼气一层）；pathways 数组顺序仅为展示顺序（途径无高低之分）。aliases 承载同一名称在不同体系/语境下的叫法；tags 标识特殊性（如 低序列/中序列/高序列/天使序列）；均可为空数组。
-- CONCEPT：{ "concepts": [{ "term": "术语", "explanation": "解释" }] }
-- GOLD_FINGER：{ "trigger": "触发条件", "ability": "能力", "limitation": "限制" }
-- STYLE：{ "style": "文风描述", "referenceCases": "参考案例", "dialogueMark": "对话符号（DOUBLE_QUOTE=“xxx” / SQUARE_BRACKET=[xxx] / CORNER_BRACKET=「xxx」 / DOUBLE_CORNER_BRACKET=『xxx』）", "innerDialogueMark": "心理对话符号（NONE=无符号 / PARENTHESES=(xxx) / LENTICULAR_BRACKET=【xxx】）" }（省略两个符号字段时分别默认为 DOUBLE_QUOTE 与 NONE）
-- FACTION：保持已有条目的 id 和未知字段；缺 id 仅唯一旧名称可匹配，删除后重建同名是新身份。{ "factions": [{ "id": "已有条目id，新条目可省略", "name": "势力名", "description": "描述", "relations": "与其他势力关系" }] }
+- POWER_SYSTEM/MAP/SOCIETY/CULTURE/GEOGRAPHY/WORLD_HISTORY（纯文本）：{ "text": "正文（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）" }
+- LEVEL_SYSTEM：{ "scope": "CHARACTER/ITEM/GENERAL", "form": "SINGLE/MULTI_PATHWAY", "description": "体系介绍（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）", "rules": "等级规则（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）", "levels": [LevelNode], "pathways": [{ "name": "途径名", "aliases": ["别名"], "tags": ["标签"], "description": "途径介绍", "levels": [LevelNode] }] }。LevelNode = { "name": "等级名", "aliases": ["别名"], "tags": ["标签"], "condition": "进阶条件", "description": "描述", "abilities": [{ "name": "能力名", "description": "能力描述" }], "children": [LevelNode] }。scope 为体系使用对象：CHARACTER 角色 / ITEM 物品 / GENERAL 通用（角色物品均可，缺省按 GENERAL）；form 为组织形态：SINGLE 单途径（一条等级阶梯，读写 levels）、MULTI_PATHWAY 多途径（多条并行途径，各自一套 levels，读写 pathways，如《诡秘之主》22 条神之途径）；创建后 form 不可更改。description 概述体系本身，rules 写晋升/互斥/代价等通用规则（如「途径之间不可交互晋升」），均可为空字符串。levels 数组顺序即等级从低到高的次序；children 可无限嵌套子等级（如 炼气 → 炼气一层）；pathways 数组顺序仅为展示顺序（途径无高低之分）。aliases 承载同一名称在不同体系/语境下的叫法；tags 标识特殊性（如 低序列/中序列/高序列/天使序列）；均可为空数组。
+- CONCEPT：{ "concepts": [{ "term": "术语", "explanation": "解释（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）" }] }
+- GOLD_FINGER：{ "trigger": "触发条件（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）", "ability": "能力（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）", "limitation": "限制（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）" }
+- STYLE：{ "style": "文风描述（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）", "referenceCases": "参考案例（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）", "dialogueMark": "对话符号（DOUBLE_QUOTE=“xxx” / SQUARE_BRACKET=[xxx] / CORNER_BRACKET=「xxx」 / DOUBLE_CORNER_BRACKET=『xxx』）", "innerDialogueMark": "心理对话符号（NONE=无符号 / PARENTHESES=(xxx) / LENTICULAR_BRACKET=【xxx】）" }（省略两个符号字段时分别默认为 DOUBLE_QUOTE 与 NONE）
+- FACTION：保持已有条目的 id 和未知字段；缺 id 仅唯一旧名称可匹配，删除后重建同名是新身份。{ "factions": [{ "id": "已有条目id，新条目可省略", "name": "势力名", "description": "描述（纯文本字段，不渲染 Markdown，不要写图表）", "relations": "与其他势力关系（纯文本字段，不渲染 Markdown，不要写图表）" }] }
 修改已有设定时先用 getSetting 读出原内容，在其基础上改动后整体提交。`,
       inputSchema: z.object({
         type: SETTING_TYPES.describe("设定类型"),
@@ -2379,10 +2379,10 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
         "登记一条伏笔：值得在未来兑现的情节线索（谜题/承诺/隐患/信物/预言等）。title 要短（如「皮影投影的来历」）；content 写谜面、真相与兑现计划；expectation 写预期回收位置（如「第二卷结尾」），plannedChapter 可给全书线性章序号用于逾期提醒。身份未明的角色不要走这里，用 createForeshadowCharacter 登记伏笔角色。",
       inputSchema: z.object({
         title: z.string().describe("伏笔标题（短）"),
-        content: z.string().optional().describe("伏笔内容：谜面/真相/兑现计划"),
+        content: z.string().optional().describe("伏笔内容：谜面/真相/兑现计划（Markdown，可用多级标题、表格与 ```mermaid 图表）"),
         expectation: z.string().optional().describe("预期回收位置（自由文本）"),
         plannedChapter: z.number().int().positive().optional().describe("预期回收的全书线性章序号"),
-        note: z.string().optional().describe("写作备忘（不进 AI 上下文）"),
+        note: z.string().optional().describe("写作备忘（Markdown；不进 AI 上下文）"),
       }),
       execute: async (input) => {
         try {
@@ -2400,10 +2400,10 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
       inputSchema: z.object({
         foreshadowId: z.string().describe("伏笔 id"),
         title: z.string().optional(),
-        content: z.string().optional(),
+        content: z.string().optional().describe("伏笔内容：谜面/真相/兑现计划（Markdown，可用多级标题、表格与 ```mermaid 图表）"),
         expectation: z.string().optional(),
         plannedChapter: z.number().int().positive().nullable().optional().describe("null 清除"),
-        note: z.string().optional(),
+        note: z.string().optional().describe("写作备忘（Markdown；不进 AI 上下文）"),
         status: z.enum(["PLANNED", "PLANTED", "RESOLVED", "DROPPED"]).optional(),
       }),
       execute: async ({ foreshadowId, ...patch }) => {

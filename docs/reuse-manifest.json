@@ -682,8 +682,8 @@
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
       "status": "adapted-desktop-boundary",
-      "currentSha256": "6a16767806e3dd1444ac7c027bbd61bf7a4055dd1d0aed65b30a7c051588200f",
-      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): foreshadow content and note editors opt into the Markdown live preview (live.ai kinds foreshadow-content / foreshadow-note); drafts and saving unchanged. docs/644（菜单统一）：原生 <select> 替换为 SelectField 后刷新 currentSha256；适配内容、状态与 docs/630 的 live 预览行为未变。"
+      "currentSha256": "017be444aa352db78ba57bac49a8a6dcf759c0aea3e229c91d79d62277b45f6f",
+      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): foreshadow content and note editors opt into the Markdown live preview (live.ai kinds foreshadow-content / foreshadow-note); drafts and saving unchanged. docs/644（菜单统一）：原生 <select> 替换为 SelectField 后刷新 currentSha256；适配内容、状态与 docs/630 的 live 预览行为未变。docs/648（用户 2026-12-17）：两个编辑器改为随内容撑开（live.grow，最小高度 256 / 160 px，去掉固定高度 className）；保存请求体、三视图与浮动工具条不变。"
     },
     {
       "source": "src/components/content/ImageCropEditor.tsx",
@@ -748,7 +748,9 @@
       "allowedChanges": [
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
-      "status": "imported-unmodified"
+      "status": "adapted-desktop-boundary",
+      "currentSha256": "0e2e52026ed6846493b5a54bf28ed2996497d8de26b99e341ce0c487cfdd7ece",
+      "reason": "用户 2026-12-17 要求：等级体系总览的「体系介绍 / 等级规则」两个输入框改为 Markdown 编辑器（MarkdownEditor live 预览，modes=preview），宽度与最小高度沿用原 Textarea，框高随内容撑开（样式见 src/components/editor/live/live.css 的 .md-live-grow）；其余等级 / 途径字段未改。"
     },
     {
       "source": "src/components/content/ManuscriptExportItems.tsx",
@@ -1253,8 +1255,8 @@
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
       "status": "adapted-desktop-boundary",
-      "currentSha256": "a05dfc3e15088a2231eacc4fff286071272e0b866bb7dc953d276f7a1da0dfb3",
-      "reason": "Apply desktop body font, size, line-height, line-number and wrapping preferences through the existing editor options without remounting its model or undo history."
+      "currentSha256": "68ab4f32935c6333b82a45921120f6e94bf04ee9feaf8ddbd57b63d73d7c01a6",
+      "reason": "Apply desktop body font, size, line-height, line-number and wrapping preferences through the existing editor options without remounting its model or undo history. docs/648（用户 2026-12-17）：新增可选 grow —— 容器高度取 getContentHeight()，供 MarkdownEditor live.grow 随内容撑开；缺省行为不变。"
     },
     {
       "source": "src/components/editor/monaco-setup.ts",

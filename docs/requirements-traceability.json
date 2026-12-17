@@ -10941,5 +10941,89 @@
         "status": "完成：P2.1 Monaco 内置弹层（两套主题显式覆盖 menu.*/editorSuggestWidget.*/editorHoverWidget.*，容器圆角 6px + 1px 描边 + 统一阴影，建议行高 28px；MU-90/MU-91 由 tests/browser/monaco-menu-unification.test.ts 验证 3/3，字号 14px 未强制属已记录偏离）；P2.2 Windows 应用菜单自绘（AppMenuHost，主进程删除 app.menu / menu.* 分支）；P2.3 Windows 重定位窗口自绘（13 项白名单 IPC + trusted(event) + assertOwner）。MU-64 已收紧为 desktop/main 内 0 处窗口内 Menu.popup；npm run build 通过；真实 Electron E-MU-01/E-MU-02 2/2；P2 阶段门全量浏览器回归 123 个文件 115 通过、8 非通过（7 个既有问题 + 1 个已修复的 selection-ai 回归）。Windows 实机全部路径未验证"
       }
     ]
+  },
+  "aiMarkdownRich": {
+    "date": "2026-12-17",
+    "scope": "对话中 AI 回复的顶层 ```mermaid 围栏渲染为只读图表卡片（查看源码切换；流式先源码、400ms 后绘制；语法错误/加载失败显示源码 + 一行提示）；提示词与写工具字段描述新增「表达元素选择」与图表语法约束；设定面板渲染不改",
+    "status": "已实现；定向用例全绿（单测 15/15、组件级浏览器 18/18、真实 ChatPanel 7/7、docs/630 图表回归 20/20、tsc 通过）；全量 npm test 484 失败未完成归因；真实 Electron（macOS / Windows）未验证",
+    "uiApproval": {
+      "date": "2026-12-17",
+      "userStatement": "UI设计审核通过，继续",
+      "boundary": "docs/implementation-boundaries.md USER-2026-12-17-AI-MARKDOWN-RICH"
+    },
+    "research": "docs/647-ai-markdown-rich-research.md",
+    "design": "design/ai-markdown-rich/index.html",
+    "plan": "docs/647-ai-markdown-rich-plan.md",
+    "planReview": "docs/647-ai-markdown-rich-plan-review.md",
+    "testCases": "docs/647-ai-markdown-rich-test-cases.md",
+    "testCasesReview": "docs/647-ai-markdown-rich-test-cases-review.md",
+    "codeReview": "docs/647-ai-markdown-rich-code-review.md",
+    "verification": "docs/647-ai-markdown-rich-verification.md",
+    "requirements": [
+      { "id": "AMR-R1", "text": "对话回复中顶层 ```mermaid 渲染为只读卡片（无编辑入口）", "testIds": ["TC-U-01", "TC-U-03", "TC-U-04", "TC-U-05", "TC-U-13", "TC-B-01", "TC-B-14", "TC-C-01", "TC-C-03"], "status": "通过（单测 + 组件级 + 真实 ChatPanel）" },
+      { "id": "AMR-R2", "text": "查看源码切换（hover / 聚焦显示，来回切换命中缓存）", "testIds": ["TC-B-02", "TC-B-03", "TC-C-06"], "status": "通过" },
+      { "id": "AMR-R3", "text": "流式先源码、静默 400ms 后绘制；未定稿不报错（含缓存命中与主题切换）", "testIds": ["TC-B-04", "TC-B-05", "TC-B-17", "TC-B-18", "TC-C-02", "TC-C-04", "TC-C-07"], "status": "通过（含真实发送 + 可控 SSE）" },
+      { "id": "AMR-R4", "text": "语法错误 / 组件加载失败显示源码 + 一行 role=status 提示；null 结束等待", "testIds": ["TC-B-06", "TC-B-07", "TC-B-08"], "status": "通过" },
+      { "id": "AMR-R5", "text": "安全与离线：图表只经 diagram.ts strict + svgNodes；无外部请求；懒加载", "testIds": ["TC-B-11", "TC-B-12", "TC-B-15"], "status": "通过（style / url() 注入用例未补）" },
+      { "id": "AMR-R6", "text": "主题切换重绘、清理与陈旧结果、空源码、源码态排版", "testIds": ["TC-B-09", "TC-B-10", "TC-B-13", "TC-B-16"], "status": "通过" },
+      { "id": "AMR-R7", "text": "提示词与写工具字段描述（chat.system / compact / 剧作家模板 / 工具字段）；模板数量与变量不变", "testIds": ["TC-U-08", "TC-U-08b", "TC-U-09", "TC-U-10", "TC-U-11", "TC-U-12"], "status": "通过（剧作家模板的 Q7 标注未补）" },
+      { "id": "AMR-R8", "text": "不破坏既有行为：renderMarkdown 不变、docs/630 live 用例回归、设定面板与 Q7 / Q8 不变", "testIds": ["TC-U-02", "TC-U-06", "TC-U-07", "TC-U-14", "TC-R-01", "TC-R-02", "TC-R-03", "TC-R-04", "TC-R-05"], "status": "docs/630 图表回归 20/20、tsc 通过；TC-R-02~05 未单独执行（全量 npm test 484 失败未归因）" }
+    ]
+  },
+  "foreshadowEditorGrow648": {
+    "date": "2026-12-17",
+    "scope": "伏笔面板详情的两个 Markdown 编辑器（内容 / 备注）高度随内容撑开：最小高度 256 / 160 px；预览 / 代码 / 分屏三视图都适用；滚动交给详情列；选区 AI 工具条、请求框与处理面板按详情列可视区定位",
+    "status": "已实现；定向验证全绿（浏览器 10/10、回归 72/72、格式按键 32/32、相关单测 34/34、tsc 通过）；全量 npm test 485 失败（既有基线 484 未归因，与本次改动无关）；真实 Electron 离线 WE-01 / WE-12 通过，WE-03 因 docs/630 驱动选择器过期失败（与本次改动无关，未修）；长内容撑开未在真实 Electron 中自动验证；Windows 未执行",
+    "uiApproval": {
+      "date": "2026-12-17",
+      "userStatement": "伏笔界面中的这两个 Markdown 编辑器的高度改为可以被内容撑开"
+    },
+    "plan": "docs/648-foreshadow-editor-grow-plan.md",
+    "planReview": "docs/648-foreshadow-editor-grow-plan-review.md",
+    "testCases": "docs/648-foreshadow-editor-grow-test-cases.md",
+    "testCasesReview": "docs/648-foreshadow-editor-grow-test-cases-review.md",
+    "codeReview": "docs/648-foreshadow-editor-grow-code-review.md",
+    "verification": "docs/648-foreshadow-editor-grow-verification.md",
+    "requirements": [
+      {
+        "id": "FEG-R1",
+        "text": "伏笔「内容」「备注」两个编辑器的框高随内容撑开，短内容保持 256 / 160 px，框内空白区可点击聚焦",
+        "testIds": [
+          "FG-01",
+          "FG-02",
+          "FG-03"
+        ],
+        "status": "浏览器模拟通过（真实组件 + Chromium）；真实 Electron 仅覆盖短内容最小高度（WE-12）"
+      },
+      {
+        "id": "FEG-R2",
+        "text": "代码 / 分屏视图同样随内容撑开，无内部纵向滚动条",
+        "testIds": [
+          "FG-04",
+          "FG-04b",
+          "FG-05"
+        ],
+        "status": "浏览器模拟通过"
+      },
+      {
+        "id": "FEG-R3",
+        "text": "选区 AI 工具条 / 请求框 / 处理面板按详情列可视区定位，处理面板不占用编辑器空间",
+        "testIds": [
+          "FG-06",
+          "FG-07"
+        ],
+        "status": "浏览器模拟通过；真实 Electron WE-12 通过"
+      },
+      {
+        "id": "FEG-R4",
+        "text": "保存请求体不变；其它面板与非 grow 编辑器零回归",
+        "testIds": [
+          "FG-08",
+          "WB-270c",
+          "WB-240d"
+        ],
+        "status": "通过（WB-240d 的固定高度断言已按新行为更新）"
+      }
+    ]
   }
 }

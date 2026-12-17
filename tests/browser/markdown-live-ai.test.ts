@@ -573,11 +573,13 @@ test("WB-240c（WE-12）: 小编辑器的处理框打开（及完成后变高）
   assert.ok(await ctx.ev<number>(`${scroller}.scrollTop`) > top1, "scrolled again for the growth")
 }))
 
-test("WB-240d（审核）: 伏笔内容（h-64，256 px）框选润色：处理框在编辑器下方外侧，编辑器保持原高，「备注」随之下移", () => scenario(built, { mount: "window.f.mountForeshadow(" + JSON.stringify(BODY) + ")", ready: "document.querySelectorAll('[data-live-ai]').length===2" }, async ctx => {
+test("WB-240d（审核）: 伏笔内容（docs/648 随内容撑开）框选润色：处理框在编辑器下方外侧，编辑器保持原高，「备注」随之下移", () => scenario(built, { mount: "window.f.mountForeshadow(" + JSON.stringify(BODY) + ")", ready: "document.querySelectorAll('[data-live-ai]').length===2" }, async ctx => {
   const EDITOR = "document.querySelectorAll('[data-live-ai]')[0]", NEXT = "[...document.querySelectorAll('div')].find(d=>d.textContent.startsWith('备注（')&&!d.children.length)"
   assert.equal(await ctx.ev(`${EDITOR}.dataset.liveAi`), "foreshadow-content")
   const before = await slotBoxes(ctx, EDITOR, NEXT)
-  assert.ok(Math.abs(before.editor.height - 256) <= 1, `content editor ${before.editor.height} px`)
+  // docs/648: the editor's height follows its content (at least the 256 px minimum), it no longer has a fixed 256 px box.
+  const contentH = await ctx.ev<number>(`${EDITOR}.querySelector('.cm-content').getBoundingClientRect().height`)
+  assert.ok(before.editor.height >= 255 && Math.abs(before.editor.height - 2 - contentH) <= 2, `content editor ${before.editor.height} px hugs its content (${contentH})`)
   const a = BODY.indexOf("戊己庚辛")
   await runInView(ctx, 0, a, a + 4, "foreshadow-content")
   assertBelow(before, await slotBoxes(ctx, EDITOR, NEXT), "伏笔内容")

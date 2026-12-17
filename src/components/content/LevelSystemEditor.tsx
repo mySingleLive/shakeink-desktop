@@ -27,6 +27,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { MarkdownEditor } from "@/components/editor/MarkdownEditor"
 import { cn } from "@/lib/utils"
 import { buildLevelChip } from "@/components/chat/level-chip"
 import { startChipDrag } from "@/components/chat/chip-drag"
@@ -446,6 +447,29 @@ function PathwayCard({
 
 /* ---------------- 头部区：属性条 + 等级体系卡片（仅总览页） ---------------- */
 
+/**
+ * 等级体系的两个文本字段（体系介绍 / 等级规则）：Markdown 编辑器，宽度与最小高度沿用原输入框，框高随内容撑开。
+ * 只给所见即所得的预览视图：代码 / 分屏视图的 Monaco 必须有固定高度，无法随内容撑开（样式见 live.css 的 .md-live-grow）。
+ */
+function GrowMarkdownField({
+  value,
+  onChange,
+  onBlur,
+  placeholder,
+}: {
+  value: string
+  onChange: (value: string) => void
+  onBlur?: () => void
+  placeholder?: string
+}) {
+  return (
+    // MarkdownEditor 没有 onBlur：失焦保存在包裹层上（与 SettingContentEditor 的 BigTextarea 同一做法）
+    <div onBlur={onBlur}>
+      <MarkdownEditor value={value} onChange={onChange} placeholder={placeholder} modes={["preview"]} live={{}} className="md-live-grow" />
+    </div>
+  )
+}
+
 function LevelSystemHeader({
   content,
   onChange,
@@ -509,24 +533,20 @@ function LevelSystemHeader({
         </span>
         <div className="grid gap-1.5">
           <Label>体系介绍</Label>
-          <Textarea
+          <GrowMarkdownField
             value={content.description}
-            onChange={(e) => onChange({ ...content, description: e.target.value })}
+            onChange={(description) => onChange({ ...content, description })}
             onBlur={onBlur}
             placeholder="一两句话概述这套等级体系"
-            rows={2}
-            className="resize-none overflow-hidden"
           />
         </div>
         <div className="grid gap-1.5">
           <Label>等级规则</Label>
-          <Textarea
+          <GrowMarkdownField
             value={content.rules}
-            onChange={(e) => onChange({ ...content, rules: e.target.value })}
+            onChange={(rules) => onChange({ ...content, rules })}
             onBlur={onBlur}
             placeholder="晋升、互斥、代价等适用于整套体系的通用规则，如「途径之间不可交互晋升」"
-            rows={2}
-            className="resize-none overflow-hidden"
           />
         </div>
       </section>

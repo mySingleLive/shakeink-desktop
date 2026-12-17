@@ -235,3 +235,35 @@
 /* v13: the cell text card keeps the AI row's spacing; 清除格式 goes to the right end, under ⋯. */
 .selection-ai-card[data-variant="cell"] .selection-ai-fmt { justify-content: flex-start; gap: 2px; }
 .selection-ai-card[data-variant="cell"] .selection-ai-fmt [data-fmt="clear"] { margin-left: auto; }
+
+/* ---------- 内容撑开的小编辑器（.md-live-grow：等级体系的「体系介绍 / 等级规则」） ---------- */
+/* 外框与 CodeMirror 都不设固定高度：框高随内容增长，最小高度沿用原输入框（min-h-16 = 4rem），宽度不变。
+   只用于所见即所得的预览视图——代码 / 分屏视图的 Monaco 必须有固定高度，无法随内容撑开；浮动工具条在窄字段里
+   会压住首行文字，这里隐藏。内边距与字号对齐原 Textarea（px-2.5 py-2 / text-sm）。 */
+.md-live-shell.md-live-grow { height: auto; min-height: 0; max-height: none; flex: none; }
+.md-live-shell.md-live-grow > .desktop-markdown-editor { flex: none; height: auto; min-height: 0; }
+.md-live-shell.md-live-grow .md-live-grid { flex: none; grid-template-rows: auto; }
+.md-live-shell.md-live-grow .md-live-cell,
+.md-live-shell.md-live-grow .md-live-host { height: auto; min-height: 0; }
+.md-live-shell.md-live-grow .cm-editor.cm-live { height: auto; min-height: 4rem; }
+.md-live-shell.md-live-grow .cm-editor.cm-live .cm-scroller { height: auto; overflow: visible; }
+.md-live-shell.md-live-grow .cm-editor.cm-live .cm-content { padding: 8px 10px; font-family: inherit; font-size: 14px; line-height: 1.6; }
+.md-live-shell.md-live-grow .md-float-tools { display: none; }
+
+/* ---------- 内容撑开的编辑器（.md-live-auto：伏笔的「内容 / 备注」，docs/648） ---------- */
+/* 框高随内容增长、最小高度由调用方给（--md-live-min），宽度不变；排版与浮动工具条保持原样，三个视图都适用：
+   预览视图的 CodeMirror 不再内部滚动（overflow: visible），代码 / 分屏视图的 Monaco 由 MonacoMarkdownEditor
+   的 grow 把容器高度设为内容高度。各层用 flex 逐层撑满——内容比最小高度短时，滚动器覆盖整个框（框内空白区
+   仍可点击聚焦），内容更长时各层回到内容高度。 */
+.md-live-shell.md-live-auto { height: auto; max-height: none; flex: none; }
+.md-live-shell.md-live-auto > .desktop-markdown-editor { flex: none; height: auto; min-height: var(--md-live-min, 0px); }
+.md-live-shell.md-live-auto .md-live-grid { flex: 1 0 auto; grid-template-rows: auto; }
+.md-live-shell.md-live-auto .md-live-cell { display: flex; flex-direction: column; height: auto; min-height: 0; }
+.md-live-shell.md-live-auto .md-live-host { display: flex; flex-direction: column; flex: 1 1 auto; height: auto; min-height: 0; }
+.md-live-shell.md-live-auto .cm-editor.cm-live { flex: 1 1 auto; height: auto; min-height: 0; }
+.md-live-shell.md-live-auto .cm-editor.cm-live .cm-scroller { flex: 1 1 auto; height: auto; overflow: visible; }
+/* 单元格统一 display: flex 会盖掉上面的视图切换隐藏规则（特异度相同、位置靠后），这里按更高特异度重申。 */
+.md-live-shell.md-live-auto .md-live-grid[data-view="preview"] > .md-live-code,
+.md-live-shell.md-live-auto .md-live-grid[data-view="preview"] > .md-live-divider,
+.md-live-shell.md-live-auto .md-live-grid[data-view="edit"] > .md-live-divider,
+.md-live-shell.md-live-auto .md-live-grid[data-view="edit"] > .md-live-preview { display: none; }

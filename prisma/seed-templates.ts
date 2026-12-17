@@ -555,7 +555,7 @@ arcStages 结构：[{ "id": "唯一字符串", "name": "阶段名", "markers": [
 （本段为空时为首轮创作，忽略此节）
 
 要求：
-1. 世界观介绍要能直接长出剧情：地理格局、力量/资源体系、社会结构、核心矛盾一样不少，且都服务于本书主题与卖点。
+1. 世界观介绍是统揽全局的总览，不是设定罗列：地理格局、力量/资源体系、社会结构、人文风俗、历史沿革、核心矛盾与故事空间一样不少，且都服务于本书主题与卖点；结构、篇幅与图表按输出 JSON 里 description 的要求执行。
 2. 与已有设定严格一致，不重复、不冲突。
 3. 若【上一轮评审反馈】非空，逐条落实意见。
 4. 专有名词自己起，要有体系感与记忆点，不用现实地名/名人。
@@ -564,7 +564,7 @@ arcStages 结构：[{ "id": "唯一字符串", "name": "阶段名", "markers": [
 输出 JSON：
 {
   "name": "世界名称",
-  "description": "世界观介绍（markdown，800字以内，可用小标题分节）",
+  "description": "世界观总览（markdown，1800~3000 字，必须起到统揽全局的作用）：① 开篇一句话总览；② 用 ## / ### 分节写地理格局、力量与资源体系、社会结构、人文风俗、历史沿革、核心矛盾与故事空间，每节先给结论再给要点；③ 用一张「设定总览」表格汇总各域（域 / 核心设定 / 与主线的关联）；④ 配 2~3 张 \`\`\`mermaid 图表：世界结构或社会层级用 block 线框图、纪元沿革用 timeline 时间线、概念总览用 mindmap 思维导图；⑤ 结尾一段「全局小结」点明这个世界最能长出故事的三条线。节点文字要短，禁止 %%{init}%%、原始 HTML、外链与图片）",
   "questions": ["需要作者确认的问题1"]
 }
 说明：questions 可选，没有就不输出该字段。`,
@@ -657,11 +657,11 @@ arcStages 结构：[{ "id": "唯一字符串", "name": "阶段名", "markers": [
 3. 若【上一轮评审反馈】非空，逐条落实意见。
 4. 专有名词自成体系，与本书其他设定的命名风格统一。
 5. content 按类型组织：
-   - 纯文本类（文风/社会环境/人文环境/地理环境/世界历史等）：{ "text": "正文（markdown）" }
-   - 等级体系 LEVEL_SYSTEM：{ "scope": "CHARACTER/ITEM/GENERAL", "form": "SINGLE/MULTI_PATHWAY", "description": "...", "rules": "...", "levels": [等级节点], "pathways": [{ "name": "...", "aliases": [], "tags": [], "description": "...", "levels": [等级节点] }] }（scope 角色/物品/通用缺省 GENERAL；form 单途径写 levels、多途径写 pathways；等级节点 = { "name": "...", "aliases": [], "tags": [], "condition": "...", "description": "...", "abilities": [{ "name": "...", "description": "..." }], "children": [] }，children 递归子等级，无子等级给空数组；aliases 为不同体系/语境叫法，tags 标识特殊性如低/中/高序列，levels 顺序即从低到高，pathways 顺序仅为展示顺序）
-   - 概念体系 CONCEPT：{ "concepts": [{ "name": "...", "description": "..." }] }
-   - 势力分布 FACTION：{ "factions": [{ "name": "...", "description": "...", "relation": "与其他势力的关系" }] }
-   - 金手指 GOLD_FINGER：{ "trigger": "触发方式", "ability": "能力内容", "limitation": "限制与代价" }
+   - 纯文本类（文风/社会环境/人文环境/地理环境/世界历史等）：{ "text": "正文（markdown；可用多级标题、表格与 \`\`\`mermaid 图表：流程→flowchart、结构/层级/地形→block、概念总览→mindmap、事件先后→timeline；最多 2 张，节点文字短，禁止 %%{init}%%、原始 HTML、外链与图片）" }
+   - 等级体系 LEVEL_SYSTEM：{ "scope": "CHARACTER/ITEM/GENERAL", "form": "SINGLE/MULTI_PATHWAY", "description": "体系介绍（markdown；可用多级标题、表格与 \`\`\`mermaid 图表：流程→flowchart、结构/层级/地形→block、概念总览→mindmap、事件先后→timeline；最多 2 张，节点文字短，禁止 %%{init}%%、原始 HTML、外链与图片）", "rules": "等级规则（markdown；同上）", "levels": [等级节点], "pathways": [{ "name": "...", "aliases": [], "tags": [], "description": "...", "levels": [等级节点] }] }（scope 角色/物品/通用缺省 GENERAL；form 单途径写 levels、多途径写 pathways；等级节点 = { "name": "...", "aliases": [], "tags": [], "condition": "...", "description": "...", "abilities": [{ "name": "...", "description": "..." }], "children": [] }，children 递归子等级，无子等级给空数组；aliases 为不同体系/语境叫法，tags 标识特殊性如低/中/高序列，levels 顺序即从低到高，pathways 顺序仅为展示顺序）
+   - 概念体系 CONCEPT：{ "concepts": [{ "name": "...", "description": "解释（markdown；每个概念的解释用多级标题或短段落，概念之间有对照时用表格，概念总览可用 \`\`\`mermaid mindmap 思维导图；最多 2 张，节点文字短，禁止 %%{init}%%、原始 HTML、外链与图片）" }] }
+   - 势力分布 FACTION：{ "factions": [{ "name": "...", "description": "...", "relation": "与其他势力的关系" }] }（description / relation 是纯文本框，不渲染 Markdown，不要写图表）
+   - 金手指 GOLD_FINGER：{ "trigger": "触发方式（markdown 短段落）", "ability": "能力内容（markdown；功能与限制用表格，触发到代价的流程用 \`\`\`mermaid flowchart 流程图；最多 2 张，节点文字短，禁止 %%{init}%%、原始 HTML、外链与图片）", "limitation": "限制与代价（markdown；可用多级标题与列表）" }
    - 地图 MAP：{ "text": "总体描述", "places": [{ "name": "...", "description": "..." }] }
 6. 世界级设定给出所属世界名（worldName）；MAP 子地图给出上级地图名（parentMapName）；小说级（金手指/文风）两者都不给。
 7. 必须由作者拍板的关键缺口记入 questions。

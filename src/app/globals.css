@@ -665,6 +665,21 @@
     max-width: 100%;
     overflow-x: auto;
   }
+
+  /* 对话内图表卡片（docs/647）：与编辑器图表卡片同规格；回退态（is-src）不套卡片，退化为普通代码块 */
+  .chat-diagram { margin: 10px 0; }
+  .chat-diagram-card { position: relative; padding: 18px 20px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+  .chat-diagram-card:hover { border-color: color-mix(in oklab, var(--primary) 30%, var(--border)); }
+  .chat-diagram-card.is-src, .chat-diagram-card.is-src:hover { padding: 0; border-color: transparent; background: transparent; }
+  .chat-diagram-canvas { display: flex; flex-direction: column; align-items: center; overflow-x: auto; min-height: 48px; }
+  .chat-diagram-card.is-src .chat-diagram-canvas { min-height: 0; align-items: stretch; }
+  .chat-diagram-canvas > svg { max-width: 100%; height: auto; }
+  .chat-diagram .chat-diagram-src { margin: 0; white-space: pre-wrap; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.7; color: var(--muted-foreground); }
+  .chat-diagram-wait { align-self: center; color: var(--muted-foreground); font-size: 12.5px; }
+  .chat-diagram-error { margin-top: 8px; padding: 6px 10px; border-radius: 6px; background: color-mix(in oklab, var(--primary) 9%, transparent); color: var(--primary); font-size: 12.5px; text-align: left; }
+  .chat-diagram-btn { position: absolute; top: 8px; right: 8px; z-index: 30; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--popover); color: var(--muted-foreground); font: 12px var(--font-ui, system-ui, sans-serif); cursor: pointer; opacity: 0; }
+  .chat-diagram-card:hover .chat-diagram-btn, .chat-diagram-btn:focus-visible { opacity: 1; }
+  .chat-diagram-btn:hover { color: var(--foreground); }
   /* 对话内引用原文统一为稿纸引用块（§4.8）：黛青/檀金左边条，与编辑器预览的 input 色区分 */
   .markdown-body.chat-message blockquote {
     margin: 8px 0;
