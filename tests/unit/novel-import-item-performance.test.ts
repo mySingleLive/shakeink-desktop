@@ -115,25 +115,25 @@ test('IP-05/IP-06: the scope is computed once, payloads stay distinct, and the p
  }finally{await f.dispose()}
 })
 
-test('IE-03: a no-match item quote gets one controller correction that asks for an option index; persistent bad quotes fail',async()=>{
+test('IE-03: a no-match item quote gets bounded controller corrections asking for an option index; persistent bad quotes fail',async()=>{
  for(const persistent of [false,true]){
   const f=await itemFixture(),base=f.handler();let target:string|undefined
   const bad=(r:ImportAiRequest)=>{const out=entityResult(r);out.artifacts![0].evidence=[{unitId:r.units[0].id,quote:'模型虚构的不存在原文片段'}];return out}
   f.setAi(async r=>{if(r.intent!=='entity')return base(r);const name=r.entities!.find(e=>e.id===r.entityTarget!.id)!.name;if(name!==names[7])return entityResult(r);target=r.entityTarget!.id
    const good=entityResult(r);good.artifacts![0].evidence=[{optionIndex:0} as never];delete (good.artifacts![0] as {sourceUnitIds?:string[]}).sourceUnitIds
-   // Both generations of the first controller request misquote; the controller correction then cites an option.
+   // The first call misquotes. A corrected retry then cites an option.
    const answer=persistent||!r.instruction!.includes('\n')?bad(r):good
    return runImportAi(r,new AbortController().signal,{resolve:async()=>r.models.text,assert:async()=>{},generate:async(input,_m,signal,prompt)=>generateImportAiJson(input,{userId:'item-synthetic-user',resolvedModel:{} as ResolvedModel,maxNetworkRetries:0},signal,prompt,{generateText:async()=>({text:JSON.stringify(answer),promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'})})})})
   try{
    await toImportItem(f);await f.settle();const s=await f.journal(),task=s.wizard!.tasks.find(t=>t.candidateId===target)!,requests=f.requests.filter(r=>r.intent==='entity'&&r.entityTarget!.id===target)
-   assert.equal(requests.length,2,'exactly one controller correction');assert.ok(requests[1].entityTarget!.evidenceOptions?.length,'the correction keeps the verified options');assert.ok(requests[1].instruction!.includes('原文引文未通过定位校验'));assert.ok(requests[1].instruction!.includes('optionIndex'))
+   assert.equal(requests.length,persistent?4:2,'no extra generations after success or the third correction');assert.ok(requests[1].entityTarget!.evidenceOptions?.length,'the correction keeps the verified options');assert.ok(requests[1].instruction!.includes('原文引文未通过定位校验'));assert.ok(requests[1].instruction!.includes('optionIndex'))
    if(persistent){assert.equal(task.state,'failed');assert.match(task.error!,/模型证据无法定位（no-match）/u)}
    else{assert.equal(task.state,'done');const a=s.artifacts.find(a=>a.id===target)!,option=requests[1].entityTarget!.evidenceOptions![0];assert.deepEqual(a.evidence,[{unitId:option.unitId,quote:option.quote}]);assert.deepEqual(a.sourceUnitIds,[option.unitId])}
   }finally{await f.dispose()}
  }
 })
 
-test('IC-02 controller: persistent invalid item facts fail after one controller request; valid panel facts map natively',async()=>{
+test('IC-02 controller: persistent invalid item facts fail after three automatic retries; valid panel facts map natively',async()=>{
  const f=await itemFixture(),base=f.handler();let target:string|undefined;const generations=new Map<string,number>()
  const panel={appearance:'合成外观',effects:JSON.stringify([{name:'合成',description:'合成作用'}]),aliases:'[]',tags:JSON.stringify(['合成'])}
  f.setAi(async r=>{if(r.intent!=='entity')return base(r);const name=r.entities!.find(e=>e.id===r.entityTarget!.id)!.name,bad=name===names[9];if(bad)target=r.entityTarget!.id
@@ -141,9 +141,36 @@ test('IC-02 controller: persistent invalid item facts fail after one controller 
   return runImportAi(r,new AbortController().signal,{resolve:async()=>r.models.text,assert:async()=>{},generate:async(input,_m,signal,prompt)=>generateImportAiJson(input,{userId:'item-synthetic-user',resolvedModel:{} as ResolvedModel,maxNetworkRetries:0},signal,prompt,{generateText:async()=>{generations.set(r.entityTarget!.id,(generations.get(r.entityTarget!.id)??0)+1);return {text:JSON.stringify(raw),promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'}}})})})
  try{
   await toImportItem(f);await f.settle();const s=await f.journal(),task=s.wizard!.tasks.find(t=>t.candidateId===target)!
-  assert.equal(f.requests.filter(r=>r.intent==='entity'&&r.entityTarget!.id===target).length,1,'the controller does not retry a used-up structural correction');assert.equal(generations.get(target!),2)
-  assert.equal(task.state,'failed');assert.equal(task.attempts,1);assert.equal(task.error,'模型返回结构不完整（artifacts.0.facts）')
+  assert.equal(f.requests.filter(r=>r.intent==='entity'&&r.entityTarget!.id===target).length,4,'the controller owns a single shared retry budget');assert.equal(generations.get(target!),4)
+  assert.equal(task.state,'failed');assert.equal(task.attempts,4);assert.equal(task.autoRetries,3);assert.equal(task.error,'模型返回结构不完整（artifacts.0.facts）')
   const stored=s.artifacts.filter(a=>a.kind==='item');assert.equal(stored.length,63);assert.ok(stored.every(a=>a.schema===2&&a.facts.appearance==='合成外观'))
   const mapped=importNativeMappings(stored);assert.equal(mapped.projectableIds.length,63);assert.deepEqual(mapped.mappingWarnings,[])
+ }finally{await f.dispose()}
+})
+
+test('653 only recognized item anchor failures retry with the original evidence scope',async()=>{
+ const f=await itemFixture(),base=f.handler()
+ const reasons=['unknown-unit','too-short','ambiguous','no-match','no-match）外部文本（']
+ const seen=new Map<string,ImportAiRequest[]>()
+ f.setAi(async r=>{
+  if(r.intent!=='entity'||r.kind!=='item')return base(r)
+  const id=r.entityTarget!.id,name=r.entities!.find(e=>e.id===id)!.name
+  const calls=seen.get(name)??[];calls.push(r);seen.set(name,calls)
+  const reason=reasons[names.indexOf(name)]
+  if(reason&&calls.length===1)throw Error('模型证据无法定位（'+reason+'）')
+  return entityResult(r)
+ })
+ try{
+  await toImportItem(f);await f.settle()
+  assert.equal(seen.size,names.length)
+  for(const [i,name]of names.entries()){
+   const calls=seen.get(name)!
+   assert.equal(calls.length,i<4?2:1)
+   if(i>=4)continue
+   const [first,next]=calls
+   assert.deepEqual(first.entityTarget,next.entityTarget);assert.deepEqual(first.units,next.units)
+   assert.match(next.instruction!,/optionIndex/)
+   assert.doesNotMatch(next.instruction!,/外部文本|no-match|too-short|unknown-unit|ambiguous/)
+  }
  }finally{await f.dispose()}
 })

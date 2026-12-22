@@ -35,5 +35,11 @@ test('WP-03: entity requests keep the artifacts contract',()=>{
 test('491-G2: character and scene roster prompts are byte-identical to the baseline; world and item follow docs/503',()=>{
  // character/scene: b26975f. world/item: docs/503 2R (world definition, no novel-specific words).
  const baseline={character:'6ffb4c39c663af39b401d6c9265e372a0f8baf24995ca0eb88c6b4a9850894f7',scene:'14c60245232033c0c696c5364bf55638176dcfad4c3b3441661f1e6970c832aa',world:'40874cb4e655f1540076fed82ff6ccc69b5b099fb67f0d98fa8ded83c258e724',item:'5b85aa0fb6e7e13e4262f41c76d3e185c02be1e98dedf56809d782c5d1789fc5'}
- for(const [kind,hash] of Object.entries(baseline))assert.equal(createHash('sha256').update(importAiPrompt(request('roster',kind as ImportAiRequest['kind']))).digest('hex'),hash,kind)
+ // 660 is the only change to this world roster fixture since 503.
+ const added='每个设定只写两个字段 {"settingType":"FACTION","name":"原文名称"}，示例仅说明格式，类别按上方枚举选，不要输出别名、介绍、来源或其它键。只收录本批原文实际具名且有独立设定资料的对象，优先关键设定，不要凑数、编造名称或重复拆分。'
+ for(const [kind,hash] of Object.entries(baseline)){
+  const prompt=importAiPrompt(request('roster',kind as ImportAiRequest['kind']))
+  assert.equal(prompt.split(added).length,kind==='world'?2:1)
+  assert.equal(createHash('sha256').update(kind==='world'?prompt.replace(added,''):prompt).digest('hex'),hash,kind)
+ }
 })

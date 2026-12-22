@@ -127,7 +127,8 @@ export function StagedHistoryChips({ batches }: { batches: StagedBatchPayload[] 
 
 export function StagedChips({ novelId }: { novelId: string | null }) {
   const chips = useStagedChangesStore(s => s.chips)
-  const visible = chips.filter(c => !novelId || c.novelId === novelId)
+  const deliveries = useStagedChangesStore(s => s.deliveries)
+  const visible = chips.filter(c => (!novelId || c.novelId === novelId) && deliveries[c.batchKey]?.state !== "sending")
   if (visible.length === 0) return null
   return (
     <div data-testid="staged-chip-row" className="flex flex-wrap gap-1.5 px-3.5 pt-2.5">

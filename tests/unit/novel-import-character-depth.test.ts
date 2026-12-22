@@ -78,8 +78,9 @@ test('CD-U13/U14: draft drops metadata and clips by code point',()=>{
 })
 
 test('CD-U15: oversized arrays drop items from the tail and stay valid JSON',()=>{
- const rel=Array.from({length:60},(_,i)=>({target:'人物'+i,description:'关系'.repeat(60)})),d=characterDraft(0,actor({relationships:JSON.stringify(rel)}))
+ const rel=Array.from({length:60},(_,i)=>({target:'人物'+i,relation:i%2?'徒弟':'师父',description:'关系'.repeat(60)})),d=characterDraft(0,actor({relationships:JSON.stringify(rel)}))
  const out=JSON.parse(d.facts.relationships);assert.ok(d.facts.relationships.length<=4000);assert.ok(out.length>=1&&out.length<60);assert.equal(out[0].target,'人物0')
+ assert.deepEqual(out.map((r:typeof rel[number])=>r.relation),rel.slice(0,out.length).map(r=>r.relation))
 })
 
 test('CD-U15b: one huge arc stage is shortened inside, not dropped',()=>{

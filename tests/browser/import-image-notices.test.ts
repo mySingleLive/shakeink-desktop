@@ -44,7 +44,7 @@ test('IIN-B01/B11: the in-progress card sits 16 px from the bottom-right corner,
  await show(page,'a','诡秘之主5',st());const b=await box(page,'.iin-card')
  near(b.right,16,'right');near(b.bottom,16,'bottom');near(b.width,400,'width')
  assert.equal(await card(page).locator('.iin-title').innerText(),'正在后台生成《诡秘之主5》的导入图片 1493 / 1505')
- assert.equal(await card(page).locator('.iin-description').innerText(),'空闲时逐张生成，生成的图片显示在对应面板。')
+ assert.equal(await card(page).locator('.iin-description').innerText(),'已生成 1490 张，跳过 3 张。')
  assert.deepEqual(await card(page).locator('.iin-actions button').allInnerTexts(),['取消','暂停'])
  // v4: no text 隐藏 button; a down-arrow icon button at the top-right corner collapses the card.
  const arrow=await page.evaluate(()=>{const c=document.querySelector('.iin-card')!.getBoundingClientRect(),b=document.querySelector('.iin-collapse')!,r=b.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(document.querySelector('.iin-title')!);const t=range.getBoundingClientRect();return {label:b.getAttribute('aria-label'),text:b.textContent,svg:!!b.querySelector('svg.lucide-chevron-down'),top:r.top-c.top,right:c.right-r.right,overlapsTitle:!(r.left>=t.right||r.bottom<=t.top)}})

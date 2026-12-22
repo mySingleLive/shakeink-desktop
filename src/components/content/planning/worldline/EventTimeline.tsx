@@ -626,14 +626,30 @@ export function EventTimeline({
     if (!editing) return;
     const lane = laneRef.current, el = plane.current?.querySelector<HTMLElement>(`[data-event-card][data-event-id="${CSS.escape(editing)}"]`);
     if (!lane || !el) return;
-    // Fully visible when it fits; taller than the lane, its bottom (the save / cancel buttons) is kept in view.
+    // Show the whole card when it fits. For taller cards, show the save bar on open and the caret while typing.
     const reveal = () => {
       const l = lane.getBoundingClientRect(), c = el.getBoundingClientRect(), m = 12;
       // docs/599 §8: the save bar hangs 6 + 34px under the editing card; keep it in view too.
-      const r = { top: c.top, bottom: c.bottom + 40, left: c.left, right: c.right, height: c.height + 40 };
+      let r = { top: c.top, bottom: c.bottom + 40, left: c.left, right: c.right, height: c.height + 40 };
       // docs/596 P2-1: an editor under the 120px minimap keeps its save / cancel buttons above it.
       const mm = host.current?.querySelector("[data-minimap]")?.getBoundingClientRect();
       const mb = mm && r.right > mm.left && r.left < mm.right ? Math.max(m, l.bottom - mm.top + 14) : m;
+      const focus = el.ownerDocument.activeElement;
+      if (r.height + m + mb > l.height && focus instanceof HTMLElement && focus.isContentEditable && el.contains(focus)) {
+        // Wrapping text resizes the card. Do not pan away from a selection or an unmeasurable IME caret.
+        const selection = el.ownerDocument.getSelection();
+        if (!selection?.isCollapsed || !selection.rangeCount || !focus.contains(selection.focusNode)) return;
+        let caret = selection.getRangeAt(0).getBoundingClientRect();
+        if (!caret.height) {
+          // Enter on an empty line can leave a collapsed Range with a zero rect. Use its line box instead.
+          const node = selection.focusNode;
+          const line = node instanceof Element ? node : node?.parentElement;
+          if (!line || line === focus) return;
+          caret = line.getBoundingClientRect();
+          if (!caret.height || caret.height + m + mb > l.height) return;
+        }
+        r = caret;
+      }
       let dy = 0;
       if (r.height + m + mb > l.height) dy = l.bottom - mb - r.bottom;
       else if (r.top < l.top + m) dy = l.top + m - r.top;
@@ -822,6 +838,8 @@ export function EventTimeline({
         className={s.lane}
         ref={laneRef}
         onPointerDown={(e) => {
+          // React portals bubble through the lane, but their clicks belong to the floating control.
+          if (!e.currentTarget.contains(e.target as Node)) return;
           // docs/584 R2: a left press on the canvas or on a card outside its title / controls may become a box selection
           // (≥ 5px) or stays a click (cards select themselves; empty canvas clears). No preventDefault: focus moves here.
           if (e.button !== 0 || (e.target as Element).closest("button,summary,input,select,textarea,a,[data-minimap],[data-card-title],[data-card-menu],[data-menu-surface],[data-editing]")) return;

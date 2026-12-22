@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { bundle, clickAt, scenario, useBrowser, type Ctx } from "../helpers/markdown-live-fixture"
+import { bundle, clickAt, scenario, useBrowser as registerBrowser, type Ctx } from "../helpers/markdown-live-fixture"
 
 // docs/630 test cases §3.14 (WB-270, WB-272–WB-274). Real panels (WorldPanel + SettingEditor, ForeshadowPanel,
 // NarrativePanel/PlanningWorkspace, ProseView, StoryTaskNavigationPanel, StoryWorkflowPanel, StoryActivityPanel,
@@ -8,6 +8,7 @@ import { bundle, clickAt, scenario, useBrowser, type Ctx } from "../helpers/mark
 // Panel endpoints are in-memory stubs that record request bodies. Browser-simulation evidence only.
 const built = bundle("markdown-live-panels", String.raw`
 import {WorldPanel} from './src/components/content/WorldPanel';
+import {SettingContentEditor} from './src/components/content/SettingContentEditor';
 import {ForeshadowPanel} from './src/components/content/ForeshadowPanel';
 import {NarrativePanel} from './src/components/content/planning/PlanningWorkspace';
 import {ProseView} from './src/components/content/scenario/prose/ProseView';
@@ -17,6 +18,7 @@ import {ChapterContentPanel} from './src/components/content/ChapterContentPanel'
 import {CandidatePanel} from './src/components/content/CandidatePanel';
 import {ChapterHistory} from './src/components/content/ChapterHistory';
 import {useChatStore} from './src/stores/chat';
+import {useTabsStore} from './src/stores/tabs';
 import {useStoryActivityStore} from './src/stores/story-activity';
 import {useStagedChangesStore} from './src/stores/staged-changes';
 /* World / setting / foreshadow PATCHes go through the staged-save interceptor (src/stores/staged-changes.ts tryStageRequest):
@@ -40,6 +42,9 @@ const db=f.db={
  chapter:{id:'c1',volumeId:'v1',index:1,title:'第一章',outline:'大纲',content:BODY,wordCount:0,status:'WRITTEN',version:1,volume:{id:'v1',novelId:'n1',index:1,title:'第一卷',summary:''}},
 };
 f.saves=[];
+f.focusSetting=settingId=>useTabsStore.setState({panelFocus:{tabId:'world:w1',settingId}});
+f.settingReads=()=>f.requests.filter(r=>r.method==='GET'&&r.url.includes('/comments?targetType=SETTING&'))
+ .map(r=>new URL(r.url,location.href).searchParams.get('targetId'));
 f.routes.push(async(method,path,body)=>{
  const save=()=>f.saves.push({method,path,body});
  if(path==='/api/novels/n1/worlds')return Response.json({worlds:[db.world]});
@@ -71,14 +76,20 @@ const onSubmit=async(text,selection)=>{f.submits.push({text,selection});if(f.sub
 const tab={id:'world:n1:w1',type:'world',novelId:'n1',refId:'w1',title:'测试世界'};
 f.activity=text=>useStoryActivityStore.setState({activity:{novelId:'n1',conversationId:'conv-1',toolCallId:'tc',title:'修改',text,targetTabId:tab.id,state:'working'}});
 const fill={height:'100%',display:'flex',flexDirection:'column',minHeight:0};
-f.mountPanel=(kind)=>{
+function StyleReference(){
+ const [style,setStyle]=React.useState('文风');
+ f.setStyle=setStyle;
+ return <SettingContentEditor settingType="STYLE" onChange={value=>setStyle(value.style)}
+   value={{style,referenceCases:'示例',dialogueMark:'DOUBLE_QUOTE',innerDialogueMark:'NONE'}}/>;
+}
+f.mountPanel=(kind,compare=false)=>{
  useChatStore.setState({accountId:'local-author',conversationId:'conv-1',modelChoice:{modelId:'m1',effort:null},recoveryStatus:'ready',isGenerating:false});
  const el={
   world:<div style={fill}><WorldPanel novelId='n1' refId='w1'/></div>,
   foreshadow:<div style={fill}><ForeshadowPanel novelId='n1'/></div>,
   planning:<div style={fill}><NarrativePanel novelId='n1'/></div>,
   prose:<div style={fill}><ProseView novelId='n1' labId='lab1' detail={{scenario:db.lab,turns:[],nodes:[],cards:[]}}/></div>,
-  task:<div className='chatpane' style={{width:720,padding:16}}><StoryTaskNavigationPanel novelId='n1' pending={pending} onSubmit={onSubmit} onCancel={()=>{}}/></div>,
+  task:<div className='chatpane' style={{width:'100%',maxWidth:720,padding:16}}><StoryTaskNavigationPanel novelId='n1' pending={pending} onSubmit={onSubmit} onCancel={()=>{}}/></div>,
   workflow:<div style={fill}><StoryWorkflowPanel novelId='n1'/></div>,
   activity:<div style={{...fill,height:300}}><StoryActivityPanel novelId='n1'/></div>,
   live:<div style={{...fill,height:400}}><StoryLivePreview tab={tab}/></div>,
@@ -86,13 +97,71 @@ f.mountPanel=(kind)=>{
   candidate:<div style={fill}><CandidatePanel novelId='n1' refId='k1' chapterId='c1'/></div>,
   history:<div style={fill}><ChapterHistory novelId='n1' chapterId='c1' mode='versions' boundary={{expectedVersion:1,localRevision:0,content:BODY}} onClose={()=>{}} beforeCommit={()=>{}} onCommitted={()=>{}} onCommitError={()=>{}}/></div>,
  }[kind];
- f.render(el,{width:1100,height:700});
+ f.render(compare ? <>
+   <div id="subject" style={fill}>{el}</div>
+   <div id="style-ref" style={{position:'absolute',left:1120,top:0,width:500,height:700,overflow:'auto'}}>
+     <StyleReference/>
+   </div>
+ </> : el,{width:1100,height:700});
 };
 `)
-useBrowser()
+registerBrowser()
 
 const mount = (kind: string) => `window.f.mountPanel(${JSON.stringify(kind)})`
 const live = ".desktop-markdown-editor[data-live-editor]"
+
+for (const kind of ["world", "planning", "task", "workflow", "foreshadow"]) {
+  test(`686-1 ${kind} 多字段编辑器与文风共用同一外观和布局`, () => scenario(built, {
+    setup: "f.setBody('serif',16,1.8)", mount: `f.mountPanel('${kind}', true)`,
+    viewport: { width: 2250, height: 900 },
+  }, async ({ page, ev, frames }) => {
+    const subject = page.locator("#subject")
+    if (kind === "world") await subject.getByRole("button", { name: "概念表 v1" }).click()
+    if (kind === "planning") {
+      await subject.getByRole("button", { name: "卡片一更多操作" }).click()
+      await page.getByRole("menuitem", { name: "编辑", exact: true }).click()
+    }
+    if (kind === "task") {
+      await subject.getByRole("button", { name: "其他任务 +" }).click()
+      await subject.getByRole("button", { name: "创建其他角色" }).click()
+    }
+    const editor = subject.locator(kind === "world" ? '[data-live-ai="concept"]' : live).first()
+    await editor.waitFor()
+    const reference = page.locator("#style-ref [data-live-editor]").first()
+    const metrics = (root: Element) => {
+      const frame = getComputedStyle(root), body = getComputedStyle(root.querySelector(".cm-content")!)
+      const tools = root.querySelector(".md-float-tools")!, button = getComputedStyle(tools.querySelector(".md-mode")!)
+      const box = root.getBoundingClientRect(), bar = tools.getBoundingClientRect()
+      return {
+        height: box.height, min: getComputedStyle(root.parentElement!).minHeight,
+        border: frame.border, radius: frame.borderRadius, background: frame.backgroundColor,
+        body: [body.font, body.lineHeight, body.padding, body.color],
+        bar: [bar.top - box.top, box.right - bar.right, getComputedStyle(tools).backgroundColor],
+        button: [button.width, button.height, button.border, button.padding, button.backgroundColor],
+        modes: Array.from(tools.querySelectorAll(".md-mode"), el => el.getAttribute("aria-label")),
+      }
+    }
+    for (const [theme, width] of [["paper", 1100], ["paper", 455], ["ink", 1100], ["ink", 455]] as const) {
+      await ev(`f.setTheme('${theme}')`)
+      await page.locator("#panel").evaluate((el, w) => { el.style.width = w + "px" }, width)
+      await frames()
+      const size = (await editor.boundingBox())!
+      await page.locator("#style-ref").evaluate((el, w) => { el.style.width = w + "px" }, size.width)
+      await frames()
+      const expected = await reference.evaluate(metrics)
+      assert.ok(expected.height >= 320)
+      assert.deepEqual(await editor.evaluate(metrics), expected, theme + " " + kind)
+    }
+    if (kind === "world") {
+      await editor.locator(".cm-content").focus()
+      await page.keyboard.insertText("长".repeat(320)); await frames()
+      const text = await editor.locator(".cm-content").innerText()
+      assert.ok(text.length > 300)
+      await ev(`f.setStyle(${JSON.stringify(text)})`); await frames()
+      assert.deepEqual(await editor.evaluate(metrics), await reference.evaluate(metrics), "长文遵循文风的实际尺寸")
+    }
+  }))
+}
 /** Visible live editor roots (WorldPanel keeps hidden surfaces mounted, so hidden ones are skipped). */
 const LIVE = `[...document.querySelectorAll('${live}')].filter(r=>r.getClientRects().length>0)`
 /** Live editor facts for the i-th visible live editor. */
@@ -114,6 +183,44 @@ async function typeAtEnd(ctx: Ctx, i: number, ch: string) {
 /** Save requests: sent ones (f.saves) plus the ones the staged-save interceptor recorded. */
 const saves = (ctx: Ctx) => ctx.ev<{ method: string; path: string; body: Record<string, unknown> }[]>("[...f.saves,...f.staged().map(r=>({method:r.method,path:r.url,body:r.body}))]")
 const until = async (ctx: Ctx, expr: string, what: string) => { await ctx.page.waitForFunction(`(()=>{const f=window.f;return ${expr}})()`, undefined, { timeout: 8000 }).catch(() => { throw new Error(`timed out: ${what}`) }) }
+
+test("672: 恢复大型世界时只加载介绍，访问过的设定保留编辑实例与待保存文本", () => scenario(built, {
+  setup: `f.db.settings=Array.from({length:300},(_,i)=>({...f.db.settings[0],id:'s'+i,name:'条目'+i,content:{text:'说明'+i+'。'}}))`,
+  mount: mount("world"),
+}, async ctx => {
+  await visibleText(ctx, "世界介绍正文")
+  assert.equal(await ctx.page.getByRole("button", { name: /^条目\d+ v1$/ }).count(), 300)
+  assert.equal(await ctx.ev("f.views().length"), 1)
+  assert.deepEqual(await ctx.ev("f.settingReads()"), [])
+  await ctx.page.getByRole("button", { name: "条目299 v1", exact: true }).click()
+  await visibleText(ctx, "说明299。")
+  assert.deepEqual(await ctx.ev("f.settingReads()"), ["s299"])
+  await ctx.ev(`void (f.original=f.view(${await viewIndex(ctx, 0)}).dom)`)
+  const text = await typeAtEnd(ctx, 0, "改")
+  await ctx.ev("f.focusSetting('s1')")
+  await visibleText(ctx, "说明1。")
+  assert.equal(await ctx.ev("f.views().length"), 3)
+  await until(ctx, "f.staged().some(s=>s.url.endsWith('/settings/s299'))||f.saves.some(s=>s.path.endsWith('/settings/s299'))", "hidden setting autosave")
+  const save = (await saves(ctx)).find(s => s.path.endsWith("/settings/s299"))
+  assert.deepEqual(save?.body.content, { text })
+  await ctx.ev("f.focusSetting('s299')")
+  await visibleText(ctx, "说明299。改")
+  assert.equal(await ctx.ev(`f.view(${await viewIndex(ctx, 0)}).dom===f.original`), true)
+  assert.deepEqual(await ctx.ev("f.settingReads()"), ["s299", "s1"])
+}))
+
+test("672: 从外部直接定位设定，删除后回到介绍，过期定位不加载其他设定", () => scenario(built, {
+  setup: "f.db.settings[1]={...f.db.settings[0],id:'s2',name:'另一条'}; f.focusSetting('s1')", mount: mount("world"),
+}, async ctx => {
+  await visibleText(ctx, "力量说明正文")
+  assert.deepEqual(await ctx.ev("f.settingReads()"), ["s1"])
+  await ctx.ev("f.client.setQueryData(['settings','world','w1'], {settings:[f.db.settings[1]]})")
+  await visibleText(ctx, "世界介绍正文")
+  await ctx.ev("f.focusSetting('missing')")
+  await ctx.frames()
+  assert.equal(await ctx.ev("f.views().length"), 1)
+  assert.deepEqual(await ctx.ev("f.settingReads()"), ["s1"])
+}))
 
 test("WB-270a: WorldPanel 世界观介绍（world）默认实时预览，自动保存请求体不变", () => scenario(built, { mount: mount("world") }, async ctx => {
   assert.deepEqual(await facts(ctx), { ai: "world", editable: "true", monaco: 0, pressed: "true", shell: true })
@@ -217,6 +324,43 @@ test("WB-272: 创作要求默认实时预览；Enter 开始任务、Shift+Enter 
   await ctx.ev("f.release()")
   await ctx.page.waitForFunction(() => document.querySelector(".desktop-markdown-editor[data-live-editor] .cm-content")?.getAttribute("contenteditable") === "true")
   assert.equal(await ctx.ev("document.querySelector('.desktop-markdown-editor[data-live-editor] .cm-editor')===window.__cm"), true, "read-only → editable keeps the view")
+}))
+
+test("686-1 创作要求中用 Enter 选择图表只插入图表", () => scenario(built, {
+  mount: mount("task"), ready: "!!document.querySelector('[data-testid=story-task-navigation]')",
+}, async ctx => {
+  await ctx.page.getByRole("button", { name: "其他任务 +" }).click()
+  await ctx.page.getByRole("button", { name: "创建其他角色" }).click()
+  await ctx.page.locator(live).waitFor()
+  const v = await viewIndex(ctx, 0)
+  await ctx.ev("f.submitMode='hang'")
+  await ctx.page.getByRole("button", { name: "插入图表" }).click()
+  await ctx.page.getByRole("menuitem", { name: /流程图/ }).focus()
+  await ctx.key("Enter")
+  await ctx.frames()
+  assert.equal(await ctx.ev("f.submits.length"), 0)
+  assert.match(await ctx.ev<string>(`f.view(${v}).state.sliceDoc()`), /```mermaid/)
+}))
+
+for (const mode of ["代码", "分屏"]) test(`686-1 创作要求在${mode}视图换行和提交一次`, () => scenario(built, {
+  mount: mount("task"), ready: "!!document.querySelector('[data-testid=story-task-navigation]')",
+}, async ctx => {
+  await ctx.page.getByRole("button", { name: "其他任务 +" }).click()
+  await ctx.page.getByRole("button", { name: "创建其他角色" }).click()
+  const button = ctx.page.getByRole("button", { name: mode, exact: true })
+  await button.focus(); await ctx.key("Enter")
+  const code = ctx.page.locator(".monaco-editor .view-lines").first()
+  await code.click()
+  await ctx.key("Enter", ["Shift"])
+  await ctx.insert("补充要求")
+  await ctx.frames()
+  assert.equal(await ctx.ev("f.submits.length"), 0)
+  await ctx.ev("f.submitMode='hang'")
+  await ctx.key("Enter")
+  const submitted = await ctx.ev<string[]>("f.submits.map(s=>s.selection.requirements)")
+  assert.equal(submitted.length, 1)
+  assert.match(submitted[0], /补充要求/)
+  await ctx.ev("f.release()")
 }))
 
 test("WB-91 / WB-92: 创作要求中的表格单元格：Enter 开始任务不新增行；Shift+Enter 无动作", () => scenario(built, { mount: mount("task"), ready: "!!document.querySelector('[data-testid=\"story-task-navigation\"]')" }, async ctx => {

@@ -24,6 +24,7 @@ export function importStructureCandidateMetadata(unit:ImportUnit):ImportStructur
 }
 function readMetadata(part:string):unknown{try{return JSON.parse(part)}catch{throw Error('卷章候选元数据不是有效JSON')}}
 function unitTitle(name:string){return basename(name).replace(/\.[^.]+$/u,'').trim()}
+function metadataTitle(value:string){return value.replace(/[\u0000-\u001f]/gu,' ').trim()}
 function markdownTitle(line:string){const match=/^[\t ]*(#{1,6})[\t ]+(.+?)[\t ]*$/u.exec(line);if(!match)return{title:line.trim()};return{title:match[2].replace(/[\t ]+#+[\t ]*$/u,'').trim(),headingLevel:match[1].length as 1|2|3|4|5|6}}
 function explicitHeading(line:string){return /^(?:第[\d零〇一二三四五六七八九十百千万两]+[章节回卷部册编篇]|(?:chapter|part|volume)\s+[\dIVXLCDM]+|序章|序言|楔子|番外|尾声)/iu.test(line)}
 function markdownHierarchy(body:string){
@@ -128,7 +129,7 @@ export function collectImportStructureCandidates(s:ImportSession):{body:string;c
  if(!body)return{body,candidates:[],complete:true}
  const hierarchy=markdownHierarchy(body),plain=plainHierarchy(body,excludedNotes(s));let detected:ReturnType<typeof detectImportChapterCuts>
  try{detected=detectImportChapterCuts(body,{volumes:true})}catch{detected={cuts:[{start:0,title:'未分章正文'}],diagnostic:'旧卷章规则无法确认结构，请核对实际层级'}}
- const localCuts=new Map((hierarchy.cuts??plain?.cuts??detected.cuts).map(cut=>[cut.start,cut])),localStarts=[...localCuts.keys()].sort((a,b)=>a-b)
+ const localCuts=new Map((hierarchy.cuts??plain?.cuts??detected.cuts).map(cut=>[cut.start,{...cut,title:metadataTitle(cut.title)}])),localStarts=[...localCuts.keys()].sort((a,b)=>a-b)
  const add=(unit:ImportUnit)=>{
   const meta=importStructureCandidateMetadata(unit),old=candidates.get(unit.id)
   if(old){const previous=importStructureCandidateMetadata(old);if(previous.title!==meta.title||previous.fileStart!==meta.fileStart)throw Error('卷章候选冲突');if(meta.forced&&!previous.forced)candidates.set(unit.id,unit);return}
@@ -144,7 +145,7 @@ export function collectImportStructureCandidates(s:ImportSession):{body:string;c
   let hasHeading=false,structuralVolume:string|undefined
   const addCandidate=(globalStart:number,globalEnd:number,line:string,fileOffset:number,source:'heading'|'filename'|'directory',forced:boolean,structuralVolume?:string,volumeContext?:ImportStructureCandidateMetadata['volumeContext'])=>{
    if(!safeImportBoundary(body,globalStart)||!safeImportBoundary(body,globalEnd))throw Error('卷章候选拆分Unicode字符')
-   const parsed=markdownTitle(line),raw=(source==='heading'?parsed.title:line).trim();if(!raw)return
+   const parsed=markdownTitle(line),raw=metadataTitle(source==='heading'?parsed.title:line);if(!raw)return
    const local=source==='directory'?undefined:localCuts.get(globalStart),prologue=local?.title==='正文序言'?body.slice(globalStart,localStarts.find(start=>start>globalStart)??body.length):'',forcedBoundary=(forced||!!local)&&!(local?.title==='正文序言'&&!substantivePrologue(prologue))
    const meta:ImportStructureCandidateMetadata={version:1,title:raw,headingTitle:raw,relativePath,format:file.format as ImportStructureCandidateMetadata['format'],source,fileStart:start,fileEnd,fileOffset,blankBefore:hasBlankBefore(file.text,fileOffset),blankAfter:hasBlankAfter(file.text,fileOffset+line.length),...(parsed.headingLevel?{headingLevel:parsed.headingLevel}:{}),...(directory!=='.'?{folderDepth:directory.split('/').length}:{}),...(file.pages?.some(page=>fileOffset>=page.start&&fileOffset<page.end)?{page:file.pages.find(page=>fileOffset>=page.start&&fileOffset<page.end)!.page}:{}),forced:forcedBoundary,...((local?.volume??structuralVolume)!==undefined?{volume:local?.volume??structuralVolume}:{}),...(local&&local.title!==raw?{chapterTitle:local.title}:{}),...(volumeContext?{volumeContext}:{})}
    add({id:`structure:${file.id}:${globalStart}:${source}`,fileId:file.id,start:globalStart,end:globalEnd,text:source==='heading'?body.slice(globalStart,globalEnd):'',kind:'body',part:JSON.stringify(meta)})
@@ -274,9 +275,29 @@ export function validateImportStructureDraft(draft:ImportStructureDraft){
  const {resultHash,...content}=draft
  if(resultHash!==importStructureDraftHash(content))throw Error('卷章候选结果指纹无效')
 }
-export function importStructureResult(request:Pick<ImportAiRequest,'phase'|'intent'|'units'>,result:ImportAiResult):ImportStructureDecision{
+/** Restore a dropped ordinal only when adopting a new model batch. Stored decisions
+ * and manual names are replayed verbatim. A body unit can start or end mid-line. */
+function preserveSourceHeadings(s:ImportSession,units:ImportUnit[],decision:ImportStructureDecision):ImportStructureDecision{
+ const wizard=s.wizard
+ if(s.workingRevision!==0||s.chapterDetection?.mode==='manual'||s.chapterDetection?.structureDecision||wizard?.structure||wizard?.chapterSelection||wizard?.grantedChapters)return decision
+ const unique=new Map<number,ImportUnit|undefined>(),files=new Map(s.files.filter(file=>file.included&&!file.error).map(file=>[file.id,file.text]))
+ for(const unit of units)unique.set(unit.start,unique.has(unit.start)?undefined:unit)
+ const chapterCuts=decision.chapterCuts.map(cut=>{
+  const unit=unique.get(cut.start)
+  if(!unit)return cut
+  const meta=importStructureCandidateMetadata(unit),source=files.get(unit.fileId)
+  if(meta.source!=='heading'||source===undefined||meta.title===cut.title||normalizedHeading(meta.title,false)!==cut.title)return cut
+  if(/[。！？!?，,；;]/u.test(cut.title)||cut.title.length>150)return cut
+  const start=meta.fileOffset,end=start+unit.text.length
+  if(start>0&&!/[\r\n]/u.test(source[start-1])||end<source.length&&!/[\r\n]/u.test(source[end]))return cut
+  if(source.slice(start,end)!==unit.text||/[\r\n]/u.test(unit.text)||metadataTitle(markdownTitle(unit.text).title)!==meta.title)return cut
+  return {...cut,title:meta.title}
+ })
+ return {...decision,chapterCuts}
+}
+export function importStructureResult(request:Pick<ImportAiRequest,'phase'|'intent'|'units'>,result:ImportAiResult,session?:ImportSession):ImportStructureDecision{
  if(request.phase!=='classify'||request.intent!=='structure')throw Error('卷章结构只能用于分类阶段')
  const decision={chapterCuts:result.chapterCuts??[],ignoredStarts:result.ignoredStarts??[]};validateImportStructureDecisions(request.units,decision,true)
  for(const unit of request.units)if(!decision.chapterCuts.some(cut=>cut.start===unit.start)&&!decision.ignoredStarts.includes(unit.start))throw Error('卷章候选没有完整决定')
- return decision
+ return session?preserveSourceHeadings(session,request.units,decision):decision
 }

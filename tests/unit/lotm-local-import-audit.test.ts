@@ -192,8 +192,18 @@ test('frozen geometry supports bookends adjacent volumes and consecutive exclude
 
 test('volume-first chapter title prefix has independent raw and imported chapter hashes',()=>{
  const b=clone(bundle)
- for(const segment of b.nonNarrative.bodySegments){const chapter=b.expectedChapters.find((chapter:any)=>chapter.volume===segment.volume&&chapter.positionInVolume===1),prefix=b.source.slice(segment.start,chapter.sourceStart).toString()||b.source.slice(segment.start,segment.start+1).toString();assert.ok(prefix.length>0);chapter.sourceStart+=prefix.length;chapter.sourceDecodedUtf8Sha256=sha(new TextDecoder().decode(b.source.slice(chapter.sourceStart,chapter.sourceEnd)).slice(new TextDecoder().decode(b.source.slice(chapter.sourceStart,chapter.sourceEnd)).indexOf(chapter.title)))}
- const first=b.expectedChapters[0],raw=new TextDecoder().decode(b.source.slice(first.sourceStart,first.sourceEnd)),titleAt=raw.indexOf(first.title);console.log(JSON.stringify({titleAt,field:first.sourceDecodedUtf8Sha256,recomputed:sha(raw.slice(titleAt)),body:sha(originalBody.slice(first.start,first.end)),title:first.title}))
+ // Geometry is in UTF-16 code units. Decode once before slicing, then hash each slice as UTF-8.
+ const source=new TextDecoder(b.run.sourceEncoding,{fatal:true}).decode(b.source)
+ for(const segment of b.nonNarrative.bodySegments){
+  const chapter=b.expectedChapters.find((chapter:any)=>chapter.volume===segment.volume&&chapter.positionInVolume===1)
+  const titleAt=source.indexOf(chapter.title,segment.start)
+  assert.ok(titleAt>segment.start&&titleAt<chapter.sourceEnd)
+  assert.equal(source.slice(segment.start,titleAt),`第${segment.volume}卷 ${chapter.volumeName}\r\n`)
+  chapter.sourceStart=titleAt
+  chapter.sourceDecodedUtf8Sha256=sha(source.slice(titleAt,chapter.sourceEnd))
+  assert.notEqual(chapter.sourceDecodedUtf8Sha256,chapter.expectedUtf8Sha256)
+  assert.equal(sha(originalBody.slice(chapter.start,chapter.end)),chapter.expectedUtf8Sha256)
+ }
  const prepared=verifyLocalPrepared(b);assert.equal(prepared.chapters.length,1402)
  const changed=clone(b);changed.expectedChapters[0].sourceStart++;throwsCode('FROZEN_CHAPTER_ORACLE_MISMATCH',()=>verifyLocalPrepared(changed))
 })

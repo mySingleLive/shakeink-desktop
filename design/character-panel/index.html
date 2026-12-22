@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'">
+<title>角色资料 · 玄印写作 · 交互设计稿 v15</title>
+<link rel="stylesheet" href="../assets/web-tokens.css">
+<link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="workbench.css">
+</head>
+<body>
+<header class="review">
+  <div class="brand"><img src="../assets/seal-mark-paper.svg" alt=""><b>角色面板</b><span>设计稿 v15</span></div>
+  <div class="controls">
+    <select id="scene" aria-label="切换示例，重置本次编辑" title="切换示例会重置编辑">
+      <option value="original">原创角色</option><option value="graph">关系图谱</option><option value="list">关系列表</option><option value="long">长简介</option><option value="legacy">超长导入</option><option value="import">外部导入</option><option value="empty">空白资料</option>
+      <option value="many">64 人关系图</option><option value="read">只读作品</option>
+    </select>
+    <div class="themeSet" role="group" aria-label="切换主题">
+      <button data-theme="paper"><i data-lucide="sun"></i>宣纸</button>
+      <button data-theme="ink"><i data-lucide="moon"></i>玄墨</button>
+      <button data-theme="system" title="跟随系统" aria-label="跟随系统"><i data-lucide="monitor"></i></button>
+    </div>
+    <button id="frameMode" data-shell="fit" title="切换工作台预览比例"><i data-lucide="monitor"></i>完整工作台</button>
+    <button data-act="reset" title="重置当前示例" aria-label="重置当前示例"><i data-lucide="rotate-ccw"></i></button>
+    <button data-act="guide"><i data-lucide="circle-help"></i><span>审阅说明</span></button>
+  </div>
+</header>
+<nav id="mobileNav"><button data-shell="left">作品目录</button><button data-shell="center">返回对话</button><button data-shell="right">查看内容</button></nav>
+<div id="workbench">
+  <aside id="navPane"></aside>
+  <div class="separator" data-split="side" role="separator" aria-label="调整目录宽度" aria-orientation="vertical" tabindex="0"></div>
+  <section id="chatPane"></section>
+  <div class="separator" data-split="chat" role="separator" aria-label="调整对话宽度" aria-orientation="vertical" tabindex="0"></div>
+  <section id="rightPane">
+    <div id="contentBar"></div>
+    <div id="picture" hidden></div>
+    <main id="panel">
+  <div id="top"></div>
+  <div class="scroll" id="scroll"><div role="tabpanel" id="page"></div></div>
+</main>
+  </section>
+</div>
+<aside id="peek" role="tooltip" hidden></aside>
+<dialog closedby="any" id="relationDialog" aria-labelledby="relTitle"></dialog>
+<dialog closedby="any" id="modal"></dialog>
+<div id="notice" role="status"></div>
+<script src="../assets/lucide.js"></script>
+<script src="vendor/marked.umd.js"></script>
+<script src="vendor/purify.min.js"></script>
+<script src="../markdown-wysiwyg/mermaid.min.js"></script>
+<script src="sample.js"></script>
+<script src="workbench.js"></script>
+<script src="relations.js"></script>
+<script src="map.js"></script>
+<script src="panel.js"></script>
+</body>
+</html>

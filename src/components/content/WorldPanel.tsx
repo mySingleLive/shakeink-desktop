@@ -1,7 +1,7 @@
 "use client"
 import { worldDisplayName } from "@/lib/world-schema"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useRegisterCommentSave } from "@/components/comments/comment-save-coordinator"
 import { browserTextHash } from "@/lib/text-baseline"
 import type { TextBaseline } from "@/lib/services/target-text"
@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { MarkdownEditor } from "@/components/editor/MarkdownEditor"
+import { panelMarkdownProps } from "./setting-markdown"
 import { cn } from "@/lib/utils"
 import type { SettingType } from "@/generated/prisma/enums"
 import { getTabIcon, useTabsStore } from "@/stores/tabs"
@@ -50,6 +51,16 @@ import {
 type Selection =
   | { kind: "description" }
   | { kind: "setting"; id: string; concept?: { name: string; key: number } }
+
+/** hidden 不会阻止编辑器查询评论。首次选中才挂载，随后切换时保留草稿和自动保存。 */
+function SettingSlot({ active, children }: { active: boolean; children: ReactNode }) {
+  const [opened, setOpened] = useState(active)
+  useEffect(() => {
+    if (active) setOpened(true)
+  }, [active])
+  if (!active && !opened) return null
+  return <div hidden={!active} className="h-full">{children}</div>
+}
 
 /** 各设定独立保留草稿与版本令牌，AI切换焦点不会卸载正在编辑的另一项。 */
 function WorldSettingSurface({ novelId, worldId, setting, focusConcept, onSaved, onDeleted }: {
@@ -169,8 +180,7 @@ function WorldDescriptionEditor({
           }}
           placeholder="写下这个世界的基本面貌：时代、地理、规则、基调……"
           commentsTarget={{ novelId, targetType: "WORLD", targetId: world.id }}
-          live={{ ai: { novelId, kind: "world" } }}
-          className="h-full"
+          {...panelMarkdownProps(novelId, "world")}
         />
       </div>
     </div>
@@ -539,11 +549,11 @@ export function WorldPanel({ novelId, refId: worldId }: ContentPanelProps) {
             }}
           />
         </div>
-        {settings.map(setting => <div key={setting.id} hidden={effectiveSelection.kind !== "setting" || effectiveSelection.id !== setting.id} className="h-full">
+        {settings.map(setting => <SettingSlot key={`${worldId}:${setting.id}`} active={selectedSetting?.id === setting.id}>
           <WorldSettingSurface novelId={novelId} worldId={worldId} setting={setting}
             focusConcept={effectiveSelection.kind === "setting" && effectiveSelection.id === setting.id ? effectiveSelection.concept : undefined}
             onSaved={() => { if (!setting.id.startsWith("staged-")) invalidateSettings() }} onDeleted={() => { invalidateSettings(); setSelection({ kind: "description" }) }} />
-        </div>)}
+        </SettingSlot>)}
       </div>
 
       <CreateLevelSystemDialog

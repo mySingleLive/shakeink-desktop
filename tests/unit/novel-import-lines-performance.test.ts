@@ -7,7 +7,7 @@ import {wizardLinePlan,wizardLineIds,countLineFailure,lineStepRetryableForTest,L
 import type {ImportAiRequest,ImportAiResult,ImportArtifact,ImportSession,ImportUnit} from '../../desktop/shared/novel-import'
 import type {ResolvedModel} from '../../src/lib/ai/provider'
 import {acquireLongTask,longTaskQueue} from '../../src/lib/long-task'
-import {fixture,source,rosterAi,model,sleep,linesAi,worldsAi,toStep,type Ai} from '../helpers/novel-import-wizard-fixture'
+import {fixture,source,rosterAi,model,sleep,linesAi,worldsAi,toStep,outlineTargets,type Ai} from '../helpers/novel-import-wizard-fixture'
 
 /* docs/518. Synthetic text and names only. */
 // docs/590: automatic step retries wait 0/1/2/4/8 units; one unit is 1 ms here.
@@ -15,7 +15,9 @@ process.env.SHAKEINK_LINE_RETRY_UNIT_MS='1'
 const CHAPTERS=64
 function body(){let t='';for(let i=0;i<CHAPTERS;i++)t+=`第${i+1}章 篇${i}\n\n沈砚在合成渡口${i}旁停步。${'风声。'.repeat(500)}\n\n`;return t}
 const lineRequest=(kind:'worldline'|'narrative'|'outline',over:Partial<ImportAiRequest>={}):ImportAiRequest=>({semanticVersion:1,phase:'analyze',kind,units:[],artifacts:[],executionLane:'wizard-lines-v1',operationId:'op',models:{text:model},workingRevision:0,selectedTargets:[kind],chapters:[],entities:[],...over}) as ImportAiRequest
-const isLine=(r:ImportAiRequest)=>r.phase==='analyze'&&!r.intent&&(r.kind==='worldline'||r.kind==='narrative')
+// Step retries only count extraction. A later verification may request a
+// missing chapter overlapping units that already passed the extraction step.
+const isLine=(r:ImportAiRequest)=>r.phase==='analyze'&&!r.intent&&(r.kind==='worldline'||r.kind==='narrative'&&!outlineTargets(r))
 
 /** Line requests wait until released; counts peaks per kind. */
 function gate(f:Awaited<ReturnType<typeof fixture>>,inner:Ai){
@@ -232,7 +234,9 @@ test('LP-04/LP-05/LP-15: both steps run their batches in parallel and keep every
   assert.ok(p.peaks.worldline>1&&p.peaks.narrative>1,JSON.stringify(p.peaks));assert.ok(p.peak<=31)
   const sent=(k:string)=>f.requests.filter(r=>isLine(r)&&r.kind===k)
   assert.equal(j.artifacts.filter(a=>a.kind==='worldline').length,sent('worldline').length,'one event per batch, none lost')
-  assert.equal(j.artifacts.filter(a=>a.kind==='narrative').length,sent('narrative').length)
+  const supplements=f.requests.filter(r=>r.kind==='narrative'&&outlineTargets(r)).flatMap(r=>outlineTargets(r)!)
+  assert.equal(j.artifacts.filter(a=>a.kind==='narrative').length,sent('narrative').length+supplements.length)
+  assert.equal(new Set(supplements).size,supplements.length)
   const lastWorld=Math.max(...sent('worldline').map(r=>f.requests.indexOf(r))),firstNarrative=Math.min(...sent('narrative').map(r=>f.requests.indexOf(r)));assert.ok(lastWorld<firstNarrative)
   const units=j.workingUnits!.map(u=>u.id).sort();assert.deepEqual([...j.coverage.worldline].sort(),units);assert.deepEqual([...j.coverage.narrative].sort(),units)
  }finally{p.releaseAll();await f.dispose()}
@@ -301,7 +305,16 @@ async function slowFixture(winner:'halves'|'original'|'fallback'){
  const isHalf=(r:ImportAiRequest)=>!!slow&&r.operationId!==slow.operationId&&r.units.length<slow.units.length&&r.units.every(u=>slow!.units.some(x=>x.id===u.id))
  const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{
   if(isLine(r)&&r.kind==='worldline'&&!slow&&r.units.length>1){slow=r
-   await new Promise<void>((resolve,reject)=>{const tick=setInterval(()=>{if(winner!=='halves'&&halvesOut===2){clearInterval(tick);setTimeout(resolve,winner==='fallback'?200:0)}},5);setTimeout(()=>{clearInterval(tick);reject(Error('fixture: slow batch was never released'))},20000);(f.options as {cancelAi:(id:string)=>Promise<void>}).cancelAi=async id=>{if(id===r.operationId){cancelled++;clearInterval(tick);reject(new DOMException('已取消','AbortError'))}}})
+   await new Promise<void>((resolve,reject)=>{
+    const timeout=setTimeout(()=>{clearInterval(tick);reject(Error('fixture: slow batch received '+halvesOut+' halves'))},20000)
+    const tick=setInterval(()=>{
+     if(winner==='halves'||halvesOut<2)return
+     clearInterval(tick);clearTimeout(timeout);setTimeout(resolve,winner==='fallback'?200:0)
+    },5)
+    f.options.cancelAi=async id=>{if(id===r.operationId){
+     cancelled++;clearInterval(tick);clearTimeout(timeout);reject(new DOMException('已取消','AbortError'))
+    }}
+   })
    const out=await inner(r);originalDone=true;return out}
   // A half waits for the original, but never longer than 3 s, so a slow machine cannot leave work running.
   if(isLine(r)&&r.kind==='worldline'&&isHalf(r)){halvesOut++;if(winner==='original'){const end=Date.now()+3000;while(Date.now()<end&&!(originalDone&&(await f.journal()).coverage.worldline?.includes(slow!.units[0].id)))await sleep(10)}}
@@ -310,7 +323,9 @@ async function slowFixture(winner:'halves'|'original'|'fallback'){
  return {f,get slow(){return slow},get cancelled(){return cancelled},isHalf}
 }
 test('LP-27: a slow batch also sends its chapter halves; the halves are adopted and the slow request is cancelled',async()=>{
- process.env.SHAKEINK_LINES_EARLY_MS='100'
+ // Give ordinary batches time to finish under concurrent disk activity.
+ // Only the deliberately gated original should compete for the split budget.
+ process.env.SHAKEINK_LINES_EARLY_MS='2000'
  const x=await slowFixture('halves')
  try{
   await toLines(x.f);const v=await toStep(x.f,'outline').catch(async()=>x.f.settle()),j=await x.f.journal()
@@ -322,7 +337,9 @@ test('LP-27: a slow batch also sends its chapter halves; the halves are adopted 
  }finally{delete process.env.SHAKEINK_LINES_EARLY_MS;await x.f.dispose()}
 })
 test('LP-28: when the slow batch returns first its halves are discarded; nothing is merged twice',async()=>{
- process.env.SHAKEINK_LINES_EARLY_MS='100'
+ // Give ordinary batches time to finish under concurrent disk activity.
+ // Only the deliberately gated original should compete for the split budget.
+ process.env.SHAKEINK_LINES_EARLY_MS='2000'
  const x=await slowFixture('original')
  try{
   await toLines(x.f);const v=await toStep(x.f,'outline').catch(async()=>x.f.settle()),j=await x.f.journal()
@@ -363,7 +380,9 @@ test('LP-15c: going back to an earlier list clears the line repair counts with t
  }finally{await f.dispose()}
 })
 test('LP-29: when both early halves fail for good the original is adopted and the step completes',async()=>{
- process.env.SHAKEINK_LINES_EARLY_MS='100'
+ // Give ordinary batches time to finish under concurrent disk activity.
+ // Only the deliberately gated original should compete for the split budget.
+ process.env.SHAKEINK_LINES_EARLY_MS='2000'
  const x=await slowFixture('fallback')
  try{
   await toLines(x.f);const v=await toStep(x.f,'outline').catch(async()=>x.f.settle()),j=await x.f.journal()
@@ -704,4 +723,131 @@ test('AR-16: a failed save at the end of step 17 is not retried, so step 18 is n
   assert.equal(f.requests.filter(r=>isLine(r)&&r.kind==='narrative').length,0,'step 18 sent nothing')
   assert.notEqual(v.wizard!.stepState.narrative,'done','step 18 is not marked done without running')
  }finally{c.save=save;await f.dispose()}
+})
+
+test('651 account denials stop a timeline immediately and a user retry can resume without repeating stored batches',async()=>{
+ for(const message of ['模型接口请求失败（HTTP 402）','Insufficient Balance','Authentication Fails','模型接口请求失败（HTTP 401）','模型接口请求失败（HTTP 403）'])
+  assert.equal(lineStepRetryableForTest(Error(message)),false)
+ assert.equal(lineStepRetryableForTest(Error('模型接口请求失败（HTTP 429）')),true)
+ let denied=true
+ const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{if(isTimeline(r)&&denied)throw Error('模型接口请求失败（HTTP 402）');return inner(r)}})
+ try{
+  await toLines(f);let v=await f.settle()
+  assert.equal(v.wizard!.stepState.worldline,'failed')
+  assert.match(v.wizard!.stepError??'',/402.*余额/u);assert.equal(timelines(f),1)
+  const before=worldBatches(f)
+  denied=false
+  await f.act('wizard-redetect');v=await f.settle()
+  assert.equal(v.wizard!.stepState.worldline,'done',v.wizard!.stepError)
+  assert.equal(worldBatches(f),before)
+ }finally{await f.dispose()}
+})
+
+test('651 skip an account failure without opening another paid wave until explicit retry',async()=>{
+ let denied=true
+ const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{if(isTimeline(r)&&denied)throw Error('模型接口请求失败（HTTP 402）');return inner(r)}})
+ try{
+  await toLines(f);await f.settle()
+  const n=f.requests.length
+  await f.act('wizard-skip',{step:'worldline'})
+  const v=await f.settle()
+  assert.equal(v.wizard!.step,'narrative')
+  assert.equal(f.requests.length,n)
+  denied=false
+  await f.act('wizard-redetect')
+  await f.settle()
+  assert.ok(f.requests.length>n)
+ }finally{await f.dispose()}
+})
+
+for(const fault of ['wrong chapter','mixed chapters','adjacent quote','existing name','skip'] as const)test('652 verification repairs only missing narrative cards and preserves siblings: '+fault,async()=>{
+ const short=Array.from({length:5},(_,i)=>'第'+(i+1)+'章 合成行程'+i+'\n\n渡口有船'+i+'。'+'雨声。'.repeat(80)+'\n\n').join('')
+ const f=await fixture([source(short,'正文.txt','f-body')])
+ const requested:number[][]=[]
+ let broken=true
+ const base=f.handler()
+ f.setAi(async r=>{
+  if(r.phase!=='analyze'||r.kind!=='narrative')return base(r)
+  const chapters=r.chapters!
+  const target=r.instruction?.match(/^本批目标章：(.+)/u)
+  const indices=target?(JSON.parse(target[1]) as {index:number}[]).map(c=>c.index):chapters.map((_,i)=>i).filter(i=>i!==2)
+  if(target){
+   requested.push(indices)
+   assert.ok(Array.isArray(JSON.parse(target[1])[0].interiorUnitIds))
+   assert.match(importAiPrompt(r),/interiorUnitIds.*逐字/)
+   assert.match(importAiPrompt(r),/每张卡.*text.*非空.*从0开始/)
+  }
+  const found=target&&broken&&fault==='wrong chapter'?[0]:indices
+  const artifacts=found.flatMap(i=>{
+   const c=chapters[i],u=r.units.find(u=>u.start<c.end&&u.end>c.start)
+   if(!u)return []
+   const offset=Math.max(0,c.start-u.start)
+   return [{id:'nr'+i,name:'讲述'+i,text:'保留讲述'+i,origin:'inferred' as const,kind:'narrative' as const,facts:{chapterIndex:String(i),order:'0',refs:'[]',reliability:'客观事实'},sourceUnitIds:[u.id],evidence:[{unitId:u.id,quote:u.text.slice(offset,offset+16)}]}]
+  })
+  if(target&&artifacts.length){
+   const card=artifacts[0]
+   if(broken&&fault==='mixed chapters')artifacts.push({...card,name:'邻章',id:'wrong',facts:{...card.facts,chapterIndex:'1'}})
+   if(broken&&fault==='existing name')card.name='讲述0'
+   if(broken&&fault==='adjacent quote'){
+    const u=r.units[0];card.evidence=[{unitId:u.id,quote:u.text.slice(0,16)}]
+    assert.ok(u.start<chapters[2].start)
+   }
+   if(broken&&fault==='skip')return {notFound:true}
+   if(!broken)artifacts.push({...card,name:'另一张卡',id:'other',facts:{...card.facts,order:'1'}})
+  }
+  return artifacts.length?{artifacts}:{notFound:true}
+ })
+ try{
+  await f.act('choose',{mode:'files'});await f.act('wizard-next');await f.act('set-title',{title:'合成补全'});await f.act('choose-target');await f.act('wizard-next')
+  await f.act('classify',{mode:'ai',consent:true});await f.settle()
+  await f.act('select',{selected:['body'],targets:['narrative'],infer:true})
+  await f.act('wizard-next',{consent:true});await f.settle();await f.act('wizard-next',{consent:true})
+  const before=await f.settle(),first=await f.journal()
+  assert.equal(before.wizard!.step,'verify')
+  assert.equal(first.chapters.length,5)
+  assert.equal(first.artifacts.filter(a=>a.kind==='narrative').length,4)
+  assert.ok(requested.length>0&&requested.length<=2)
+  assert.ok(before.wizard!.verify!.repairable)
+  assert.ok(before.wizard!.checks?.some(c=>!c.ok&&c.detail.includes('叙事')))
+  if(fault==='skip'){
+   await f.act('wizard-skip',{step:'verify'})
+   assert.equal((await f.settle()).phase,'completed')
+   return
+  }
+  const reviews=f.requests.filter(r=>r.phase==='review').length
+  const sent=requested.length
+  broken=false
+  await f.act('wizard-verify-repair');const after=await f.settle(),next=await f.journal()
+  assert.equal(requested.length,sent+1)
+  assert.ok(requested.every(r=>r.length===1&&r[0]===2))
+  assert.deepEqual(next.artifacts.filter(a=>a.kind==='narrative').map(a=>a.facts.chapterIndex).sort(),['0','1','2','2','3','4'])
+  for(const a of first.artifacts)assert.deepEqual(next.artifacts.find(x=>x.id===a.id),a)
+  assert.equal(after.wizard!.verify!.repairable,false)
+  assert.ok(f.requests.filter(r=>r.phase==='review').length>reviews)
+  await f.act('wizard-verify-repair');await f.settle()
+  assert.equal(requested.length,sent+1)
+ }finally{await f.dispose()}
+})
+
+test('652 missing narrative selection ignores skipped, unauthorized and heading-only chapters',async()=>{
+ const f=await fixture()
+ try{
+  const engine=f.controller as unknown as {missingNarratives(s:ImportSession):number[]}
+  const text='第一章 行船\n船已启航。\n第二章 港口\n  \n第三章 灯塔\n灯塔亮了。'
+  const starts=[0,text.indexOf('第二章'),text.indexOf('第三章')]
+  const s={wizardVersion:1,wizard:{stepState:{narrative:'done'}},infer:true,analysisGrant:{},selected:['body'],targets:['narrative'],
+   artifacts:[{kind:'narrative',origin:'inferred',facts:{chapterIndex:'0'},evidence:[{unitId:'u',quote:'船已启航。'}]}],workingUnits:[{id:'u',start:0,end:text.length,text,kind:'body'}],
+   chapters:['第一章 行船','第二章 港口','第三章 灯塔'].map((title,i)=>({title,start:starts[i],end:starts[i+1]??text.length}))} as unknown as ImportSession
+  assert.deepEqual(engine.missingNarratives(s),[2])
+  const displaced={...s.artifacts[0],facts:{chapterIndex:'2'}}
+  s.artifacts.push(displaced)
+  assert.deepEqual(engine.missingNarratives(s),[2],'a card citing only the first chapter cannot cover the third')
+  displaced.evidence=[{unitId:'u',quote:'灯塔亮了。'}]
+  assert.deepEqual(engine.missingNarratives(s),[])
+  s.artifacts.pop()
+  s.wizard!.stepState.narrative='skipped'
+  assert.deepEqual(engine.missingNarratives(s),[])
+  s.wizard!.stepState.narrative='done';delete s.analysisGrant
+  assert.deepEqual(engine.missingNarratives(s),[])
+ }finally{await f.dispose()}
 })

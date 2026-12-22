@@ -9,4 +9,4 @@ export const IMPORT_FIELD_LABELS:Readonly<Record<string,string>>={
  exteriorDescription:'外部描述',interiorDescription:'内部描述',entryMethod:'进入方式',acquisition:'获取方式',effects:'作用',tags:'标签',status:'状态',touches:'触点',
  channel:'频道',genre:'类型',sellingPoints:'卖点',targetAudience:'目标读者',synopsis:'简介',
 }
-export function importFieldLabel(field:string):string{return IMPORT_FIELD_LABELS[field]??`其他字段（${field}）`}
+export function importFieldLabel(field:string):string{return Object.hasOwn(IMPORT_FIELD_LABELS,field)?IMPORT_FIELD_LABELS[field]:`其他字段（${field}）`}

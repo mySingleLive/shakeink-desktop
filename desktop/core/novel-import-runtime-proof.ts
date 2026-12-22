@@ -3,7 +3,7 @@ import {IMPORT_TARGETS,type ImportSession,type ImportGrant} from '../shared/nove
 export const IMPORT_RUNTIME_MAX_CALLS=32,IMPORT_RUNTIME_MAX_BYTES=32768
 const integer=z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),uuid=z.uuid(),hash=z.string().regex(/^[a-f0-9]{64}$/),time=z.iso.datetime({offset:true}).max(40).refine(s=>/^[\x00-\x7f]+$/.test(s)&&Number.isFinite(Date.parse(s)))
 const identity={version:z.literal(1),processRunId:uuid,sessionId:uuid,operationId:uuid,epoch:integer,phase:z.enum(['classify','analyze','review','patch']),kind:z.enum(IMPORT_TARGETS).optional(),intent:z.enum(['reconcile','structure','roster','entity','touches','timeline','grouping']).optional(),workingRevision:integer,scopeHash:hash,payloadHash:hash,startedAt:time}
-export const importRuntimeAiCallSchema=z.discriminatedUnion('state',[z.object({...identity,state:z.literal('pending')}).strict(),z.object({...identity,state:z.literal('settled'),outcome:z.enum(['fulfilled','rejected']),settledObservedAt:time}).strict(),z.object({...identity,state:z.literal('interrupted')}).strict()]).refine(c=>(!c.intent||(c.intent==='structure'?c.phase==='classify':c.phase==='analyze'))&&(c.state!=='settled'||Date.parse(c.settledObservedAt)>=Date.parse(c.startedAt)))
+export const importRuntimeAiCallSchema=z.discriminatedUnion('state',[z.object({...identity,state:z.literal('pending')}).strict(),z.object({...identity,state:z.literal('settled'),outcome:z.enum(['fulfilled','rejected']),settledObservedAt:time,failureKind:z.enum(['evidence','structure','timeout','other']).optional()}).strict(),z.object({...identity,state:z.literal('interrupted')}).strict()]).refine(c=>(!c.intent||(c.intent==='structure'?c.phase==='classify':c.phase==='analyze'))&&(c.state!=='settled'||(!c.failureKind||c.outcome==='rejected')&&Date.parse(c.settledObservedAt)>=Date.parse(c.startedAt)))
 export type ImportRuntimeAiCall=z.infer<typeof importRuntimeAiCallSchema>
 export type ImportRuntimeCallIdentity=Omit<Extract<ImportRuntimeAiCall,{state:'pending'}>,'state'>
 // imageOperations is optional: journals written before wizard image generation have no such field.
@@ -35,6 +35,18 @@ export class ImportRuntimeScopeCache {
   this.scopes.set(s,{id,epoch,workingRevision,grant,grantHash,hash});return hash
  }
 }
+// Only persist an allowlisted category. Do not serialize provider messages.
+function rejectionKind(error:unknown){
+ try{
+  if(error instanceof Error){
+   const message=error.message
+   if(/timeout|timed out|超时/i.test(message))return 'timeout'
+   if(/引文|证据|引用|原文定位|锚点|evidence/i.test(message))return 'evidence'
+   if(/JSON|schema|格式|结构|字段|类型|校验/i.test(message))return 'structure'
+  }
+ }catch{/* A foreign thenable may reject with an unreadable Error. */}
+ return 'other'
+}
 /** No IO or business credit. Only actual native Promises enter the token set. */
 export class ImportRuntimeProofTracker {
  private tokens=new Map<string,ImportRuntimeAiCall>();private reserved=0
@@ -42,10 +54,10 @@ export class ImportRuntimeProofTracker {
  constructor(readonly processRunId:string,private budget:ImportRuntimeLimits={}){uuid.parse(processRunId);limits(budget)}
  pending(sessionId?:string,epoch?:number){return [...this.tokens.values()].filter(c=>c.state==='pending'&&(!sessionId||c.sessionId===sessionId)&&(epoch===undefined||c.epoch===epoch))}
  invoke<T>(id:ImportRuntimeCallIdentity,invoke:()=>Promise<T>):Promise<T>{const cap=limits(this.budget),call={...id,state:'pending' as const};runtimeCallBytes(call,cap.maxCallBytes);if(id.epoch>=Number.MAX_SAFE_INTEGER||id.processRunId!==this.processRunId||this.tokens.has(id.operationId)||this.pending().length+this.reserved>=cap.maxTokens)throw Error('运行时调用证据容量已满')
-  const future=(c:ImportRuntimeAiCall)=>({...c,state:'settled' as const,outcome:'fulfilled' as const,settledObservedAt:'2099-12-31T23:59:59.'+'0'.repeat(19)+'Z'}),all=[...this.pending(),call].map(future);all.forEach(c=>runtimeCallBytes(c,cap.maxCallBytes));const proof={version:1,processRunId:id.processRunId,sessionId:id.sessionId,oldEpoch:id.epoch,newEpoch:id.epoch+1,capturedAt:all[0].settledObservedAt,barrierAt:all[0].settledObservedAt,state:'drained',calls:all,remaining:{pendingCalls:Number.MAX_SAFE_INTEGER,operations:Number.MAX_SAFE_INTEGER,workflowJobs:Number.MAX_SAFE_INTEGER,pdfActive:Number.MAX_SAFE_INTEGER,pdfRequests:Number.MAX_SAFE_INTEGER}};if(bytes({runtimeAiCall:future(call),runtimePauseProof:proof})>cap.maxBytes)throw Error('运行时调用证据超过整体容量')
+  const future=(c:ImportRuntimeAiCall)=>({...c,state:'settled' as const,outcome:'rejected' as const,failureKind:'structure' as const,settledObservedAt:'2099-12-31T23:59:59.'+'0'.repeat(19)+'Z'}),all=[...this.pending(),call].map(future);all.forEach(c=>runtimeCallBytes(c,cap.maxCallBytes));const proof={version:1,processRunId:id.processRunId,sessionId:id.sessionId,oldEpoch:id.epoch,newEpoch:id.epoch+1,capturedAt:all[0].settledObservedAt,barrierAt:all[0].settledObservedAt,state:'drained',calls:all,remaining:{pendingCalls:Number.MAX_SAFE_INTEGER,operations:Number.MAX_SAFE_INTEGER,workflowJobs:Number.MAX_SAFE_INTEGER,pdfActive:Number.MAX_SAFE_INTEGER,pdfRequests:Number.MAX_SAFE_INTEGER}};if(bytes({runtimeAiCall:future(call),runtimePauseProof:proof})>cap.maxBytes)throw Error('运行时调用证据超过整体容量')
   this.reserved++;let original:Promise<T>;try{original=invoke();if(!(original instanceof Promise))throw Error('AI调用未返回原生Promise')}finally{this.reserved--}
   this.tokens.set(id.operationId,call);this.last=call
-  const settle=(outcome:'fulfilled'|'rejected')=>{Object.assign(call,{state:'settled',outcome,settledObservedAt:new Date().toISOString()});this.tokens.delete(id.operationId)}
-  void original.then(()=>settle('fulfilled'),()=>settle('rejected'));return original
+  const settle=(outcome:'fulfilled'|'rejected',error?:unknown)=>{Object.assign(call,{state:'settled',outcome,...(outcome==='rejected'?{failureKind:rejectionKind(error)}:{}),settledObservedAt:new Date().toISOString()});this.tokens.delete(id.operationId)}
+  void original.then(()=>settle('fulfilled'),error=>settle('rejected',error));return original
  }
 }

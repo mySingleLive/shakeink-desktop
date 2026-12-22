@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN" class="ink" data-view="filled">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; base-uri 'none'">
+  <title>图片预览菜单 · 角色资料交互稿</title>
+  <link rel="stylesheet" href="../assets/web-tokens.css">
+  <link rel="stylesheet" href="portrait.css">
+  <link rel="stylesheet" href="image-menu.css">
+</head>
+<body>
+  <header id="review" aria-label="设计稿审阅工具">
+    <div class="brand"><img src="../assets/seal-mark-ink.svg" alt=""><b>图片预览</b><span>交互稿</span></div>
+    <div class="group" role="group" aria-label="选择头像和立绘状态">
+      <button data-view="old" aria-pressed="false">原占位</button>
+      <button data-view="empty" aria-pressed="false">新占位</button>
+      <button data-view="filled" aria-pressed="true">已有图片</button>
+    </div>
+    <div class="group">
+      <button id="demoMenu" title="打开立绘并展示右键菜单"><i data-lucide="mouse-pointer-click"></i>右键菜单</button>
+      <button id="chooseLocal" title="在本机预览图片，不上传"><i data-lucide="image"></i>本地图片</button>
+      <button id="resumeDraft" hidden><i data-lucide="messages-square"></i>草稿</button>
+      <input type="file" id="localImage" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden>
+    </div>
+    <div class="controls">
+      <button id="hover" aria-pressed="false"><i data-lucide="mouse-pointer-2"></i>悬停预览</button>
+      <button id="narrow" aria-pressed="false"><i data-lucide="panel-right"></i>窄栏</button>
+      <button id="readonly" aria-pressed="false"><i data-lucide="lock-keyhole"></i>只读</button>
+    </div>
+    <div class="group" role="group" aria-label="主题">
+      <button data-theme="ink" aria-pressed="true"><i data-lucide="moon"></i>玄墨</button>
+      <button data-theme="paper" aria-pressed="false"><i data-lucide="sun"></i>宣纸</button>
+    </div>
+  </header>
+  <div id="desk">
+    <main id="panel" aria-label="角色资料预览">
+      <div class="head">
+        <div class="line">
+          <button id="avatar" class="avatar" aria-label="查看头像" aria-haspopup="dialog"><span id="avatarArt"></span></button>
+          <strong>沈听澜</strong><span class="role">主角</span>
+          <span class="version">角色资料 · v1</span><span class="spacer"></span>
+          <span class="ai"><i data-lucide="sparkles"></i>AI 生成草稿</span>
+          <span class="ro"><i data-lucide="lock-keyhole"></i>只读</span>
+          <i data-lucide="ellipsis"></i>
+        </div>
+        <div class="tabs">
+          <span class="here"><i data-lucide="contact-round"></i>身份 · 外在</span>
+          <span><i data-lucide="brain"></i>心理</span><span><i data-lucide="swords"></i>能力</span>
+          <span><i data-lucide="route"></i>弧线</span><span><i data-lucide="network"></i>人物关系</span>
+        </div>
+      </div>
+      <div class="body">
+        <article class="hero">
+          <div class="basics">
+            <div class="name"><h1>沈听澜</h1><span class="role">主角<i data-lucide="chevron-down"></i></span></div>
+            <div class="facts">
+              <div><small>年龄</small><b>二十六岁</b></div>
+              <div><small>性别</small><b>女</b></div>
+              <div><small>职业 / 身份</small><b>听潮阁巡剑使</b></div>
+            </div>
+            <div class="aliases"><small>别名</small><span>阿澜<i data-lucide="x"></i></span><span>青衣客<i data-lucide="x"></i></span></div>
+          </div>
+          <button id="portrait" class="artwork" aria-label="查看立绘" aria-haspopup="dialog">
+            <span id="art" class="scene"></span>
+            <span class="stamp"></span>
+          </button>
+          <div class="bio">
+            <div class="line"><small>角色简介</small><small id="count"></small></div>
+            <p id="summary">听潮阁最年轻的巡剑使。师父被逐出山门后，沈听澜独自带着一封没有落款的信重返江南。信里只有一张渡口的旧图，画着一条早已干涸的河。她沿河走了三日，在旧码头听见了熟悉的桨声。</p>
+          </div>
+        </article>
+        <nav><a href="#desc">人物描述</a><a href="#clothing">外貌与衣着</a><a href="#habits">偏好与习惯</a><a href="#voice">言谈与对白</a></nav>
+        <details id="desc" open><summary><i data-lucide="scroll-text"></i>人物描述<i data-lucide="chevron-down"></i></summary>
+          <div class="sheet">
+            <h3>一个从不问归期的人</h3>
+            <p>沈听澜记得江南每一个渡口的水深，却总记不住别人的生辰。初见她的人常说她冷淡。要是在同一条船上过一夜，就会知道她总在天亮前起来，把昨夜淋湿的鞋一双双摆到船头，鞋尖朝东。</p>
+            <p>师父谢无咎教她，听水有三层。先分清雨声和桨声，再听出船底藏了多少货，最后才是听清船上的人，<b>谁在等靠岸，谁在等船沉</b>。她花了十四年学会前两层。</p>
+          </div>
+        </details>
+        <details id="clothing"><summary><i data-lucide="shirt"></i>外貌与衣着<i data-lucide="chevron-down"></i></summary><div class="sheet">常穿一身青衣，袖口收紧。剑穗是师父留下的旧物，红线已褪成浅褐色。</div></details>
+        <details id="habits"><summary><i data-lucide="coffee"></i>偏好与习惯<i data-lucide="chevron-down"></i></summary><div class="sheet">爱喝酽茶。住客栈时总选一扇能看见渡口的窗。</div></details>
+        <details id="voice"><summary><i data-lucide="message-square"></i>言谈与对白<i data-lucide="chevron-down"></i></summary><div class="sheet">“风还没停。你听，江心有船。”</div></details>
+      </div>
+    </main>
+  </div>
+  <aside id="draft" aria-labelledby="draftTitle" hidden>
+    <div class="draft-head">
+      <i data-lucide="messages-square"></i><strong id="draftTitle">AI 对话</strong>
+      <span>草稿</span><button aria-label="收起草稿" id="hideDraft"><i data-lucide="x"></i></button>
+    </div>
+    <div class="composer">
+      <div id="attachments"></div>
+      <textarea id="message" rows="3" aria-label="对话草稿" placeholder="想和 AI 讨论什么？"></textarea>
+      <div class="draft-row"><span>交互稿仅演示草稿，不会发送</span>
+        <button disabled aria-label="发送"><i data-lucide="arrow-up"></i></button>
+      </div>
+    </div>
+  </aside>
+  <dialog id="preview" aria-labelledby="title" closedby="any">
+    <div class="line">
+      <h2 id="title"></h2><span class="hint"></span><span class="spacer"></span>
+      <span id="zoomTip"><i data-lucide="mouse"></i><span>滚轮缩放 · </span>中键平移</span>
+      <button id="imageActions" title="图片菜单 (Shift + F10)" aria-label="图片菜单" aria-haspopup="menu" aria-expanded="false" aria-controls="imageMenu"><i data-lucide="ellipsis"></i></button>
+      <button id="close" aria-label="关闭预览" title="关闭预览 (Esc)"><i data-lucide="x"></i></button>
+    </div>
+    <div class="stage">
+      <div id="viewport">
+        <div id="zoomLayer" aria-hidden="true"></div>
+      </div>
+    </div>
+    <footer>
+      <div class="tools" hidden>
+        <div class="zoom" role="group" aria-label="图片缩放">
+          <button id="zoomOut" aria-label="缩小" title="缩小 (−)"><i data-lucide="minus"></i></button>
+          <button id="resetZoom" aria-label="恢复到 100% 并居中" title="恢复到 100% 并居中 (0)"><output aria-live="polite">100%</output></button>
+          <button id="zoomIn" aria-label="放大" title="放大 (+)"><i data-lucide="plus"></i></button>
+        </div>
+        <button id="recenter" aria-label="图片居中" title="图片居中，保留当前缩放比例"><i data-lucide="scan"></i></button>
+      </div>
+      <button id="cancel">关闭</button><button id="generate"><i data-lucide="sparkles"></i><span>生成立绘</span></button>
+    </footer>
+    <div id="imageFeedback" role="status" hidden></div>
+    <div id="menuSurface" popover="manual">
+      <div id="imageMenu" role="menu" aria-label="图片操作">
+        <button type="button" role="menuitem" tabindex="-1" data-action="chat"><i data-lucide="message-square-quote"></i><span>引导到对话<small>将图片加入对话草稿</small></span></button>
+        <hr>
+        <button type="button" role="menuitem" tabindex="-1" data-action="copy"><i data-lucide="copy"></i>复制图片<kbd data-mod="C"></kbd></button>
+        <button type="button" role="menuitem" tabindex="-1" data-action="save"><i data-lucide="download"></i>另存为…<kbd data-mod="S"></kbd></button>
+        <hr>
+        <button type="button" role="menuitem" tabindex="-1" data-action="in"><i data-lucide="zoom-in"></i>放大<kbd>+</kbd></button>
+        <button type="button" role="menuitem" tabindex="-1" data-action="out"><i data-lucide="zoom-out"></i>缩小<kbd>−</kbd></button>
+        <button type="button" role="menuitem" tabindex="-1" data-action="center"><i data-lucide="scan"></i>图片居中</button>
+        <button type="button" role="menuitem" tabindex="-1" data-action="reset"><i data-lucide="rotate-ccw"></i>复位<kbd>0</kbd></button>
+      </div>
+    </div>
+  </dialog>
+  <div id="note" role="status" hidden></div>
+  <script src="../assets/lucide.js"></script>
+  <script src="art.js"></script>
+  <script src="demo-images.js"></script>
+  <script src="review.js"></script>
+  <script src="image-menu.js"></script>
+</body>
+</html>

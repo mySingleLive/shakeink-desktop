@@ -11,6 +11,7 @@ import {
   deriveStagedItems,
   deriveStagedOpItem,
   firstControl,
+  hasRelationshipChange,
   matchStagedPattern,
   stagedDataFields,
   stagedFieldLabel,
@@ -53,14 +54,20 @@ interface StagedSendRequest {
   nonce: number
 }
 
+type Delivery = { state: "sending" | "retry" | "blocked"; message: string }
+
 interface StagedState {
   batches: Record<string, StagedBatch>
   chips: StagedChip[]
   /** 面板 [发送] 桥：ChatPanel 订阅消费（同 newConversationRequested 模式） */
   sendRequest: StagedSendRequest | null
+  /** Ephemeral progress stays out of the persisted draft schema. */
+  deliveries: Record<string, Delivery | undefined>
 
   record: (batchKey: string, novelId: string, label: string, change: StagedChange) => void
   confirm: (batchKey: string) => void
+  editAgain: (batchKey: string) => void
+  setDelivery: (batchKey: string, delivery: Delivery | undefined) => void
   revert: (batchKey: string) => void
   discardTarget: (novelId: string, targetId: string) => void
   chipsFor: (novelId: string | null) => StagedChip[]
@@ -77,6 +84,7 @@ const stagedStore: StateCreator<StagedState> = (set, get) => ({
   batches: {},
   chips: [],
   sendRequest: null,
+  deliveries: {},
 
   record: (batchKey, novelId, label, change) =>
     set(s => {
@@ -110,7 +118,11 @@ const stagedStore: StateCreator<StagedState> = (set, get) => ({
           }
         : change
       const changes = [...others, merged]
+      // A newer relationship edit needs its own confirmation. Never reuse the
+      // old chip for a different payload while a previous response is pending.
+      const rearm = prev?.phase === "chipped" && hasRelationshipChange({ changes })
       return {
+        ...(rearm ? { chips: s.chips.filter(c => c.batchKey !== batchKey), deliveries: { ...s.deliveries, [batchKey]: undefined } } : {}),
         batches: {
           ...s.batches,
           [batchKey]: {
@@ -118,7 +130,7 @@ const stagedStore: StateCreator<StagedState> = (set, get) => ({
             novelId,
             label,
             changes,
-            phase: prev?.phase ?? "editing",
+            phase: rearm ? "editing" : prev?.phase ?? "editing",
             revertNonce: prev?.revertNonce ?? 0,
           },
         },
@@ -139,13 +151,31 @@ const stagedStore: StateCreator<StagedState> = (set, get) => ({
       }
       return {
         batches: { ...s.batches, [batchKey]: { ...batch, phase: "chipped" } },
+        deliveries: { ...s.deliveries, [batchKey]: undefined },
         chips: [...s.chips.filter(c => c.batchKey !== batchKey), chip],
       }
     }),
 
+  editAgain: batchKey => set(s => {
+    const batch = s.batches[batchKey]
+    if (!batch || s.deliveries[batchKey]?.state === "sending") return s
+    return {
+      batches: { ...s.batches, [batchKey]: { ...batch, phase: "editing" } },
+      deliveries: { ...s.deliveries, [batchKey]: undefined },
+      chips: s.chips.filter(c => c.batchKey !== batchKey),
+    }
+  }),
+
+  setDelivery: (batchKey, delivery) => set(s => {
+    const batch = s.batches[batchKey]
+    if (batch?.phase !== "chipped") return s
+    return { deliveries: { ...s.deliveries, [batchKey]: delivery } }
+  }),
+
   revert: batchKey =>
     set(s => {
       const batch = s.batches[batchKey]
+      if (s.deliveries[batchKey]?.state === "sending") return s
       const ids = new Set(batch?.changes.filter(c => c.targetKind === "SCENE").map(c => c.targetId))
       const sceneStore = useSceneUiStore.getState()
       for (const [key, draft] of Object.entries(sceneStore.drafts)) if (draft.value.novelId === batch?.novelId && ids.has(draft.value.id)) sceneStore.setDraft(key, null)
@@ -196,10 +226,12 @@ const stagedStore: StateCreator<StagedState> = (set, get) => ({
       }
       if (!batch) continue
       const remaining = batch.changes.filter(c => !sent.changes.some(old => old.targetKind === c.targetKind && old.targetId === c.targetId && old.op === c.op && old.updatedAt === c.updatedAt && JSON.stringify(old.request.body) === JSON.stringify(c.request.body) && (!onlyScenes || c.targetKind === "SCENE")))
+      if (remaining.length === batch.changes.length) continue
       if (remaining.length) batches[key] = {...batch, changes: remaining}
       else delete batches[key]
     }
-    return {batches, chips: s.chips.flatMap(chip => {const batch = batches[chip.batchKey]; return batch ? [{...chip, count: sumItems(batch.changes), items: batch.changes.flatMap(c => c.items)}] : []})}
+    const deliveries = Object.fromEntries(Object.entries(s.deliveries).filter(([key]) => !!batches[key]))
+    return {batches, deliveries, chips: s.chips.flatMap(chip => {const batch = batches[chip.batchKey]; return batch ? [{...chip, count: sumItems(batch.changes), items: batch.changes.flatMap(c => c.items)}] : []})}
   }),
 })
 
@@ -235,6 +267,10 @@ export function stagedDebugState() {
 }
 
 const snapshotCache = new Map<string, Promise<unknown>>()
+
+export function clearStagedSnapshot(url: string) {
+  snapshotCache.delete(url + "#character")
+}
 
 async function fetchSnapshot(url: string, envelope: string): Promise<unknown> {
   const res = await fetch(url)

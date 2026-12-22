@@ -12,6 +12,7 @@ import type { SettingType } from "@/generated/prisma/enums"
 import { cn } from "@/lib/utils"
 
 import { LevelSystemEditor } from "./LevelSystemEditor"
+import { settingMarkdownProps } from "./setting-markdown"
 import {
   DIALOGUE_MARK_OPTIONS,
   INNER_DIALOGUE_MARK_OPTIONS,
@@ -97,9 +98,8 @@ function BigTextarea(props: {
         onChange={props.onChange}
         placeholder={props.placeholder}
         commentsTarget={props.commentsTarget}
-        live={props.commentsTarget ? { ai: { novelId: props.commentsTarget.novelId, kind: "setting" } } : {}}
+        {...settingMarkdownProps(props.commentsTarget?.novelId)}
         focusText={props.focusText}
-        className="h-full min-h-[320px]"
       />
     </div>
   )
@@ -149,6 +149,7 @@ function renderEditor(
       const v = value as LevelSystemContent
       return (
         <LevelSystemEditor
+          novelId={commentsTarget?.novelId}
           content={v}
           onChange={onChange}
           onBlur={onBlur}
@@ -187,11 +188,11 @@ function renderEditor(
                 <Trash2 />
               </Button>
               </div>
-              <div onBlur={onBlur} className={concept.explanation.length > 300 ? "h-96" : "h-56"}>
-                <MarkdownEditor value={concept.explanation} defaultMode="preview"
-                  live={commentsTarget ? { ai: { novelId: commentsTarget.novelId, kind: "concept" } } : {}}
+              <div onBlur={onBlur} className="h-full">
+                <MarkdownEditor {...settingMarkdownProps(commentsTarget?.novelId, "concept")}
+                  value={concept.explanation}
                   onChange={text => setConcepts(v.concepts.map((c, j) => j === i ? { ...c, explanation: text } : c))}
-                  placeholder="解释" className="h-full" />
+                  placeholder="解释" />
               </div>
             </section>
           ))}

@@ -182,3 +182,15 @@ test('WG-24: a parent range ignores a long member\'s parts; parts keep their own
  const ranges=worldlineFamilyRanges([{id:'p',timeKind:'exact',timeValue:0},{id:'a',parentId:'p',timeKind:'exact',timeValue:5}])
  assert.deepEqual(ranges.get('p'),{value:0,duration:0});assert.equal(ranges.get('a'),undefined,'a member with no children of its own has no range')
 })
+
+test('696 Q4: the model can grade existing family members and locked events but cannot regroup them',()=>{
+ const list=[ev('a',1),ev('b',2,{parentId:'a'}),ev('c',3),ev('d',4)]
+ const catalog=worldGroupingCatalog(list,[{artifactId:'c',field:'parentId',value:''}])
+ const rows=JSON.parse(worldGroupingRequestRows(catalog))
+ assert.deepEqual(rows.map((row:string[])=>row[6]),['grade-only','grade-only','grade-only',undefined])
+ assert.equal(rows[3].length,6)
+ const result=applyWorldGrouping(list,[{catalog,reply:reply({grades:[['e2','揭示',2]],groups:[]})}],[],null)
+ assert.equal(result.state.graded,1)
+ assert.equal(result.artifacts[1].facts.parentId,'a')
+ assert.equal(result.state.dropped,0)
+})

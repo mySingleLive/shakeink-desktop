@@ -62,6 +62,15 @@ export const revealField = StateField.define<RevealState>({
 const widgetRoot = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string) => {
   const el = document.createElement(tag); el.className = cls; el.setAttribute("data-live-widget", ""); return el
 }
+class BreakWidget extends WidgetType {
+  get lineBreaks() { return 1 }
+  eq() { return true }
+  toDOM() {
+    const el = widgetRoot("span", "cm-md-break")
+    el.appendChild(document.createElement("br"))
+    return el
+  }
+}
 class BulletWidget extends WidgetType {
   eq() { return true }
   toDOM() { const s = widgetRoot("span", "cm-md-bullet"); s.textContent = "•"; return s }
@@ -209,9 +218,14 @@ export function buildLive(state: EditorState): LiveDecorations {
   const lineAt = (pos: number) => doc.lineAt(pos)
   /** Hidden ranges at the start of a line, contiguous from the line start, form its "lead". */
   const lead = (from: number, to: number) => { const l = lineAt(from); if ((leads.get(l.from) ?? l.from) === from) leads.set(l.from, to) }
+  const atomicReplace = (from: number, to: number, spec: Parameters<typeof Decoration.replace>[0]) => {
+    const d = Decoration.replace(spec).range(from, to)
+    decos.push(d)
+    atomic.push(d)
+  }
   const replace = (from: number, to: number, spec: Parameters<typeof Decoration.replace>[0] = {}) => {
     if (to <= from) return
-    const d = Decoration.replace(spec).range(from, to); decos.push(d); atomic.push(d)
+    atomicReplace(from, to, spec)
     if (!spec.block) lead(from, to)
   }
   const hide = (from: number, to: number) => replace(from, to)
@@ -328,8 +342,7 @@ export function buildLive(state: EditorState): LiveDecorations {
         case "InlineMath": {
           // Rendered unless the cursor is in the formula or right next to it (so arrow keys can enter it).
           if (!editing || reveal.head < from || reveal.head > to) {
-            const d = Decoration.replace({ widget: new MathWidget(doc.sliceString(from + 1, to - 1)) }).range(from, to)
-            decos.push(d); atomic.push(d)
+            atomicReplace(from, to, { widget: new MathWidget(doc.sliceString(from + 1, to - 1)) })
             return false
           }
           mark(from, to, "cm-md-math cm-md-math-src"); break
@@ -337,6 +350,11 @@ export function buildLive(state: EditorState): LiveDecorations {
         case "EmphasisMark": case "StrikethroughMark": case "HighlightMark": case "UnderlineMark": case "InlineMathMark": hide(from, to); return
         case "CodeMark": if (node.parent?.name === "InlineCode") hide(from, to); return
         case "Escape": hide(from, from + 1); return
+        case "HTMLBreak":
+          // A break is content, not a hidden lead. Keep both cursor stops. At the end of a
+          // physical line CodeMirror already supplies the break.
+          atomicReplace(from, to, to === lineAt(to).to ? {} : { widget: new BreakWidget() })
+          return
         case "HardBreak": if (doc.sliceString(from, from + 1) === "\\") hide(from, from + 1); return
         case "Link": {
           if (!linkActive(node)) return // brackets stay as typed; inline content is still styled

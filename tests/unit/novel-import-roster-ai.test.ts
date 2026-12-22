@@ -54,8 +54,15 @@ test('RA-07: scenes, items and worlds are located the same way and keep their fi
  assert.deepEqual(scene.roster,[{name:'沈砚',aliases:[],parent:'北城',evidence:{unitId:'u2',quote:'沈砚'}}])
  const item=await run(request('item'),{roster:[{name:'风声',aliases:[],itemType:'信物',important:true,category:'item'}]})
  assert.deepEqual(item.roster,[{name:'风声',aliases:[],itemType:'信物',important:true,category:'item',evidence:{unitId:'u1',quote:'风声'}}])
- const world=await run(request('world'),{roster:[{name:'雨',aliases:[],settings:[{settingType:'SOCIETY',name:'城制'}]}]})
+ // 660: the parent and each setting need their own literal match in the packet.
+ const raw={roster:[{name:'雨',aliases:[],settings:[{settingType:'SOCIETY',name:'城制'}]}]}
+ const text=units[1].text+'他谈起城制。'
+ const world=await run({...request('world'),units:[units[0],{...units[1],text,end:units[1].start+text.length}]},raw)
  assert.deepEqual(world.roster,[{name:'雨',aliases:[],settings:[{settingType:'SOCIETY',name:'城制'}],evidence:{unitId:'u1',quote:'雨'}}])
+ assert.equal(world.rosterRepairs,undefined)
+ const absent=await run(request('world'),raw)
+ assert.deepEqual(absent.roster,[{name:'雨',aliases:[],settings:[],evidence:{unitId:'u1',quote:'雨'}}])
+ assert.deepEqual(absent.rosterRepairs,{droppedInvalid:0,droppedUnlocatable:1})
 })
 test('RA-08: touches still require evidence',async()=>{
  await assert.rejects(run(request(undefined,'touches'),{touches:[{foreshadowKey:'钥匙',title:'钥匙',content:'',touch:{kind:'PLANT',chapterIndex:0,summary:'埋设',quote:'沈砚'}}]}))

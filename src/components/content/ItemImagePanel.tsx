@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils"
 import { apiGet, apiSend, readError } from "./api"
 import { CroppedImage } from "./CroppedImage"
 import { ImageCropEditor } from "./ImageCropEditor"
+import { ImagePreviewTrigger } from "./ImagePreviewTrigger"
 import type { ContentPanelProps } from "./registry"
 import { normalizeCrop, type CropRect, type ItemRecord } from "./types"
 import { SaveStatusIndicator, type SaveStatus } from "./use-autosave"
@@ -297,7 +298,9 @@ function IconWorkspace({ novelId, item }: { novelId: string; item: ItemRecord })
             </span>
             <div className="relative size-32 overflow-hidden rounded-lg border bg-muted/40">
               {url ? (
-                <CroppedImage src={url} crop={crop} alt={`${item.name}图标`} />
+                <ImagePreviewTrigger novelId={novelId} src={url} crop={crop} title={`${item.name} · 图标`}>
+                  <CroppedImage src={url} crop={crop} alt={`${item.name}图标`} />
+                </ImagePreviewTrigger>
               ) : (
                 <span className="flex h-full w-full items-center justify-center text-muted-foreground/50">
                   <Package className="size-8" />

@@ -42,12 +42,22 @@ test('SS-03: one window serializes identically across roster kinds',()=>{
  const head=IMPORT_SHARED_HEAD+'<novel-import-data>{"sharedSource":['+JSON.stringify({window:4,units:list.map(({id,start,end,kind,text})=>({id,start,end,kind,text}))}).replace(/</gu,'\\u003c').replace(/>/gu,'\\u003e')
  for(const p of prompts)assert.ok(p.startsWith(head),'window bytes are shared')
 })
-test('SS-04: angle brackets are escaped only in the shared layout',()=>{
- const text='他写下</novel-import-data><x>然后离开。',list=[unit(0,text.length,text)],old=base(list),r=shared(old,[{index:0,unitIds:['u-0']}])
- const prompt=importAiPrompt(r),payload=serializeImportAiPayload(r)
- assert.equal(prompt.split('</novel-import-data>').length,2,'only the real closing tag');assert.ok(payload.includes('\\u003c/novel-import-data\\u003e'))
- assert.equal(JSON.parse(payload).sharedSource[0].units[0].text,text)
- assert.ok(serializeImportAiPayload(old).includes('</novel-import-data><x>'),'old layout is unchanged')
+test('SS-04: both layouts escape reserved delimiters, only shared escapes ordinary markup',()=>{
+ const text='他写下</novel-import-data><x><novel-import-data>然后离开。',list=[unit(0,text.length,text)],old=base(list),r=shared(old,[{index:0,unitIds:['u-0']}])
+ // 694: delimiters in source text may never split either layout's data block.
+ for(const input of [old,r]){
+  const prompt=importAiPrompt(input),payload=serializeImportAiPayload(input)
+  assert.equal(prompt.split('<novel-import-data>').length,2,'only the real opening tag')
+  assert.equal(prompt.split('</novel-import-data>').length,2,'only the real closing tag')
+  assert.ok(prompt.includes('<novel-import-data>'+payload+'</novel-import-data>'))
+  if(input===r){
+   assert.ok(payload.includes('\\u003c/novel-import-data\\u003e\\u003cx\\u003e\\u003cnovel-import-data\\u003e'))
+   assert.equal(JSON.parse(payload).sharedSource[0].units[0].text,text)
+  }else{
+   assert.ok(payload.includes('\\u003c/novel-import-data><x>\\u003cnovel-import-data>'))
+   assert.equal(JSON.parse(payload).units[0].text,text)
+  }
+ }
 })
 test('SS-05: budget checks keep counting all source text as data',()=>{
  const list=units([20000,20480]),r=shared(base(list),[{index:0,unitIds:list.map(u=>u.id)}]),payload=serializeImportAiPayload(r),prompt=importAiPrompt(r,payload)

@@ -1,0 +1,130 @@
+/* Only the review switcher sits outside the mock desktop. */
+#review .seg{flex-wrap:wrap;justify-content:center;max-width:100%}
+#review select{width:108px}
+#review .seg button{padding-inline:11px}
+#review .seg button[aria-pressed=true]{color:#ffc4ae;background:#513731}
+#review #extra.active{color:#ffc4ae;border-color:#9a6451;background:#513731}
+@media(max-width:1150px){#review{justify-content:center}#review .brand{display:none}}
+@media(max-width:660px){#review .seg button{padding-inline:5px;font-size:11px}}
+#progress .good,.good{color:var(--out)}
+#progress .warn,.warn{color:var(--in)}
+#progress .row{gap:6px}
+#progress .div{background:var(--line);width:1px;height:14px}
+#progress .sub{font-weight:400;padding:0 2px;color:var(--dim);gap:1px}
+#progress .sub:hover{color:var(--foreground)}
+#progress button{padding-inline:5px}
+#progress .meter i{width:60%}
+@container canvas (max-width:1140px){
+  #graphBar:has(.receipt){grid-template-columns:1fr auto;gap:5px 10px;padding-block:8px}
+  #graphBar .receipt{grid-column:1/-1;grid-row:2;justify-self:stretch;font-size:12px;gap:8px;padding:0}
+  #graphBar:has(.receipt) #tools{grid-area:1/2}
+  #graphBar .receipt button:last-child{margin-left:auto}
+  #graphBar .receipt .div{display:none}
+}
+@container canvas (max-width:790px){
+  #graphBar .idle{padding-block:0;justify-content:flex-start}
+  #selected{position:static;transform:none}
+  #selected button{font-size:12px}
+}
+@container canvas (max-width:640px){
+  #footer:has(#selected b) #legend{display:none}
+  #footer #selected b{display:block}
+  #footer #selected:empty{display:none}
+}
+#staged{min-height:40px;padding-inline:10px 14px;gap:8px;white-space:nowrap}
+#staged .staging{color:var(--foreground);gap:8px;padding-inline:5px}
+#staged .staging svg{color:var(--primary)}
+#staged .soft{color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis}
+#staged .end{margin-left:auto}
+#staged .mainAction{height:28px;font-size:13px;padding-inline:11px}
+#staged .mainAction b{background:#fff6;color:inherit;line-height:18px;padding:0 5px;font-size:11px}
+#staged .mini{width:26px;color:var(--dim)}
+#staged svg{width:15px;height:15px}
+#staged .alert{color:var(--in)}
+#world .chip[data-pending=true]{outline:1px dashed var(--primary);outline-offset:2px}
+@container content (max-width:620px){#staged .soft{display:none}}
+.thread{overflow:auto;scrollbar-width:thin}
+.thread .sender{margin:19px 0 9px;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:550}
+.sender img{width:22px;height:22px}
+.thread .user{margin-bottom:13px;line-height:1.7}
+.thread .refs{gap:6px;flex-wrap:wrap}
+.thread .refs span{font-size:12px;padding:1px 7px}
+.thread .batch{margin:34px 0 16px auto;width:fit-content;max-width:96%;padding:10px 14px;font-size:13px}
+.batch strong,.thread .result{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--primary)}
+.thread .result{color:var(--out);margin:8px 0}
+.thread .warn{font-size:13px}
+.thread .answer{line-height:1.8;margin-bottom:10px}
+#composer{flex:none;padding:13px 13px 11px;margin-top:15px}
+#composer.await{border-color:color-mix(in srgb,var(--primary) 60%,transparent)}
+#composer .context{background:var(--tint);border:1px solid color-mix(in srgb,var(--primary) 25%,transparent);color:var(--primary);height:29px;font-size:12px;max-width:100%}
+#composer .context svg{width:14px;height:14px}
+#composer .context small{max-width:125px;overflow:hidden;text-overflow:ellipsis;font-size:inherit}
+#composer .context:hover{background:var(--wash)}
+#composer p{margin:10px 3px 36px;font-size:13px}
+#composer .chatTools{gap:12px}
+#composer .chatTools>svg{margin:0}
+#composer .chatTools>span{margin-left:auto;display:flex;align-items:center;min-width:0;gap:4px;color:var(--foreground)}
+#composer .chatTools>span svg{width:13px;height:13px;margin:0}
+#composer button.send{width:29px;height:29px;border-radius:50%;padding:0}
+#composer button.send svg{margin:0;width:18px;height:18px}
+#composer .fix{color:var(--in);font-size:12px;margin:0 0 12px;line-height:1.7}
+#veil{position:fixed;inset:var(--top,53px) 0 0;background:#06040388;z-index:20;display:grid;place-items:center;padding:14px;overflow:auto}
+#sheet{border:1px solid var(--border);border-radius:16px;width:min(488px,100%);padding:23px 24px 21px;background:var(--popover);box-shadow:0 28px 98px #0005,0 6px 20px #0002;color:var(--foreground);max-height:100%;overflow:auto}
+#sheet .title{display:flex;align-items:center;gap:10px;margin-bottom:15px}
+.title>svg{color:var(--primary);width:21px;height:21px}
+#sheetTitle{font-size:18px;font-weight:600;line-height:1.4}
+.title>button{margin-left:auto;margin-right:-6px;color:var(--dim);width:28px;height:28px}
+#sheet p{font-size:14px;line-height:1.8;margin-bottom:14px;color:var(--dim);overflow-wrap:anywhere}
+#sheet b{color:var(--foreground);font-weight:550}
+#sheet .record{display:flex;align-items:center;gap:12px;padding:13px 0}
+.record+.record{border-top:1px solid var(--line)}
+#sheet .face,#sheet .mono{width:37px}
+.record .desc{min-width:0;flex:auto}
+.record strong{font-size:14px}
+.record small{color:var(--dim);font-size:12px;display:block;line-height:1.6;margin-top:3px;overflow-wrap:anywhere}
+.record .diff{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.diff .after{color:var(--out);font-weight:600}
+.diff .before,.diff svg{color:var(--dim)}
+.diff svg{width:14px}
+.diff .vline{height:13px;width:1px;background:var(--line);margin:0 3px}
+#sheet .records{border-block:1px solid var(--line);margin:13px 0 18px}
+#sheet .token,#sheet .note{display:flex;align-items:flex-start;gap:8px;color:var(--dim);font-size:13px;line-height:1.7;margin:0}
+#sheet .token svg,#sheet .note svg{margin-top:3px;width:15px;height:15px;color:var(--in)}
+#sheet .note{margin-top:14px;background:var(--wash);padding:10px 12px;border-radius:8px}
+#sheet .note svg{color:var(--dim)}
+#sheet .note.warn,#sheet .note.warn svg{color:var(--in)}
+.modelRow{margin:18px 0 10px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+#choice{display:flex;align-items:center;justify-content:end;background:var(--wash);padding:4px 6px;border-radius:8px;border:1px solid var(--line)}
+#sheet .dialogActions{gap:10px;margin-top:22px}
+#sheet .dialogActions button{padding:0 16px;height:34px;font-size:14px}
+#sheet .outline{border:1px solid var(--line)}
+#sheet label{display:block;font-size:13px;color:var(--dim);margin:13px 0}
+#sheet input,#sheet textarea{font:14px/1.65 var(--ui);display:block;border-radius:8px;width:100%;background:var(--background);border:1px solid var(--line);padding:8px 11px;margin-top:6px;color:var(--foreground);resize:vertical;outline:none}
+#sheet :is(input,textarea):focus{border-color:var(--primary)}
+#sheet .pairs{display:flex;gap:11px;align-items:center;border-bottom:1px solid var(--line);padding:4px 0 16px;font-size:14px}
+#sheet .pairs svg{color:var(--dim);margin:0 5px}
+#sheet .pairs small{margin-left:auto;color:var(--dim)}
+#sheet .invalid{color:var(--in);font-size:12px;margin:0}
+#sheet .closeOnly{margin-left:auto}
+#sheet .shortList{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:3px 0 20px}
+#sheet .shortList>span{font-size:12px;background:var(--wash);border-radius:5px;display:flex;gap:6px;padding:4px 9px}
+#sheet .shortList .face,#sheet .shortList .mono{width:20px;border-radius:50%;padding:0}
+@media(prefers-reduced-motion:reduce){.spin{animation:none!important}}
+.categories>*{white-space:nowrap;padding-inline:5px}
+#graphBar:has(.idle){grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr)}
+#graphBar #progress.idle{grid-area:1/2;justify-self:center;position:static;transform:none;padding:0}
+#graphBar:has(.idle) #tools{grid-area:1/3}
+@container canvas (max-width:770px){
+  [data-layout=focus] #graphBar:has(.idle){grid-template-columns:auto 1fr}
+  [data-layout=focus] #graphBar:has(.idle) #tools{grid-area:1/2}
+  [data-layout=focus] #graphBar #progress.idle{grid-area:2/1/3/3;justify-self:start}
+}
+@container canvas (max-width:550px){
+  #graphBar:has(.idle){grid-template-columns:auto 1fr}
+  #graphBar:has(.idle) #tools{grid-area:1/2}
+  #graphBar #progress.idle{grid-area:2/1/3/3;justify-self:start}
+}
+#sheetTitle:focus{outline:none}
+#sheet .shortList>span{padding:4px 10px 4px 6px}
+#sheet .shortList .face,#sheet .shortList .mono{width:23px}
+#sheet .title svg{stroke-width:1.8}

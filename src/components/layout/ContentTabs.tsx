@@ -35,12 +35,14 @@ const TabPanelHost = memo(function TabPanelHost({ tab, prefix, active }: { tab: 
 
 /** 右栏：可排序的内容标签 + 保留实例的真实业务面板 */
 export function ContentTabs({
+  canvasExpanded = false,
   fullscreen,
   onToggleFullscreen,
   onToggleContent,
   sidebarHidden = false,
   onShowSidebar,
 }: {
+  canvasExpanded?: boolean
   /** 全屏态（中间 AI 对话面板已隐藏），用于切换按钮的图标与按下态 */
   fullscreen: boolean
   /** 进入/退出全屏切换（DashboardShell 的 chat 面板显隐动画） */
@@ -191,13 +193,13 @@ export function ContentTabs({
                   </div>)}
                 </DropdownMenuRadioGroup>
                 {strip.compact && <>
-                  <DropdownMenuItem aria-label={fullscreen ? "退出全屏" : "进入全屏"} onClick={onToggleFullscreen}>{fullscreen ? <Minimize2 /> : <Maximize2 />}{fullscreen ? "退出全屏" : "进入全屏"}</DropdownMenuItem>
+                  {!canvasExpanded && <DropdownMenuItem aria-label={fullscreen ? "退出全屏" : "进入全屏"} onClick={onToggleFullscreen}>{fullscreen ? <Minimize2 /> : <Maximize2 />}{fullscreen ? "退出全屏" : "进入全屏"}</DropdownMenuItem>}
                   <DropdownMenuItem aria-label="显示 / 隐藏内容面板" onClick={onToggleContent}><PanelRight />显示 / 隐藏内容面板</DropdownMenuItem>
                 </>}
               </DropdownMenuContent>
             </DropdownMenu>}
           {/* 全屏切换：进入=隐藏中间 AI 对话面板、内容区吃满；退出=恢复三栏布局 */}
-          {!strip.compact && <button
+          {!strip.compact && !canvasExpanded && <button
             type="button"
             aria-label={fullscreen ? "退出全屏" : "进入全屏"}
             aria-pressed={fullscreen}

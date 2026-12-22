@@ -29,6 +29,7 @@ import { ChapterHistory, type ChapterBoundary } from "./ChapterHistory"
 import { ManuscriptExportItems } from "./ManuscriptExportItems"
 import { ChapterConflictDialog } from "./ChapterConflictDialog"
 import { ChapterFinalizationDialog } from "./ChapterFinalizationDialog"
+import { readCommentThreads } from "@/components/comments/comment-reads"
 import { useRegisterCommentSave } from "@/components/comments/comment-save-coordinator"
 
 import { apiGet, apiSend, readError } from "./api"
@@ -89,11 +90,7 @@ function ChapterContentEditor({
    */
   const { data: openCommentCount = 0 } = useQuery({
     queryKey: ["comments", "CHAPTER_CONTENT", chapter.id],
-    queryFn: () =>
-      apiGet<{ threads: { id: string; status: string }[] }>(
-        `/api/novels/${novelId}/comments?targetType=CHAPTER_CONTENT&targetId=${chapter.id}`,
-        "加载评论失败"
-      ),
+    queryFn: ({ signal }) => readCommentThreads(novelId, "CHAPTER_CONTENT", chapter.id, signal),
     select: (data) => data.threads.filter((t) => t.status === "OPEN").length,
   })
 

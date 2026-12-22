@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {collectImportStructureCandidates,importStructureCandidateMetadata,requiresImportStructureModel,validateImportStructureDecisions,commitImportStructure,localImportStructureDecision,verifiedImportStructureVolumeCuts,type ImportStructureDecision} from '../../desktop/core/novel-import-structure'
+import {collectImportStructureCandidates,importStructureCandidateMetadata,importStructureResult,requiresImportStructureModel,validateImportStructureDecisions,commitImportStructure,localImportStructureDecision,verifiedImportStructureVolumeCuts,type ImportStructureDecision} from '../../desktop/core/novel-import-structure'
+import {emptyWizardState} from '../../desktop/core/novel-import-wizard-state'
 import {importChapters,importSessionChapters,splitImportUnits,sourceBody} from '../../desktop/core/novel-import'
 import {importAiPrompt,serializeImportAiPayload} from '../../desktop/core/novel-import-ai-payload'
 import {importRuntimeAiCallSchema} from '../../desktop/core/novel-import-runtime-proof'
@@ -21,6 +22,54 @@ function decide(s:ImportSession,cuts:{title:string;volume?:string}[]):ImportStru
  })
  return{chapterCuts,ignoredStarts:candidates.filter(unit=>!used.has(unit.start)).map(unit=>unit.start)}
 }
+
+test('696-STR04: tabs separate chapter names in metadata without changing plain or Markdown source lines',()=>{
+ for(const [text,format] of [['第一章\t标题\r\n走在风里。','txt'],['## 第一章\t标题','md'],['# 第一卷 开篇\n## 第一章\t标题\n正文。','md']] as const){
+  const s=session([file(text,'正文.'+format,format)])
+  const {candidates,complete}=collectImportStructureCandidates(s)
+  assert.equal(complete,true)
+  const meta=importStructureCandidateMetadata(candidates[0])
+  assert.equal(meta.chapterTitle??meta.title,'第一章 标题')
+  assert.equal(candidates.find(unit=>unit.text.includes('第一章'))!.text,format==='md'?'## 第一章\t标题':'第一章\t标题')
+  commitImportStructure(s,localImportStructureDecision(candidates))
+  assert.equal(s.chapters[0].title,'第一章 标题')
+  assert.equal(s.chapters.map(chapter=>chapter.content).join(''),text)
+  assert.ok(verifiedImportStructureVolumeCuts(s,s.chapters,text))
+ }
+})
+
+test('696-STR01: only the fresh model decision receives an exact numbered title from its source line',()=>{
+ const text='第十章 旅程\r\n甲。\r\n## 第11回：折返\r\n乙。',s=session([file(text,'正文.md','md')])
+ const {candidates:units}=collectImportStructureCandidates(s),request={phase:'classify',intent:'structure',units} as const
+ const result={chapterCuts:[{start:0,title:'旅程'},{start:text.indexOf('##'),title:'折返'}],ignoredStarts:[]}
+ const decision=importStructureResult(request,result,s)
+ assert.deepEqual(decision.chapterCuts.map(c=>c.title),['第十章 旅程','第11回：折返'])
+ assert.deepEqual(result.chapterCuts.map(c=>c.title),['旅程','折返'])
+ assert.deepEqual(importStructureResult(request,result),result)
+ assert.throws(()=>importStructureResult(request,{...result,chapterCuts:[{start:0,title:'旅行'},result.chapterCuts[1]]},s),/真实候选/)
+ for(const locked of [{workingRevision:1},{wizard:{...emptyWizardState(),chapterSelection:[0]}},{wizard:{...emptyWizardState(),grantedChapters:[0]}}]){
+  assert.deepEqual(importStructureResult(request,result,{...s,...locked}),result)
+ }
+ commitImportStructure(s,result)
+ assert.deepEqual(importStructureResult(request,result,s),result)
+ assert.deepEqual(s.chapters.map(c=>c.title),['旅程','折返'])
+ assert.ok(verifiedImportStructureVolumeCuts(s,s.chapters,text))
+})
+
+test('696-STR02: fragments, narrative sentences, parent volumes and ambiguous source positions cannot supply numbers',()=>{
+ for(const [line,short] of [['第十章 旅程终于开始了。','旅程终于开始了。'],['第一卷 出发\n第一章 起航','起航']]){
+  const s=session([file(line+'\n甲。')]),{candidates:units}=collectImportStructureCandidates(s)
+  const result={chapterCuts:[{start:0,title:short}],ignoredStarts:units.slice(1).map(u=>u.start)}
+  assert.deepEqual(importStructureResult({phase:'classify',intent:'structure',units},result,s),result)
+ }
+ for(const [prefix,suffix,name] of [['文中提到','\n','正文.txt'],['','随后继续','正文.txt'],['','\n','卷册/正文.txt']]){
+  const line='第十章 旅程',s=session([file(prefix+line+suffix+'甲。',name)])
+  s.units=[{...s.units[0],start:prefix.length,end:prefix.length+line.length,text:line}]
+  const {candidates:units}=collectImportStructureCandidates(s),heading=units.find(u=>importStructureCandidateMetadata(u).source==='heading')!
+  const result={chapterCuts:[{start:0,title:'旅程',candidateId:heading.id}],ignoredStarts:units.length>1?[0]:[]}
+  assert.deepEqual(importStructureResult({phase:'classify',intent:'structure',units},result,s),result)
+ }
+})
 
 test('LOTM-L-STR01: actual hierarchy, not volume/chapter terminology, determines cuts',()=>{
  for(const sample of [

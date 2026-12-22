@@ -44,7 +44,7 @@ for(const permanent of [false,true])test('SL-03/04: scene link outer correction 
    return {text:JSON.stringify(result),promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'}
   }})})
  })
- try{await toImportScene(f);const v=await f.settle(),s=await f.journal();assert.ok(target);assert.equal(calls.get(target),2);assert.equal(generations.get(target),permanent?4:3);assert.deepEqual(s.wizard!.skipped,[])
+ try{await toImportScene(f);const v=await f.settle(),s=await f.journal();assert.ok(target);assert.equal(calls.get(target),permanent?4:3);assert.equal(generations.get(target),permanent?4:3);assert.deepEqual(s.wizard!.skipped,[])
   if(permanent){assert.equal(v.wizard!.tasks.find(t=>t.candidateId===target)!.state,'failed');assert.ok(!s.artifacts.some(a=>a.id===target))}
   else{assert.equal(v.wizard!.step,'verify');assert.ok(s.wizard!.tasks.every(t=>t.state==='done'));assert.deepEqual(s.artifacts.map(a=>a.id).sort(),s.wizard!.candidates.scene!.map(c=>c.id).sort());assert.ok(s.artifacts.every(a=>a.facts.backstory==='完整合成背景'))}
  }finally{await f.dispose()}

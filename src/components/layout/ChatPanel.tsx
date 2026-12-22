@@ -102,6 +102,10 @@ import { ReviewCards } from "@/components/chat/ReviewCard"
 import { ManuscriptCards } from "@/components/chat/ManuscriptCard"
 import { CandidateDrawCards } from "@/components/chat/CandidateDrawCard"
 import { NarrativeCheckCards } from "@/components/chat/NarrativeCheckCard"
+import { ChatImages } from "@/components/chat/ChatImages"
+import { chatImageAccept, useChatImageImport } from "@/components/chat/use-chat-image-import"
+import { registerPreviewImageTarget } from "@/components/chat/reference-preview-image"
+import { chatImageKey, MAX_CHAT_IMAGES, type ChatImage } from "@/lib/chat-images"
 import { ImageCards } from "@/components/chat/ImageCard"
 import { EntityHoverCard } from "@/components/chat/EntityHoverCard"
 import { QueueRows } from "@/components/chat/QueueRow"
@@ -154,6 +158,7 @@ import { hasChipDrag, readChipDrag } from "@/components/chat/chip-drag"
 import { StagedChips } from "@/components/chat/StagedChips"
 import { ComposerChipHoverCard } from "@/components/chat/ComposerChipHoverCard"
 import { useStagedChangesStore } from "@/stores/staged-changes"
+import { hasRelationshipChange, isRelationshipApproval, relationshipRiskQuestion } from "@/lib/staged-save"
 import { useStoryActivityStore } from "@/stores/story-activity"
 
 interface ConversationSummary {
@@ -801,6 +806,7 @@ export function ChatPanel({
   const clearRequestedConversation = useChatStore((s) => s.clearRequestedConversation)
   const clearNewConversationRequest = useChatStore((s) => s.clearNewConversationRequest)
   const draft = useChatStore((s) => s.draft)
+  const draftImages = useChatStore(s => s.draftImages)
   const isGenerating = useChatStore((s) => s.isGenerating)
   const recoveryStatus = useChatStore(s => s.recoveryStatus)
   const recoveryNotice = useChatStore(s => s.recoveryNotice)
@@ -1006,6 +1012,8 @@ export function ChatPanel({
   const [thinkingOpen, setThinkingOpen] = useState(false)
 
   const textareaRef = useRef<HTMLDivElement>(null)
+  const chatImages = useChatImageImport(textareaRef)
+  const beginImageImport = chatImages.begin
   /** 编辑器 → store 最近一次同步的草稿值（识别外部 draft 变化，避免回写打断输入/光标） */
   const lastSyncedRef = useRef<string>("")
   /** 最新 sendText 闭包：新建会话订阅回调的 autoSend 延迟发送经它取重渲染后的新闭包 */
@@ -1154,20 +1162,38 @@ export function ChatPanel({
    * 首条消息发送前才以 pendingNovelTitle 创建小说并关联本会话；建书失败则放弃本次发送。
    */
   const sendBusyRef = useRef<symbol | null>(null)
-  const sendText = useCallback(async (text: string, storySelection?: StorySelection, expectedOwner?: string): Promise<boolean> => {
+  const sendText = useCallback(async (text: string, storySelection?: StorySelection, expectedOwner?: string, staged?: "composer" | { batchKey: string; novelId: string }, editImages?: ChatImage[]): Promise<boolean> => {
     const before = useChatStore.getState()
+    const panel = typeof staged === "object" ? staged : null
     const ownerOf = (state: typeof before) => JSON.stringify([state.accountId, state.conversationId, state.draftId])
     const beforeOwner = ownerOf(before)
-    const preserveDraft = expectedOwner !== undefined
+    const riskAnswer = !!before.pendingQuestion && !!relationshipRiskQuestion(before.pendingQuestion)
+    const separateDraft = staged !== "composer" && expectedOwner === undefined && before.draftImages.length > 0
+    const preserveDraft = expectedOwner !== undefined || !!panel || riskAnswer || separateDraft
     const beforeDraft = before.draft
+    let imageRequest: typeof before.pendingRequest = null
     /** 未受理唯一回填点：owner 已切换只提示不回填；等待期间补输按 D6 追加；同源草稿恢复原样 */
     const restoreDraft = () => {
+      if (panel || riskAnswer || separateDraft) return
       const cur = useChatStore.getState()
       if ((expectedOwner !== undefined && ownerOf(cur) !== expectedOwner) || ownerOf(cur) !== beforeOwner) {
         toast.info("会话已切换，内容未放回输入框")
         return
       }
       const currentDraft = cur.draft
+      if (imageRequest && cur.pendingRequest === imageRequest) {
+        // Attach the rollback only to text actually inserted for this request.
+        // Even an identical pre-existing draft belongs to the author.
+        const restored = editImages?.length ? text : beforeDraft
+        if (restored.trim() && currentDraft.trim() !== restored.trim()) {
+          const after = currentDraft ? currentDraft.trimEnd() + "\n" + restored : restored
+          useChatStore.setState({ draft: after, pendingRequest: {
+            ...imageRequest, imageTextRestore: { before: currentDraft, after },
+          } })
+        }
+        pendingComposerFocusRef.current = true
+        return
+      }
       if (currentDraft.trim() && currentDraft !== beforeDraft && currentDraft.trim() !== text.trim()) {
         cur.setDraft(currentDraft.replace(/\s+$/, "") + "\n" + text)
       } else if (beforeDraft.trim() && beforeDraft.trim() === text.trim()) {
@@ -1192,7 +1218,9 @@ export function ChatPanel({
     const sending = Symbol()
     sendBusyRef.current = sending
     const draftId = before.draftId
-    let novelId = before.draftNovelId ?? composerNovelId
+    let novelId = panel?.novelId ?? before.draftNovelId ?? composerNovelId
+    if (before.conversationId && (editImages?.length || staged === "composer" && before.draftImages.length))
+      novelId = before.draftNovelId
     const stillCurrent = () => useChatStore.getState().draftId === draftId && useChatStore.getState().accountId === userId
     try {
       if (before.pendingNovelTitle && !novelId) {
@@ -1216,7 +1244,10 @@ export function ChatPanel({
       if (!stillCurrent()) { restoreDraft(); return false }
       useChatStore.setState({ creatingNovel: false, ...(preserveDraft ? {} : { draft: "" }) })
       nearBottomRef.current = true
-      const pending = send(text, novelId, undefined, undefined, storySelection)
+      const pending = send(text, novelId, undefined, undefined, storySelection, staged, editImages)
+      if (!before.pendingRequest && (editImages?.length || staged === "composer" && before.draftImages.length)) {
+        imageRequest = useChatStore.getState().pendingRequest
+      }
       if (sendBusyRef.current === sending) sendBusyRef.current = null
       let accepted = false
       try { accepted = await pending } catch { accepted = false }
@@ -1242,10 +1273,16 @@ export function ChatPanel({
   }, [sendText])
 
   const handleSend = async () => {
+    if (chatImages.pending.current) { toast.info("请等待图片添加完成"); return }
     const text = useChatStore.getState().draft.trim()
     // 三阶段保存：气泡存在时即使无文本也可发送（仅发气泡）
-    if ((!text && stagedChipCount === 0) || !canSend || sendBusyRef.current || !hasLiveModel()) return
+    if ((!text && stagedChipCount === 0 && !draftImages.length) || !canSend || sendBusyRef.current || !hasLiveModel()) return
     const before=useChatStore.getState(),sourceDraft=before.draftId
+    if (before.isGenerating && before.draftImages.length) {
+      toast.info("图片已保留在草稿中，请在当前回复结束后发送")
+      return
+    }
+    if (before.isGenerating && !text) return
     // 生成中点击发送 → 进入队列（§2.5），当前轮流结束后自动按序发送
     if (useChatStore.getState().isGenerating) {
       useChatStore.getState().enqueueMessage({
@@ -1256,7 +1293,7 @@ export function ChatPanel({
       inputHistory.remember(before.conversationId??sourceDraft,text)
       return
     }
-    await sendText(text)
+    await sendText(text, undefined, undefined, "composer")
     const current=useChatStore.getState()
     if(current.draftId===sourceDraft)inputHistory.remember(current.conversationId??sourceDraft,text)
   }
@@ -1266,7 +1303,39 @@ export function ChatPanel({
     return useStagedChangesStore.subscribe((state, prev) => {
       const req = state.sendRequest
       if (!req || req === prev.sendRequest) return
-      useStagedChangesStore.getState().clearStagedSend()
+      const staging = useStagedChangesStore.getState()
+      staging.clearStagedSend()
+      const batch = staging.batches[req.batchKey]
+      if (batch && hasRelationshipChange(batch)) {
+        if (batch.phase !== "chipped" || batch.novelId !== req.novelId || staging.deliveries[req.batchKey]?.state === "sending") return
+        const chat = useChatStore.getState()
+        const blocked = (message: string) => {
+          staging.setDelivery(req.batchKey, { state: "blocked", message })
+          toast.info(message)
+        }
+        chat.requestChatFocus()
+        if (chat.accountId !== userId || chat.recoveryStatus !== "ready" || chat.requestedConversationId ||
+            chat.newConversationRequested || chat.isGenerating || chat.creatingNovel || chat.pendingQuestion ||
+            chat.pendingPlan || chat.pendingNovelTitle || chat.draftAction || withdrawInFlightRef.current ||
+            (chat.suspendedExecution && !chat.pendingRequest)) {
+          return blocked("请先完成当前对话任务，修改已保留")
+        }
+        if ((chat.draftNovelId ?? (chat.conversationId ? conversationNovelId : composerNovelId)) !== batch.novelId)
+          return blocked("请先切换到当前作品的对话")
+        if (!hasSelectedModel(chat.modelChoice.modelId, queryClient.getQueryData<ModelsResponse>(["chat-models"]))) {
+          blocked("请先选择聊天模型")
+          dispatchChatUiEvent(CHAT_OPEN_MODEL_PICKER_EVENT)
+          return
+        }
+        if (chat.mode === "plan") return blocked("请切换到标准模式后发送")
+        // Capture just this batch. Do not consume unrelated text or chips.
+        void sendText("", undefined, undefined, req).then(accepted => {
+          const current = useStagedChangesStore.getState()
+          if (!accepted && current.batches[req.batchKey] === batch && !current.deliveries[req.batchKey])
+            current.setDelivery(req.batchKey, { state: "retry", message: "发送失败，修改已保留" })
+        })
+        return
+      }
       const { isGenerating: generating, pendingQuestion: pendingQ, recoveryStatus: recovery, creatingNovel: creating } = useChatStore.getState()
       if (recovery !== "ready" || creating || generating || pendingQ) {
         toast.info("当前正在生成或待回答问题，请在结束后重试发送")
@@ -1281,31 +1350,38 @@ export function ChatPanel({
         }
       }, 0)
     })
-  }, [])
+  }, [composerNovelId, conversationNovelId, queryClient, sendText, userId])
 
   // 队列自动按序发送（§2.5）：当前轮流结束（含手动停止）且队列非空 → 取队首发送；
   // 问答面板待回答时不自动发（排队消息是作者在看到问题之前写的，抢发会跳过提问）
   const queuedMessages = useChatStore((s) => s.queuedMessages)
   const queuePaused = useChatStore((s) => s.queuePaused)
   useEffect(() => {
-    if (isGenerating || queuePaused || pendingQuestion || pendingPlan) return
+    if (isGenerating || queuePaused || pendingQuestion || pendingPlan || pendingRequest) return
     const current = useChatStore.getState()
-    if (current.recoveryStatus !== "ready" || current.creatingNovel || current.isGenerating || current.queuePaused || current.pendingQuestion || current.pendingPlan || current.queuedMessages.length === 0 || sendBusyRef.current) return
+    if (current.recoveryStatus !== "ready" || current.creatingNovel || current.isGenerating || current.queuePaused || current.pendingQuestion || current.pendingPlan || current.pendingRequest || current.queuedMessages.length === 0 || sendBusyRef.current) return
     if (!hasSelectedModel(current.modelChoice.modelId, queryClient.getQueryData<ModelsResponse>(["chat-models"]))) return
     const next = current.queuedMessages[0]
     useChatStore.getState().removeQueuedMessage(next.id)
     // 队列项携带的回合动作（正文改进对话框）随出队置回，发送未被收下时兜底清除防串轮
     if (next.action) useChatStore.setState({ draftAction: next.action })
-    void sendText(next.text).finally(() => {
+    void sendText(next.text).then(accepted => {
+      const after = useChatStore.getState()
+      // A pending request already owns an uncertain submission. Requeue only a definite rejection.
+      if (!accepted && !after.pendingRequest && current.draftImages.length && after.accountId === current.accountId && after.draftId === current.draftId) {
+        useChatStore.setState({ queuedMessages: [next, ...after.queuedMessages], queuePaused: true })
+      }
+    }).finally(() => {
       const after = useChatStore.getState()
       if (next.action && after.draftAction === next.action) useChatStore.setState({ draftAction: null })
     })
-  }, [isGenerating, queuePaused, queuedMessages, pendingQuestion, pendingPlan, sendText, modelCatalog, selectedModelId, queryClient])
+  }, [isGenerating, queuePaused, queuedMessages, pendingQuestion, pendingPlan, pendingRequest, sendText, modelCatalog, selectedModelId, queryClient])
 
   /** 队列行「立即发送」：提到队首 + 停止当前流（流结束后自动按序机制拿起队首，避免双发） */
   const handleSendQueuedNow = (id: string) => {
     const current = useChatStore.getState()
     if (!current.isGenerating && current.queuePaused) {
+      if (current.draftImages.length) { toast.info("请先处理输入框中的图文草稿"); return }
       const item = current.queuedMessages.find(q => q.id === id)
       if (item) { current.setDraft(item.text); current.removeQueuedMessage(id) }
       toast.info("已放回输入框，请核对已保存的改动后再发送")
@@ -1350,6 +1426,10 @@ export function ChatPanel({
   /** 问答面板提交：回答作为普通用户消息发出（send 内部会清掉 pendingQuestion） */
   const handleAnswerQuestion = async (text: string, selection?: StorySelection) => {
     if (isGenerating) return
+    if (relationshipRiskQuestion(pendingQuestion) && !isRelationshipApproval(pendingQuestion, text)) {
+      await skipQuestion()
+      return
+    }
     await sendText(text, selection)
   }
 
@@ -1427,11 +1507,16 @@ export function ChatPanel({
     if (latest?.turnId) { await retryTurn(latest.turnId); return }
     const lastUser = [...messages].reverse().find((m) => m.role === "user")
     if (!lastUser) return
+    if (lastUser.images?.length) { toast.info("请在输入框中核对图片后重新发送"); return }
     await sendText(lastUser.content)
   }
 
   /** 引导页小说选择：记下选择并同步关联全新会话；不自动展开右侧内容区（已加载的历史会话保持原关联） */
   const handleSelectNovel = (novel: NovelSummaryItem) => {
+    if (draftImages.length) {
+      if (novel.id !== storedNovelId) toast.info("切换作品前请先移除草稿图片")
+      return
+    }
     setHeroNovelPick(novel.id)
     setNovelQuery("")
     // 手动改选关联后，向导留下的待创建书名不再适用
@@ -1441,6 +1526,7 @@ export function ChatPanel({
 
   /** 引导页选择「不关联小说」：仅闲聊，参谋不使用读写工具 */
   const handleClearHeroNovel = () => {
+    if (draftImages.length) { toast.info("取消关联前请先移除草稿图片"); return }
     setHeroNovelPick(null)
     setNovelQuery("")
     useChatStore.getState().setPendingNovelTitle(null)
@@ -1454,6 +1540,7 @@ export function ChatPanel({
 
   /** 引导页「新建作品」：挂起兜底书名（首条消息发送时才落库，与创建向导同一延迟建书链路） */
   const handleCreateHeroNovel = () => {
+    if (draftImages.length) { toast.info("新建作品前请先移除草稿图片"); return }
     // 关联钉为 null（产品 B1：防 draftNovelId/composerNovelId 残留错发旧书）
     setHeroNovelPick(null)
     setNovelQuery("")
@@ -1560,6 +1647,18 @@ export function ChatPanel({
     return null
   }, [isGenerating, following, queuedMessages.length, pendingQuestion, pendingPlan, suspendedExecution, pendingRequest, isLoadingConversation, recoveryStatus, creatingNovel])
 
+  const canRestoreImages = (images?: ChatImage[]) => {
+    if (!images || new Set([...images, ...useChatStore.getState().draftImages].map(chatImageKey)).size <= MAX_CHAT_IMAGES) return true
+    toast.info("请先移除一些草稿图片，以便恢复本条消息的附件")
+    return false
+  }
+  const restoreImages = (images?: ChatImage[]) => {
+    if (!images?.length) return
+    useChatStore.setState(state => ({
+      draftImages: [...state.draftImages, ...images.filter(image => !state.draftImages.some(item => chatImageKey(item) === chatImageKey(image)))],
+    }))
+  }
+
   /** 撤回消息：成功按 D6 回填主输入框、移除输入历史并提示；失败保持现场 */
   const handleWithdraw = async (mid: string, displayContent: string) => {
     if (withdrawInFlightRef.current) return
@@ -1569,6 +1668,8 @@ export function ChatPanel({
     const beforeOwner = JSON.stringify([before.accountId, before.conversationId, before.draftId])
     const index = messages.findIndex((m) => m.id === mid)
     const removedViews = index >= 0 ? messages.slice(index) : []
+    const images = removedViews[0]?.images
+    if (!canRestoreImages(images)) return
     withdrawInFlightRef.current = true
     setWithdrawInFlight(true)
     try {
@@ -1577,6 +1678,7 @@ export function ChatPanel({
       const hasWriteEffects = removedViews.some((m) => m.hasWriteEffects === true)
       toast.success(hasWriteEffects ? "已撤回 " + result.removed + " 条消息；已写入的正文修改保留" : "已撤回 " + result.removed + " 条消息")
       fillComposer(displayContent)
+      restoreImages(images)
     } catch (error) {
       const cur = useChatStore.getState()
       const curOwner = JSON.stringify([cur.accountId, cur.conversationId, cur.draftId])
@@ -1598,6 +1700,8 @@ export function ChatPanel({
     const editOwner = JSON.stringify([before.accountId, before.conversationId, before.draftId])
     const index = messages.findIndex((m) => m.id === id)
     const removedViews = index >= 0 ? messages.slice(index) : []
+    const images = removedViews[0]?.images
+    if (!canRestoreImages(images)) return
     withdrawInFlightRef.current = true
     setWithdrawInFlight(true)
     try {
@@ -1606,7 +1710,8 @@ export function ChatPanel({
       setEditingId(null)
       setEditingText("")
       await processDeferredNavigation()
-      const accepted = await sendText(text, undefined, editOwner)
+      const accepted = await sendText(text, undefined, editOwner, undefined, images)
+      if (!accepted && useChatStore.getState().draftId === before.draftId) restoreImages(images)
       if (accepted) inputHistory.remember(historyKey, text)
       if (!accepted) {
         const cur = useChatStore.getState()
@@ -1833,6 +1938,23 @@ export function ChatPanel({
     syncFromEditor()
   }
 
+  useEffect(() => registerPreviewImageTarget(() => {
+    const editor = textareaRef.current
+    if (!editor?.isConnected || !editor.isContentEditable || composing || isLoadingConversation ||
+        conversationLoadError || withdrawInFlightRef.current || sendBusyRef.current) return null
+    return { userId, novelId: composerNovelId, editor, beginImport: beginImageImport, focus() {
+      const { accountId, draftId } = useChatStore.getState()
+      // The preview closes after this callback; allow the drawer and modal to finish transferring focus.
+      const focus = (frames: number) => {
+        const state = useChatStore.getState()
+        if (!editor.isConnected || state.accountId !== accountId || state.draftId !== draftId) return
+        editor.focus({ preventScroll: true })
+        if (document.activeElement !== editor && frames > 0) requestAnimationFrame(() => focus(frames - 1))
+      }
+      requestAnimationFrame(() => focus(30))
+    } }
+  }), [composing, isLoadingConversation, conversationLoadError, userId, composerNovelId, beginImageImport])
+
   const quoteTargetLatest=useRef({composing,isLoadingConversation,conversationLoadError,composerNovelId})
   quoteTargetLatest.current={composing,isLoadingConversation,conversationLoadError,composerNovelId}
   useEffect(()=>{
@@ -1862,7 +1984,13 @@ export function ChatPanel({
   useEffect(()=>{refreshTextQuoteTarget()},[composing,isLoadingConversation,conversationLoadError,composerNovelId])
 
   return (
-    <div className={cn("chatpane flex h-full flex-col bg-chat-bg", showWelcome && "chat-empty-panel")} aria-busy={!canSend}>
+    <div {...chatImages.panel} className={cn("chatpane relative flex h-full flex-col bg-chat-bg", showWelcome && "chat-empty-panel")} aria-busy={!canSend}>
+      {chatImages.dragging && <div data-testid="chat-image-drop" role="status"
+        className="pointer-events-none absolute inset-x-3 top-12 bottom-3 z-50 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary/70 bg-chat-surface/90 text-primary backdrop-blur-sm">
+        <ImageIcon className="mb-1 size-8" aria-hidden />
+        <strong className="text-sm">松开以添加图片</strong>
+        <span className="text-xs text-muted-foreground">每条消息最多 {MAX_CHAT_IMAGES} 张，单张不超过 32 MiB</span>
+      </div>}
       {/* header：标题 + 会话选择 + 关联小说指示胶囊 */}
       <div data-desktop-caption={desktopBootstrap?.platform === "win32" ? "win32" : undefined} className="desktop-drag flex h-11 shrink-0 items-center gap-2 border-b border-border px-3"
         style={desktopBootstrap?.platform === "win32" && contentHidden ? {
@@ -1982,6 +2110,8 @@ export function ChatPanel({
                     content={m.content}
                     entityIndex={entityIndex}
                     stagedBatches={m.stagedBatches}
+                    images={m.images}
+                    invalidImages={m.invalidImages}
                     createdAt={m.createdAt}
                     novelId={entityNovelId}
                     accepted={!!m.turnId}
@@ -2213,8 +2343,20 @@ export function ChatPanel({
               纯文本草稿（@[类型/名称] 序列）存 store，经 syncFromEditor 单向同步 */}
           {/* 三阶段保存气泡行：修改批次芯片（整行不可输入；悬停明细卡 + 右上角删除） */}
           <StagedChips novelId={composerNovelId} />
+          {draftImages.length > 0 && <ChatImages images={draftImages} pending={!!pendingRequest} onRemove={image =>
+            useChatStore.setState(state => ({ draftImages: state.draftImages.filter(item => item !== image) }))} />}
+          {chatImages.importing && <div data-testid="chat-image-importing" role="status" className="flex items-center gap-1.5 px-3 py-1 text-xs text-muted-foreground">
+            <ImageIcon className="size-3.5 motion-safe:animate-pulse" />正在添加图片…
+          </div>}
+          <input hidden type="file" accept={chatImageAccept} multiple ref={chatImages.picker} aria-label="选择对话图片"
+            onChange={event => {
+              const files = Array.from(event.currentTarget.files ?? [])
+              event.currentTarget.value = ""
+              if (files.length) void chatImages.add(files)
+            }} />
           <div
             ref={textareaRef}
+            onPasteCapture={chatImages.onPasteCapture}
             contentEditable={canSend}
             data-text-input
             aria-readonly={!canSend}
@@ -2351,7 +2493,8 @@ export function ChatPanel({
                   <Plus className="size-3.5" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-60">
-                  <DropdownMenuItem onClick={() => toast("即将支持")}>
+                  <DropdownMenuItem disabled={!canSend || chatImages.importing || !!pendingRequest}
+                    onClick={() => chatImages.picker.current?.click()}>
                     <ImageIcon className="ui-menu-icon" />
                     添加图片
                   </DropdownMenuItem>
@@ -2461,7 +2604,7 @@ export function ChatPanel({
                 <button
                   type="button"
                   onClick={handleSend}
-                  disabled={!canSend || !modelAvailable || (!draft.trim() && stagedChipCount === 0)}
+                  disabled={!canSend || chatImages.importing || !modelAvailable || (!draft.trim() && stagedChipCount === 0 && !draftImages.length)}
                   title="发送"
                   aria-label="发送"
                   className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"

@@ -37,6 +37,10 @@ const bridge: DesktopBridge = {
   readClipboardText: () => ipcRenderer.invoke("desktop:clipboard-read"),
   writeClipboardText: text => ipcRenderer.invoke("desktop:clipboard-write", text),
   writeClipboardContent: content => ipcRenderer.invoke("desktop:clipboard-write-content", content),
+  previewImageAction: input => ipcRenderer.invoke("desktop:preview-image", input),
+  matchesPreviewClipboard: copyId => ipcRenderer.invoke("desktop:preview-clipboard-matches", copyId),
+  readChatClipboard: (copyId, existing) => ipcRenderer.invoke("desktop:chat-clipboard", {copyId, existing}),
+  importChatImage: bytes => ipcRenderer.invoke("desktop:chat-image-import", bytes),
   readerFonts: {
     list: () => ipcRenderer.invoke("desktop:reader-font-list"),
     install: id => ipcRenderer.invoke("desktop:reader-font-install", id),

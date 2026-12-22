@@ -176,8 +176,8 @@
 .fact { line-height: 1.75; }
 /* MarkdownPreview is a document page (centred 720px column, px-11 pb-24 pt-8, 14–15px / 1.9–2.05). Inside a card the
  * body follows the time row flush and spans the card, at the design's 13px / 1.75 with 8px between paragraphs. */
-.fact > :global(.markdown-body), .edFactView > :global(.markdown-body) { height: auto; overflow: visible; font-size: 13px; line-height: 1.75; color: color-mix(in srgb, var(--foreground) 88%, var(--muted-foreground)); }
-.fact > :global(.markdown-body) > div, .edFactView > :global(.markdown-body) > div { max-width: none; margin: 0; padding: 0; }
+.fact > :global(.markdown-body) { height: auto; overflow: visible; font-size: 13px; line-height: 1.75; color: color-mix(in srgb, var(--foreground) 88%, var(--muted-foreground)); }
+.fact > :global(.markdown-body) > div { max-width: none; margin: 0; padding: 0; }
 .fact :global(.markdown-body) p { margin: 0 0 8px; }
 .fact :global(.markdown-body) > div > :first-child { margin-top: 0; }
 .fact :global(.markdown-body) > div > :last-child { margin-bottom: 0; }
@@ -475,8 +475,7 @@
 @media (prefers-reduced-motion: reduce) { .tpoint, .tpoint > time, .stamp { transition: none; } }
 
 /* ---------- docs/599: in-place edit form (design/worldline-card-edit, approved 2026-11-22) ---------- */
-/* R4: entering edit must not change the card's size. Every editable box cancels its own padding with a negative margin
- * and keeps the open card's line height; ×, row-end buttons, pickers and the save bar sit out of the flow. */
+/* Compact fields keep the open card's line height. The shared Markdown editor supplies its own layout. */
 .card.editing { border-color: color-mix(in srgb, var(--ec) 60%, var(--border)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ec) 12%, transparent), var(--shadow-2); outline: none; }
 .tcard:has([data-editing]), .slot:has([data-editing]) { z-index: 10; }
 .title .edTitle { display: block; width: calc(100% + 8px); margin: -2px -4px; padding: 2px 4px; border: 0; border-radius: 5px; outline: none; resize: none; field-sizing: content; overflow: hidden;
@@ -517,15 +516,6 @@
 .meta .edWhenHost > .edPick.edWhen > .when { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .meta .edAddMeta { display: inline-grid; place-items: center; width: 18px; height: 18px; margin: 0; padding: 0; border-radius: 50%; border: 1px dashed var(--input); background: transparent; color: var(--muted-foreground); }
 .meta .edAddMeta:hover, .meta .edAddMeta[aria-expanded="true"] { color: var(--foreground); border-color: var(--muted-foreground); background: var(--hover-wash); }
-/* Body: the rendered body at rest; click / Enter turns the same box into the paragraph editor. */
-.edFactView { margin: -4px -6px; padding: 4px 6px; border-radius: 6px; cursor: text; outline: none; transition: background-color 0.12s; }
-.edFactView:hover, .edFactView:focus-visible { background: var(--hover-wash); }
-.edParagraphs { margin: -4px -6px; padding: 4px 6px; border-radius: 6px; outline: none; white-space: pre-wrap; word-break: break-word; font-size: 13px; line-height: 1.75;
-  color: color-mix(in srgb, var(--foreground) 88%, var(--muted-foreground)); background: var(--hover-wash); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ec) 40%, transparent); }
-.edParagraphs p { margin: 0 0 8px; }
-.edParagraphs p:last-child { margin-bottom: 0; }
-.edParagraphs[data-empty]::before { content: "客观发生的事实"; position: absolute; color: var(--muted-foreground); pointer-events: none; }
-.fact:has(.edParagraphs) { position: relative; }
 /* People: same pills; × floats on the corner; a 24px dashed ＋ pill after the last one (R5). */
 .edWho { position: relative; padding: 0; }
 .edWho .edWhoBtn { display: inline-flex; align-items: center; gap: 6px; height: 22px; margin: 0; padding: 0 10px 0 2px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; cursor: pointer; }

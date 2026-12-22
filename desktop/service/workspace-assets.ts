@@ -3,7 +3,9 @@ import {lstat,mkdir,open,realpath,unlink,readdir} from "node:fs/promises"
 import {join} from "node:path"
 import {createHash,randomUUID} from "node:crypto"
 import sharp from "sharp"
+import {MAX_CHAT_IMAGE_BYTES,MAX_WORK_IMAGE_PIXELS} from "../shared/local-images"
 import {workspaceImagePattern as filenamePattern} from "../shared/workspace"
+import {chatAttachmentId,normalizeChatAttachment} from "./chat-attachments"
 /** Work-scoped image storage, constructed only from an owned workspace path. */
 export interface StoredWorkspaceImage {id:string;filename:string;mime:string}
 interface Identity {path:string;device:bigint;inode:bigint}
@@ -17,7 +19,7 @@ export class WorkspaceAssets {
  private assets:Identity|undefined
  private created=new Map<string,{sha256:string;device:bigint;inode:bigint}>()
  private mutations:Promise<unknown>=Promise.resolve()
- constructor(readonly root:string,readonly options:{beforeWrite?:()=>Promise<void>;beforeDirectorySync?:()=>Promise<void>}={}){this.initial=directory(root);void this.initial.catch(()=>{})}
+ constructor(readonly root:string,readonly options:{inbox?:boolean;beforeWrite?:()=>Promise<void>;beforeDirectorySync?:()=>Promise<void>}={}){this.initial=directory(root);void this.initial.catch(()=>{})}
  private async current(create=false){
   const expected=await this.initial,actual=await directory(this.root)
   if(!same(expected,actual))throw Error("作品图片目录身份已变化")
@@ -29,18 +31,31 @@ export class WorkspaceAssets {
  }
  private serialize<T>(operation:()=>Promise<T>){const p=this.mutations.then(operation);this.mutations=p.catch(()=>{});return p}
  save(input:Buffer,claimedMime?:string):Promise<StoredWorkspaceImage>{const bytes=Buffer.from(input);return this.serialize(()=>this.saveImage(bytes,claimedMime))}
+ async importChatImage(input:Uint8Array):Promise<StoredWorkspaceImage>{
+  if(!this.options.inbox)throw Error("聊天图片仅可写入本地收件箱")
+  if(!(input instanceof Uint8Array)||!input.byteLength||input.byteLength>MAX_CHAT_IMAGE_BYTES)throw Error("图片须为1字节至32MiB")
+  const bytes=Buffer.from(input)
+  return this.serialize(async()=>this.saveImage(await normalizeChatAttachment(bytes,MAX_BYTES)))
+ }
  private async saveImage(input:Buffer,claimedMime?:string):Promise<StoredWorkspaceImage>{
   if(!input.length||input.length>MAX_BYTES)throw Error("图片须为1字节至10MiB")
   const bytes=Buffer.from(input)
   let format:keyof typeof formats
   try{
-   const image=sharp(bytes,{limitInputPixels:40_000_000,failOn:"warning",animated:true}),metadata=await image.metadata();format=metadata.format as keyof typeof formats
-   if(!formats[format]||claimedMime&&formats[format]!==claimedMime||!metadata.width||!metadata.height||metadata.width*metadata.height>40_000_000)throw Error("image format")
+   const image=sharp(bytes,{limitInputPixels:MAX_WORK_IMAGE_PIXELS,failOn:"warning",animated:true}),metadata=await image.metadata();format=metadata.format as keyof typeof formats
+   if(!formats[format]||claimedMime&&formats[format]!==claimedMime||!metadata.width||!metadata.height||metadata.width*metadata.height>MAX_WORK_IMAGE_PIXELS)throw Error("image format")
    await image.raw().toBuffer()
   }catch{throw Error("图片类型或内容无效，请选择可解码的PNG、JPEG、WebP、GIF")}
-  const id=randomUUID(),filename=`${id}.${format==="jpeg"?"jpg":format}`,assets=await this.current(true)
+  const id=this.options.inbox?chatAttachmentId(bytes):randomUUID(),filename=`${id}.${format==="jpeg"?"jpg":format}`,assets=await this.current(true)
   await this.options.beforeWrite?.();await this.current()
-  const file=await open(join(assets.path,filename),constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600)
+  let file
+  try{file=await open(join(assets.path,filename),constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600)}
+  catch(error){
+   if(!this.options.inbox||(error as NodeJS.ErrnoException).code!=="EEXIST")throw error
+   const existing=await this.readVerified(filename)
+   if(!existing.bytes.equals(bytes))throw Error("聊天图片内容已变化")
+   return{id,filename,mime:formats[format]}
+  }
   let written:{device:bigint;inode:bigint}
   try{await this.current();await file.writeFile(bytes);await file.sync();const identity=await file.stat({bigint:true});written={device:identity.dev,inode:identity.ino}}finally{await file.close()}
   await this.options.beforeDirectorySync?.()
@@ -48,10 +63,14 @@ export class WorkspaceAssets {
   await this.current()
   const verified=await this.readVerified(filename)
   if(digest(verified.bytes)!==digest(bytes)||verified.identity.device!==written.device||verified.identity.inode!==written.inode)throw Error("作品图片写入后内容已变化")
-  this.created.set(filename,{sha256:digest(bytes),...written})
+  if(!this.options.inbox)this.created.set(filename,{sha256:digest(bytes),...written})
   return{id,filename,mime:formats[format]}
  }
- async read(filename:string):Promise<{bytes:Buffer;mime:string}>{const {bytes,mime}=await this.readVerified(filename);return{bytes,mime}}
+ async read(filename:string):Promise<{bytes:Buffer;mime:string}>{
+  const {bytes,mime}=await this.readVerified(filename)
+  if(this.options.inbox&&chatAttachmentId(bytes)!==filename.slice(0,36))throw Error("聊天图片内容已变化")
+  return{bytes,mime}
+ }
  private async readVerified(filename:string):Promise<{bytes:Buffer;mime:string;identity:{device:bigint;inode:bigint}}>{
   if(!filenamePattern.test(filename))throw Error("图片标识无效")
   const assets=await this.current(),path=join(assets.path,filename),before=await lstat(path,{bigint:true})

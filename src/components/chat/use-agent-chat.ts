@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
+import { chatImageKey, chatImagesForNovel, chatImagesFromParts, chatImagesSchema, type ChatImage } from "@/lib/chat-images"
 import { ChatSessionRepository, emptyChatSession, browserSessionStorage } from "@/lib/chat-session"
 import { FramePublisher, parseChatParts, type ChatAction, type PlanProposal } from "@/lib/chat-parts"
 import { connectionFeedback, STALE_INTERACTION_CODES, type ChatInteraction } from "@/lib/chat-protocol"
@@ -25,7 +26,8 @@ import { registerDesktopChatNavigation } from "@/lib/desktop/navigation-runtime"
 import { useStagedChangesStore } from "@/stores/staged-changes"
 import { applySceneCommitReceipt } from "./scene-receipts"
 import { conversationTitleRequester } from "./conversation-title"
-import { stagedMessageSummary } from "@/lib/staged-save"
+import { hasRelationshipChange, isRelationshipApproval, relationshipRiskQuestion, stagedMessageSummary } from "@/lib/staged-save"
+import { relationshipSubmission } from "./relationship-receipts"
 import { useTabsStore, buildTabId } from "@/stores/tabs"
 import { useStoryActivityStore } from "@/stores/story-activity"
 import { focusStoryArtifact, storyDraftText } from "./story-focus"
@@ -173,6 +175,13 @@ function toMessageView(m: MessageRecord): ChatMessageView | null {
       )
     : []
   const createdAt = Date.parse(m.createdAt)
+  // A damaged history reference must not abort switching to the conversation.
+  // The server independently rejects invalid references on retry.
+  let images: ChatImage[] | undefined, invalidImages = false
+  if (m.role === "USER") {
+    try { images = chatImagesFromParts(m.parts) }
+    catch { invalidImages = true }
+  }
   return {
     id: m.id,
     role: m.role === "USER" ? "user" : "assistant",
@@ -186,6 +195,7 @@ function toMessageView(m: MessageRecord): ChatMessageView | null {
     hasWriteEffects: m.attempt?.hasWriteEffects,
     turnId: m.turnId ?? undefined, attemptId: m.attemptId ?? undefined, parts: parseChatParts(m.parts),
     stagedBatches: m.stagedBatches ?? undefined,
+    images, invalidImages,
     toolCalls,
   }
 }
@@ -264,9 +274,28 @@ export function useAgentChat(userId: string) {
   const autoRetriedRef = useRef(new Set<string>())
   const [following, setFollowing] = useState<string | null>(null)
   const [conversationLoadError, setConversationLoadError] = useState<{conversationId: string; message: string} | null>(null)
+  // Only replay receipts from a turn submitted by this hook. Loading unrelated
+  // history for the same character cannot consume a new manual edit.
+  const relationshipTurns = useRef(new Map<string, ReturnType<typeof relationshipSubmission>>())
   const applyTurnState = useCallback((data: TurnState) => {
     if (useChatStore.getState().accountId !== userId || useChatStore.getState().conversationId !== data.turn.conversationId || useChatStore.getState().isGenerating) return
     for (const message of data.messages) if (Array.isArray(message.toolCalls)) for (const call of message.toolCalls as {toolName?: string; output?: unknown}[]) if(call.toolName === "commitStagedChanges") applySceneCommitReceipt(call.output)
+    const submission = relationshipTurns.current.get(data.turn.id)
+    if (submission) {
+      for (const message of data.messages) {
+        if (!Array.isArray(message.toolCalls)) continue
+        for (const call of message.toolCalls) {
+          if (call?.toolName === "commitStagedChanges" && submission.receipt(call.output))
+            queryClient.invalidateQueries({ queryKey: ["characters", submission.sent[0].novelId] })
+        }
+      }
+      if (data.turn.status === "waiting_user" && relationshipRiskQuestion(restoredQuestion(data))) {
+        submission.finish(true, true)
+      } else if (!["queued", "running"].includes(data.turn.status)) {
+        submission.finish(true)
+        relationshipTurns.current.delete(data.turn.id)
+      }
+    }
     const views = turnMessages(data), ids = new Set(views.map(m => m.id))
     setMessages(prev => [...prev.filter(m => m.turnId !== data.turn.id && !ids.has(m.id)), ...views])
     if (!data.recovery.latest) return
@@ -276,7 +305,7 @@ export function useAgentChat(userId: string) {
     useChatStore.setState({ pendingQuestion: restoredQuestion(data), pendingPlan: data.turn.status === "waiting_user" && data.turn.interaction?.kind === "planApproval" && data.turn.interaction.state === "pending" ? { ...data.turn.interaction, turnId: data.turn.id, payload: data.turn.interaction.payload as PlanProposal } : null, suspendedExecution: running || data.recovery.unknownExternal,
       recoveryNotice: running ? slow === "stale" ? "暂未收到连接更新，正在核对状态" : current?.stage === "queued" || current?.stage === "preparing" ? chatStageLabel(current.stage) : slow === "slow" ? "仍在等待模型，执行尚未结束" : "执行仍在进行，正在读取已保存的进展" : null })
     setFollowing(running ? data.turn.id : null)
-  }, [userId])
+  }, [queryClient, userId])
   const reconcile = useCallback(async (turnId: string, signal?: AbortSignal) => {
     const before=useChatStore.getState()
     const owner=JSON.stringify([before.accountId,before.conversationId,before.draftId]),revision=execution.revision
@@ -318,7 +347,7 @@ export function useAgentChat(userId: string) {
       if (!res.ok) {
         if (res.status === 404) missingConversations.current.add(conversationIdentity(id))
         if (!options.preserveOnFailure && (res.status === 401 || res.status === 404)) {
-          useChatStore.setState({ conversationId: null, draftId: crypto.randomUUID(), draftNovelId: null, draft: savedDraft?.draft ?? "", recoveryNotice: res.status === 401 ? "登录已失效，请重新登录；本地草稿保留" : "会话不存在或已无权访问，已保留本地草稿", pendingQuestion: null, queuedMessages: savedDraft?.queuedMessages ?? [] })
+          useChatStore.setState({ conversationId: null, draftId: crypto.randomUUID(), draftNovelId: null, pendingRequest: null, draftImages: [], draft: savedDraft?.draft ?? "", recoveryNotice: res.status === 401 ? "登录已失效，请重新登录；本地草稿保留" : "会话不存在或已无权访问，已保留本地草稿", pendingQuestion: null, queuedMessages: savedDraft?.queuedMessages ?? [] })
           expectedOwner = owner()
           setMessages([]); setActiveNovelId(null)
         }
@@ -327,7 +356,7 @@ export function useAgentChat(userId: string) {
       const data = await navigationRead(res.json(), token.controller.signal) as ConversationDetail
       if (!owns()) return false
       missingConversations.current.delete(conversationIdentity(id))
-      useChatStore.setState({ conversationId: id, draftAction: savedDraft?.action ?? null, pendingPlan: null, pendingRequest: savedDraft?.pendingRequest ?? null, draftId: savedDraft?.draftId ?? crypto.randomUUID(), draft: savedDraft?.draft ?? "", draftNovelId: data.conversation.novelId, novelCreationRequestId: null, pendingNovelTitleResolved: false, suspendedExecution: !!(savedDraft?.wasRunning || savedDraft?.awaitingQuestion), modelChoice: { modelId: data.conversation.modelId ?? null, effort: data.conversation.thinkingEffort ?? null }, modelChoiceExplicit: true, mode: data.turnState?.turn.defaultsSnapshot?.mode ?? data.conversation.defaultsSnapshot?.mode ?? "standard", modeExplicit: true, pendingQuestion: null, pendingNovelTitle: null, pendingNovelPosition: null, queuedMessages: savedDraft?.queuedMessages ?? [], queuePaused: true, recoveryNotice: savedDraft?.wasRunning || savedDraft?.awaitingQuestion ? "上次对话的执行状态待核对，请先查看已保存的消息和改动。" : savedDraft?.queuedMessages.length ? "已恢复待确认队列，尚未发送。" : null })
+      useChatStore.setState({ conversationId: id, draftAction: savedDraft?.action ?? null, pendingPlan: null, pendingRequest: savedDraft?.pendingRequest ?? null, draftId: savedDraft?.draftId ?? crypto.randomUUID(), draft: savedDraft?.draft ?? "", draftNovelId: data.conversation.novelId, draftImages: savedDraft?.novelId === data.conversation.novelId ? savedDraft?.draftImages ?? [] : [], novelCreationRequestId: null, pendingNovelTitleResolved: false, suspendedExecution: !!(savedDraft?.wasRunning || savedDraft?.awaitingQuestion), modelChoice: { modelId: data.conversation.modelId ?? null, effort: data.conversation.thinkingEffort ?? null }, modelChoiceExplicit: true, mode: data.turnState?.turn.defaultsSnapshot?.mode ?? data.conversation.defaultsSnapshot?.mode ?? "standard", modeExplicit: true, pendingQuestion: null, pendingNovelTitle: null, pendingNovelPosition: null, queuedMessages: savedDraft?.queuedMessages ?? [], queuePaused: true, recoveryNotice: savedDraft?.wasRunning || savedDraft?.awaitingQuestion ? "上次对话的执行状态待核对，请先查看已保存的消息和改动。" : savedDraft?.queuedMessages.length ? "已恢复待确认队列，尚未发送。" : null })
       committed = true
       expectedOwner = owner()
       for (const message of data.messages) if (Array.isArray(message.toolCalls)) for (const call of message.toolCalls as {toolName?: string; output?: unknown}[]) if(call.toolName === "commitStagedChanges") applySceneCommitReceipt(call.output)
@@ -361,7 +390,7 @@ export function useAgentChat(userId: string) {
     const choices = newChatChoices(useDesktopStore.getState().bootstrap?.settings.agent ?? defaultState.settings.agent)
     // docs/625 R1-2: the folder token is bound to the request id created right here, the one sendText will send.
     const requestId = pending?.pendingNovelTitle ? crypto.randomUUID() : null
-    useChatStore.setState({ conversationId: null, pendingNovelTitle: pending?.pendingNovelTitle ?? null, pendingNovelPosition: pending?.pendingNovelPosition ?? null, novelCreationRequestId: requestId, pendingNovelTitleResolved: false, pendingNovelTarget: requestId && pending?.pendingNovelTarget ? { token: pending.pendingNovelTarget, requestId } : null, pendingRequest: null, pendingPlan: null, draftAction: action, draftId: crypto.randomUUID(), draftNovelId: novelId, draft, recoveryNotice: null, recoveryStatus: "ready", suspendedExecution: false, ...choices, pendingQuestion: null, queuedMessages: [], queuePaused: false, isGenerating: false })
+    useChatStore.setState({ conversationId: null, pendingNovelTitle: pending?.pendingNovelTitle ?? null, pendingNovelPosition: pending?.pendingNovelPosition ?? null, novelCreationRequestId: requestId, pendingNovelTitleResolved: false, pendingNovelTarget: requestId && pending?.pendingNovelTarget ? { token: pending.pendingNovelTarget, requestId } : null, pendingRequest: null, pendingPlan: null, draftAction: action, draftId: crypto.randomUUID(), draftNovelId: novelId, draftImages: [], draft, recoveryNotice: null, recoveryStatus: "ready", suspendedExecution: false, ...choices, pendingQuestion: null, queuedMessages: [], queuePaused: false, isGenerating: false })
     setActiveNovelId(novelId)
     setMessages([])
   }, [execution])
@@ -388,7 +417,7 @@ export function useAgentChat(userId: string) {
         stopRef.current?.(); execution.cancel(); setFollowing(null); setLoadingConversation(false); setConversationLoadError(null)
         if (signal.aborted || useChatStore.getState().accountId !== userId) return false
         const choices = restoreChatChoices(saved, useDesktopStore.getState().bootstrap?.settings.agent ?? defaultState.settings.agent)
-        useChatStore.setState({ conversationId: null, draftId: saved.draftId, draftNovelId: saved.novelId, draft: saved.draft,
+        useChatStore.setState({ conversationId: null, draftId: saved.draftId, draftNovelId: saved.novelId, draft: saved.draft, draftImages: saved.draftImages ?? [],
           pendingNovelTitle: saved.pendingNovelTitle, pendingNovelPosition: saved.pendingNovelPosition ?? null, novelCreationRequestId: saved.novelCreationRequestId, pendingNovelTitleResolved: saved.pendingNovelTitleResolved ?? false,
           pendingRequest: saved.pendingRequest ?? null, draftAction: saved.action ?? null, pendingPlan: null, pendingQuestion: null,
           queuedMessages: structuredClone(saved.queuedMessages), queuePaused: true, suspendedExecution: saved.wasRunning || saved.awaitingQuestion,
@@ -411,7 +440,7 @@ export function useAgentChat(userId: string) {
     const initial = entry ?? emptyChatSession()
     const initialChoices = restoreChatChoices(initial, useDesktopStore.getState().bootstrap?.settings.agent ?? defaultState.settings.agent)
     useChatStore.setState({ accountId: userId, requestedConversationId: null, newConversationRequested: false, newConversationPayload: null, recoveryStatus: "restoring", storageNotice: error ?? null, isGenerating: false, creatingNovel: false,
-      conversationId: initial.conversationId, draftAction: initial.action ?? null, pendingPlan: null, pendingRequest: initial.pendingRequest ?? null, draftId: initial.draftId, draft: initial.draft, draftNovelId: initial.novelId,
+      conversationId: initial.conversationId, draftAction: initial.action ?? null, pendingPlan: null, pendingRequest: initial.pendingRequest ?? null, draftId: initial.draftId, draft: initial.draft, draftImages: initial.draftImages ?? [], draftNovelId: initial.novelId,
       pendingNovelTitle: initial.pendingNovelTitle, pendingNovelPosition: initial.pendingNovelPosition ?? null, novelCreationRequestId: initial.novelCreationRequestId, pendingNovelTitleResolved: initial.pendingNovelTitleResolved ?? false,
       queuedMessages: initial.queuedMessages, queuePaused: true, pendingQuestion: null, suspendedExecution: initial.wasRunning || initial.awaitingQuestion,
       ...initialChoices, recoveryNotice: initial.wasRunning || initial.awaitingQuestion ? "上次对话的执行状态待核对，请先查看已保存的消息和改动。" : initial.queuedMessages.length ? "已恢复待确认队列，尚未发送。" : null })
@@ -419,7 +448,7 @@ export function useAgentChat(userId: string) {
       if (writing || state.accountId !== userId || state.recoveryStatus !== "ready") return
       writing = true
       try {
-        const warning = sessionRepo.save({ draftId: state.draftId, conversationId: state.conversationId, novelId: state.draftNovelId, draft: state.draft,
+        const warning = sessionRepo.save({ draftId: state.draftId, conversationId: state.conversationId, novelId: state.draftNovelId, draft: state.draft, draftImages: state.draftImages,
           pendingNovelTitle: state.pendingNovelTitle, pendingNovelPosition: state.pendingNovelPosition, novelCreationRequestId: state.novelCreationRequestId, pendingNovelTitleResolved: state.pendingNovelTitleResolved, modelChoice: state.modelChoice, modelChoiceExplicit: state.modelChoiceExplicit, mode: state.mode, modeExplicit: state.modeExplicit,
           queuedMessages: state.queuedMessages, wasRunning: state.isGenerating || state.creatingNovel || state.suspendedExecution, awaitingQuestion: !!state.pendingQuestion, pendingRequest: state.pendingRequest, action: state.draftAction })
         if (warning !== state.storageNotice) useChatStore.setState({ storageNotice: warning })
@@ -440,7 +469,7 @@ export function useAgentChat(userId: string) {
     channel.onmessage = event => {
       if (event.data?.type !== "logout" || event.data.userId !== userId || useChatStore.getState().accountId !== userId) return
       execution.cancel()
-      useChatStore.setState({ accountId: null, draft: "", conversationId: null, novelCreationRequestId: null, pendingNovelTitle: null, pendingNovelTitleResolved: false, pendingNovelPosition: null, pendingQuestion: null, queuedMessages: [], isGenerating: false, recoveryStatus: "restoring" })
+      useChatStore.setState({ accountId: null, draft: "", draftImages: [], conversationId: null, novelCreationRequestId: null, pendingNovelTitle: null, pendingNovelTitleResolved: false, pendingNovelPosition: null, pendingQuestion: null, queuedMessages: [], isGenerating: false, recoveryStatus: "restoring" })
       try { sessionRepo.clear() } catch {}
       setMessages([]); setActiveNovelId(null)
       queryClient.clear()
@@ -454,16 +483,56 @@ export function useAgentChat(userId: string) {
     setActiveNovelId(novelId)
   }, [])
 
-  const send = useCallback(async (text: string, novelId: string | null, recovery?: { turnId: string; resume: boolean }, approval?: { turnId: string; id: string; revision: number; action: "approve" }, storySelection?: StorySelection) => {
+  const send = useCallback(async (text: string, novelId: string | null, recovery?: { turnId: string; resume: boolean }, approval?: { turnId: string; id: string; revision: number; action: "approve" }, storySelection?: StorySelection, staged?: "composer" | "pending" | { batchKey: string; novelId: string }, editImages?: ChatImage[]) => {
     // 三阶段保存：发送时从暂存仓取当前作品的气泡批次，附带为 stagedChanges；
     // 气泡存在时即使无文本也可发送（消息首行序列化气泡摘要，历史可见发的是什么）。
-    const stagedBatches = recovery ? [] : useStagedChangesStore.getState().takeForSend(novelId)
-    const rawText = text.trim()
-    const message = stagedBatches.length > 0
+    const staging = useStagedChangesStore.getState()
+    const available = recovery ? [] : staging.takeForSend(novelId)
+    // Only explicit sends can attach relationship drafts. Answering another
+    // interaction or draining queued messages must never submit them.
+    const pending = useChatStore.getState().pendingQuestion
+    const sourceTurnId = !recovery && pending?.interaction?.turnId
+    const source = sourceTurnId ? relationshipTurns.current.get(sourceTurnId) : undefined
+    if (source && (staged || !isRelationshipApproval(pending, text.trim()) || !source.matches(available))) {
+      toast.error("原关系修改或提问已变化，请取消本次提交后重新核对")
+      return false
+    }
+    const continuing = !!source
+    const requestedBatches = source ? source.sent : typeof staged === "object"
+      ? available.filter(b => b.batchKey === staged.batchKey && b.novelId === staged.novelId)
+      : available.filter(b => staged === "composer" || !hasRelationshipChange(b))
+    if (typeof staged === "object" && !requestedBatches.length) return false
+    const relations = requestedBatches.filter(b => hasRelationshipChange(b))
+    const stagedBatches = relations.length ? relations : requestedBatches
+    if (relations.length) {
+      const chat = useChatStore.getState()
+      const error = chat.mode === "plan" ? "请切换到标准模式后发送"
+        : !novelId || (chat.conversationId && chat.draftNovelId !== novelId) ||
+          relations.some(b => b.novelId !== novelId || b.changes.some(c => c.novelId !== novelId))
+          ? "请先切换到当前作品的对话"
+        : (chat.pendingQuestion && !continuing) || chat.pendingPlan || chat.draftAction ? "请先完成当前对话任务，修改已保留" : null
+      if (error) {
+        relations.forEach(b => staging.setDelivery(b.batchKey, { state: "blocked", message: error }))
+        toast.info(error)
+        return false
+      }
+      if (relations.some(b => staging.deliveries[b.batchKey]?.state === "sending")) return false
+      if (requestedBatches.length !== relations.length) toast.info("本次只提交关系修改，其他修改已保留，请另行发送")
+    }
+    // Only explicit composer submissions and edits may carry images. Queue,
+    // panel actions and automated answers never consume the current draft.
+    const store = useChatStore.getState()
+    const images = staged === "composer" && !recovery ? store.draftImages : editImages
+    if (images?.length && (store.accountId !== userId || !chatImagesForNovel(images, novelId) ||
+        store.pendingQuestion || approval || relations.length)) {
+      toast.info(relations.length ? "请在角色面板单独提交关系修改，图片已保留" : "请在图片所属的普通对话中发送")
+      return false
+    }
+    const rawText = text.trim() || (images?.length && !stagedBatches.length ? "图片" : "")
+    const message = stagedBatches.length > 0 && !continuing && staged !== "pending"
       ? [stagedMessageSummary(stagedBatches), rawText].filter(Boolean).join("\n")
       : rawText
     if (!message && !recovery) return false
-    const store = useChatStore.getState()
     if (store.recoveryStatus !== "ready") return false
     const token = execution.begin("send")
     if (!token) return false
@@ -490,22 +559,31 @@ export function useAgentChat(userId: string) {
     const requested = { clientRequestId: crypto.randomUUID(), conversationId: conversationId ?? undefined, novelId: novelId ?? undefined,
       storySelection: recovery ? undefined : storySelection, message: recovery ? undefined : message, retryOfTurnId: recovery?.turnId, resume: recovery?.resume, ...chatTaskOverrides(store, !!recovery),
       interaction: recovery ? undefined : approval ?? store.pendingQuestion?.interaction, action: recovery ? undefined : store.draftAction ?? undefined,
+      ...(images?.length ? { images, modelId: store.modelChoice.modelId } : {}),
       ...(stagedBatches.length > 0 ? { stagedChanges: stagedBatches } : {}) }
     const body = store.pendingRequest?.body ?? JSON.stringify(requested)
-    const sentBody = JSON.parse(body) as { interaction?: unknown; message?: string; storySelection?: unknown; stagedChanges?: typeof stagedBatches }
+    const sentBody = JSON.parse(body) as { images?: ChatImage[]; conversationId?: string; novelId?: string; interaction?: unknown; message?: string; storySelection?: unknown; stagedChanges?: typeof stagedBatches }
     // pendingRequest 重放时 requested.interaction 可能为空：一律以实际发送体判定本次是否在回答交互。
     const sentInteraction = sentBody.interaction
-    if (store.pendingRequest && (sentBody.message !== message || JSON.stringify(sentBody.storySelection) !== JSON.stringify(storySelection)) && !recovery) {
+    const changedRelations = (relations.length || sentBody.stagedChanges?.some(hasRelationshipChange)) &&
+      JSON.stringify(sentBody.stagedChanges) !== JSON.stringify(stagedBatches)
+    // The same inbox attachment can be used in different conversations. A
+    // matching list of images alone does not authorize replay of a prior send.
+    const changedImages = (sentBody.images?.length &&
+      ((sentBody.conversationId ?? null) !== conversationId || (sentBody.novelId ?? null) !== novelId)) ||
+      (staged !== "pending" && JSON.stringify(sentBody.images ?? []) !== JSON.stringify(images ?? []))
+    if (store.pendingRequest && (changedImages || (changedRelations || sentBody.message !== message || JSON.stringify(sentBody.storySelection) !== JSON.stringify(storySelection)) && !recovery)) {
       execution.end(token); toast.error("上次发送结果待确认，请先核对上次发送"); return false
     }
     // A new activity supersedes an abandoned load only after send preflight.
     // Rejected submissions keep the failed navigation target visible.
     setConversationLoadError(null)
     const transmittedBatches = sentBody.stagedChanges ?? []
+    const submission = relations.length ? relationshipSubmission(userId, transmittedBatches) : undefined
     if (transmittedBatches.length) useStagedChangesStore.getState().markSent(transmittedBatches.map(b => b.batchKey), transmittedBatches, true)
     useChatStore.setState({ pendingRequest: store.pendingRequest ?? { clientRequestId: requested.clientRequestId, body }, isGenerating: true, suspendedExecution: true, recoveryNotice: null, pendingQuestion: null, pendingPlan: null, queuePaused: true })
     const initial = state.message
-    setMessages(prev => [...prev.map(m => ({ ...m, canRetry: false, canResume: false })), ...(!recovery ? [{ id: localUserId, role: "user" as const, content: message, toolCalls: [], createdAt: Date.now(), ...(stagedBatches.length > 0 ? { stagedBatches } : {}) }] : []), initial])
+    setMessages(prev => [...prev.map(m => ({ ...m, canRetry: false, canResume: false })), ...(!recovery ? [{ id: localUserId, role: "user" as const, content: message, images: sentBody.images, toolCalls: [], createdAt: Date.now(), ...(stagedBatches.length > 0 ? { stagedBatches } : {}) }] : []), initial])
     const frames = new FramePublisher<ChatMessageView>(snapshot => setMessages(prev => prev.map(m => m.id === snapshot.id ? snapshot : m)), run => requestAnimationFrame(run), id => cancelAnimationFrame(id))
     // 工具参数也是逐字流；同一帧只解析和展示最新草稿，避免每个 JSON token 重绘整个工作台。
     const draftFrames = new FramePublisher<{ toolCallId: string; raw: string }>(draft => {
@@ -581,14 +659,28 @@ export function useAgentChat(userId: string) {
         throw new Error(data?.error ?? "请求失败，请稍后重试")
       }
       accepted = true
+      if ((staged === "composer" || staged === "pending") && images?.length) {
+        const sent = new Set(images.map(chatImageKey))
+        useChatStore.setState(current => {
+          const restore = staged === "pending" && current.pendingRequest === store.pendingRequest
+            ? current.pendingRequest?.imageTextRestore : undefined
+          return {
+            draftImages: current.draftImages.filter(image => !sent.has(chatImageKey(image))),
+            ...(restore && current.draft === restore.after ? { draft: restore.before } : {}),
+          }
+        })
+      }
+      if (sourceTurnId) relationshipTurns.current.delete(sourceTurnId)
       // 服务端已受理：消耗对应气泡（未受理的失败路径保留气泡与草稿，同现有重填语义）
-      if (stagedBatches.length > 0) useStagedChangesStore.getState().markSent(transmittedBatches.map(b => b.batchKey), transmittedBatches)
+      const ordinary = transmittedBatches.filter(b => !hasRelationshipChange(b))
+      if (ordinary.length) staging.markSent(ordinary.map(b => b.batchKey), ordinary)
       // 问答提交本身可能采用候选、清空或移除内容；不依赖后续模型再次调用写工具来刷新。
       if (requested.interaction && novelId) invalidateNovelQueries(queryClient, novelId)
       if (res.headers.get("Content-Type")?.includes("application/json")) {
         const data = await res.json() as TurnState
         if (!execution.owns(token)) return false
         conversationId = data.turn.conversationId; serverTurnId = data.turn.id
+        if (submission) relationshipTurns.current.set(serverTurnId, submission)
         applyAcceptedDefaults(data.turn.defaultsSnapshot)
         useChatStore.setState({ conversationId, pendingRequest: null, draftNovelId: novelId })
         finish("interrupted", "正在绑定已保存的回合", "RECONCILING")
@@ -598,6 +690,7 @@ export function useAgentChat(userId: string) {
       }
       conversationId = res.headers.get("X-Conversation-Id") ?? conversationId
       serverTurnId = res.headers.get("X-Turn-Id") ?? undefined
+      if (serverTurnId && submission) relationshipTurns.current.set(serverTurnId, submission)
       const serverAttempt = res.headers.get("X-Attempt-Id")
       if (serverAttempt && serverTurnId) {
         const old = displayId
@@ -624,7 +717,7 @@ export function useAgentChat(userId: string) {
           }
         }
         if (novelId && conversationId) {
-          if (event.type === "tool-input-start" && typeof event.toolName === "string" && typeof event.toolCallId === "string" && WRITE_TOOLS.has(event.toolName) && !/Review|Checkpoint|SopPlan|StoryArtifacts|^approve|^finalize/.test(event.toolName)) {
+          if (!submission && event.type === "tool-input-start" && typeof event.toolName === "string" && typeof event.toolCallId === "string" && WRITE_TOOLS.has(event.toolName) && !/Review|Checkpoint|SopPlan|StoryArtifacts|^approve|^finalize/.test(event.toolName)) {
             const workflowTool = /StoryWorkflow|StoryPhase/.test(event.toolName)
             useStoryActivityStore.setState({ activity: { novelId, conversationId, toolCallId: event.toolCallId, title: TOOL_LABELS[event.toolName] ?? "更新内容", text: "", state: "working" } })
             draftInputs.set(event.toolCallId, "")
@@ -681,7 +774,10 @@ export function useAgentChat(userId: string) {
         if (!serverTurnId && event.type === "tool-input-available" && event.toolName === "askUserQuestion") pendingQuestion = parsePendingQuestion(event.input)
         if (event.type === "tool-output-available") {
           const call = state.message.toolCalls.find(c => c.toolCallId === event.toolCallId)
-          if (call?.toolName === "commitStagedChanges") applySceneCommitReceipt(event.output)
+          if (call?.toolName === "commitStagedChanges") {
+            applySceneCommitReceipt(event.output)
+            submission?.receipt(event.output)
+          }
           const output = event.output as { storyFocus?: unknown; committed?: boolean; ok?: boolean } | null
           if (output?.storyFocus && output.ok !== false) focus(output.storyFocus, String(event.toolCallId ?? ""))
           const activity = useStoryActivityStore.getState().activity
@@ -700,20 +796,24 @@ export function useAgentChat(userId: string) {
         const staleInteraction = !!sentInteraction && STALE_INTERACTION_CODES.has(submitErrorCode ?? "")
         if (!accepted && !staleInteraction) { pendingQuestion = store.pendingQuestion; pendingPlan = store.pendingPlan }
         const text = error instanceof Error && /[\u4e00-\u9fff]/.test(error.message) ? error.message : ERROR_TEXT.connectionLostSaved
-        finish("interrupted", text, submitErrorCode ?? "STREAM_INTERRUPTED")
+        // A rejected 4xx removed the request and never started a turn.
+        // Retrying this batch must not be blocked as an unknown write.
+        const rejected = submission && !accepted && !serverTurnId && !useChatStore.getState().pendingRequest
+        finish(rejected ? "failed" : "interrupted", text, submitErrorCode ?? "STREAM_INTERRUPTED")
         if (serverTurnId) { setFollowing(serverTurnId); await reconcile(serverTurnId).catch(() => {}) }
       }
     } finally {
       const activity = useStoryActivityStore.getState().activity
       if (activity?.conversationId === conversationId && activity.state === "working") useStoryActivityStore.setState({ activity: { ...activity, state: "uncommitted" } })
       clearInterval(watch)
+      submission?.finish(accepted, !!pendingQuestion && !!relationshipRiskQuestion(pendingQuestion))
       if (execution.owns(token)) finish("interrupted", ERROR_TEXT.connectionReconciling, "STREAM_INTERRUPTED")
       frames.dispose()
       draftFrames.dispose()
       token.controller.abort()
     }
     return accepted
-  }, [execution, queryClient, applyTurnState, reconcile])
+  }, [execution, queryClient, applyTurnState, reconcile, userId])
   const retryTurn = useCallback(async (turnId: string) => {
     if (execution.busy || recoveringRef.current) return
     const before=useChatStore.getState()
@@ -799,9 +899,23 @@ export function useAgentChat(userId: string) {
     applyTurnState(await response.json())
   }, [following, applyTurnState])
   const reconcilePending = useCallback(async () => {
-    const pending = useChatStore.getState().pendingRequest
-    if (pending) { const body = JSON.parse(pending.body); await send(body.message ?? "", body.novelId ?? null, body.retryOfTurnId ? { turnId: body.retryOfTurnId, resume: body.resume } : undefined) }
-  }, [send])
+    const state = useChatStore.getState()
+    if (!state.pendingRequest) return
+    const body = JSON.parse(state.pendingRequest.body)
+    if (body.images?.length) {
+      // Reconcile an already submitted request, never rebuild it from a newer draft.
+      const images = chatImagesSchema.safeParse(body.images)
+      const novelId = body.novelId ?? null
+      if (!images.success || state.accountId !== userId || (body.conversationId ?? null) !== state.conversationId ||
+          state.draftNovelId !== novelId || !chatImagesForNovel(images.data, novelId)) {
+        toast.error("请切换回原对话核对上次图片消息")
+        return
+      }
+      await send(body.message, novelId, undefined, undefined, undefined, "pending", images.data)
+      return
+    }
+    await send(body.message ?? "", body.novelId ?? null, body.retryOfTurnId ? { turnId: body.retryOfTurnId, resume: body.resume } : undefined)
+  }, [send, userId])
   const withdrawMessage = useCallback(async (messageId: string, mode: "withdraw" | "edit" = "withdraw"): Promise<{ removed: number }> => {
     const before = useChatStore.getState()
     if (before.recoveryStatus !== "ready") throw new Error("当前状态暂不可撤回消息，请稍后再试")
@@ -836,7 +950,7 @@ export function useAgentChat(userId: string) {
       await loadConversation(conversationId)
       const after = useChatStore.getState()
       if (after.accountId === snapshot.accountId && after.conversationId === conversationId) {
-        useChatStore.setState({ draft: snapshot.draft, draftId: snapshot.draftId })
+        useChatStore.setState({ draft: snapshot.draft, draftImages: snapshot.draftImages, draftId: snapshot.draftId })
       }
     }
     const current = useChatStore.getState()

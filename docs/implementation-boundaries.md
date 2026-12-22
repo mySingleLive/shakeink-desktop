@@ -1,5 +1,147 @@
 # UI 批准与实施边界
 
+<!-- USER-2026-12-23-IMPORT-RETEST BEGIN -->
+> 用户要求修复第三轮发现的导入偏差，覆盖称谓、关系、讲述顺序及图片完整性和准确性。不写入作品专用规则。沿用相同原文、现有模型及全部选项另存一份，保留前三份并比较四轮，见[方案、用例与复验](697-import-retest.md)。
+<!-- USER-2026-12-23-IMPORT-RETEST END -->
+
+<!-- USER-2026-12-23-IMPORT-QUALITY BEGIN -->
+> 改进全选导入的事实、名册、引文、关联和自动配图。保留原作品，沿用原文件及模型另存一次；实测和后续回放分开记录。见[方案、用例与验证](696-import-quality.md)。
+<!-- USER-2026-12-23-IMPORT-QUALITY END -->
+
+<!-- USER-2026-12-23-IMPORT-RELATIONSHIP-BINDING BEGIN -->
+> 逐条核实上次隔离导入的 98 条文字关系并修复未绑定原因。按已确认、可实际写入的角色清单关联，不创建虚构档案，不依赖导入后的同步，不将作品实例写入提示。见[方案、用例与验证](695-import-relationship-binding.md)。
+<!-- USER-2026-12-23-IMPORT-RELATIONSHIP-BINDING END -->
+
+<!-- USER-2026-12-23-IMPORT-EVIDENCE BEGIN -->
+> 对照选中卷核实 19 项复核差异，重点核查 4 项人物关系，并在导入阶段纠错。内置指令、工具描述和示例不能写入具体作品信息。仅在隔离目录复用已生成的资料，保留既有验收作品。见[方案、用例与验证](694-import-evidence.md)。
+<!-- USER-2026-12-23-IMPORT-EVIDENCE END -->
+
+<!-- USER-2026-12-23-RELATIONSHIP-RULES BEGIN -->
+> 导入与创作共用人物关系命名规则。同向近义合并、互动优先用主动动词、被动关系换向。补齐有共同依据的同组关系，保留独立交易等其他层。用户允许现有模型分别实测并保留两部作品，导入另获一次重试授权。见[方案、用例与验证](693-relationship-rules.md)。
+<!-- USER-2026-12-23-RELATIONSHIP-RULES END -->
+
+<!-- USER-2026-12-23-IMPORT-CHARACTER-FACTS BEGIN -->
+> 按选中卷的原文逐项核对 14 项内容差异，重点查验其中 8 项人物关系，在导入时纠正有原文依据的错误。原验收作品保留，未授权新增付费导入。见[方案、用例与验证](692-import-character-facts.md)。
+<!-- USER-2026-12-23-IMPORT-CHARACTER-FACTS END -->
+
+<!-- USER-2026-12-23-IMPORT-RELATIONSHIP-INTEGRITY BEGIN -->
+> 新导入作品须在导入阶段完成全部人物关系命名，不能自关联或依赖导入后的 AI 同步。用户允许用现有配置重新导入一次第一卷正文、全部角色及关系并另存对比作品。见[方案、用例与验证](691-import-relationship-integrity.md)。
+<!-- USER-2026-12-23-IMPORT-RELATIONSHIP-INTEGRITY END -->
+
+<!-- USER-2026-12-23-IMPORT-RELATIONSHIP-LABELS BEGIN -->
+> 导入作品时保留有依据的人物关系名称，分清记录方与对方的称谓，保护手动修改。旧作品只从明确陈述中读取名称，不改写作品或自动发起同步。见[方案、用例与验证](690-import-relationship-labels.md)。
+<!-- USER-2026-12-23-IMPORT-RELATIONSHIP-LABELS END -->
+
+<!-- USER-2026-12-23-MARKDOWN-INLINE BEGIN -->
+> 用户反馈人物描述的 Markdown 编辑器显示了换行标签和加粗标记。通用实时预览应显示换行与中文加粗，保留源码、编辑定位以及已有 HTML 安全限制。见[方案、用例与验证](689-markdown-inline.md)。
+<!-- USER-2026-12-23-MARKDOWN-INLINE END -->
+
+<!-- USER-2026-12-23-CHARACTER-COMPACT BEGIN -->
+> 角色简介点击编辑器外部时收起。角色面板的短 Markdown 字段保留约两三行正文高度，长内容自动撑开。本次只调整角色字段的高度和简介收展行为，沿用通用 MarkdownEditor。见[方案、用例与验证](688-character-compact.md)。
+<!-- USER-2026-12-23-CHARACTER-COMPACT END -->
+
+<!-- USER-2026-12-22-PROTAGONIST-IMPORT BEGIN -->
+> 主角导入首轮合格率目标至少 90%，要求比其他角色有更丰富的人物描述、心理和完整人物弧线。使用指定小说第一卷和已配置模型在隔离目录测试。初轮授权主角 15 次任务及配角对照 1 次。后续单独追加同卷主角 10 次任务，未追加配角。保留证据、授权与审核流程。见[方案、用例与验证](687-protagonist-import.md)。
+<!-- USER-2026-12-22-PROTAGONIST-IMPORT END -->
+
+<!-- USER-2026-12-22-CHAT-IMAGE-IMPORT BEGIN -->
+> 用户要求 AI 对话支持通过 Command+V、Ctrl+V 粘贴各种来源的图片，包括外部应用，并支持拖入图片文件。沿用已有附件栏，手动发送。见[方案](684-chat-image-import-plan.md)、[用例](684-chat-image-import-tests.md)及[验证](684-chat-image-import-verification.md)。
+<!-- USER-2026-12-22-CHAT-IMAGE-IMPORT END -->
+
+<!-- USER-2026-12-22-SHARED-MARKDOWN BEGIN -->
+> 用户要求其余面板的 Markdown 编辑器直接使用本项目的通用组件，样式、配置和布局与文风、世界观一致，无面板专属处理。统一替代世界线的自制段落编辑、伏笔增高配置及其他面板的局部编辑器样式和视图限制。保留各字段的业务操作和只读状态。见[方案、用例与验证](686-shared-markdown-panels.md)。
+<!-- USER-2026-12-22-SHARED-MARKDOWN END -->
+
+<!-- USER-2026-12-22-MARKDOWN-LABELS BEGIN -->
+> 用户要求检查宣纸和玄墨主题窄栏下所有 Markdown 行标，发现裁切时统一在通用组件中修复，不对任何面板做特殊处理。见[实现与验证](685-markdown-labels.md)。
+<!-- USER-2026-12-22-MARKDOWN-LABELS END -->
+
+<!-- USER-2026-12-22-MARKDOWN-H2 BEGIN -->
+> 用户要求在通用 Markdown 编辑器中修复宣纸主题窄栏 H2 标记显示不全的问题，所有使用该组件的面板统一生效。保留宽栏原有间距，不为角色面板增加例外。见[实现与验证](683-markdown-h2.md)。
+<!-- USER-2026-12-22-MARKDOWN-H2 END -->
+
+<!-- USER-2026-12-22-CHARACTER-MARKDOWN BEGIN -->
+> 用户要求角色面板所有 Markdown 编辑器直接使用通用组件，样式、配置及布局与文风、世界观一致。角色长文本按文风的多字段布局接入，取代 667 的角色专属高度、计数和样式。保留原有字段上限、暂存和只读约束。见[实现与验证](682-character-markdown.md)。
+<!-- USER-2026-12-22-CHARACTER-MARKDOWN END -->
+
+<!-- USER-2026-12-22-PREVIEW-PASTE BEGIN -->
+> 图片预览复制后，在 AI 消息输入框按 ⌘V 或 Ctrl+V 可将对应的作品图片加入草稿。复用现有附件和裁剪，保留选中文字，去重并等待手动发送。只对当前窗口内复制并与剪贴板匹配的图片生效。见[粘贴验收](681-preview-paste-verification.md)。
+<!-- USER-2026-12-22-PREVIEW-PASTE END -->
+
+<!-- USER-2026-12-22-IMAGE-PREVIEW BEGIN -->
+> 用户已批准[图片预览交互设计](../design/portrait-placeholder/README.md)。角色头像使用姓名圆章，立绘使用山水侧影，未配图时仍有悬停反馈。头像和立绘分别用正方形和 2∶3 预览窗。仅真实图片开放缩放、平移、右键菜单和加入对话草稿。另存保留原件，复制和对话引用遵循保存的裁剪。图片引用需用户手动发送，演示图片和审阅工具不进入产品。见[验收记录](680-image-preview-verification.md)。
+<!-- USER-2026-12-22-IMAGE-PREVIEW END -->
+
+<!-- USER-2026-12-22-RELATIONSHIP-DETAILS BEGIN -->
+> 用户反馈单击图谱头像和标签没有弹出对应窗口。头像直接打开人物详情，关系标签直接打开关系详情并定位该条记录。关闭后保留选中、方向动效及画布状态，单击连线仍可固定。见[修复与验收记录](678-relationship-details.md)。
+<!-- USER-2026-12-22-RELATIONSHIP-DETAILS END -->
+
+<!-- USER-2026-12-22-RELATIONSHIP-SAVE BEGIN -->
+> 用户已批准[人物关系保存与发送交互稿](../design/relationship-save-flow/README.md)。同步经确认后直接保存关联人物的关系，查看变更和撤销沿用图谱入口。同一批资料只自动询问一次，手动入口保留。手动改名、修改介绍及增删继续使用「修改 → 发送」，按实际回执清理对应修改。同步跳过手动草稿。此约定更新 675 中关于暂存及自动询问的规则。见[方案](677-relationship-save-plan.md)、[用例](677-relationship-save-tests.md)、[验证](677-relationship-save-verification.md)。
+<!-- USER-2026-12-22-RELATIONSHIP-SAVE END -->
+
+<!-- USER-2026-12-22-RELATIONSHIP-CANVAS BEGIN -->
+> 用户通过[关系画布方案 A](../design/relationship-canvas/README.md)。展开时隐藏导航、AI 对话、角色顶部、子页签及视图切换，保留系统标题行、内容 Tabs、暂存和图谱工具。人数与分页相邻，进度居中或移至第二行。头像、标签和连线支持悬停、固定与方向动效。见[方案](676-relationship-canvas-plan.md)、[用例](676-relationship-canvas-tests.md)、[验证](676-relationship-canvas-verification.md)。
+<!-- USER-2026-12-22-RELATIONSHIP-CANVAS END -->
+
+<!-- USER-2026-12-22-RELATIONSHIP-SYNC BEGIN -->
+> 用户已通过[同步关系 v2](../design/relationship-sync-v2/README.md)设计审核并要求继续实现和测试。同步确认框复用聊天输入框的模型菜单和目录。以当前角色为中心，确认后核对作品内全部相关人物，补名、按事实更新现有关系和发现新连线。保留缺名询问、Token 提醒、同步动效、变更清单和撤销。见[方案](675-relationship-sync-plan.md)、[用例](675-relationship-sync-tests.md)、[验证](675-relationship-sync-verification.md)。
+<!-- USER-2026-12-22-RELATIONSHIP-SYNC END -->
+
+<!-- USER-2026-12-21-CHARACTER-PANEL BEGIN -->
+> 用户已通过[角色面板 v15](../design/character-panel/README.md)审核并要求继续。调整五个页签、长文与图片查看、弧线卡片和人物关系，复用既有公用 Markdown 编辑器，保持角色数据模型。方向决定标签配色，箭头只在标签内。双向关系允许双方独立命名和填写介绍，同名合并标签。见[方案](667-character-panel-plan.md)、[用例](667-character-panel-tests.md)、[验证](667-character-panel-verification.md)。
+<!-- USER-2026-12-21-CHARACTER-PANEL END -->
+
+<!-- USER-2026-12-21-WORLD-DETAIL BEGIN -->
+> 用户要求改善社会设定的首次提取、八条候选未定位问题和主世界介绍的详尽程度。沿用已配置文本模型，在隔离空库中重新导入完整第一卷的正文与世界观，核对无需人工重试或裁决时的保存结果、质量和费用。见[方案](666-world-detail-plan.md)、[测试用例](666-world-detail-tests.md)和[验收结果](666-world-detail-verification.md)。
+<!-- USER-2026-12-21-WORLD-DETAIL END -->
+
+<!-- USER-2026-12-21-WORLD-CANDIDATES BEGIN -->
+> 用户要求排查概念和社会设定的首轮回落及 29 条目录候选无法定位问题。用桌面既有文本模型在新的隔离副本中从头完成第一卷世界观导入，核对自动重试、冲突、保存重开、费用与内容质量。原窗口和正式库保持不变。见[方案](665-world-candidates-plan.md)、[用例](665-world-candidates-tests.md)和[验证](665-world-candidates-verification.md)。
+<!-- USER-2026-12-21-WORLD-CANDIDATES END -->
+
+<!-- USER-2026-12-20-WORLD-HISTORY BEGIN -->
+> 用户要求修复一条世界历史异议，提高主世界与地图首轮成功率并保留细节。单独核实旧稿，再在全新隔离副本用桌面已配置文本模型从第一卷重新识别、提取、复核并尝试保存与重开。手动重试、人工确认、跳过和本地摘录均不能计为完整自动导入。见[方案](664-world-history-plan.md)、[用例](664-world-history-tests.md)和[验证](664-world-history-verification.md)。
+<!-- USER-2026-12-20-WORLD-HISTORY END -->
+
+<!-- USER-2026-12-20-WORLD-ADJUDICATION BEGIN -->
+> 用户要求处理 15 条世界观内容冲突，提升自动核查能力和主世界、地图的详尽程度。从第一卷重新导入，使用已配置的桌面文本模型与隔离库，保留当前窗口及配置。分别核查自动重试、自动消解、保存重开、内容质量和费用。见[方案](663-world-adjudication-plan.md)、[用例](663-world-adjudication-tests.md)和[实测结果](663-world-adjudication-verification.md)。
+<!-- USER-2026-12-20-WORLD-ADJUDICATION END -->
+
+<!-- USER-2026-12-20-WORLD-REVIEW BEGIN -->
+> 用户要求核查上次势力、世界历史和地图三条争议，提高地图和社会首轮成功率，并以桌面已配置文本模型在隔离副本从指定第一卷重新识别和导入。验证无人重试、无人确认冲突能否完成，区分提取、校验、保存重开和实际绘图。不得把确认后继续计为自动通过。见[方案](662-world-review-plan.md)、[用例](662-world-review-tests.md)和[结果](662-world-review-verification.md)。
+<!-- USER-2026-12-20-WORLD-REVIEW END -->
+
+<!-- USER-2026-12-20-WORLD-CONFLICTS BEGIN -->
+> 用户要求排查地图与社会设定的两条旧争议，并用原桌面模型在隔离副本从头验收第一卷的世界观导入。保留原配置，核验首轮、自动重试、用时、费用、内容质量及保存重开。不得将跳过、手动重试、孤立重放或模拟结果计入自动成功。见[方案](661-world-conflicts-plan.md)、[用例](661-world-conflicts-tests.md)和[结果](661-world-conflicts-verification.md)。
+<!-- USER-2026-12-20-WORLD-CONFLICTS END -->
+
+<!-- USER-2026-12-20-WORLD-LIVE BEGIN -->
+> 用户授权使用桌面已配置的文本模型，在隔离副本重测指定第一卷世界观，发现问题直接修复。范围包括目录、容器与设定、自动重试、内容质量、复核与保存重开。保留个人配置与作品库。仅对本卷世界观使用真实模型，仓库只收录汇总统计和合成用例。见[方案](660-world-live-plan.md)、[用例](660-world-live-cases.md)和[实测验收](660-world-live-verification.md)。
+<!-- USER-2026-12-20-WORLD-LIVE END -->
+
+<!-- USER-2026-12-20-WORLD-CONTAINER BEGIN -->
+> 用户要求改善世界观首次导入与重复失败，重点是主世界，并明确选择保留当前窗口，只完成修复和验证。单目标使用已确认的目录字段，原文证据和归属仍需校验。世界容器在模型格式或引文错误耗尽自动重试后可用有据的本地摘录恢复。测试仅使用隔离副本与合成样稿。见[方案](659-world-container-plan.md)、[用例](659-world-container-cases.md)与[验证](659-world-container-verification.md)。
+<!-- USER-2026-12-20-WORLD-CONTAINER END -->
+
+<!-- USER-2026-12-20-IMPORT-LIST-SCROLL BEGIN -->
+> **用户批准[导入长清单设计稿](../design/import-list-scroll/index.html)并要求实现与测试。** 卷章、角色、场景、物品、世界观、其他设定与核验结果各自使用独立的列表滚动区，固定标题、紧凑工具行和底部操作。每步并发任务的批次卡片默认展开，可手动收起。保留真实选择、授权、跳过、重试与保存逻辑。见[调研](658-import-list-scroll-research.md)、[实施方案](658-import-list-scroll-plan.md)、[验收用例](658-import-list-scroll-cases.md)和[验证记录](658-import-list-scroll-verification.md)。
+<!-- USER-2026-12-20-IMPORT-LIST-SCROLL END -->
+
+<!-- USER-2026-12-20-IMPORT-FILE-PREVIEW BEGIN -->
+> **2026-12-20 用户批准「确认文件」开头预览设计并要求实现与测试。** 依据[调研](657-import-file-preview-research.md)和[设计稿](../design/import-file-preview/index.html)，正文截断时末行向下渐隐，整卡与行尾按钮共用文件阅读弹窗，右上角增加同款关闭按钮。仅变更此步的来源预览，不带入审核控件、示例文本或模拟分页。
+<!-- USER-2026-12-20-IMPORT-FILE-PREVIEW END -->
+
+<!-- USER-2026-12-19-IMPORT-RESILIENCE-V4 BEGIN -->
+> **2026-12-19 用户批准导入作品 v4 实现和测试。** 依据 [设计稿](../design/import-resilience/index.html) 和 [调研](650-import-resilience-design-research.md)，改造导入向导七组 27 步、来源管理、树形清单、正文及设定预览、并发任务和失败处理。生产界面从真实会话读取，不带入示例、调试栏或虚构进度。允许跳过可选处理，保留来源授权、证据、目录和保存完整性检查。整卷与其他小说仅在隔离目录本地导入，真实 AI 限桌面已配置文本模型的小规模样本。见[验证记录](650-import-resilience-verification.md)。
+
+> 后续用户明确授权以桌面已配置文本模型完成第一卷全量真实 AI 导入、从断点复测、修复后从头重跑与对比。范围限本次验收和相关失败项，使用隔离副本，不调用图片模型。见[第一卷可靠性复验](654-import-reliability-verification.md)。
+
+> 本轮按用户要求复核其余 12 项分歧，修复角色和世界设定提取并重新从头运行第一卷 27 步。旧分歧与本轮失败项的诊断分别计费，保留同一次导入的独立结果。见[首轮成功率复测](655-import-first-pass-verification.md)。
+
+> 用户随后要求检查世界观、角色、物品首轮失败及上轮 11 项分歧。以新会话对同一卷重新运行，分别核对正式进度、断点离线保存及定向复测，费用分列。见[实体提取与存储复验](656-import-recheck-verification.md)。
+<!-- USER-2026-12-19-IMPORT-RESILIENCE-V4 END -->
+
 <!-- USER-2026-12-18-CANDIDATE-READER-LAYOUT BEGIN -->
 > **2026-12-18 用户「UI审核通过，继续」：批准候选稿页面改用正文页同款布局 / 样式 / Markdown 编辑器设计稿 v8（docs/649）。** 调研 `docs/649-candidate-reader-layout-research.md`（§9 记录 v2–v8 审核修订）；设计稿 `design/candidate-reader-layout/index.html`（审核控制条与示例作品 / 正文 / 评分不进入产品）。批准配置（按设计稿 v8 绘制）：① 顶栏与正文页同构（面包屑 + 候选稿 / 变体 / 状态三项平铺文字 + 次要文本 + 右侧候选操作），三项文字的颜色与样式同右侧次要文本；② 阅读器章首 meta 用分色标签（候选稿加深中性、变体主题色、状态语义色，后两者与对话侧抽卡卡片一致），结尾「候选稿完」；③ 同一 `MarkdownEditor`，只读「预览 + 评审」，接入 `reader` 并与正文共用阅读设置；④ 取消底部操作条，硬检查警告与采用失败提示移到顶栏下的横幅区；⑤「以此为基础改进…」输入框改为锚在按钮下方的弹出框；⑥ 悬浮「生成 N 张新候选」弹出抽卡设置浮层（数量 1–5、字数范围、重置，主按钮「生成新候选」）；⑦ 评分指示器锚在面板根。Q1–Q10 按设计稿推荐项执行（不开放编辑、不设 `⋯` 菜单、不启用框选 AI；抽卡设置与对话侧共用会话内记忆；数量与字数生效需同步改进文案与提示词条款）。**本条覆盖 docs/630「候选稿保持原样」、docs/611「阅读器为 chapter-content 专用」、docs/612「框选 AI 仅作品正文」的相应范围（同一要求以后者为准）。** 方案 `docs/649-candidate-reader-layout-plan.md`（v6；独立审核 `docs/649-candidate-reader-layout-plan-review.md`、`-review-2.md`、`-review-3.md`、`-review-4.md`）。**Q9 按设计稿推荐项执行**（默认取候选当前档位、零新增读取，浮层说明文案保持设计稿原文）；独立复审指出此前把备选方案（读取本章规划档）写成「按推荐项执行」不成立，已回退。已知局限与后续可选方案见方案 AD-6。**实现与验证状态（2026-12-18）**：实现已完成；类型检查、新增单元 11/11、新增浏览器 31/31、阅读器回归 45/45、受影响浏览器回归 105/105 通过；真实 Electron 已核对候选稿页面（顶栏 / 章首标签 / 结尾 / 改进浮层 / 抽卡设置浮层 / 阅读设置共用）。未执行项（真实模型发送、全量 tests/browser、Windows 真机）与既有失败见 `docs/649-candidate-reader-layout-verification.md`；本条不代表全部验收完成。
 <!-- USER-2026-12-18-CANDIDATE-READER-LAYOUT END -->

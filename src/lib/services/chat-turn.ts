@@ -1,5 +1,8 @@
+import { chatImageParts } from "@/lib/chat-images"
 import { abortLocalAttempt, isLocalAttemptRunning } from "@/lib/local-chat-cancellation"
 import { randomUUID } from "node:crypto"
+import { isDeepStrictEqual } from "node:util"
+import { hasRelationshipChange, isRelationshipApproval, parseStagedSaveAction, relationshipRiskQuestion } from "@/lib/staged-save"
 import { Prisma, type ChatAttempt, type ChatTurn, type Conversation } from "@/generated/prisma/client"
 import { controlPrisma as db } from "@/lib/db"
 import { assertChatExecution, CHAT_TRANSACTION_OPTIONS, reacquireChatLease, retryChatControlTransaction, type ChatExecutionScope } from "@/lib/chat-execution"
@@ -198,6 +201,9 @@ export async function beginChatRequest(userId: string, raw: unknown) {
       conversation = await tx.conversation.create({ data: { userId, novelId: input.novelId ?? null, title: stripMentionPayloads(input.message!).slice(0, 50), modelId: initialDefaults!.textModelId,
         thinkingEffort: initialDefaults!.thinking === "default" ? null : initialDefaults!.thinking, defaultsSnapshot: initialDefaults! } })
     }
+    if (input.images?.length && (conversation.novelId !== (input.novelId ?? null) || input.stagedChanges?.some(hasRelationshipChange))) {
+      throw new ChatProtocolError("CHAT_IMAGE_SCOPE", "请在图片所属作品的普通对话中发送图片", 422)
+    }
     const latest = await tx.chatTurn.findFirst({ where: { conversationId: conversation.id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] })
     if (retryTurn) retryTurn = await tx.chatTurn.findUniqueOrThrow({ where: { id: retryTurn.id } })
     const conversationDefaults = overrideTaskDefaults(restoreTaskDefaults(conversation.defaultsSnapshot) ?? legacyTaskDefaults(conversation.modelId, conversation.thinkingEffort), { modelId: conversation.modelId, thinkingEffort: conversation.thinkingEffort, mode: restoreTaskDefaults(latest?.defaultsSnapshot)?.mode })
@@ -252,8 +258,38 @@ export async function beginChatRequest(userId: string, raw: unknown) {
     const userMessageId = retryTurn?.userMessageId ?? randomUUID()
     if (input.storySelection && (interaction?.kind !== "question" || !(interaction.payload as { storyNavigation?: unknown })?.storyNavigation || input.mode === "plan")) throw new ChatProtocolError("STORY_CHOICE_INVALID", "请先打开当前作品的任务选择", 400)
     let confirmedAction = input.action
+    const originalSave = requestedInteraction && parseStagedSaveAction(interactionTurn?.action)
+    if (originalSave?.batches.some(hasRelationshipChange) && interaction?.kind === "question" &&
+        relationshipRiskQuestion(interaction.payload) && (retryTurn || !input.stagedChanges?.some(hasRelationshipChange))) {
+      // The question itself is still pending. Keep it visible so the user
+      // can cancel even if the original draft was lost after a restart.
+      throw new ChatProtocolError("ACTION_SCOPE_INVALID", "缺少原关系修改，请取消本次提交后重新核对")
+    }
     // 三阶段保存：暂存批次落 turn.action，重试/恢复可复原（retryOfTurnId 时沿用原 turn.action）
-    if (!retryTurn && input.stagedChanges?.length) confirmedAction = { kind: "stagedSave", batches: input.stagedChanges } as Prisma.InputJsonValue as typeof confirmedAction
+    if (!retryTurn && input.stagedChanges?.length) {
+      let approved = false
+      if (input.stagedChanges.some(hasRelationshipChange)) {
+        if (input.mode === "plan" || input.action || input.stagedChanges.some(b => !hasRelationshipChange(b) ||
+            b.changes.some(c => c.targetKind !== "CHARACTER" || c.op !== "modify" || c.request.method !== "PATCH"))) {
+          throw new ChatProtocolError("ACTION_SCOPE_INVALID", "请在标准模式下单独提交关系修改", 400)
+        }
+        if (!conversation.novelId || input.stagedChanges.some(b => b.novelId !== conversation.novelId || b.changes.some(c => c.novelId !== conversation.novelId))) {
+          throw new ChatProtocolError("ACTION_SCOPE_INVALID", "请在当前作品的对话中提交关系修改", 400)
+        }
+        if (requestedInteraction) {
+          // Bind authorization to the exact still-pending question and the
+          // original payload. Never transfer approval to a newly edited batch.
+          if (requestedInteraction.action !== "answer" || interaction?.kind !== "question" ||
+              !isRelationshipApproval(interaction.payload, input.message ?? "") ||
+              !originalSave || originalSave.relationshipApproved || !isDeepStrictEqual(originalSave.batches, input.stagedChanges) ||
+              await tx.chatToolExecution.findFirst({ where: { turnId: requestedInteraction.turnId, toolName: "commitStagedChanges" }, select: { id: true } })) {
+            throw new ChatProtocolError("ACTION_SCOPE_INVALID", "原关系修改或提问已变化，请重新核对后提交")
+          }
+          approved = true
+        }
+      }
+      confirmedAction = { kind: "stagedSave", batches: input.stagedChanges, ...(approved ? { relationshipApproved: true } : {}) } as Prisma.InputJsonValue as typeof confirmedAction
+    }
     if (interaction?.kind === "question" && conversation.novelId && input.mode !== "plan") {
       const navigation = (interaction.payload as { storyNavigation?: unknown })?.storyNavigation
       if (navigation) {
@@ -294,7 +330,7 @@ export async function beginChatRequest(userId: string, raw: unknown) {
       if (payload?.contentApproval) confirmedAction = await acceptStoryContentApproval(userId, conversation.novelId, payload.contentApproval, userMessageId, tx) ?? confirmedAction
     }
     const turn = retryTurn ?? await tx.chatTurn.create({ data: { userId, conversationId: conversation.id, clientRequestId, userMessageId, status: "queued", defaultsSnapshot: turnDefaults, ...(confirmedAction ? { action: confirmedAction } : {}) } })
-    if (!retryTurn) await tx.message.create({ data: { id: userMessageId, conversationId: conversation.id, turnId: turn.id, role: "USER", content: input.message! } })
+    if (!retryTurn) await tx.message.create({ data: { id: userMessageId, conversationId: conversation.id, turnId: turn.id, role: "USER", content: input.message!, ...(input.images?.length ? { parts: chatImageParts(input.images) } : {}) } })
     const attemptId = randomUUID()
     const request = await tx.chatRequest.create({ data: { userId, clientRequestId, requestHash: hash, turnId: turn.id, entryAttemptId: attemptId } })
     const last = await tx.chatAttempt.findFirst({ where: { turnId: turn.id }, orderBy: { attemptNo: "desc" } })

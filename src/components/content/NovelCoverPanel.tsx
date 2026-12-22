@@ -30,6 +30,7 @@ import { buildCoverImagePrompt } from "@/lib/cover-image-prompt"
 import { cn } from "@/lib/utils"
 
 import { apiGet, apiSend, readError } from "./api"
+import { ImagePreviewTrigger } from "./ImagePreviewTrigger"
 import type { ContentPanelProps } from "./registry"
 import type { NovelCoverImageRecord, NovelDetail } from "./types"
 
@@ -191,12 +192,14 @@ function CoverWorkspace({
             )}
           >
             {url ? (
-              /* eslint-disable-next-line @next/next/no-img-element -- 本地封面原图直接展示 */
-              <img
-                src={url}
-                alt={`${novel.title}封面`}
-                className="max-h-full max-w-full object-contain"
-              />
+              <ImagePreviewTrigger novelId={novelId} src={url} kind="cover" title={`《${novel.title}》封面`}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- 本地封面原图直接展示 */}
+                <img
+                  src={url}
+                  alt={`${novel.title}封面`}
+                  className="max-h-full max-w-full object-contain"
+                />
+              </ImagePreviewTrigger>
             ) : (
               <div className="flex flex-col items-center gap-2 text-muted-foreground">
                 <ImageIcon className="size-10 text-muted-foreground/50" />
@@ -302,12 +305,14 @@ function CoverWorkspace({
             </span>
             <div className="relative aspect-[2/3] w-28 overflow-hidden rounded-lg border bg-muted/40">
               {url ? (
-                /* eslint-disable-next-line @next/next/no-img-element -- 本地封面缩略预览 */
-                <img
-                  src={url}
-                  alt={`${novel.title}封面预览`}
-                  className="h-full w-full object-cover"
-                />
+                <ImagePreviewTrigger novelId={novelId} src={url} kind="cover" title={`《${novel.title}》封面`} label="预览封面缩略图">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- 本地封面缩略预览 */}
+                  <img
+                    src={url}
+                    alt={`${novel.title}封面预览`}
+                    className="h-full w-full object-cover"
+                  />
+                </ImagePreviewTrigger>
               ) : (
                 <span className="flex h-full w-full items-center justify-center text-muted-foreground/50">
                   <BookOpen className="size-8" />

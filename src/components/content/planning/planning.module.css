@@ -6,32 +6,31 @@
   padding: 20px;
   font-size: 13px;
 }
-.workspace button,
-.workspace input {
+/* 规划表单的控件样式止于嵌入的编辑器。 */
+.workspace button:not(:where(:global(.md-live-shell) *)) {
   font: inherit;
-}
-.workspace button {
   cursor: pointer;
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 5px 9px;
   background: var(--card);
 }
-.workspace button:disabled {
+.workspace button:disabled:not(:where(:global(.md-live-shell) *)) {
   opacity: 0.45;
   cursor: default;
 }
-.workspace input {
+.workspace input:not(:where(:global(.md-live-shell) *)) {
+  font: inherit;
   border: 1px solid var(--border);
   border-radius: 5px;
   padding: 5px;
   background: var(--card);
   min-width: 0;
 }
-.workspace input[type="checkbox"] {
+.workspace input[type="checkbox"]:not(:where(:global(.md-live-shell) *)) {
   accent-color: var(--primary);
 }
-.workspace :focus-visible {
+.workspace :focus-visible:not(:where(:global(.md-live-shell) *)) {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
@@ -243,7 +242,7 @@
   display: grid;
   gap: 10px;
 }
-.editor label {
+.editor label:not(:where(:global(.md-live-shell) *)) {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -254,12 +253,6 @@
   font-size: 16px;
   border: 0;
   border-bottom: 1px solid var(--border);
-}
-/* docs/630 review M2: the editor has the height (MarkdownEditor className, 218 px + this border = 220 px as before);
-   no fixed height or clipping here, so the processing panel of the live editor shows below it. */
-.proseEdit {
-  border: 1px solid var(--border);
-  border-radius: 6px;
 }
 .editor fieldset {
   border: 1px solid var(--border);
@@ -654,7 +647,7 @@
   }
 }
 
-.editor input:not([type="checkbox"]) {
+.editor input:not([type="checkbox"]):not(:where(:global(.md-live-shell) *)) {
   background: transparent;
   border: 0;
   border-bottom: 1px solid var(--border);

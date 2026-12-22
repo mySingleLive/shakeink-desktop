@@ -21,7 +21,7 @@ test('CI-01: committed forward relationships do not block later entity snapshots
   const targetName=entityName(r)===names.at(-1)?names[0]:names.at(-1)!,target=r.entities!.find(e=>e.name===targetName)!
   return runImportAi(r,new AbortController().signal,{
    resolve:async()=>model,assert:async()=>{},
-   generate:async()=>entityResult(r,()=>({relationships:JSON.stringify([{target:target.name,description:'合成旧识',characterId:target.id}])})),
+   generate:async()=>entityResult(r,()=>({relationships:JSON.stringify([{target:target.name,relation:'旧识',description:'合成旧识',characterId:target.id}])})),
   })
  })
  try{
@@ -31,7 +31,7 @@ test('CI-01: committed forward relationships do not block later entity snapshots
   assert.ok(newRequestAfterCommit,'new snapshots are assembled after that partial commit')
   assert.equal(v.wizard!.tasks.length,64);assert.ok(v.wizard!.tasks.every(t=>t.state==='done'))
   const ids=j.artifacts.map(a=>a.id).sort();assert.deepEqual(ids,j.wizard!.candidates.character!.map(c=>c.id).sort())
-  for(const a of j.artifacts){const relations=JSON.parse(a.facts.relationships);assert.equal(relations.length,1);assert.ok(ids.includes(relations[0].characterId));assert.equal(relations[0].target,a.name===names.at(-1)?names[0]:names.at(-1))}
+  for(const a of j.artifacts){const relations=JSON.parse(a.facts.relationships);assert.equal(relations.length,1);assert.equal(relations[0].relation,'旧识');assert.ok(ids.includes(relations[0].characterId));assert.equal(relations[0].target,a.name===names.at(-1)?names[0]:names.at(-1))}
   assert.equal(importNativeMappings(j).projectableIds.length,64);assert.deepEqual(j.wizard!.dropped,[]);assert.deepEqual(j.wizard!.skipped,[])
  }finally{await f.dispose()}
 })

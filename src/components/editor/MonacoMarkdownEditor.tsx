@@ -46,6 +46,7 @@ export interface MonacoMarkdownEditorProps {
    * 缺省（false）时容器与行为与现状完全一致。
    */
   grow?: boolean
+  compact?: boolean
 }
 
 export default function MonacoMarkdownEditor({
@@ -58,7 +59,9 @@ export default function MonacoMarkdownEditor({
   commentsEnabled,
   comments,
   grow,
+  compact,
 }: MonacoMarkdownEditorProps) {
+  const padding = compact ? { top: 34, bottom: 8 } : { top: 22, bottom: 60 }
   const [editorInstance, setEditorInstance] = useState<Parameters<OnMount>[0] | null>(null)
   const appearance = useDesktopStore(state => state.bootstrap?.settings.appearance)
   const platform = useDesktopStore(state => state.bootstrap?.platform)
@@ -123,7 +126,7 @@ export default function MonacoMarkdownEditor({
   return (
     <div className={grow ? "relative min-h-0 w-full min-w-0 flex-auto" : "relative h-full min-h-0 w-full min-w-0"} style={grow && contentHeight !== null ? { height: contentHeight } : undefined}>
       {value === "" && placeholder ? (
-        <div className="pointer-events-none absolute left-[76px] top-[22px] z-10 text-sm text-muted-foreground/60">
+        <div className="pointer-events-none absolute left-[76px] z-10 text-sm text-muted-foreground/60" style={{ top: padding.top }}>
           {placeholder}
         </div>
       ) : null}
@@ -141,7 +144,7 @@ export default function MonacoMarkdownEditor({
           minimap: { enabled: false },
           // docs/644 §7.1：内置建议弹层行高对齐统一菜单项（28px）
           suggestLineHeight: 28,
-          padding: { top: 22, bottom: 60 },
+          padding,
           scrollBeyondLastLine: false,
           renderLineHighlight: "all",
           // 关闭「光标所在词的其他出现处」高亮：Monaco 的 wordSeparators 不含中文全角

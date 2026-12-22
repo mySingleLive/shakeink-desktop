@@ -12,7 +12,24 @@ export function installDesktopDraftSources(coordinator: DesktopSaveCoordinator =
   if (!installed) {
     const releases: Array<() => void> = []
     try {
-      releases.push(coordinator.registerSource("staged", { read() { const state = useStagedChangesStore.getState(); return { batches: state.batches, chips: state.chips } }, subscribe: listener => useStagedChangesStore.subscribe(listener) }))
+      releases.push(coordinator.registerSource("staged", {
+        read() {
+          const { batches, chips } = useStagedChangesStore.getState()
+          return { batches, chips }
+        },
+        subscribe: listener => useStagedChangesStore.subscribe((state, previous) => {
+          listener()
+          if (state.batches === previous.batches) return
+          // A commit can finish well before the next debounced recovery write.
+          // Checkpoint only the remaining drafts, without flushing other editors.
+          const committed = Object.entries(previous.deliveries).some(([key, delivery]) =>
+            delivery?.state === "sending" &&
+            (state.batches[key]?.changes.length ?? 0) < (previous.batches[key]?.changes.length ?? 0))
+          if (committed) void coordinator.checkpointDrafts().catch(() => {
+            // The coordinator retains the failure and exposes it to the save UI.
+          })
+        }),
+      }))
       releases.push(coordinator.registerSource("scene", { read() { const state = useSceneUiStore.getState(); return { drafts: state.drafts, imageDrafts: state.imageDrafts, imageRequests: state.imageRequests, submissions: state.submissions, commitErrors: state.commitErrors } }, subscribe: listener => useSceneUiStore.subscribe(listener) }))
       releases.push(coordinator.registerSource("chat", {
         read() {
@@ -22,7 +39,7 @@ export function installDesktopDraftSources(coordinator: DesktopSaveCoordinator =
           // One namespaced account key. Never enumerate sessionStorage or cache.
           const raw = storage.getItem(chatSessionKey(accountId))
           const saved = raw === null ? null : chatSessionSnapshotSchema.parse(JSON.parse(raw))
-          const active = chatSessionEntrySchema.parse({ draftId: state.draftId, conversationId: state.conversationId, novelId: state.draftNovelId, draft: state.draft,
+          const active = chatSessionEntrySchema.parse({ draftId: state.draftId, conversationId: state.conversationId, novelId: state.draftNovelId, draft: state.draft, draftImages: state.draftImages,
             pendingNovelTitle: state.pendingNovelTitle, pendingNovelPosition: state.pendingNovelPosition, novelCreationRequestId: state.novelCreationRequestId, pendingNovelTitleResolved: state.pendingNovelTitleResolved,
             modelChoice: state.modelChoice, modelChoiceExplicit: state.modelChoiceExplicit, mode: state.mode, modeExplicit: state.modeExplicit,
             queuedMessages: state.queuedMessages, wasRunning: state.isGenerating || state.creatingNovel || state.suspendedExecution, awaitingQuestion: !!state.pendingQuestion,

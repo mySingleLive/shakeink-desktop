@@ -61,7 +61,7 @@ function lookAi(base:Ai):Ai{return async r=>{
 const run=<T,>(fn:()=>Promise<T>)=>works.run(work.workId,fn)
 const queue=()=>run(async()=>{const row=await prisma.systemConfig.findUnique({where:{key:IMPORT_IMAGE_QUEUE_KEY}});return row?.value as unknown as ImportImageQueue|undefined})
 async function drain(limit=50){const results:string[]=[];for(let i=0;i<limit;i++){const r=await run(()=>runNextImportImage(work.novelId));results.push(r.result);if(r.result==='idle'||r.result==='paused'||r.status.state==='finished'||r.status.state==='none')break}return results}
-async function craft(jobs:ImportImageJobInput[]){const m=await currentModel();await run(async()=>{await prisma.systemConfig.deleteMany({where:{key:IMPORT_IMAGE_QUEUE_KEY}});await prisma.$transaction(tx=>createImportImageQueue(tx,{models:{character:{id:m.id,name:m.name,authRevision:m.authRevision},scene:{id:m.id,name:m.name,authRevision:m.authRevision},item:{id:m.id,name:m.name,authRevision:m.authRevision}},jobs}))})}
+async function craft(jobs:ImportImageJobInput[],contextGrants:Partial<Record<ImportImageJobInput['owner'],{allowContext?:true}>>={character:{allowContext:true},item:{allowContext:true},scene:{allowContext:true}}){const m=await currentModel();await run(async()=>{await prisma.systemConfig.deleteMany({where:{key:IMPORT_IMAGE_QUEUE_KEY}});await prisma.$transaction(tx=>createImportImageQueue(tx,{contextGrants,models:{character:{id:m.id,name:m.name,authRevision:m.authRevision},scene:{id:m.id,name:m.name,authRevision:m.authRevision},item:{id:m.id,name:m.name,authRevision:m.authRevision}},jobs}))})}
 const characters=()=>run(()=>prisma.character.findMany({where:{novelId:work.novelId},orderBy:{name:'asc'}}))
 
 test('IIQ-U07/I01/I02/I04/I05: the wizard imports without images and the save queues one per imported entity and kind',{timeout:240000},async()=>{
@@ -81,6 +81,7 @@ test('IIQ-U07/I01/I02/I04/I05: the wizard imports without images and the save qu
  }finally{await f.controller.close().catch(()=>undefined);await rm(f.root,{recursive:true,force:true});targets.push(f.target)}
  const q=(await queue())!,cs=await characters(),items=await run(()=>prisma.item.findMany({where:{novelId:work.novelId}})),scenes=await run(()=>prisma.scene.findMany({where:{novelId:work.novelId}}))
  assert.ok(scenes.length>0&&items.length>0)
+ assert.deepEqual(q.allowContext,['character','scene','item'])
  assert.equal(q.total,cs.length*2+scenes.length+items.length);assert.equal(q.jobs.length,q.total)
  assert.deepEqual(q.jobs.map(j=>j.owner),[...Array(cs.length*2).fill('character'),...Array(scenes.length).fill('scene'),...Array(items.length).fill('item')])
  assert.ok(q.jobs.filter(j=>j.owner==='scene').every(j=>j.kind==='exterior'&&scenes.some(x=>x.id===j.entityId)))
@@ -250,4 +251,248 @@ test('IIQ-I24/I25: a damaged list is reported and kept; the route checks its inp
  assert.equal((await post({action:'explode'})).status,400);assert.equal((await post({action:'run',extra:1})).status,400);assert.equal((await post({action:'resume',useCurrentModel:false})).status,400)
  const ok=await post({action:'run'});assert.equal(ok.status,200);assert.equal((await ok.json() as {result:string}).result,'idle')
  void c
+})
+
+test('696-Q5: authorised jobs use this entity’s clues without filling profile fields or repeating images',{timeout:60000},async()=>{
+ const [bio,action,empty]=await characters()
+ const scene=await run(()=>prisma.scene.findFirstOrThrow({where:{novelId:work.novelId}}))
+ const blank={bio:'',appearance:'',clothing:'',personality:'',occupation:'',habits:'',age:'',gender:'',height:'',weight:'',build:'',faceShape:'',avatarUrl:null,portraitUrl:null}
+ await run(async()=>{
+  await prisma.character.update({where:{id:bio.id},data:{...blank,bio:'首次登场是一团无五官的雾，后来化作猎犬。'}})
+  await prisma.character.update({where:{id:action.id},data:{...blank,habits:'常倒挂在树枝上。'}})
+  await prisma.character.update({where:{id:empty.id},data:{...blank,appearance:'未提及'}})
+  await prisma.scene.update({where:{id:scene.id},data:{description:'',interiorDescription:'',interiorImageUrl:null,backstory:'这里曾是排练皮影戏的场地。',exteriorDescription:'外墙雕有龙纹。'}})
+ })
+ const calls=net.prompts.length
+ await craft([{owner:'character',entityId:bio.id,kind:'avatar'},{owner:'character',entityId:bio.id,kind:'portrait'},
+  {owner:'character',entityId:action.id,kind:'portrait'},{owner:'scene',entityId:scene.id,kind:'interior'},
+  {owner:'character',entityId:bio.id,kind:'avatar'},{owner:'character',entityId:empty.id,kind:'avatar'},{owner:'item',entityId:'deleted',kind:'icon'}])
+ assert.deepEqual(await drain(6),['done','done','done','done','skipped','skipped'])
+ const result=await run(()=>runNextImportImage(work.novelId))
+ assert.equal(result.status.done,4);assert.equal(result.status.skipped,3)
+ assert.deepEqual(result.status.skipReasons,{missing:1,exists:1,'no-look':1})
+ const sent=net.prompts.slice(calls)
+ assert.equal(sent.length,4)
+ for(const prompt of sent.slice(0,2)){
+  assert.match(prompt,/无五官的雾/);assert.match(prompt,/优先.*首次登场/)
+  assert.doesNotMatch(prompt,/五官清晰|单人全身站姿|倒挂/)
+ }
+ assert.match(sent[2],/倒挂/);assert.match(sent[3],/皮影戏/);assert.doesNotMatch(sent[3],/龙纹|内部布局|外立面|入口/)
+ const saved=(await characters()).find(c=>c.id===bio.id)!
+ assert.equal(saved.appearance,'');assert.equal(saved.clothing,'');assert.ok(saved.avatarUrl&&saved.portraitUrl)
+ const savedScene=await run(()=>prisma.scene.findUniqueOrThrow({where:{id:scene.id}}))
+ assert.equal(savedScene.interiorDescription,'');assert.ok(savedScene.interiorImageUrl)
+ await run(()=>prisma.character.update({where:{id:bio.id},data:{appearance:'扁平的铜片，无面孔',avatarUrl:null,bio:'后期变成石头'}}))
+ await craft([{owner:'character',entityId:bio.id,kind:'avatar'}]);assert.deepEqual(await drain(),['done'])
+ assert.match(net.prompts.at(-1)!,/扁平的铜片/);assert.doesNotMatch(net.prompts.at(-1)!,/石头|五官清晰/)
+})
+
+test('696-Q5: stored queues created before expanded consent stay limited to the original fields',{timeout:60000},async()=>{
+ const [c]=await characters()
+ const sc=await run(()=>prisma.scene.findFirstOrThrow({where:{novelId:work.novelId}}))
+ await run(async()=>{
+  await prisma.character.update({where:{id:c.id},data:{appearance:'',clothing:'',bio:'守夜的更夫',avatarUrl:null}})
+  await prisma.scene.update({where:{id:sc.id},data:{description:'用于晾晒药草的屋子。',interiorDescription:'',interiorImageUrl:null}})
+ })
+ const jobs:ImportImageJobInput[]=[{owner:'character',kind:'avatar',entityId:c.id},{owner:'scene',kind:'interior',entityId:sc.id}]
+ await craft(jobs)
+ const legacy=(await queue())!
+ delete legacy.allowContext
+ await run(()=>prisma.systemConfig.update({where:{key:IMPORT_IMAGE_QUEUE_KEY},data:{value:legacy}}))
+ const calls=net.prompts.length
+ assert.deepEqual(await drain(),['skipped','skipped'])
+ assert.equal(net.prompts.length,calls)
+ // A saved v1 draft may already contain an old character grant before
+ // the author confirms the scene roster in the new version.
+ await craft(jobs,{character:{},scene:{allowContext:true}})
+ assert.deepEqual((await queue())!.allowContext,['scene'])
+ assert.deepEqual(await drain(),['skipped','done'])
+ assert.equal(net.prompts.length,calls+1)
+ await run(()=>prisma.scene.update({where:{id:sc.id},data:{interiorImageUrl:null}}))
+ await craft(jobs)
+ assert.deepEqual(await drain(),['done','done'])
+ assert.match(net.prompts.at(-2)!,/守夜的更夫/);assert.match(net.prompts.at(-1)!,/晾晒药草/)
+})
+
+test('696-Q5: item headings, empty labels and unknowns do not trigger image generation or enter the prompt',{timeout:60000},async()=>{
+ const item=await run(()=>prisma.item.findFirstOrThrow({where:{novelId:work.novelId}}))
+ const jobs:ImportImageJobInput[]=[{owner:'item',kind:'icon',entityId:item.id}]
+ const description='## 物品简介\n'+item.name+'的资料。\n- **外观**：原文未提及。\n- 用途：暂无描述。\n![示意图](https://invalid.example/sample.png)'
+ const update=(appearance:string)=>run(()=>prisma.item.update({where:{id:item.id},data:{appearance,description,iconUrl:null}}))
+ const calls=net.prompts.length
+ await update('外形不详。');await craft(jobs)
+ assert.deepEqual(await drain(),['skipped']);assert.equal(net.prompts.length,calls)
+ await update('没有刻度的[铜尺](https://invalid.example/link)。');await craft(jobs)
+ assert.deepEqual(await drain(),['done']);assert.equal(net.prompts.length,calls+1)
+ assert.match(net.prompts.at(-1)!,/没有刻度的铜尺/)
+ assert.doesNotMatch(net.prompts.at(-1)!,/invalid\.example|暂无描述|原文未提及/)
+ const after=await run(()=>prisma.item.findUniqueOrThrow({where:{id:item.id}}))
+ assert.ok(after.iconUrl);assert.equal(after.description,description)
+})
+
+test('696-Q5: migrated queues with unclassified skips report totals only',{timeout:60000},async()=>{
+ await craft([{owner:'item',kind:'icon',entityId:'removed'}])
+ const legacy=(await queue())!
+ legacy.skipped=1;legacy.total=2
+ await run(()=>prisma.systemConfig.update({where:{key:IMPORT_IMAGE_QUEUE_KEY},data:{value:legacy}}))
+ const result=await run(()=>runNextImportImage(work.novelId))
+ assert.equal(result.status.skipped,2)
+ assert.equal(result.status.skipReasons,undefined)
+})
+
+test('696-Q5: avatar and portrait share subject-only cues with evidence-specific anatomy',{timeout:60000},async()=>{
+ const [c,other]=await characters()
+ const update=(appearance:string,bio:string,personality='')=>run(()=>prisma.character.update({where:{id:c.id},data:{
+  bio,personality,appearance,clothing:'',habits:'',occupation:'',age:'',gender:'',height:'',weight:'',build:'',faceShape:'',avatarUrl:null,portraitUrl:null,
+ }}))
+ const pair=async()=>{
+  await craft([{owner:'character',entityId:c.id,kind:'avatar'},{owner:'character',entityId:c.id,kind:'portrait'}])
+  assert.deepEqual(await drain(),['done','done'])
+  const [avatar,portrait]=net.prompts.slice(-2)
+  assert.match(avatar,/头像/);assert.match(portrait,/立绘/)
+  assert.ok(avatar.includes('主体：'+c.name))
+  assert.equal(avatar.slice(avatar.indexOf('主体：')),portrait.slice(portrait.indexOf('主体：')))
+  return avatar
+ }
+ const bio='向长辈追问传说的小孩，听说'+other.name+'是没有五官的海妖。'
+ await update('',bio,other.name+'身披黑甲，手持长矛。')
+ const kid=await pair()
+ assert.match(kid,/小孩/);assert.ok(!kid.includes(other.name))
+ assert.doesNotMatch(kid,/海妖|黑甲|长矛|非人|缺少|无面|五官|背影|轮廓|雾/)
+ const saved=await run(()=>prisma.character.findUniqueOrThrow({where:{id:c.id}}))
+ assert.equal(saved.bio,bio);assert.equal(saved.appearance,'')
+ await update('','照顾小安的孩子。')
+ await craft([{owner:'character',entityId:c.id,kind:'avatar'}])
+ assert.deepEqual(await drain(),['skipped'],'the object of care is not a cue about the caregiver')
+ await update('','负责护送'+other.name+'的孩子。')
+ await run(()=>prisma.character.update({where:{id:c.id},data:{occupation:'成年护卫'}}))
+ const adult=await pair()
+ assert.match(adult,/成年护卫/);assert.doesNotMatch(adult,/孩子|护送/)
+ await update('青铜巨像，脸上没有五官，后来长出两只眼睛。','镇守遗迹的造物。')
+ const bare=await pair()
+ assert.match(bare,/青铜巨像/);assert.match(bare,/脸上没有五官/)
+ assert.match(bare,/连续.*空白|空白.*连续/);assert.doesNotMatch(bare,/长出|眼睛|五官清晰|石头/)
+ await update('白瓷人偶，原本没有眼睛、鼻子和嘴巴。','')
+ assert.match(await pair(),/连续.*空白|空白.*连续/)
+ await update('蒙住双眼的舞者，面部没有面纱。','')
+ assert.doesNotMatch(await pair(),/空白/)
+ await update('圆脸，五官清秀，头发乌黑。','传说其族人都没有五官。')
+ assert.doesNotMatch(await pair(),/空白|没有五官|缺少|非人/)
+})
+
+test('696-Q5: missing view uses only compatible function or space, inside a building or within open grounds',{timeout:60000},async()=>{
+ const sc=await run(()=>prisma.scene.findFirstOrThrow({where:{novelId:work.novelId}}))
+ const draw=async(name:string,description:string,backstory='',exteriorDescription='外墙绘有青龙。')=>{
+  await run(()=>prisma.scene.update({where:{id:sc.id},data:{name,description,backstory,exteriorDescription,interiorDescription:'',interiorImageUrl:null}}))
+  await craft([{owner:'scene',entityId:sc.id,kind:'interior'}])
+  const before=net.prompts.length,result=await drain()
+  if(result[0]==='skipped'){assert.equal(before,net.prompts.length);return ''}
+  assert.deepEqual(result,['done']);return net.prompts.at(-1)!
+ }
+ const inside=await draw('清风剧院','屋顶铺满金瓦，外墙高耸。这里用于排演木偶戏。')
+ assert.match(inside,/镜头.*室内/);assert.match(inside,/木偶戏/);assert.doesNotMatch(inside,/屋顶|金瓦|外墙|青龙|外立面|入口/)
+ const field=await draw('露天练兵场','城门外的大道直达此地。','士兵们在这里操练，地面铺着细沙。')
+ assert.match(field,/场地内/);assert.match(field,/细沙/);assert.doesNotMatch(field,/室内|房间|城门|大道|外墙|青龙/)
+ const partial=await draw('钟楼','','','用于报时的钟楼，屋顶是青铜色。')
+ assert.match(partial,/报时/);assert.doesNotMatch(partial,/屋顶|青铜色/)
+ const library=await draw('江湾图书馆','','','屋顶嵌有红宝石。')
+ assert.match(library,/室内/);assert.doesNotMatch(library,/屋顶|红宝石/)
+ assert.equal(await draw('江湾图书馆','','',''),'')
+ assert.equal(await draw('无名处','外墙刻着莲花。','','周围都是松树。'),'')
+})
+
+test('697 R3: derive an identity without a named mentor’s visual details, and preserve consent and ownership',async()=>{
+ const [c,peer]=await characters()
+ const blank={appearance:'',clothing:'',personality:'',habits:'',occupation:'',age:'',gender:'',height:'',weight:'',build:'',faceShape:'',avatarUrl:null,portraitUrl:null}
+ const jobs:ImportImageJobInput[]=[{owner:'character',entityId:c.id,kind:'avatar'},{owner:'character',entityId:c.id,kind:'portrait'}]
+ const bio=peer.name+'的徒弟，师父戴红帽，白胡须。'
+ await run(()=>prisma.character.update({where:{id:c.id},data:{...blank,bio,personality:'本人是'+peer.name+'的首徒。'}}))
+ await craft(jobs,{character:{}})
+ assert.deepEqual(await drain(),['skipped','skipped'])
+ await craft(jobs)
+ assert.deepEqual(await drain(),['done','done'])
+ const [a,b]=net.prompts.slice(-2)
+ assert.equal(a.slice(a.indexOf('主体：')),b.slice(b.indexOf('主体：')))
+ assert.match(a,/徒弟|首徒/)
+ assert.ok(!a.includes(peer.name))
+ assert.doesNotMatch(a,/红帽|白胡须|师父/)
+ assert.equal((await run(()=>prisma.character.findUniqueOrThrow({where:{id:c.id}}))).bio,bio)
+ for(const bio of ['护送'+peer.name+'的徒弟。',peer.name+'是白发首徒。','未提及。',c.name]){
+  await run(()=>prisma.character.update({where:{id:c.id},data:{...blank,bio}}))
+  await craft(jobs.slice(0,1));assert.deepEqual(await drain(),['skipped'],bio)
+ }
+})
+test('697 R3: portray one life stage and the subject’s own era, preserving obscured or absent features',async()=>{
+ const [c,peer]=await characters()
+ const draw=async(appearance:string,bio='',clothing='')=>{
+  await run(()=>prisma.character.update({where:{id:c.id},data:{appearance,bio,clothing,avatarUrl:null}}))
+  await craft([{owner:'character',entityId:c.id,kind:'avatar'}])
+  assert.deepEqual(await drain(),['done'])
+  return net.prompts.at(-1)!
+ }
+ const first=await draw('初登时是一道发光的人影，没有明确的五官。自燃后满身焦痕，变老后皮肤松弛。','','最初穿白袍，受伤后换上黑衣。')
+ assert.match(first,/发光.*没有明确的五官.*连续.*空白/u)
+ assert.match(first,/白袍/u)
+ assert.doesNotMatch(first,/焦痕|松弛|黑衣|自燃|受伤|变老/u)
+ const mist=await draw('身形笼在雾中，看不清面容。')
+ assert.match(mist,/看不清面容.*(?:模糊|遮蔽|朦胧)/u)
+ assert.doesNotMatch(mist,/空白|五官清晰/u)
+ const kid=await draw('穿着蓝色短衫。','当代听长辈讲古代故事的小孩，追问'+peer.name+'的经历。')
+ assert.match(kid,/当代/u);assert.match(kid,/小孩/u)
+ assert.doesNotMatch(kid,/古代|故事|追问/u)
+ assert.ok(!kid.includes(peer.name))
+})
+test('697 R3: the object is shown in its own original form, without the holder or a later damaged form',async()=>{
+ const item=await run(()=>prisma.item.findFirstOrThrow({where:{novelId:work.novelId}}))
+ await run(()=>prisma.item.update({where:{id:item.id},data:{appearance:'蓝色的圆形瓷盘。碎裂后只剩一片残瓷。',description:'侍者穿红袍把盘子交给客人。',iconUrl:null}}))
+ await craft([{owner:'item',entityId:item.id,kind:'icon'}])
+ assert.deepEqual(await drain(),['done'])
+ const p=net.prompts.at(-1)!
+ assert.match(p,/单品特写.*蓝色的圆形瓷盘/u);assert.doesNotMatch(p,/侍者|红袍|客人|碎裂|残瓷/u)
+})
+
+test('697 R3: mentor modifiers, unsupported facial records and a partially obscured face',async()=>{
+ const [c,peer]=await characters()
+ const draw=async(bio:string,appearance:string)=>{
+  await run(()=>prisma.character.update({where:{id:c.id},data:{bio,appearance,clothing:'',avatarUrl:null}}))
+  await craft([{owner:'character',entityId:c.id,kind:'avatar'}])
+  const [state]=await drain()
+  return state==='done'?net.prompts.at(-1)!:''
+ }
+ const apprentice=await draw('戴红帽的'+peer.name+'的徒弟。','')
+ assert.match(apprentice,/徒弟/);assert.doesNotMatch(apprentice,/红帽/)
+ const profile=await draw('他身形瘦小，是'+peer.name+'的徒弟。','只有一双绿色眼睛，没有明确的五官描述。')
+ assert.match(profile,/绿色眼睛/);assert.match(profile,/徒弟/);assert.doesNotMatch(profile,/空白|五官描述/)
+ assert.equal(await draw('','没有五官描写。'),'')
+ const partial=await draw('','一团银光，无清晰可辨的五官。')
+ assert.match(partial,/朦胧/);assert.doesNotMatch(partial,/空白/)
+})
+test('697 R3: matching scene views keep their initial materials and never exchange interior and exterior',async()=>{
+ const sc=await run(()=>prisma.scene.findFirstOrThrow({where:{novelId:work.novelId}}))
+ await run(()=>prisma.scene.update({where:{id:sc.id},data:{description:'',exteriorDescription:'屋顶铺着蓝瓦。重建后铺红瓦。',interiorDescription:'房梁涂白漆。重建后涂金漆。',exteriorImageUrl:null,interiorImageUrl:null}}))
+ await craft([{owner:'scene',kind:'exterior',entityId:sc.id},{owner:'scene',kind:'interior',entityId:sc.id}])
+ assert.deepEqual(await drain(),['done','done'])
+ const [exterior,interior]=net.prompts.slice(-2)
+ assert.match(exterior,/蓝瓦/);assert.doesNotMatch(exterior,/白漆|红瓦|金漆/)
+ assert.match(interior,/白漆/);assert.doesNotMatch(interior,/蓝瓦|红瓦|金漆/)
+})
+
+test('697 R3: keep first-view details across semicolons but omit temporary and subsequent stages',async()=>{
+ const [c]=await characters()
+ const draw=async(appearance:string)=>{
+  await run(()=>prisma.character.update({where:{id:c.id},data:{appearance,bio:'',clothing:'',avatarUrl:null,portraitUrl:null}}))
+  await craft([{owner:'character',entityId:c.id,kind:'avatar'},{owner:'character',entityId:c.id,kind:'portrait'}])
+  assert.deepEqual(await drain(),['done','done'])
+  const [avatar,portrait]=net.prompts.slice(-2)
+  assert.equal(avatar.slice(avatar.indexOf('主体：')),portrait.slice(portrait.indexOf('主体：')))
+  assert.equal((await run(()=>prisma.character.findUniqueOrThrow({where:{id:c.id}}))).appearance,appearance)
+  return avatar
+ }
+ const first=await draw('初见时是一名年轻舞者；脑后系蓝丝带；其余容貌不清；演至中途，摘下丝带，后全身被金粉覆盖；谢幕后，面容瞬间苍老了数十岁。')
+ assert.match(first,/年轻舞者.*蓝丝带.*其余容貌不清.*朦胧/u)
+ assert.doesNotMatch(first,/演至|摘下|金粉|谢幕|苍老/u)
+ const second=await draw('首次出场身着绿衣;双手有淡色疤痕;输液后皮肤变成红色。')
+ assert.match(second,/绿衣.*淡色疤痕/u);assert.doesNotMatch(second,/输液|红色/u)
+ const temporary=await draw('初登场穿着麻布鞋；背后背着一个竹篓；一度换上胶鞋；裤脚沾满泥水。')
+ assert.match(temporary,/麻布鞋.*竹篓/u);assert.doesNotMatch(temporary,/胶鞋|泥水/u)
 })

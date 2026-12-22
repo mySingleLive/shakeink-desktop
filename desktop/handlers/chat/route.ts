@@ -1,3 +1,5 @@
+import { chatImagesFromParts } from "@/lib/chat-images"
+import { attachChatImages, loadChatImages } from "./images"
 import { acquireLongTask, runInsideLongTask } from "@/lib/long-task"
 import { getCostConfig } from "@/lib/ai/cost-config"
 import { AttemptMeter, saveAttemptObservation } from "@/lib/services/attempt-observation"
@@ -35,6 +37,8 @@ import { CHAT_HEARTBEAT_MS, CHAT_LEASE_MS, chatRequestSchema, pendingQuestionSch
 import { beginChatRequest, ChatProtocolError, checkpointChatAttempt, estimateRecentTurnMs, finishChatAttempt, getChatTurn, heartbeatChatAttempt, nextChatAttempt, scopeFor, type ChatCheckpoint } from "@/lib/services/chat-turn"
 import { bindChatTools, chatContinuationContext } from "@/lib/services/chat-tool-execution"
 import { planProposalSchema, stopForInteraction, hasUnresolvedToolFailures, unresolvedToolFailures, hasModelResponseTimeout, hasRepeatedToolFailure, type ChatAction } from "@/lib/chat-parts"
+import { hasRelationshipChange, parseStagedSaveAction } from "@/lib/staged-save"
+import { relationshipTurn } from "@/lib/services/relationship-turn"
 import { actionToolHints, chatActionNote, hasActionReceipt } from "@/lib/services/chat-action"
 import { ContentError } from "@/lib/content-errors"
 import { registerAttemptAbort } from "@/lib/local-chat-cancellation"
@@ -69,6 +73,16 @@ export async function POST(request: Request) {
   try {
     const raw = await request.json().catch(() => null)
     const databaseStart = performance.now()
+    // Resolve new attachments before accepting a turn. Replaying an accepted request
+    // remains idempotent even after the source file is no longer available.
+    const pending = raw?.images ? chatRequestSchema.safeParse(raw) : undefined
+    const submitted = pending?.success ? pending.data : undefined
+    let images: Awaited<ReturnType<typeof loadChatImages>> = []
+    if (submitted?.images?.length && !await prisma.chatRequest.findUnique({
+      where: { userId_clientRequestId: { userId, clientRequestId: submitted.clientRequestId } }, select: { id: true },
+    })) {
+      images = await loadChatImages({ userId, novelId: submitted.novelId ?? null }, submitted.images)
+    }
     const binding = await beginChatRequest(userId, raw)
     initialMeter.data.databaseMs = performance.now() - databaseStart
     const input = chatRequestSchema.parse(raw)
@@ -246,8 +260,18 @@ export async function POST(request: Request) {
             autoRoute = false
             const configuredThinking = scope.taskDefaults?.thinking ?? conversation.thinkingEffort ?? "default"
             const modelOptions = { fetch: retryFetch, conversationId: conversation.id, thinkingEffort: configuredThinking === "default" ? null : configuredThinking }
-            const resolved = await getModelByIdForUser(userId, scope.taskDefaults ? scope.taskDefaults.textModelId : conversation.modelId, modelOptions)
+            if (input.retryOfTurnId) {
+              const original = await prisma.message.findFirstOrThrow({
+                where: { id: current.turn.userMessageId, conversationId: conversation.id, role: "USER" }, select: { parts: true },
+              })
+              const references = chatImagesFromParts(original.parts)
+              if (references?.length) images = await loadChatImages({ userId, novelId: conversation.novelId }, references)
+            }
+            const selectedModel = scope.taskDefaults ? scope.taskDefaults.textModelId : conversation.modelId
+            const resolved = await getModelByIdForUser(userId, selectedModel, modelOptions)
             const { model, modelRecord } = resolved
+            if (images.length && modelRecord.id !== selectedModel)
+              throw new ContentError("MODEL_UNAVAILABLE", "所选模型已变更，请重新选择支持图片的对话模型", 428)
             observedModel = modelRecord
             /** 本地（自定义文本）模型运行时事实；非本地模型为 undefined（docs/621 C3）。 */
             const runtime = resolved.runtime
@@ -296,10 +320,14 @@ export async function POST(request: Request) {
             const renderSystem = async (summary: string) => await buildChatSystemPrompt(conversation.novelId, input.mode, summary, taskContext, input.message ?? history.findLast(message => message.role === "USER")?.content ?? "", { profile: compactProfile ? "compact" : "full", taskMode, ...(localModel ? { novelContextBudget: novelBudget, allowDropNames: contextWindow < 32768 } : {}) }) + extraNote
             const all = createAgentTools({ userId, novelId: conversation.novelId, conversationId: conversation.id })
             const allowedTools = adjustment ? Object.fromEntries(Object.entries(all).filter(([name]) => planningAdjustmentToolAllowed(adjustment, name, WRITE_TOOL_NAMES.has(name)))) : all
-            const boundTools = bindChatTools(input.mode === "plan" ? Object.fromEntries(Object.entries(allowedTools).filter(([name]) => !WRITE_TOOL_NAMES.has(name) && !["requestStoryApproval", "requestContentApproval", "requestStoryRemoval", "completeStoryTask"].includes(name))) : Object.fromEntries(Object.entries(allowedTools).filter(([name]) => name !== "proposePlan")), () => scope)
+            const bound = bindChatTools(input.mode === "plan" ? Object.fromEntries(Object.entries(allowedTools).filter(([name]) => !WRITE_TOOL_NAMES.has(name) && !["requestStoryApproval", "requestContentApproval", "requestStoryRemoval", "completeStoryTask"].includes(name))) : Object.fromEntries(Object.entries(allowedTools).filter(([name]) => name !== "proposePlan")), () => scope)
+            const staged = action ? parseStagedSaveAction(action) : null
+            const relation = staged?.batches.some(hasRelationshipChange) && input.mode !== "plan"
+              ? relationshipTurn(bound, priorReceipts, staged.relationshipApproved === true) : null
+            const boundTools = relation?.tools ?? bound
             const fullToolTokens = await estimateToolTokens(boundTools)
             const includeTool = (name: string) => conversation.novelId ? name !== "startNovelFromChat" : ["startNovelFromChat", "askUserQuestion", "proposePlan"].includes(name)
-            const compact = fullToolTokens > Math.min(16000, contextWindow * .3) ? compactCreationTools(boundTools, toolBudget, taskMode ? 16 : 48, { lazyCatalog: compactProfile, include: includeTool }) : null
+            const compact = !relation && fullToolTokens > Math.min(16000, contextWindow * .3) ? compactCreationTools(boundTools, toolBudget, taskMode ? 16 : 48, { lazyCatalog: compactProfile, include: includeTool }) : null
             if (compact) await compact.prepare()
             if (compact && conversation.novelId) await compact.prime(action?.kind === "storyTask" ? actionToolHints(action) : [...actionToolHints(action), ...await storyToolHints({ userId, novelId: conversation.novelId })])
             const tools = compact?.tools ?? boundTools
@@ -339,6 +367,9 @@ export async function POST(request: Request) {
               let streamMessages = messages
               // W5 软停顿自动续跑（ISS-010）：宣布动作却无工具调用的收尾，在原回合内续跑，上限 MAX_AUTO_CONTINUATIONS
               for (let continuations = 0; ; continuations++) {
+                // Recovery can already have a durable commit receipt. Do not
+                // ask the provider to describe or replay a completed write.
+                if (relation && !relation.next()) { finish = { type: "finish" }; break }
                 error = undefined; finish = undefined
                 // 供应商响应映射回的消息可能有 schema 非法零件（曾以 AI_InvalidPromptError 终止整轮）：每次进 streamText 前消毒
                 const sanitized = sanitizeModelMessages(streamMessages)
@@ -348,9 +379,20 @@ export async function POST(request: Request) {
                 let stepEstimate = promptEstimate
                 const result = streamText({ model, system, messages: streamMessages, tools,
                   repairToolCall: repairToolInput,
-                  ...(providerOptions ? { providerOptions } : {}), stopWhen: [isStepCount(32), ({ steps }) => stopForInteraction(steps) || hasModelResponseTimeout(steps.flatMap(step => step.toolResults)) || hasRepeatedToolFailure([...calls.values()])], maxRetries: 0, abortSignal: signal,
+                  ...(providerOptions ? { providerOptions } : {}), stopWhen: [isStepCount(32), ({ steps }) => (!!relation && !relation.next()) || stopForInteraction(steps) || hasModelResponseTimeout(steps.flatMap(step => step.toolResults)) || hasRepeatedToolFailure([...calls.values()])], maxRetries: 0, abortSignal: signal,
                   prepareStep: async ({ messages: stepMessages }) => {
                     const next = costConfig.enabled || taskMode || !!compact ? compactCompletedMessages(stepMessages) : stepMessages
+                    if (relation) {
+                      const tool = relation.next()
+                      // Do not attach story navigation, creation directives or unrelated tools
+                      // to the author's explicit relationship submission.
+                      if (!tool) throw new ContentError("RELATIONSHIP_STEP", "本次关系修改已结束", 409)
+                      const activeTools = [tool]
+                      const body = `你是小说创作参谋。只调用工具 ${tool}，不输出其他内容。`
+                      const stepInput = [{role:"user" as const,content:`请立即调用 ${tool}，参数为空对象 {}。已确认的修改由工具读取。`}]
+                      stepEstimate = assertPromptFits(body,stepInput,fullToolTokens,contextWindow,calibration,localModel)
+                      return {system:body,messages:stepInput,activeTools}
+                    }
                     const bound = conversation.novelId ? conversation : await prisma.conversation.findFirst({ where: { id: conversation.id, userId }, select: { novelId: true } })
                     const currentContext = bound?.novelId ? await storyStepContext({ userId, novelId: bound.novelId }, action) : ""
                     // 写作子任务（正文抽卡）闸门：抽卡前只放行读工具与 approveOutline / drawChapterCandidates，并把本步唯一动作与精确参数告诉模型。
@@ -380,12 +422,12 @@ export async function POST(request: Request) {
                       // 细节（如「expectedVersion 传 0」）必须放在示例之后：schema 示例里的数字只是类型占位。
                       const minimalMessages = [{ role: "user" as const, content: `${original}\n\n【本轮唯一动作】立刻调用工具 ${directive.tool}，不要输出任何解释文字。${requiredFields.length ? `\n参数必须包含字段：${requiredFields.join("、")}；没有内容的文本字段填「暂无」，数字字段必须填数字。` : ""}${overrides ? `\n${overrides}。` : ""}\n${directive.text.trim()}` }]
                       stepEstimate = assertPromptFits(minimalSystem, minimalMessages, activeTokenCount, contextWindow, calibration, localModel)
-                      return { system: minimalSystem, messages: minimalMessages, activeTools }
+                      return { system: minimalSystem, messages: attachChatImages(minimalMessages, images), activeTools }
                     }
                     // 本步真实发送口径的估算（含本步实际启用的工具），截断判定与校准都用它；
                     // 用回合级 toolReserve 会把「本步只发一个工具」误判成被服务端截断。
                     stepEstimate = assertPromptFits(currentSystem, withDirective, activeTokenCount, contextWindow, calibration, localModel)
-                    return { system: currentSystem, messages: withDirective, activeTools }
+                    return { system: currentSystem, messages: attachChatImages(withDirective, images), activeTools }
                   },
                   onStepEnd: async event => {
                     if (!firstStep) return
@@ -398,12 +440,15 @@ export async function POST(request: Request) {
                       abort.abort(new ContentError("MODEL_CONTEXT_TRUNCATED", `模型服务实际只收到约 ${actual} token（本次发送约 ${Math.round(promptEstimate * calibration)}），提示被服务端静默截断；请提高本地服务窗口（如 ollama 的 OLLAMA_CONTEXT_LENGTH 或 Modelfile num_ctx），或在模型「高级配置」调低上下文上限后重试`, 413))
                       return
                     }
-                    if (actual !== undefined) await prisma.conversation.updateMany({ where: { id: conversation.id, activeAttemptId: scope.attemptId }, data: { lastFirstStepInputTokens: actual, lastPromptEstimate: stepEstimate } })
+                    if (!images.length && actual !== undefined) await prisma.conversation.updateMany({ where: { id: conversation.id, activeAttemptId: scope.attemptId }, data: { lastFirstStepInputTokens: actual, lastPromptEstimate: stepEstimate } })
                   },
                   onToolExecutionStart: ({ toolCall }) => { if (WRITE_TOOL_NAMES.has(toolCall.toolName)) { writeStarted = true; emit({ type: "data-write-started", data: { toolCallId: toolCall.toolCallId } }) } },
                   onError: event => { error = event.error },
                 })
                 for await (const chunk of result.toUIMessageStream({ onError: error => error instanceof ContentError ? error.message : ERROR_TEXT.operationIncomplete })) {
+                  // Only the bound tool receipt can speak for a relationship
+                  // save. A provider may also emit prose alongside a tool call.
+                  if (relation && (chunk.type === "text-start" || chunk.type === "text-delta" || chunk.type === "text-end")) continue
                   if (!["start", "start-step"].includes(chunk.type)) meter.event(chunk.type === "text-delta" && !!chunk.delta)
                   if (chunk.type === "error") { error ??= new Error("回复流未完成"); continue }
                   if (chunk.type === "finish") { finish = chunk; continue }
@@ -466,10 +511,10 @@ export async function POST(request: Request) {
                 usage = await Promise.resolve(result.totalUsage).catch(() => null)
                 if (usage && (usage.inputTokens !== undefined || usage.outputTokens !== undefined)) await recordUsage({ turnId: scope.turnId, attemptId: scope.attemptId, userId, novelId: conversation.novelId ?? undefined, modelId: modelRecord.id, modelSnapshot: snapshotForRecord(modelRecord), action: "chat", promptTokens: usage.inputTokens ?? 0, completionTokens: usage.outputTokens ?? 0 }).catch(console.error)
                 if (error || !finish || signal.aborted) throw error ?? new TypeError("network stream interrupted")
-                if (interaction) break
+                if (interaction || (relation && !relation.next())) break
                 // 只检查最后一步，早先的采用/保存不能冒充后面宣布的评审回执。
                 if (hasModelResponseTimeout([...calls.values()]) || hasRepeatedToolFailure([...calls.values()])) break
-                const unresolvedTask = action?.kind === "storyTask" && !hasActionReceipt(action, [...priorReceipts, ...calls.values()], false)
+                const unresolvedTask = !!relation?.next() || (action?.kind === "storyTask" && !hasActionReceipt(action, [...priorReceipts, ...calls.values()], false))
                 const steps = await result.steps
                 const stepLimited = steps.length >= 32
                 // 弱模型常见失败：整轮只复述需求、一次工具都没调就收尾。此时按「宣布未执行」处理并续跑（上限不变）。
@@ -494,7 +539,17 @@ export async function POST(request: Request) {
                 const part = { type: "question", id: interaction.id, seq: seq + 1, revision: 1, payload: question }
                 snapshot.parts.push(part); emit({ type: "data-part", data: part })
               }
-              if (!interaction && input.mode !== "plan") {
+              if (!interaction && relation?.needsApproval()) {
+                const payload = pendingQuestionSchema.parse({questions:[{
+                  question:`这批关系修改影响范围较大，涉及 ${relation.affected()} 章。是否继续提交？取消后保留手动修改。`,
+                  options:["取消本次提交","强制继续"],
+                }]})
+                interaction = { kind:"question", id:crypto.randomUUID(), revision:1, state:"pending", payload }
+                const part = {type:"question", id:interaction.id, seq:seq+1, revision:1, payload}
+                snapshot.parts.push(part)
+                emit({type:"data-part",data:part})
+              }
+              if (!interaction && !relation && input.mode !== "plan") {
                 const attached = await prisma.conversation.findFirst({ where: { id: conversation.id, userId }, select: { novelId: true } })
                 const story = attached?.novelId ? { userId, novelId: attached.novelId } : null
                 const completedKeys = completedStoryKeys(calls.values())
@@ -541,8 +596,17 @@ export async function POST(request: Request) {
               const toolFailed = !!toolFailure
               const actionDone = hasActionReceipt(current.turn.action as ChatAction | null, [...priorReceipts, ...calls.values()], interaction?.kind === "question") && (input.mode !== "plan" || !!interaction) && !unexecutedDeclaration && !toolFailed
               const receiptMessage = unexecutedDeclaration && !current.turn.action && input.mode !== "plan" ? "参谋宣布的动作本轮未执行，可要求继续或重试" : "这一步尚未完成，缺少实际动作回执"
-              if (current.turn.action || input.mode === "plan" || unexecutedDeclaration) emit({ type: "data-action-receipt", data: { expectedAction: current.turn.action ?? { kind: "plan" }, completed: actionDone, ...(!actionDone ? { message: toolFailure?.message ?? receiptMessage, code: toolFailure?.code ?? "ACTION_NOT_COMPLETED" } : {}) } })
+              if (!relation?.needsApproval() && (current.turn.action || input.mode === "plan" || unexecutedDeclaration)) emit({ type: "data-action-receipt", data: { expectedAction: current.turn.action ?? { kind: "plan" }, completed: actionDone, ...(!actionDone ? { message: toolFailure?.message ?? receiptMessage, code: toolFailure?.code ?? "ACTION_NOT_COMPLETED" } : {}) } })
               const finalStatus = interaction ? "waiting_user" : toolFailed || !actionDone ? "failed" : "succeeded"
+              if (relation && !interaction) {
+                const text = relation.summary()
+                const id = `${scope.attemptId}:text:${seq + 1}`
+                emit({ type: "text-start", id })
+                snapshot.content += text
+                snapshot.parts.push({ type: "text", id, seq: seq + 1, text })
+                emit({ type: "text-delta", id, delta: text })
+                emit({ type: "text-end", id })
+              }
               const saveStart = performance.now()
               const persisted = await serial(() => finishChatAttempt(scope, { status: finalStatus, snapshot: savedSnapshot(), interaction, retryUsed, ...(!interaction && toolFailure ? { errorCode: toolFailure.code, errorMessage: toolFailure.message } : !interaction && !actionDone ? { errorCode: "ACTION_NOT_COMPLETED", errorMessage: receiptMessage } : {}) })).catch((error: unknown) => {
                 console.error("[chat] 终态保存失败", { attemptId: scope.attemptId, name: error instanceof Error ? error.name : "Unknown", detail: error instanceof Error ? error.message.split("\n").slice(-3).join("\n").slice(0, 500) : "未知数据库错误" })
@@ -561,7 +625,7 @@ export async function POST(request: Request) {
                 meter.data.errorCode = "NETWORK_STREAM_INTERRUPTED"
                 // 自动重试也保留失败原因；只记重试次数会丢失最终成功之前的断流诊断。
                 meter.data.errorName = error instanceof Error ? error.name : "Unknown"
-                meter.data.errorDetail = error instanceof Error ? error.message.split("\n").slice(-3).join("\n").slice(0, 500) : "未知错误"
+                meter.data.errorDetail = images.length ? "图片消息传输中断" : error instanceof Error ? error.message.split("\n").slice(-3).join("\n").slice(0, 500) : "未知错误"
                 console.warn("[chat] 模型流中断，准备续跑", JSON.stringify({ attemptId: scope.attemptId, retryUsed, name: meter.data.errorName }))
                 meter.modelEnd()
                 meter.end("interrupted", retryUsed)
@@ -580,7 +644,11 @@ export async function POST(request: Request) {
             })
           } catch (error) {
             // 终态分类由统一错误分类层驱动（保留 checkpointFailure/作者中断前置分支与 ContentError 业务透传）。
-            const failure = truncation ? new ContentError("MODEL_CONTEXT_TRUNCATED", `模型服务实际只收到约 ${truncation.actual} token（本次发送约 ${truncation.expected}），提示被服务端静默截断；请提高本地服务窗口（如 ollama 的 OLLAMA_CONTEXT_LENGTH 或 Modelfile num_ctx），或在模型「高级配置」调低上下文上限后重试`, 413) : error
+            const imageRejected = images.length && (meter.data.httpStatuses?.[400] || meter.data.httpStatuses?.[422] ||
+              (error instanceof Error && /UnsupportedFunctionality|InvalidPrompt/.test(error.name)))
+            const failure = imageRejected && !(error instanceof ContentError)
+              ? new ContentError("CHAT_IMAGE_REJECTED", "模型未接受这条图文消息，请确认所选模型支持图片或移除图片后再试", 422)
+              : truncation ? new ContentError("MODEL_CONTEXT_TRUNCATED", `模型服务实际只收到约 ${truncation.actual} token（本次发送约 ${truncation.expected}），提示被服务端静默截断；请提高本地服务窗口（如 ollama 的 OLLAMA_CONTEXT_LENGTH 或 Modelfile num_ctx），或在模型「高级配置」调低上下文上限后重试`, 413) : error
             // 截断是**失败**而不是作者中断：不能落进 aborted 分支，否则作者只看到「执行已停止」。
             const truncated = !!truncation
             const { code, message } = chatTerminalError({ error: failure, checkpointFailure: !!checkpointFailure, aborted: signal.aborted && !truncated, writeStarted, retryUsed, providerCodes: meter.data.providerErrorCodes, statuses: meter.data.httpStatuses })
@@ -593,7 +661,7 @@ export async function POST(request: Request) {
             const rawCode = error && typeof error === "object" && "code" in error ? String(error.code) : undefined
             meter.data.errorName = rawName
             const causeTail = error instanceof Error && error.cause instanceof Error ? `｜cause:${error.cause.message.split("\n").slice(-2).join(" ").slice(0, 300)}` : ""
-            meter.data.errorDetail = (error instanceof Error ? error.message.split("\n").slice(-3).join("\n").slice(0, 500) : "未知错误") + causeTail
+            meter.data.errorDetail = images.length ? "图片消息处理失败，已省略请求诊断内容" : (error instanceof Error ? error.message.split("\n").slice(-3).join("\n").slice(0, 500) : "未知错误") + causeTail
             console.error("[chat] 回合失败", JSON.stringify({ attemptId: scope.attemptId, diagnosticId, errorCode: code, name: rawName, code: rawCode, detail: meter.data.errorDetail }))
             const terminal = { status: signal.aborted && !truncated ? "interrupted" as const : "failed" as const, errorCode: code, errorMessage: message, diagnosticId, retryUsed }
             try { await serial(() => finishChatAttempt(scope, { ...terminal, snapshot: savedSnapshot() })) }

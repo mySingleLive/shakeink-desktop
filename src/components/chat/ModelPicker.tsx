@@ -58,13 +58,6 @@ export function ModelPicker() {
 
   const { data } = useChatModels()
 
-  const models = data?.models ?? []
-  const effectiveModelId = modelChoice.modelId
-  const currentModel = models.find((m) => m.id === effectiveModelId) ?? null
-  const displayModel = currentModel
-  const currentEffortOption =
-    currentModel?.thinkingEfforts.find((o) => o.value === (modelChoice.effort ?? "default")) ?? null
-
   /* 错误卡「切换模型」行动按钮经 UI 事件打开本选择器 */
   useEffect(() => {
     const open = () => setMenuOpen(true)
@@ -113,10 +106,48 @@ export function ModelPicker() {
     return pending
   }
 
-  /** 档位选择成功（含新会话无 PATCH 直通）后记入思考强度记忆 */
-  const rememberAfterApply = (modelId: string, effort: string | null, ok: boolean) => {
-    if (ok && effort) rememberModelEffort(modelId, effort)
-  }
+  return renderModelMenu({
+    models: data?.models ?? [], modelChoice, modelEffortMemory, menuOpen, setMenuOpen,
+    onChoice(choice) {
+      void applyChoice(choice).then((ok) => {
+        if (ok && choice.effort) rememberModelEffort(choice.modelId, choice.effort)
+      })
+    },
+  })
+}
+
+type Selection = { modelId: string; effort: string | null }
+interface PickerProps {
+  models: SelectableModel[]
+  modelChoice: ModelChoice
+  onChoice: (choice: Selection) => void
+  onManage?: () => void
+}
+
+/** A task-local selection never touches chat state or subscribes to chat commands. */
+export function TaskModelPicker(props: PickerProps) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [modelEffortMemory, remember] = useState<Record<string, string | null>>({})
+  return renderModelMenu({
+    ...props, menuOpen, setMenuOpen, modelEffortMemory,
+    onChoice(choice) {
+      remember((memory) => ({ ...memory, [choice.modelId]: choice.effort }))
+      props.onChoice(choice)
+    },
+  })
+}
+
+function renderModelMenu({
+  models, modelChoice, modelEffortMemory, menuOpen, setMenuOpen, onChoice, onManage,
+}: PickerProps & {
+  modelEffortMemory: Record<string, string | null>
+  menuOpen: boolean
+  setMenuOpen: (open: boolean) => void
+}) {
+  const effectiveModelId = modelChoice.modelId
+  const displayModel = models.find((m) => m.id === effectiveModelId)
+  const currentEffortOption =
+    displayModel?.thinkingEfforts.find((o) => o.value === (modelChoice.effort ?? "default"))
 
   /** Preserve an explicit effort memory when supported; otherwise use the model default. */
   const selectModel = (m: SelectableModel) => {
@@ -129,7 +160,7 @@ export function ModelPicker() {
         : hasOption(modelEffortMemory[m.id])
           ? modelEffortMemory[m.id]
           : null
-    void applyChoice({ modelId: m.id, effort }).then((ok) => rememberAfterApply(m.id, effort, ok))
+    onChoice({ modelId: m.id, effort })
   }
 
   return (
@@ -220,11 +251,8 @@ export function ModelPicker() {
                           selected={effortActive}
                           aria-checked={effortActive || undefined}
                           onClick={() => {
-                            // 显式选档：落会话并写入思考强度记忆（下次点模型行恢复此档）
                             const effort = opt.value === "default" ? null : opt.value
-                            void applyChoice({ modelId: m.id, effort }).then((ok) =>
-                              rememberAfterApply(m.id, effort, ok)
-                            )
+                            onChoice({ modelId: m.id, effort })
                           }}
                         >
                           <span className="ui-menu-text">
@@ -247,7 +275,10 @@ export function ModelPicker() {
           )}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => window.dispatchEvent(new CustomEvent("desktop:settings", { detail:"models" }))}>管理模型</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => {
+          onManage?.()
+          window.dispatchEvent(new CustomEvent("desktop:settings", { detail: "models" }))
+        }}>管理模型</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

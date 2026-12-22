@@ -1,3 +1,4 @@
+import {distinctNarratives} from './novel-import-narrative'
 import type {ImportWizardView} from '../shared/novel-import'
 import {sourceTextSummary} from './novel-import-pdf-source-text'
 import {mergeWizardRoster,wizardItemRejected} from './novel-import-wizard'
@@ -8,7 +9,7 @@ import {prepareImportWorkingUnits,validateImportBudgetPolicy,splitBudgetBatches}
 import {validatePdfPageReviews,pdfReviewsReady,pdfPendingPages,pdfSourceKey,pdfReviewScope} from './novel-import-pdf'
 import {detectImportChapterCuts,deriveImportVolumeCuts,assertImportChapterVersion,type ImportChapterCut} from './novel-import-chapters'
 import {importSemanticAudit,importSemanticSourceFacts} from './novel-import-semantic-state'
-import {importSemanticIdentity,IMPORT_SEMANTIC_FACT_FIELDS,IMPORT_RELIABILITIES} from './novel-import-semantics'
+import {importSemanticIdentity,importRelationships,type ImportRelationship,IMPORT_SEMANTIC_FACT_FIELDS,IMPORT_RELIABILITIES} from './novel-import-semantics'
 import {IMPORT_KINDS,IMPORT_TARGETS,IMPORT_LABELS,type ImportArtifact,type ImportChapter,type ImportConflict,type ImportFile,type ImportKind,type ImportSession,type ImportTarget,type ImportUnit,type ImportView,type UnitKind} from '../shared/novel-import'
 
 export function stableImportJson(value:unknown):string{
@@ -77,6 +78,7 @@ export function classifyLocalUnits(files:ImportFile[],units:ImportUnit[]):Import
   const file=byFile.get(unit.fileId);if(!file)throw Error('来源单元无效')
   if(previous!==unit.fileId){current=labelKind(file.name.split(/[\\/]/).pop()!.replace(/\.[^.]+$/,''))??(/(?:第[\d零〇一二三四五六七八九十百千]+[章节回卷]|chapter\s*\d)/iu.test(file.name)?'body':'unknown');previous=unit.fileId}
   const part=file.parts?.find(p=>unit.start>=p.start&&unit.end<=p.end),attachment=part?.kind==='attachment'
+  if(file.format==='epub'&&part?.kind==='body'&&unit.start===part.start)current='body'
   // Units are cut at a size limit, often mid-line; only a unit that starts a line can carry a heading.
   const lineStart=unit.start===0||unit.start===part?.start||/[\r\n]/u.test(file.text[unit.start-1]??'')
   const first=lineStart?unit.text.split(/\r?\n/u).find(line=>line.trim())??'':''
@@ -217,7 +219,7 @@ export function sourceImportArtifacts(session:ImportSession):ImportArtifact[]{
   const units=session.units.filter(u=>u.fileId===file.id&&u.kind===kind).sort((a,b)=>a.start-b.start)
   if(!units.length)continue
   const text=units.map(u=>u.text).join('')
-  const characterFields=new Set(['姓名','年龄','角色','人物','性别','职业','别名','性格','外貌','外观','身份','种族','身高','体重','生日','出生地','籍贯','背景','人物背景','角色背景','人物设定','角色设定','人物关系','角色关系','关系','经历','人物经历','过去经历','能力','技能','目标','动机','弱点','优点','缺点','爱好','特长','秘密','备注','简介','描述','出场','所属','阵营','立场','弧光','成长','角色弧光','口头禅','语言风格'])
+  const characterFields=new Set(['姓名','年龄','角色','人物','性别','职业','别名','性格','外貌','外观','身份','种族','身高','体重','生日','出生地','籍贯','背景','人物背景','角色背景','人物设定','角色设定','人物关系','角色关系','关系','经历','人物经历','过去经历','能力','技能','目标','动机','弱点','优点','缺点','爱好','特长','秘密','备注','简介','描述','角色简介','人物简介','人物描述','角色描述','出场','所属','阵营','立场','弧光','成长','角色弧光','口头禅','语言风格'])
   if(session.semanticVersion===1)for(const field of [...IMPORT_SEMANTIC_FACT_FIELDS.character,'角色类型','衣着','成长'])characterFields.add(field)
   const names=kind==='character'?[...text.matchAll(/^(?:\s*[-*]\s*)?([\p{Script=Han}A-Za-z][\p{Script=Han}A-Za-z· .]{0,30})[：:]/gmu)].filter(m=>!characterFields.has(m[1].trim())):[]
   const tropeNames=kind==='trope'?[...text.matchAll(/^\s*(?:#{1,6}\s*|[-*]\s*)?(爽点|泪点)(?!\s*[/／与和])(?:[：: \t]|$)/gmu)]:[]
@@ -265,7 +267,14 @@ export function validateImportReferences(artifact:ImportArtifact,entities:{id:st
 function artifactKey(artifact:ImportArtifact){return artifact.kind+':'+artifact.name.normalize('NFKC').trim().toLocaleLowerCase()}
 function aliases(artifact:ImportArtifact):string[]{const value=artifact.facts.aliases;if(!value)return [];try{const parsed=JSON.parse(value);if(Array.isArray(parsed)&&parsed.every(x=>typeof x==='string'))return parsed}catch{}return value.split(/[,，、;；\n]/u).map(v=>v.trim()).filter(Boolean)}
 const normalizeName=(name:string)=>name.normalize('NFKC').trim().toLocaleLowerCase()
-function sameEntity(a:ImportArtifact,b:ImportArtifact,semanticVersion?:1,sceneRegistry?:ReadonlyMap<string,string>){if(a.kind!==b.kind)return false;if(a.kind==='scene'&&sceneRegistry)return importSemanticIdentity(a,a.origin==='source'?'source-copy':'strict',sceneRegistry)===importSemanticIdentity(b,b.origin==='source'?'source-copy':'strict',sceneRegistry);if(semanticVersion===1&&['scene','world'].includes(a.kind))return importSemanticIdentity(a,a.origin==='source'?'source-copy':'strict',sceneRegistry)===importSemanticIdentity(b,b.origin==='source'?'source-copy':'strict',sceneRegistry);return artifactKey(a)===artifactKey(b)||a.kind==='character'&&(aliases(a).some(name=>normalizeName(name)===normalizeName(b.name))||aliases(b).some(name=>normalizeName(name)===normalizeName(a.name)))}
+function sameEntity(a:ImportArtifact,b:ImportArtifact,semanticVersion?:1,sceneRegistry?:ReadonlyMap<string,string>){
+ if(a.kind!==b.kind)return false
+ if(semanticVersion===1&&distinctNarratives(a,b))return false
+ if(semanticVersion===1&&a.kind==='trope'&&a.facts.tropeKind!==b.facts.tropeKind)return false
+ if(a.kind==='scene'&&sceneRegistry)return importSemanticIdentity(a,a.origin==='source'?'source-copy':'strict',sceneRegistry)===importSemanticIdentity(b,b.origin==='source'?'source-copy':'strict',sceneRegistry)
+ if(semanticVersion===1&&['scene','world'].includes(a.kind))return importSemanticIdentity(a,a.origin==='source'?'source-copy':'strict',sceneRegistry)===importSemanticIdentity(b,b.origin==='source'?'source-copy':'strict',sceneRegistry)
+ return artifactKey(a)===artifactKey(b)||a.kind==='character'&&(aliases(a).some(name=>normalizeName(name)===normalizeName(b.name))||aliases(b).some(name=>normalizeName(name)===normalizeName(a.name)))
+}
 /** Cross-batch reconciliation of one inferred field (plan 23). Returns the
  * merged value, or undefined when the difference must stay an author conflict. */
 const RECONCILED_TEXT_FIELDS=new Set(['occupation','personality','appearance','clothing','catchphrase','growthArc'])
@@ -277,20 +286,12 @@ function unionFactText(previous:string,value:string):string{
  if(b.includes(a))return value
  return previous+'；'+value
 }
-type ImportRelationshipFact={target:string;description:string;characterId?:string}
-function relationshipFacts(raw:string):ImportRelationshipFact[]|undefined{
+function relationshipFacts(raw:string):ImportRelationship[]|undefined{
  let parsed:unknown;try{parsed=JSON.parse(raw)}catch{return undefined}
- if(!Array.isArray(parsed))return undefined
- const items:ImportRelationshipFact[]=[]
- for(const item of parsed){
-  if(!item||typeof item!=='object'||Array.isArray(item)||Object.keys(item).some(key=>!['target','description','characterId'].includes(key)))return undefined
-  const {target,description,characterId}=item as Record<string,unknown>
-  if(typeof target!=='string'||!target.trim()||typeof description!=='string'||characterId!==undefined&&(typeof characterId!=='string'||!characterId.trim()))return undefined
-  items.push({target,description,...(characterId!==undefined?{characterId:characterId as string}:{})})
- }
- return uniqueRelationships(items)?items:undefined
+ const result=importRelationships.safeParse(parsed)
+ return result.success&&uniqueRelationships(result.data)?result.data:undefined
 }
-const uniqueRelationships=(items:ImportRelationshipFact[])=>new Set(items.map(r=>normalizeFact(r.target))).size===items.length&&new Set(items.filter(r=>r.characterId).map(r=>r.characterId)).size===items.filter(r=>r.characterId).length
+const uniqueRelationships=(items:ImportRelationship[])=>new Set(items.map(r=>normalizeFact(r.target))).size===items.length&&new Set(items.filter(r=>r.characterId).map(r=>r.characterId)).size===items.filter(r=>r.characterId).length
 function unionRelationships(previous:string,value:string):string|undefined{
  const a=relationshipFacts(previous),b=relationshipFacts(value);if(!a||!b)return undefined
  const merged=a.map(r=>({...r}))
@@ -298,11 +299,13 @@ function unionRelationships(previous:string,value:string):string|undefined{
   const match=merged.find(r=>r.characterId&&item.characterId?r.characterId===item.characterId:normalizeFact(r.target)===normalizeFact(item.target))
   if(!match){merged.push({...item});continue}
   if(normalizeFact(match.target)!==normalizeFact(item.target)||match.characterId&&item.characterId&&match.characterId!==item.characterId)return undefined
+  if(match.relation&&item.relation&&match.relation!==item.relation)return undefined
+  if(!match.relation&&item.relation!==undefined)match.relation=item.relation
   match.description=match.description&&item.description?unionFactText(match.description,item.description):match.description||item.description
   match.characterId??=item.characterId
  }
  if(!uniqueRelationships(merged)||merged.length>60)return undefined
- const json=JSON.stringify(merged.map(r=>({target:r.target,description:r.description,...(r.characterId?{characterId:r.characterId}:{})})))
+ const json=JSON.stringify(merged)
  return json.length>8000?undefined:json
 }
 function reconcileImportFact(kind:ImportTarget,field:string,previous:string,value:string):string|undefined{
@@ -435,10 +438,17 @@ function wizardDeferredScenes(w:NonNullable<ImportSession['wizard']>,ledger:NonN
  const names=new Map((w.candidates.scene??[]).map(c=>[c.id,c.name])),all=ledger.identities.filter(i=>i.state==='unresolved'&&!selected.has(i.id)&&names.has(i.id))
  return all.length?{deferred:all.slice(0,200).map(i=>({id:i.id,name:names.get(i.id)!})),deferredTotal:all.length}:{}
 }
+export function wizardSettingResults(artifacts:ImportArtifact[],kind:NonNullable<ImportWizardView['tasks'][number]['settingsKind']>){
+ return artifacts.filter(a=>kind==='thrill'||kind==='tear'
+  ?a.kind==='trope'&&a.facts.tropeKind===(kind==='tear'?'TEAR':'SATISFACTION')
+  :a.kind===kind)
+}
 function wizardView(w:NonNullable<ImportSession['wizard']>,artifacts:ImportArtifact[]=[]):ImportWizardView{
  const {rosterStash:_stash,touchStash:_touches,foreshadowRefs:_refs,structureDecision:_decision,structureHash:_hash,materializedVolumes:_volumes,selectionHash:_selection,sceneIdentity:ledger,sceneCleanup:_cleanup,imageGrants,deferredImages,tasks,...rest}=w
  const selected=new Set((w.candidates.scene??[]).filter(c=>c.selected).map(c=>c.id)),generated=new Set(artifacts.filter(a=>a.kind==='scene'&&selected.has(a.id)&&ledger?.identities.some(i=>i.id===a.id&&i.state!=='unresolved')).map(a=>a.id)),currentKeys=new Set(ledger?expectedSceneOwnershipKeys(ledger,artifacts,generated):[]),sceneIdentitySummary=ledger?{version:1 as const,ledgerHash:ledger.ledgerHash,identityRevision:ledger.identityRevision,concreteCount:ledger.identities.filter(i=>i.state==='concrete').length,sourceScopedCount:ledger.identities.filter(i=>i.state==='source-scoped').length,unresolvedCount:ledger.identities.filter(i=>i.state==='unresolved').length,ownershipDone:new Set(ledger.ownershipReviewed.filter(key=>currentKeys.has(key))).size,ownershipTotal:ledger.identities.filter(i=>selected.has(i.id)).reduce((n,i)=>n+i.memberKeys.length,0),...wizardDeferredScenes(w,ledger,selected)}:undefined
- return {...structuredClone(rest),...(sceneIdentitySummary?{sceneIdentitySummary}:{}),structure:w.structure?.map(({title,volume})=>({title,...(volume!==undefined?{volume}:{})})),imageGrants:Object.fromEntries(Object.entries(imageGrants).map(([k,g])=>[k,g?{model:{id:g.model.id,name:g.model.name}}:undefined])),...(deferredImages?{deferredImages:Object.fromEntries(Object.entries(deferredImages).map(([k,d])=>[k,d?{images:[...d.images],model:{id:d.model.id,name:d.model.name}}:undefined]))}:{}),tasks:tasks.map(({resultSha256:_sha,image,...t})=>({...t,...(image?{image:{mime:image.mime,bytes:image.bytes}}:{})}))}
+ return {...structuredClone(rest),...(sceneIdentitySummary?{sceneIdentitySummary}:{}),structure:w.structure?.map(({title,volume})=>({title,...(volume!==undefined?{volume}:{})})),imageGrants:Object.fromEntries(Object.entries(imageGrants).map(([k,g])=>[k,g?{model:{id:g.model.id,name:g.model.name}}:undefined])),...(deferredImages?{deferredImages:Object.fromEntries(Object.entries(deferredImages).map(([k,d])=>[k,d?{images:[...d.images],model:{id:d.model.id,name:d.model.name}}:undefined]))}:{}),tasks:tasks.map(({resultSha256:_sha,image,...t})=>({...t,
+  ...(t.state==='done'&&t.kind==='settings'&&t.settingsKind?{resultCount:wizardSettingResults(artifacts,t.settingsKind).length}:{}),
+  ...(image?{image:{mime:image.mime,bytes:image.bytes}}:{})}))}
 }
 
 function pdfFileView(file:ImportFile){const inspection=file.pdfInspection;if(!inspection)return {pdfReady:false,pdfPendingPages:0,...(file.pdfSourceInvalidated?{pdfSourceInvalidated:true}:{})};const {proof:_proof,sourceTextDecoding,...view}=inspection;return {pdfInspection:{...structuredClone(view),...(sourceTextDecoding?{sourceTextDecoding:sourceTextSummary(sourceTextDecoding)}:{}),sourceKey:pdfSourceKey(file)},pdfReady:pdfReviewsReady([{...file,included:true}]),pdfPendingPages:pdfPendingPages(file),...(file.pdfPageDecisions?{pdfPageDecisions:file.pdfPageDecisions.map(({page,decision,confirmedAt,decisionRevision})=>({page,decision,confirmedAt,decisionRevision}))}:{}),...(file.pdfPreviewFailures?{pdfPreviewFailures:structuredClone(file.pdfPreviewFailures)}:{}),...(file.pdfSourceInvalidated?{pdfSourceInvalidated:true}:{})}}

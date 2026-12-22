@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { once } from 'node:events'
 import { spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { hostname, tmpdir } from 'node:os'
-import { mkdtemp, mkdir, readFile, writeFile, rm, realpath } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, writeFile, rm, realpath, readdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { Workspaces } from '../../desktop/service/workspaces'
 import { LocalDispatcher } from '../../desktop/service/dispatcher'
@@ -12,6 +12,7 @@ import { directoryIdentity } from '../../desktop/core/root-ownership'
 import { DataRootManager } from '../../desktop/core/data-root'
 import { recoverWorkLeasesAutomatically } from '../../desktop/main/work-lease-startup-recovery'
 import { prisma } from '../../src/lib/db'
+import { previousDeviceAudit } from '../helpers/previous-device-audit'
 
 const deadPid = (async () => {
   const child = spawn(process.execPath, ['-e', 'process.exit(0)'], { stdio: 'ignore' })
@@ -22,6 +23,14 @@ const deadPid = (async () => {
 })()
 
 const input = { version: 1 as const, id: randomUUID(), path: '/api/novels', method: 'GET' as const, headers: {} }
+async function closedDatabaseDigest(root: string) {
+  const hash = createHash('sha256')
+  const files = await readdir(root, { recursive: true, withFileTypes: true })
+  for (const entry of files.filter(item => item.isFile()).map(item => join(item.parentPath, item.name)).sort()) {
+    hash.update(entry).update(createHash('sha256').update(await readFile(entry)).digest())
+  }
+  return hash.digest('hex')
+}
 const list = async (works: Workspaces) => {
   const response = await new LocalDispatcher(works).handle(input, new AbortController().signal)
   assert.equal(response.status, 200)
@@ -46,9 +55,18 @@ test('WLP-30/32: a cold sweep recovers a stale work lease so the real databases 
     await writeFile(join(lock, 'owner.json'), JSON.stringify({ token: randomUUID(), pid: await deadPid, host: hostname() }))
     const catalog = await readFile(join(root, 'catalog.json'))
     const manifest = await readFile(join(stale.path, 'shakeink-work.json'))
+    const database = join(stale.path, 'database')
+    const before = await closedDatabaseDigest(database)
     const report = await recoverWorkLeasesAutomatically({ bootstrap: boot, assertColdHost() {} })
     assert.deepEqual(report.recovered, [stale.id])
     assert.deepEqual(report.skipped, [{ workId: healthy.id, reason: 'no-lock' }])
+    // A later crash leaves a fresh owner beside an older completed audit.
+    await previousDeviceAudit(stale.path)
+    await mkdir(lock)
+    await writeFile(join(lock, 'owner.json'), JSON.stringify({ token: randomUUID(), pid: await deadPid, host: hostname() }))
+    const next = await recoverWorkLeasesAutomatically({ bootstrap: boot, assertColdHost() {} })
+    assert.deepEqual(next.recovered, [stale.id])
+    assert.equal(await closedDatabaseDigest(database), before)
     works = new Workspaces(root, resolve('prisma/migrations')); await works.initialize()
     const restored = await list(works)
     assert.deepEqual(restored.unavailableWorks, [])

@@ -1,5 +1,6 @@
 import type { InputControl, NativeInputEdit } from "./input-commands"
 import { selectedEditorText, deleteDraftSelection } from "@/components/chat/composer-editor"
+import { captureChatImport, pasteChatClipboard, preparePreviewPaste } from "@/components/chat/reference-preview-image"
 
 export type TextEditControl = InputControl | HTMLElement
 const isInput = (control: TextEditControl): control is InputControl => "selectionStart" in control && "value" in control
@@ -91,13 +92,21 @@ export function nativeTextEdits(document: Document, readText: () => Promise<stri
               else deleteDraftSelection(control)
             }
           } else {
+            const composer = id === "text.paste" && isComposer(control)
+            const bridge = document.defaultView?.desktop
+            const target = composer && bridge?.readChatClipboard ? captureChatImport(control) : undefined
+            const pasteImage = composer && !target ? preparePreviewPaste(control) : undefined
             let text: string
-            try { text = await readText() } catch { throw new Error("无法读取本地剪贴板，请重试") }
+            try {
+              text = target && bridge ? await pasteChatClipboard(target,bridge,assertCurrent) : await readText()
+            } catch { throw new Error("无法读取本地剪贴板，请重试") }
             assertCurrent()
             if (typeof text !== "string" || text.length > 1024 * 1024) throw new Error("剪贴板内容过长")
             if (text) {
               if (isComposer(control)) pasteComposer(document, control, text)
               else if (!document.execCommand("insertText", false, text)) throw new Error("当前输入框无法粘贴")
+            } else if (pasteImage) {
+              if (bridge) await pasteImage(copyId => bridge.matchesPreviewClipboard(copyId), assertCurrent)
             }
           }
         } finally { before.stop() }

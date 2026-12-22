@@ -75,6 +75,8 @@ export interface ChatMessageView {
   turnId?: string
   streaming?: boolean
   /** 三阶段保存：本条用户消息携带的暂存批次（历史气泡芯片与悬停明细；由 turn.action 解析，不落库于消息体） */
+  images?: import("@/lib/chat-images").ChatImage[]
+  invalidImages?: boolean
   stagedBatches?: StagedBatchPayload[]
   createdAt?: number
   startedAt?: number

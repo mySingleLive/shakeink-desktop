@@ -521,6 +521,21 @@ body[data-platform="win32"] .dashboard-shell > nav[aria-label="创作工作区"]
   min-width:0!important; max-width:none!important; overflow:hidden;
 }
 .dashboard-shell[data-drawer-mode="narrow"] .workspace-content { display:block!important; min-width:0!important; max-width:none!important; width:100%; }
+/* The registered panels keep their actual dimensions, including separator
+   widths. Only the content surface temporarily fills the workspace group. */
+.dashboard-shell[data-canvas-expanded] > nav[aria-label="创作工作区"] { display:none; }
+.dashboard-shell[data-canvas-expanded] .workspace-group > :is([data-separator],:has(> .workspace-sidebar),:has(> .workspace-chat)) {
+  visibility:hidden; pointer-events:none;
+}
+.dashboard-shell[data-canvas-expanded][data-drawer-mode="wide"] .workspace-group > :has(> .workspace-content) {
+  position:static!important; overflow:visible!important;
+}
+.dashboard-shell[data-canvas-expanded] .workspace-content {
+  position:absolute; inset:0; width:100%!important; z-index:1;
+}
+.dashboard-shell[data-canvas-expanded] .content-drawer-inner {
+  width:100%!important; height:100%!important; transform:none!important;
+}
 /* Main-process prompts (510): shared dialog surface, above import and close-progress dialogs. */
 .desktop-dialog-overlay:has(~ .desktop-prompt){z-index:69}
 [data-slot="dialog-content"].desktop-prompt{z-index:70;width:min(440px,calc(100vw - 32px));max-width:none;gap:12px;padding:20px}

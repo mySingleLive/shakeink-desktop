@@ -10,6 +10,7 @@ import { active, card, cellPoint, cellSel, clickCell, clickTool, doc, dragCells,
 // are in markdown-live-panels.test.ts; WB-140–WB-147 (cell text card) are phase 7. Browser-simulation evidence only.
 const built = bundle("markdown-live-table", HARNESS + AI_PAGE + String.raw`
 import {cellHtml} from './src/components/editor/live/table/model';f.cellHtml=cellHtml;
+import {tableApiAt} from './src/components/editor/live/table/widget';f.tableApiAt=tableApiAt;
 /* Viewport point of rendered character i of a cell (side: left or right edge). */
 f.charPoint=(el,i,side)=>{let left=i;for(const n of (function*w(e){for(const c of e.childNodes){if(c.nodeType===3)yield c;else yield* w(c)}})(el)){if(left<n.data.length||(side==='right'&&left===n.data.length)){const r=document.createRange();const k=side==='right'?Math.max(0,left-1):left;r.setStart(n,k);r.setEnd(n,k+1);const b=r.getBoundingClientRect();return {x:side==='right'?b.right-1:b.left+1,y:b.top+b.height/2}}left-=n.data.length}return null};
 `)
@@ -62,6 +63,78 @@ test("WB-82: 格内键入写回源码、DOM 不重建；IME 组合期间不提�
   assert.equal(await ctx.ev("document.activeElement.__probe"), 1)
   assert.equal(await ctx.ev("f.current"), withSmall(SMALL.replace("| 二 |", "| 二加家 |")), "onChange carries the cell edit")
 }))
+
+test("689: 表格换行和中文加粗可见，换行后编辑、删除换行及撤销均保留源码归属", () => {
+  const source = SMALL_DOC.replace("**粗**", "**甲。**乙<BR />**她细心。**听").replace("| 二 |", "| 前<br/>后来 |")
+  return scenario(built, { mount: harness({ value: source }) }, async ctx => {
+    const first = cellSel(0, 0), second = cellSel(0, 1)
+    assert.equal(await ctx.ev(`${first}.innerHTML`), "<strong>甲。</strong>乙<br><strong>她细心。</strong>听")
+    assert.ok(await ctx.ev(`(() => {
+      const [a,b] = ${first}.querySelectorAll('strong')
+      return b.getBoundingClientRect().top > a.getBoundingClientRect().top
+    })()`))
+    assert.equal(await doc(ctx), source)
+    assert.equal(await ctx.ev("f.changes.length"), 0)
+    await clickCell(ctx, 0, 1)
+    const caret = (index: number) => ctx.ev(`getSelection().collapse(${second}.lastChild, ${index})`)
+    await caret(1)
+    await ctx.insert("才")
+    assert.equal(await doc(ctx), source.replace("后来", "后才来"))
+    await undoKey(ctx); await ctx.frames()
+    assert.equal(await doc(ctx), source)
+    await caret(0)
+    await ctx.key("Backspace")
+    assert.equal(await doc(ctx), source.replace("前<br/>后来", "前后来"))
+    await undoKey(ctx); await ctx.frames()
+    assert.equal(await doc(ctx), source)
+  })
+})
+
+test("689: 夹有换行时首次全选保留换行，第二次全选整表", () => {
+  const source = SMALL_DOC.replace("| 二 |", "| 甲<br/>乙 |")
+  return scenario(built, { mount: harness({ value: source }) }, async ctx => {
+    const api = `f.tableApiAt(${cellSel(0, 1)})`
+    await clickCell(ctx, 0, 1)
+    await ctx.key("a", ["Meta"])
+    assert.equal(await ctx.ev(`${api}.content()?.text`), "甲<br/>乙")
+    await ctx.key("a", ["Meta"])
+    assert.equal(await ctx.ev(`${api}.ranging()`), true)
+    assert.equal(await doc(ctx), source)
+  })
+})
+
+test("689: 表格选区复制和剪切只包含选中的换行，保留首尾换行及跨行加粗", async () => {
+  const source = SMALL_DOC.replace("**粗**", "<BR />甲<br/>").replace("| 二 |", "| 甲<br/>乙 |").replace("| 三 |", "| **前<br>后** |")
+  for (const readOnly of [false, true]) await scenario(built, { mount: harness({ value: source, readOnly }) }, async ctx => {
+    const selection = (col: number, select: string) => ctx.ev(`(() => {
+      const el=${cellSel(0, col)}, s=getSelection(), r=document.createRange()
+      ${select}
+      s.removeAllRanges();s.addRange(r)
+      return f.tableApiAt(el).content()?.text
+    })()`)
+    if (!readOnly) {
+      await clickCell(ctx, 0, 0)
+      await ctx.key("a", ["Meta"])
+      assert.equal(await ctx.ev(`f.tableApiAt(${cellSel(0, 0)}).content()?.text`), "<BR />甲<br/>")
+    }
+    assert.equal(await selection(0, "r.selectNodeContents(el)"), "<BR />甲<br/>")
+    assert.equal(await selection(0, "r.selectNodeContents(el.childNodes[1])"), "甲")
+    assert.equal(await selection(0, "r.setStart(el,0);r.setEnd(el,2)"), "<BR />甲")
+    assert.equal(await selection(0, "r.setStart(el,1);r.setEnd(el,3)"), "甲<br/>")
+    assert.equal(await selection(1, "r.selectNode(el.querySelector('br'))"), "<br/>")
+    assert.equal(await selection(1, "r.setStart(el.firstChild,1);r.setEnd(el.lastChild,0)"), "<br/>")
+    assert.equal(await selection(2, "r.selectNodeContents(el)"), "**前<br>后**")
+    assert.equal(await selection(2, "r.selectNodeContents(el.querySelector('strong').lastChild)"), "**后**")
+    assert.equal(await doc(ctx), source)
+    if (!readOnly) {
+      await clickCell(ctx, 0, 1)
+      assert.equal(await selection(1, "r.selectNode(el.querySelector('br'))"), "<br/>")
+      await ctx.ev(`f.tableApiAt(${cellSel(0, 1)}).remove()`)
+      await ctx.frames()
+      assert.equal(await doc(ctx), source.replace("甲<br/>乙", "甲乙"))
+    }
+  })
+})
 
 test("WB-83: 居中写入 :---:、按钮高亮、该列居中", () => scenario(built, { mount: small() }, async ctx => {
   await clickCell(ctx, 0, 1)

@@ -117,6 +117,8 @@ export function DesktopCommandController(){
    // 文本菜单会话期间键盘归菜单宿主（docs/644 §4.2）：不得消费 Enter / 方向键。
    if(textContextMenuSessionActive()){dispatcher.reset();return}
    const target=event.target instanceof HTMLElement?event.target:desktopCommandTarget()
+   // The active image dialog owns copy/save, including when its menu has focus.
+   if(target?.closest('[data-preview-keys]')&&(event.metaKey||event.ctrlKey)&&!event.altKey&&!event.shiftKey&&/^[cs]$/i.test(event.key)){dispatcher.reset();return}
    if(!afterNative&&textKey(event,target,bootstrap))return
    if(target?.closest('[role="menu"],[role="listbox"],[data-slot="select-content"]')){dispatcher.reset();return}
    const recording=!!document.querySelector('[data-desktop-recording="true"]')
@@ -125,6 +127,10 @@ export function DesktopCommandController(){
    if(event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&["ArrowLeft","ArrowRight"].includes(event.key)&&target===document.activeElement&&target?.matches('.content-tabs-track .content-tab[role="tab"]')){dispatcher.reset();return}
    // Escape cancels an in-progress tab drag before any global stop binding.
    if(event.key==="Escape"&&!event.metaKey&&!event.ctrlKey&&!event.altKey&&!event.shiftKey&&document.querySelector('.content-tabs-track .content-tab-drag-source')){dispatcher.reset();return}
+   // The active relationship canvas clears its selection before collapsing.
+   // Let its handler run instead of consuming Escape as the global stop command.
+   if(event.key==="Escape"&&!event.metaKey&&!event.ctrlKey&&!event.altKey&&!event.shiftKey&&
+     (document.querySelector('.crg[data-expanded],[data-graph-peek]')||target?.closest('.crg:has(.crg-selection button)'))){dispatcher.reset();return}
    // Escape belongs to the top dialog/menu (including its nested widgets),
    // even when an ordinary input's cancel binding was removed or rebound.
    // An open context menu may leave focus on its row, so check the open menu itself.

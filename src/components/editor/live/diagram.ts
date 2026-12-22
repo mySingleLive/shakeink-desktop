@@ -15,7 +15,7 @@
  *   so a margin would be missing from its height map and every click below the diagram would land lower (BUG-630-01).
  */
 import { WidgetType, type EditorView } from "@codemirror/view"
-import { DIAGRAM_KINDS, diagramErrorText, kindName } from "./diagram-text"
+import { DIAGRAM_KINDS, diagramErrorText, kindName, repairBlockLabels, repairFlowchartLabels, repairSequenceParticipants } from "./diagram-text"
 
 type Mermaid = typeof import("mermaid").default
 type Result = { svg: string } | { error: string }
@@ -169,9 +169,16 @@ export function renderDiagram(source: string): Promise<Result | null> {
     const id = `live-mmd-${++seq}`
     try {
       configure(mermaid, theme)
-      await mermaid.parse(source)
+      let input = source
+      try { await mermaid.parse(source) } catch (error) {
+        const editorPrefix = /^\s*textmate[ \t]+flowchart\s/u.test(source)
+        if (!editorPrefix && (!(error instanceof Error) || !/^(?:Parse|Lexical) error on line /u.test(error.message))) throw error
+        const repaired = repairFlowchartLabels(source) ?? repairSequenceParticipants(source) ?? repairBlockLabels(source)
+        if (!repaired || !await mermaid.parse(repaired, { suppressErrors: true })) throw error
+        input = repaired
+      }
       renders++
-      result = { svg: (await withSerializableRoot(source, () => mermaid.render(id, source))).svg }
+      result = { svg: (await withSerializableRoot(input, () => mermaid.render(id, input))).svg }
     } catch (e) {
       result = { error: diagramErrorText(e) }
     } finally { removeLeftovers(id) }

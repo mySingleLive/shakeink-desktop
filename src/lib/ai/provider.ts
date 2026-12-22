@@ -52,8 +52,15 @@ function providerOptionsForThinking(snapshot: ReturnType<typeof snapshotForRecor
 export async function resolveModelForUser(userId: string, opts: GetModelForUserOptions = {}): Promise<ResolvedModel> {
   return withLightReviewThinking(await getModelForUser(userId, { ...opts, role: "review", ignoreChatSession: true }))
 }
-export async function getModelByIdForUser(userId: string, modelId: string | null, opts: GetModelForUserOptions = {}): Promise<ResolvedModel> {
-  const model = await resolveLocalModel(userId, "text", modelId)
+export async function getModelByIdForUser(
+  userId: string, modelId: string | null, opts: GetModelForUserOptions & { expectedAuthRevision?: number } = {}
+): Promise<ResolvedModel> {
+  // A confirmed selection must match before even a runtime probe can reach the endpoint.
+  const expected = opts.expectedAuthRevision
+  const model = await resolveLocalModel(userId, "text", modelId, expected === undefined ? "invoke" : "selection")
+  if (expected !== undefined && (model.id !== modelId || model.authRevision !== expected)) {
+    throw new ContentError("AUTHORIZATION_REVOKED", "所选模型配置已变更，请重新选择", 428)
+  }
   const runtime = await resolveLocalRuntime(model)
   return instantiateModel(localModelRecord(model, runtime), opts, runtime)
 }

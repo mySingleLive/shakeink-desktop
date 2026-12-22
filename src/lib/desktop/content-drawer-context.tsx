@@ -4,7 +4,13 @@ import { createContext, useContext, useLayoutEffect, useRef, useState } from "re
 
 /** Portal ownership is local to the content drawer. Business modal Dialogs reset
  * this context, so their inputs and nested popups keep working while it moves. */
-export const ContentDrawerInteractionContext = createContext<{ paused: boolean; captionZoom: number | null; registerCaptionPreparation: (prepare: () => boolean) => () => void } | null>(null)
+export const ContentDrawerInteractionContext = createContext<{
+  paused: boolean
+  captionZoom: number | null
+  registerCaptionPreparation: (prepare: () => boolean) => () => void
+  /** Only the active content tab can temporarily occupy the workspace. */
+  registerCanvas?: (collapse: () => void) => () => void
+} | null>(null)
 export const useContentDrawerInteraction = () => useContext(ContentDrawerInteractionContext)
 /** A parent Root survives its Popup/children being unmounted. Its pause history
  * prevents newly remounted submenus from reviving old default/controlled intent. */

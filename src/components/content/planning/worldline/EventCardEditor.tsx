@@ -1,18 +1,19 @@
 "use client";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChevronDown, Plus, X } from "lucide-react";
-import { MarkdownPreview } from "@/components/editor/MarkdownPreview";
+import { MarkdownEditor } from "@/components/editor/MarkdownEditor";
+import { settingMarkdownProps } from "../../setting-markdown";
 import { EVENT_CATEGORIES, type PlanningData, type PlanningEvent } from "@/lib/planning/domain";
 import type { Calendar } from "@/lib/planning/timeline";
 import { CATEGORY_VAR, type CalendarAdapter } from "@/lib/planning/worldline-layout";
 import { EventTimePicker } from "./EventTimePicker";
-import { ParagraphEditor } from "./ParagraphEditor";
 import { MenuEmpty, MenuItem, MenuLabel, MenuSearch, MenuSeparator, MenuSurface } from "@/components/ui/menu-surface";
 import { IMPORTANCE_LABELS, WorldlineCardContext, timeText, useMenuTriggerPointerGuard } from "./EventCard";
 import s from "./worldline.module.css";
 
 /** docs/599 §2: what the editing card needs from PlanningWorkspace (draft owner). */
 export interface EventEditorValue {
+  novelId: string;
   draft: PlanningEvent;
   setDraft(update: (d: PlanningEvent) => PlanningEvent): void;
   units: { start: number; duration: number; endMode: boolean };
@@ -152,11 +153,12 @@ function CharacterList({ editor, label, current, taken, anchor, onClose, onPick 
 
 const newChange = (character: string) => ({ id: Math.random().toString(36).slice(2, 10) + Date.now().toString(36), character, dimension: "境界", before: "", after: "", at: "end" as const });
 
-/** docs/599 §3: the editing card body. Same boxes and classes as the open body (EventCard.tsx); every editable box
- * cancels its own padding so nothing moves (R4); ×, row-end buttons, pickers and the save bar are out of the flow. */
+/** The card keeps its controls in place and makes room for the shared Markdown editor when a fact is present. */
 export function EventCardEditor({ editor, variant, renderRefs }: { editor: EventEditorValue; variant: "table" | "timeline"; renderRefs(): ReactNode }) {
   const d = editor.draft;
-  const [factOpen, setFactOpen] = useState(false);
+  // Once shown, clearing the draft must keep the editor mounted so the author can undo.
+  const [factOpen, setFactOpen] = useState(!!d.fact);
+  const factField = useRef<HTMLDivElement>(null);
   const people = d.people.map((id) => editor.characters.find((c) => c.id === id) ?? { id, name: "未知角色", avatarUrl: null });
   const missing = { people: !d.people.length, change: !d.changes.length, fact: !d.fact && !factOpen };
   const addT = usePickerTrigger(editor, "add");
@@ -194,22 +196,22 @@ export function EventCardEditor({ editor, variant, renderRefs }: { editor: Event
               {missing.change && (
                 <MenuItem disabled={!first} onSelect={() => editor.setDraft((x) => ({ ...x, changes: [...x.changes, newChange(first!)] }))}>＋ 角色转变</MenuItem>
               )}
-              {missing.fact && <MenuItem onSelect={() => setFactOpen(true)}>＋ 正文</MenuItem>}
+              {missing.fact && <MenuItem onSelect={() => {
+                setFactOpen(true);
+                requestAnimationFrame(() => factField.current?.querySelector<HTMLElement>(".cm-content")?.focus());
+              }}>＋ 正文</MenuItem>}
             </MenuSurface>
           </span>
         )}
       </div>
-      {(d.fact || factOpen) && (
-        <div className={s.fact}>
-          {factOpen ? (
-            <ParagraphEditor value={d.fact} onChange={(fact) => editor.setDraft((x) => ({ ...x, fact }))} onLeave={() => setFactOpen(false)} />
-          ) : (
-            <div data-markdown-preview="" role="textbox" aria-label="事实正文" tabIndex={0} className={s.edFactView}
-              onClick={() => setFactOpen(true)}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); setFactOpen(true); } }}>
-              <MarkdownPreview source={d.fact} />
-            </div>
-          )}
+      {factOpen && (
+        <div ref={factField} role="group" aria-label="事实正文" className="grid min-w-0">
+          <MarkdownEditor
+            {...settingMarkdownProps(editor.novelId)}
+            value={d.fact}
+            onChange={(fact) => editor.setDraft((x) => ({ ...x, fact }))}
+            placeholder="客观发生的事实"
+          />
         </div>
       )}
       {people.length > 0 && (

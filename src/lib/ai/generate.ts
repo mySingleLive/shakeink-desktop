@@ -52,6 +52,8 @@ interface GenerateBaseOptions {
   resolvedModel?: ResolvedModel
   /** 服务层显式选择的原生 JSON 输出合同；不改变默认文本生成。 */
   jsonOutputSchema?: JSONSchema7
+  /** 需要可复现的抽取时由调用者显式设置，其他生成沿用模型默认值。 */
+  temperature?: number
   /** 服务层按实际模型容量显式预留输出；省略时使用原SDK默认值。 */
   maxOutputTokens?: number
   /** 子生成仅透出创作文本预览，评审和内部推理不发送到内容面板。 */
@@ -132,7 +134,9 @@ async function generateTextInSlot(opts: GenerateOptions): Promise<GenerateResult
     // These callers consume complete JSON. Keep its server format and final
     // validator, without repeatedly parsing incomplete prefixes for partials.
     const output = opts.jsonOutputSchema ? { ...Output.object({ schema: jsonSchema(opts.jsonOutputSchema) }), parsePartialOutput: async () => undefined } : undefined
-    const stream = streamText({ onError: ({ error }) => { streamError = error }, model, prompt, providerOptions, ...(output ? { output } : {}), ...(opts.maxOutputTokens === undefined ? {} : { maxOutputTokens: opts.maxOutputTokens }), maxRetries: 0, abortSignal, onChunk: ({ chunk }) => {
+    const stream = streamText({ onError: ({ error }) => { streamError = error }, model, prompt, providerOptions,
+      ...(opts.temperature === undefined ? {} : { temperature: opts.temperature }),
+      ...(output ? { output } : {}), ...(opts.maxOutputTokens === undefined ? {} : { maxOutputTokens: opts.maxOutputTokens }), maxRetries: 0, abortSignal, onChunk: ({ chunk }) => {
       if (!progress || chunk.type !== "text-delta") return
       raw += chunk.text
       if (Date.now() - previewAt >= 120) { previewAt = Date.now(); progress?.({ storyDraft: { text: storyDraftText(raw) } }) }
@@ -237,12 +241,13 @@ export async function streamGeneration(opts: GenerateOptions) {
  * 提取或校验失败抛 Error。
  */
 export async function generateJSON<T>(
-  opts: GenerateOptions & { schema: z.ZodType<T>;maxGenerations?:number;repair?:(input:{text:string;error:StructuredGenerationError;prompt:string;correction:string})=>string|{correction:string;jsonOutputSchema:JSONSchema7}|Promise<string|{correction:string;jsonOutputSchema:JSONSchema7}> },
+  opts: GenerateOptions & { schema: z.ZodType<T>;plainJsonOnly?:boolean;maxGenerations?:number;repair?:(input:{text:string;error:StructuredGenerationError;prompt:string;correction:string})=>string|{correction:string;jsonOutputSchema:JSONSchema7}|Promise<string|{correction:string;jsonOutputSchema:JSONSchema7}> },
   deps?: { generateText: typeof generateText }
 ): Promise<GenerateJSONResult<T>> {
-  const { schema, repair, maxGenerations = 2, ...rest } = opts
+  const { schema, repair, plainJsonOnly, maxGenerations = 2, ...rest } = opts
   if (!Number.isSafeInteger(maxGenerations) || maxGenerations < 1 || maxGenerations > 4) throw new Error('结构化生成次数预算无效')
-  const prompt = (await resolvePrompt(rest)) + JSON_OUTPUT_INSTRUCTION
+  // Some import checks require the entire response to be a single object.
+  const prompt = (await resolvePrompt(rest)) + (plainJsonOnly ? "\n\n只输出一个完整的纯 JSON 对象，外层不用代码围栏，不加说明。" : JSON_OUTPUT_INSTRUCTION)
   const generate = deps?.generateText ?? generateText
   let correction = ""
   let nextOutputSchema: JSONSchema7 | undefined

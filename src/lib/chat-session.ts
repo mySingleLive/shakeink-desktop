@@ -1,3 +1,4 @@
+import { chatImagesSchema } from "./chat-images"
 import { savedPositionSchema } from "./creation-wizard/position"
 import { z } from "zod"
 import { chatActionSchema } from "./chat-parts"
@@ -6,6 +7,7 @@ const entrySchema = z.object({
   pendingNovelPosition: savedPositionSchema.nullable().optional(),
   action: chatActionSchema.nullable().optional(),
   draftId: z.string(), conversationId: z.string().nullable(), novelId: z.string().nullable(),
+  draftImages: chatImagesSchema.optional(),
   draft: z.string(), pendingNovelTitle: z.string().nullable(), novelCreationRequestId: z.string().nullable(),
   /** docs/627: the placeholder title was numbered at the first send of this request; retries must reuse it. */
   pendingNovelTitleResolved: z.boolean().optional(),
@@ -14,7 +16,11 @@ const entrySchema = z.object({
   mode: z.enum(["standard", "plan"]).optional(), modeExplicit: z.boolean().optional(),
   queuedMessages: z.array(z.object({ id: z.string(), text: z.string(), action: chatActionSchema.optional() })),
   wasRunning: z.boolean(), awaitingQuestion: z.boolean(),
-  pendingRequest: z.object({ clientRequestId: z.string(), body: z.string() }).nullable().optional(),
+  pendingRequest: z.object({
+    clientRequestId: z.string(), body: z.string(),
+    // Only a confirmed replay can undo text reinserted after an uncertain image submission.
+    imageTextRestore: z.object({ before: z.string(), after: z.string() }).optional(),
+  }).nullable().optional(),
 })
 const savedSchema = z.object({ version: z.literal(1), activeKey: z.string(), drafts: z.record(z.string(), entrySchema) })
 export { entrySchema as chatSessionEntrySchema, savedSchema as chatSessionSnapshotSchema }

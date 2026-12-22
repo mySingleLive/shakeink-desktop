@@ -177,6 +177,15 @@ export function linesAi(base:Ai):Ai{return async r=>{
  // docs/587: the grouping request makes no group and echoes each event's effective grade, so later payloads keep their bytes.
  if(r.phase==='analyze'&&r.intent==='grouping')return {groups:[],grades:groupingCatalog(r).map(([key,,,,category,importance])=>[key,category,importance] as [string,string,number])}
  if(r.phase==='analyze'&&!r.intent&&r.kind==='worldline'){const u=r.units[0];return {artifacts:[{id:'ev-'+u.id.replace(/[^0-9a-z]/giu,''),kind:'worldline',name:'事件'+u.start,text:'发生了一件事。',facts:{lineId:'main',lineName:'主线',timeKind:'unknown',people:'[]',reliability:'客观事实'},evidence:[{unitId:u.id,quote:u.text.slice(0,8)}],sourceUnitIds:[u.id],origin:'inferred'}]}}
+ if(r.phase==='analyze'&&!r.intent&&r.kind==='narrative'&&outlineTargets(r)){
+  // Verification may ask only for a missing chapter. Its first unit can
+  // start in the previous chapter, so use the requested chapter's range.
+  return {artifacts:outlineTargets(r)!.map(i=>{
+   const c=r.chapters![i],u=r.units.find(u=>u.start<c.end&&u.end>c.start)!
+   const from=Math.max(c.start,u.start)-u.start,quote=u.text.slice(from,Math.min(from+12,c.end-u.start))
+   return {id:'gap-'+i,kind:'narrative' as const,name:'合成补叙'+i,text:'讲述。',facts:{chapterIndex:String(i),order:'0',refs:'[]',reliability:'客观事实'},evidence:[{unitId:u.id,quote}],sourceUnitIds:[u.id],origin:'inferred' as const}
+  })}
+ }
  if(r.phase==='analyze'&&!r.intent&&r.kind==='narrative'){const u=r.units[0],event=r.entities?.find(e=>e.kind==='worldline'),chapter=r.chapters!.findIndex(c=>u.start>=c.start&&u.start<c.end);if(!event)return {notFound:true};return {artifacts:[{id:'nar-'+u.id.replace(/[^0-9a-z]/giu,''),kind:'narrative',name:'讲述'+u.start,text:'讲述。',facts:{chapterIndex:String(chapter),order:'0',refs:JSON.stringify([{eventId:event.id,reliability:'客观事实'}]),reliability:'客观事实'},evidence:[{unitId:u.id,quote:u.text.slice(0,8)}],sourceUnitIds:[u.id],origin:'inferred'}]}}
  if(r.phase==='analyze'&&!r.intent&&r.kind==='outline'){
   // docs/532 R: wizard batches name their target chapters in the instruction; other flows fall back to every overlapped chapter.

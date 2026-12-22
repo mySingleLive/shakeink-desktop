@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react"
 import { ArrowLeft, ArrowRight, ChevronRight, MessageCircleQuestion } from "lucide-react"
 import { MarkdownEditor } from "@/components/editor/MarkdownEditor"
+import { settingMarkdownProps } from "@/components/content/setting-markdown"
 import { Button } from "@/components/ui/button"
 import { useChatStore } from "@/stores/chat"
 import { WORLD_SETTING_TYPES, SETTING_TYPE_LABELS } from "@/lib/setting-types"
@@ -187,7 +188,23 @@ export function StoryTaskNavigationPanel({ pending, onSubmit, onCancel, novelId 
       {["scene", "item"].includes(task) && refs("相关角色", entities.filter(e => e.kind === "character"))}
       {["scene", "item"].includes(task) && refs("参考章纲/已采用正文", materialChapterReferenceOptions(entities))}
       {task === "custom" && refs("参考内容", catalogEntities)}
-      <div onKeyDownCapture={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !(event.target as Element).closest('[role="combobox"]')) { event.preventDefault(); event.stopPropagation(); startTask() } else if (event.key === "Enter" && event.shiftKey && (event.target as Element).closest(".cm-md-table th, .cm-md-table td")) { /* docs/630 §4.6：单元格不允许换行，Shift+Enter 在格内无动作 */ event.preventDefault(); event.stopPropagation() } }}><div className="mb-2 text-xs">{task === "character" ? "角色创建提示词" : "创作要求"} <span className="text-muted-foreground">{["custom", "revise"].includes(task) ? "请填写具体要求" : "选填 · 留空由 AI 补全"}</span></div><MarkdownEditor value={draft.text} onChange={text => update({ text })} readOnly={busy} className="h-[210px]" live={{}} /><p className="mt-1 text-[11px] text-muted-foreground">Enter 开始任务 · Shift+Enter 换行</p></div>
+      <div className="grid gap-2" onKeyDownCapture={event => {
+        if (event.key !== "Enter" || event.nativeEvent.isComposing) return
+        const target = event.target as Element
+        if (!event.currentTarget.contains(target) || target.closest('[role="combobox"], button')) return
+        if (!event.shiftKey) {
+          event.preventDefault()
+          event.stopPropagation()
+          startTask()
+        } else if (target.closest(".cm-md-table th, .cm-md-table td")) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+      }}>
+        <div className="text-xs">{task === "character" ? "角色创建提示词" : "创作要求"} <span className="text-muted-foreground">{["custom", "revise"].includes(task) ? "请填写具体要求" : "选填 · 留空由 AI 补全"}</span></div>
+        <MarkdownEditor {...settingMarkdownProps()} value={draft.text} onChange={text => update({ text })} readOnly={busy} />
+        <p className="text-[11px] text-muted-foreground">Enter 开始任务 · Shift+Enter 换行</p>
+      </div>
       <div className="flex items-center justify-between gap-3 border-t border-border pt-3"><span className="text-[11px] text-muted-foreground">不自动认可当前版。</span><Button size="sm" disabled={busy} onClick={startTask}>{task === "character" ? "开始创建角色" : task === "outline" ? "开始整理大纲" : task === "arc" ? "开始设计弧线" : "开始任务"}<ArrowRight className="size-3" /></Button></div>
     </div>}
     {error && <p role="alert" className="px-3.5 py-2 text-xs text-muted-foreground">{error}</p>}

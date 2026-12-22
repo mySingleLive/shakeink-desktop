@@ -153,7 +153,7 @@ function blockChain(tree: Tree, pos: number) {
 /** Leaf blocks whose content is inline Markdown: the only places an inline format can go. */
 const INLINE_BLOCK = /^(Paragraph|ATXHeading[1-6]|SetextHeading[12]|TableCell)$/
 /** Inline nodes whose inside is not parsed for formats: a format may go around them, never into them. */
-const ATOMIC = new Set(["InlineCode", "InlineMath", "Autolink", "Image", "URL", "HTMLTag", "Escape", "Entity"])
+const ATOMIC = new Set(["InlineCode", "InlineMath", "Autolink", "Image", "URL", "HTMLTag", "HTMLBreak", "Escape", "Entity"])
 
 interface Span { from: number; to: number; block: SyntaxNode }
 

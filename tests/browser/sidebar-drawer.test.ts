@@ -32,7 +32,9 @@ test("DRAWER-02 newest axis intent, fullscreen restore and persisted target surv
   assert.equal(mid.sidebarVisible, false); assert.equal(mid.sizes.sidebar, 0); assert.equal(mid.contentVisible, true); assert(mid.sizes.content >= 30)
   await page.getByRole("button", { name: "进入全屏", exact: true }).click()
   await page.waitForFunction(() => document.querySelector<HTMLElement>(".dashboard-shell")!.dataset.sidebarPhase === "closed")
-  await page.waitForTimeout(450)
+  // Caption controls stay frozen until the content drawer finishes its own
+  // animation and final layout frames, independently of the sidebar.
+  await page.waitForSelector('.dashboard-shell[data-content-phase="open"]')
   const final = await page.evaluate(() => (window as any).drawerFixture.read())
   assert.equal(final.chatVisible, false); assert.equal(final.sizes.chat, 0); assert.equal(final.sizes.content, 100)
   assert.equal(await page.locator(".workspace-content " + restore).count(), 1)

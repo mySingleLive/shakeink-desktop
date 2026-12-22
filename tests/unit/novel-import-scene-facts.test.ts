@@ -22,11 +22,21 @@ test('SF-01: exact scene facts guidance reaches the actual second generation wit
 })
 for(const permanent of [false,true])test('SF-02: full scene facts guidance in outer correction '+(permanent?'fails after four generations':'recovers on generation three'),async()=>{
  const f=await legacySceneFixture(undefined,rosterAi()),base=f.handler(),calls=new Map<string,number>(),generations=new Map<string,number>();let target:string|undefined
- f.setAi(async r=>{if(r.intent!=='entity')return base(r);const id=r.entityTarget!.id;target??=id;calls.set(id,(calls.get(id)??0)+1);if(id===target&&calls.get(id)===2)assert.ok(r.instruction?.includes(guide()))
+ f.setAi(async r=>{if(r.intent!=='entity')return base(r);const id=r.entityTarget!.id,count=(calls.get(id)??0)+1;target??=id;calls.set(id,count)
+  if(id===target&&count>1){
+   assert.ok(r.instruction)
+   assert.ok(r.instruction.includes(guide()))
+   assert.ok(!r.instruction.includes('SYNTHETIC-PRIVATE'))
+  }
   const own=r.entities!.find(e=>e.id===id)!,valid=entityResult(r,()=>({entityType:'PLACE',...(own.parentId?{parentId:own.parentId}:{}),exteriorDescription:'外观',interiorDescription:'内观',backstory:'背景',entryMethod:'入口'}))
   return runImportAi(r,new AbortController().signal,{resolve:async()=>model,assert:async()=>{},generate:async(_req,_m,signal,prompt)=>generateImportAiJson(r,context,signal,prompt,{generateText:async()=>{const n=(generations.get(id)??0)+1;generations.set(id,n);const value=structuredClone(valid);if(id===target&&(permanent||n<=2))value.artifacts![0].facts['SYNTHETIC-PRIVATE-KEY']='SYNTHETIC-PRIVATE-VALUE';return {text:JSON.stringify(value),promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'}}})})
  })
- try{await toImportScene(f);const v=await f.settle(),s=await f.journal();assert.ok(target);assert.equal(calls.get(target),2);assert.equal(generations.get(target),permanent?4:3);assert.deepEqual(s.wizard!.skipped,[])
+ try{await toImportScene(f);const v=await f.settle(),s=await f.journal();assert.ok(target)
+  // Each scheduled request now performs one generation, including the original.
+  assert.equal(calls.get(target),permanent?4:3);assert.equal(generations.get(target),permanent?4:3)
+  assert.deepEqual(calls,generations)
+  assert.ok([...calls].every(([id,count])=>id===target||count===1))
+  assert.deepEqual(s.wizard!.skipped,[])
   if(permanent){assert.equal(v.wizard!.tasks.find(t=>t.candidateId===target)!.state,'failed');assert.ok(!s.artifacts.some(a=>a.id===target))}else{assert.equal(v.wizard!.step,'verify');assert.ok(s.wizard!.tasks.every(t=>t.state==='done'));for(const a of s.artifacts)for(const [key,value] of Object.entries({exteriorDescription:'外观',interiorDescription:'内观',backstory:'背景',entryMethod:'入口'}))assert.equal(a.facts[key],value)}
  }finally{await f.dispose()}
 })

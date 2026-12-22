@@ -5,6 +5,7 @@ import type { NovelPosition } from "@/lib/creation-wizard/position"
 import { create, type StateCreator } from "zustand"
 import { createJSONStorage, persist } from "zustand/middleware"
 
+import type { ChatImage } from "@/lib/chat-images"
 import type { ChatAction, PlanProposal } from "@/lib/chat-parts"
 import type { ChatInteraction } from "@/lib/chat-protocol"
 import type { PendingQuestion } from "@/components/chat/types"
@@ -61,7 +62,12 @@ interface ChatState {
   draftAction: ChatAction | null
   pendingPlan: (ChatInteraction & { turnId: string; payload: PlanProposal }) | null
   suspendedExecution: boolean
-  pendingRequest: { clientRequestId: string; body: string } | null
+  pendingRequest: {
+    clientRequestId: string
+    body: string
+    /** Only the unchanged automatic backfill may be undone on acceptance. */
+    imageTextRestore?: { before: string; after: string }
+  } | null
 
   /** 当前会话 id；null 表示新会话（首条消息发送时由服务端创建） */
   conversationId: string | null
@@ -83,6 +89,7 @@ interface ChatState {
   pendingNovelTarget: { token: string; requestId: string } | null
   /** 输入框草稿 */
   draft: string
+  draftImages: ChatImage[]
   /** 是否正在流式生成 */
   isGenerating: boolean
   queuePaused: boolean
@@ -153,6 +160,7 @@ const chatStore: StateCreator<ChatState> = (set) => ({
   pendingNovelTarget: null,
   pendingNovelPosition: null,
   draft: "",
+  draftImages: [],
   isGenerating: false,
   queuePaused: false,
   mode: "standard",
@@ -179,7 +187,9 @@ const chatStore: StateCreator<ChatState> = (set) => ({
     }),
   clearNewConversationRequest: () =>
     set({ newConversationRequested: false, newConversationPayload: null }),
-  setDraft: (draft) => set({ draft }),
+  setDraft: (draft) => set(({ pendingRequest }) => pendingRequest?.imageTextRestore
+    ? { draft, pendingRequest: { clientRequestId: pendingRequest.clientRequestId, body: pendingRequest.body } }
+    : { draft }),
   setIsGenerating: (isGenerating) => set({ isGenerating }),
   setMode: (mode) => set({ mode, modeExplicit: true }),
   setModelChoice: (modelChoice) => set({ modelChoice, modelChoiceExplicit: true }),

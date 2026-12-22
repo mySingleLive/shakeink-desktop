@@ -6,13 +6,13 @@ import * as ai from '../../desktop/service/novel-import-ai'
 import {acquireLongTask,longTaskQueue} from '../../src/lib/long-task'
 import type {ImportAiRequest} from '../../desktop/shared/novel-import'
 import type {ResolvedModel} from '../../src/lib/ai/provider'
-import {fixture,source,rosterAi,entityResult,toImportChar,sleep} from '../helpers/novel-import-wizard-fixture'
+import {fixture,legacySceneFixture,source,rosterAi,entityResult,toImportChar,sleep} from '../helpers/novel-import-wizard-fixture'
 
 const names=Array.from({length:64},(_,i)=>'性能角色'+String(i).padStart(2,'0')),scenes=Array.from({length:8},(_,i)=>'性能场景'+i)
-async function performanceFixture(){
+async function performanceFixture(create=fixture){
  const body=names.map((n,i)=>`第${i+1}章 篇${i}\n\n${n}走过${scenes[i%scenes.length]}。\n\n`).join('')
  const roster=(labels:string[])=>((r:ImportAiRequest)=>({roster:r.units.flatMap(u=>labels.filter(name=>u.text.includes(name)).map(name=>({name,aliases:[],roleType:'SUPPORTING' as const,evidence:{unitId:u.id,quote:name}})))}))
- const f=await fixture([source(body,'正文.txt','f-body')],rosterAi({'roster:character':roster(names),'roster:scene':r=>({roster:roster(scenes)(r).roster.map(({roleType:_role,...c})=>c)})})),base=f.handler()
+ const f=await create([source(body,'正文.txt','f-body')],rosterAi({'roster:character':roster(names),'roster:scene':r=>({roster:roster(scenes)(r).roster.map(({roleType:_role,...c})=>c)})})),base=f.handler()
  const pending=new Map<string,{request:ImportAiRequest;resolve:()=>void;reject:()=>void}>(),canceled=new Set<string>();let open=false,running=0,peak=0,sceneRunning=0,scenePeak=0
  const output=(r:ImportAiRequest)=>entityResult(r,():Record<string,string>=>r.kind==='character'?{roleType:r.entityTarget!.roleType!,relationships:JSON.stringify([{target:r.entities!.find(e=>e.id!==r.entityTarget!.id)!.name,description:'合成关系',characterId:r.entities!.find(e=>e.id!==r.entityTarget!.id)!.id}])}:{})
  f.setAi(async r=>{
@@ -28,7 +28,8 @@ async function until(check:()=>boolean|Promise<boolean>){const end=Date.now()+50
 const runtime=async(f:Awaited<ReturnType<typeof fixture>>)=>JSON.parse(await readFile(join(f.root,'novel-imports',(await f.view()).id,'runtime.json'),'utf8'))
 
 test('CP-13a/CP-01: characters reach 31 concurrent requests and the eight scenes use their own pool',async()=>{
- const p=await performanceFixture(),f=p.f
+ // The mock emits the pre-identity scene roster contract.
+ const p=await performanceFixture(legacySceneFixture),f=p.f
  try{
   await toImportChar(f);await until(()=>p.pending.size===31);assert.equal(p.pending.size,31)
   await until(async()=>(await runtime(f)).calls.filter((c:{state:string})=>c.state==='pending').length===31)

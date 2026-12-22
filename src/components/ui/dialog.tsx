@@ -44,13 +44,16 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  forceOverlay,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
+  /** Allow a nested dialog to dim its parent as well. */
+  forceOverlay?: boolean
 }) {
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay forceRender={forceOverlay} />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(

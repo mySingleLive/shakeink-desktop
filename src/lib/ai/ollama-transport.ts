@@ -38,6 +38,15 @@ function toOllamaMessages(messages: unknown): unknown[] {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw
     const message: Json = { ...(raw as Json) }
     if (Array.isArray(message.content)) {
+      const images: string[] = []
+      for (const part of message.content) {
+        if (part?.type !== "image_url") continue
+        const url = part.image_url?.url
+        const match = typeof url === "string" && /^data:image\/(?:png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+=*)$/.exec(url)
+        if (!match) throw new Error("本地模型无法读取此图片")
+        images.push(match[1])
+      }
+      if (images.length) message.images = images
       message.content = message.content
         .filter(part => !!part && typeof part === "object" && (part as Json).type === "text" && typeof (part as Json).text === "string")
         .map(part => (part as Json).text as string).join("")

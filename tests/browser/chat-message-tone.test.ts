@@ -259,7 +259,8 @@ test("R-03 复制出口仍提供原始数据（工具行与失败卡）", () => 
   assert.equal(raw.includes("invalid_type"), true)
   const card = page.locator('[role="status"]').filter({ hasText: "生成未完成" }).first()
   await card.locator('button[title="复制错误详情"]').click()
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), ZOD_JSON)
+  // Error details use the desktop clipboard bridge when available.
+  assert.deepEqual(await page.evaluate(() => (window as any).f.bridgeCalls.at(-1)), ["writeClipboardText", ZOD_JSON])
 }))
 
 test("B-11 子代理中断行为淡灰", () => scenario("ink", async page => {

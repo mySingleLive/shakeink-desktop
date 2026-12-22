@@ -1,6 +1,6 @@
 import type { DirectoryProof } from "../main/directory-authority"
 import { randomUUID } from "node:crypto"
-import { lstatSync, realpathSync, mkdirSync, renameSync, rmdirSync, unlinkSync } from "node:fs"
+import { lstatSync, realpathSync, mkdirSync, renameSync, rmdirSync, unlinkSync, readdirSync, type BigIntStats } from "node:fs"
 import { mkdir, readdir, readFile, realpath, stat, lstat, writeFile, unlink, rmdir, open, type FileHandle } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { homedir, hostname } from "node:os"
@@ -19,6 +19,7 @@ import {workManifestSchema as manifestSchema} from "../shared/workspace"
 import {workspaceStorage} from "./workspace-storage"
 import {assertDirectory,directoryIdentity,readMetadata,sameIdentity,within} from "../core/root-ownership"
 import {assertDirectoryImmediately} from "../core/application-backup-files"
+import {assertLeaseOwner} from "./lease-owner"
 import {syncOwnedDirectory} from "../core/directory-sync"
 import {CURRENT_NAMES,BRAND_NAMES,type BrandNames} from "../shared/brand-names"
 import {readApplicationBrand,readWorkBrand,assertBrandControls,brandRootIdentity,type BrandObservation} from "../core/brand-names"
@@ -153,14 +154,29 @@ export async function lockDirectory(path: string,names:Readonly<BrandNames>,asse
   const lock = join(path, names.lock); const token = randomUUID()
   // The owner record is prepared aside and moved into place, so this process never
   // leaves a lock directory whose owner.json is truncated or missing.
-  const temporary = join(path, `.${randomUUID()}.tmp`), owner = JSON.stringify({ token, pid: process.pid, host: hostname() })
-  let prepared: FileHandle | undefined
-  try { prepared = await open(temporary, "wx", 0o600); await prepared.writeFile(owner, "utf8"); await prepared.sync() }
-  catch (error) { await prepared?.close().catch(() => undefined); await unlink(temporary).catch(() => undefined); throw error }
-  await prepared.close()
-  try { assertRegistration?.() } catch (error) { await unlink(temporary).catch(() => undefined); throw error }
+  const temporary = join(path, `.${randomUUID()}.tmp`), owner = Buffer.from(JSON.stringify({ token, pid: process.pid, host: hostname() }))
+  const ownerPath = join(lock, "owner.json")
+  let prepared: FileHandle | undefined, proof: BigIntStats
+  const guardRoot = () => assertDirectoryImmediately(leaseRoot)
+  const discardTemporary = (stat:BigIntStats) => {
+    try { assertLeaseOwner(temporary,stat,owner,guardRoot); unlinkSync(temporary) } catch { /* preserve unknown files */ }
+  }
+  try {
+    prepared = await open(temporary, "wx", 0o600)
+    await prepared.writeFile(owner)
+    await prepared.sync()
+    proof = await prepared.stat({bigint:true})
+  } catch (error) {
+    const stat=await prepared?.stat({bigint:true}).catch(()=>undefined)
+    await prepared?.close().catch(()=>undefined)
+    if(stat)discardTemporary(stat)
+    throw error
+  }
+  try { await prepared.close(); assertRegistration?.() }
+  catch (error) { discardTemporary(proof); throw error }
+  assertLeaseOwner(temporary,proof,owner,guardRoot)
   try { mkdirSync(lock) } catch (error) {
-    await unlink(temporary).catch(() => undefined)
+    discardTemporary(proof)
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error
     if (!(await lstat(lock)).isDirectory() || (await lstat(lock)).isSymbolicLink()) throw new Error("作品目录锁无效")
     const previous = JSON.parse(await readFile(join(lock, "owner.json"), "utf8"))
@@ -175,33 +191,48 @@ export async function lockDirectory(path: string,names:Readonly<BrandNames>,asse
   // No yield between creating the directory and moving the record into it.
   const created = lstatSync(lock, { bigint: true })
   const captured = { path: lock, device: String(created.dev), inode: String(created.ino) }
-  try { renameSync(temporary, join(lock, "owner.json")) }
-  catch (error) {
-    // A replaced lock directory keeps everything; only our own empty directory is reclaimed.
-    try { assertDirectoryImmediately(captured); rmdirSync(lock); await unlink(temporary).catch(() => undefined) } catch { /* preserve foreign replacements */ }
-    throw error
+  const guardDirectory = () => {
+    assertBrandControls(leaseRoot,names)
+    assertDirectoryImmediately(captured)
   }
-  let leaseDirectory: RootIdentity
-  try {
-    leaseDirectory=await directoryIdentity(join(await realpath(path),names.lock))
-    await syncOwnedDirectory(leaseDirectory)
-  } catch (error) {
-    // The lease is complete and ours; a failed acquisition must never orphan it.
-    try { assertDirectoryImmediately(captured); unlinkSync(join(lock,"owner.json")); rmdirSync(lock) } catch { /* preserve whatever replaced it */ }
-    throw error
-  }
-  const assertHeld=async()=>{assertBrandControls(leaseRoot,names);await assertDirectory(leaseDirectory);const owner=await readMetadata(join(lock,"owner.json"),4096);if(!owner||typeof owner!=="object"||!("token"in owner)||owner.token!==token)throw Error("作品目录锁归属发生变化")}
-  let ownerRemoved=false,released=false
-  const release=async () => {
-    // A fully released lease tolerates repeated closes of the same connection.
-    if(released)return
-    if(ownerRemoved){await assertDirectory(leaseDirectory);if((await readdir(lock)).length)throw Error("作品目录锁包含未知文件，已保留，请移出后重试关闭");await rmdir(lock);released=true;return}
-    await assertHeld()
-    const entries=await readdir(lock)
+  const guardOwner = () => {
+    guardDirectory()
+    const entries=readdirSync(lock)
     if(entries.length!==1||entries[0]!=="owner.json")throw Error("作品目录锁包含未知文件，已保留，请移出后重试关闭")
-    await assertHeld()
-    await unlink(join(lock,"owner.json"));ownerRemoved=true;await rmdir(lock);released=true
+    assertDirectoryImmediately(captured)
   }
+  try {
+    guardDirectory()
+    if(readdirSync(lock).length)throw Error("作品目录锁无效")
+    renameSync(temporary, ownerPath)
+  } catch (error) {
+    try { guardDirectory(); rmdirSync(lock) } catch { /* preserve foreign replacements */ }
+    discardTemporary(proof)
+    throw error
+  }
+  const verify = () => assertLeaseOwner(ownerPath,proof,owner,guardOwner)
+  let ownerRemoved=false,released=false
+  const remove = () => {
+    if(released)return
+    // No asynchronous handoff from final path/byte verification to unlink.
+    if(!ownerRemoved){verify();unlinkSync(ownerPath);ownerRemoved=true}
+    guardDirectory()
+    if(readdirSync(lock).length)throw Error("作品目录锁包含未知文件，已保留，请移出后重试关闭")
+    assertDirectoryImmediately(captured)
+    rmdirSync(lock)
+    released=true
+  }
+  try {
+    await syncOwnedDirectory(captured)
+  } catch (error) {
+    try { remove() } catch { /* preserve unverified or replaced leases */ }
+    throw error
+  }
+  // A failed proof is final. Retrying it as rollback could remove a lease
+  // that was unstable for both reads and only settled afterwards.
+  verify()
+  const assertHeld=async()=>verify()
+  const release=async()=>remove()
   return Object.assign(release,{assertHeld})
 }
 
@@ -672,7 +703,7 @@ export class Workspaces {
       db = new PrismaClient({ adapter: new LocalPGliteAdapter(engine,assertLease) })
       if (create) {assertRegistration?.();await db.user.upsert({ where: { id: LOCAL_AUTHOR_ID }, create: { id: LOCAL_AUTHOR_ID, name: "作者", email: "local-author@localhost.invalid", passwordHash: "" }, update: {} })}
       assertRegistration?.()
-      return { engine, db, assets:new WorkspaceAssets(storagePath), unlock,assertCurrent,assertLease,storagePath }
+      return { engine, db, assets:new WorkspaceAssets(storagePath, {inbox:path===join(this.root,"inbox")}), unlock,assertCurrent,assertLease,storagePath }
     } catch (error) { await closeEngineAndRelease(db, engine, unlock).catch(() => undefined); throw error }
   }
   async run<T>(id: string, run: () => Promise<T>): Promise<T> {
@@ -753,8 +784,8 @@ export class Workspaces {
   async runWithGlobal<T>(id: string, run: () => Promise<T>): Promise<T> {
     return this.run("inbox", async () => {
       const globalContext = getDatabaseContext()
-      const globalDatabase = globalContext.database
-      if (id === "inbox") return runInDatabaseContext({ ...getDatabaseContext(), globalDatabase }, run)
+      const { database: globalDatabase, assets: globalAssets } = globalContext
+      if (id === "inbox") return runInDatabaseContext({ ...globalContext, globalDatabase, globalAssets }, run)
       return this.run(id, () => {
         const context = getDatabaseContext()
         const retainTask = () => {
@@ -764,7 +795,7 @@ export class Workspaces {
             return () => { releaseWork(); releaseGlobal() }
           } catch (error) { releaseGlobal(); throw error }
         }
-        return runInDatabaseContext({ ...context, globalDatabase, retainTask }, run)
+        return runInDatabaseContext({ ...context, globalDatabase, globalAssets, retainTask }, run)
       })
     })
   }

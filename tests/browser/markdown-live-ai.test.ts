@@ -29,7 +29,7 @@ f.routes.push(async(method,path,body)=>{
 });
 f.foreshadow={id:'f1',novelId:'novel-1',title:'伏笔一',content:'',note:'伏笔备注。',expectation:'',plannedChapter:null,status:'PLANNED',touches:[],mentionCount:0,createdAt:now,updatedAt:now};
 f.mountForeshadow=(text,height=760)=>{f.foreshadow.content=text;f.render(<div style={{height:'100%',display:'flex',flexDirection:'column',minHeight:0}}><ForeshadowPanel novelId='novel-1'/></div>,{width:1100,height})};
-/* Review M2: the narrative view's perspective editor (PlanningWorkspace, .proseEdit). */
+/* Review M2: the narrative view's perspective editor (PlanningWorkspace). */
 f.planning={version:1,data:{schemaVersion:1,worlds:[{id:'world-a',name:'主线'}],lines:[{id:'line-a',name:'主叙事线',primary:true}],
  events:[],periods:[],cards:[{id:'card-a',line:'line-a',title:'卡片一',tellings:[{id:'t-a',narrator:'旁白',intent:'视角一句戊己庚辛。'}]}],volumes:[],chapters:[],connections:[]},
  characters:[],materials:[],readonly:false,history:[],proposals:[]};
@@ -465,92 +465,83 @@ test("WB-240（处理框位置）: 编辑器高 ≥ 300 px 时处理框在编辑
   }
 })
 
-/** The outside slot's geometry for editor `editor` (a [data-live-ai] element expression) and the next field `next`. */
-const slotBoxes = (ctx: Ctx, editor: string, next: string) => ctx.ev<{ editor: { top: number; bottom: number; height: number }; next: { top: number }; panel: { top: number; bottom: number; height: number } | null; hit: boolean | null; outside: boolean }>(`(()=>{
-  const box=e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height}};
-  const p=document.querySelector('.selection-ai-panel')??document.querySelector('.selection-ai-undo');let hit=null;
-  if(p){const r=p.getBoundingClientRect(),x=r.left+r.width/2;hit=[r.top+4,r.top+r.height/2,r.bottom-4].every(y=>{const e=document.elementFromPoint(x,y);return !!e&&p.contains(e)})}
-  return {editor:box(${editor}),next:box(${next}),panel:p?box(p):null,hit,outside:!!document.querySelector('.md-live-outside > .selection-ai-panel, .md-live-outside > .selection-ai-undo')}})()`)
-/** Real drag over [a, b) in view i, then a card action; waits for the panel and finishes it. */
-async function runInView(ctx: Ctx, i: number, a: number, b: number, kind: string) {
-  await ctx.ev(`(f.view(${i}).dispatch({effects:f.EditorView.scrollIntoView(${a},{y:'center'})}),true)`); await ctx.frames()
-  const p = await ctx.ev<{ a: { x: number; y: number }; b: { x: number; y: number } }>(`(()=>{const v=f.view(${i}),a=v.coordsAtPos(${a},1),b=v.coordsAtPos(${b},-1);return {a:{x:a.left+1,y:(a.top+a.bottom)/2},b:{x:b.right-1,y:(b.top+b.bottom)/2}}})()`)
-  await ctx.page.mouse.move(p.a.x, p.a.y); await ctx.page.mouse.down(); await ctx.page.mouse.move(p.b.x, p.b.y, { steps: 6 }); await ctx.page.mouse.up(); await ctx.frames()
-  await until(ctx, "!!f.card()", "selection card")
-  await clickCard(ctx, "润色")
-  await until(ctx, "f.streams.length>0&&!!document.querySelector('.selection-ai-panel')", "request + panel")
-  assert.equal((await lastRequest(ctx)).body.kind, kind)
-  await answer(ctx, "新的文字")
-  await ctx.page.waitForTimeout(300)
-  await ctx.ev("(document.querySelector('.selection-ai-panel').scrollIntoView({block:'nearest'}),0)"); await ctx.frames()
-}
-/** The grow-mode assertions: the editor keeps its height, the panel sits between it and the next field, unclipped. */
-function assertBelow(before: Awaited<ReturnType<typeof slotBoxes>>, open: Awaited<ReturnType<typeof slotBoxes>>, what: string) {
-  assert.ok(open.panel && open.outside, `${what}: panel in the outside slot`)
-  assert.ok(Math.abs(open.editor.height - before.editor.height) <= 1, `${what}: editor keeps its height (${before.editor.height} → ${open.editor.height})`)
-  assert.ok(open.panel!.top >= open.editor.bottom - 0.5, `${what}: panel below the editor (${open.panel!.top} / ${open.editor.bottom})`)
-  assert.ok(open.panel!.bottom <= open.next.top + 0.5, `${what}: the next field below the panel (${open.panel!.bottom} / ${open.next.top})`)
-  assert.equal(open.hit, true, `${what}: the panel is not covered or clipped`)
+/** Check the visible panel and its controls before clicking. A locator click would scroll hidden controls into view. */
+async function checkPanelHit(ctx: Ctx, selector: string, actions: string[]) {
+  const layer = ctx.page.locator(selector)
+  await layer.waitFor({ state: "visible" })
+  await ctx.page.waitForTimeout(300) // rise-in animation
+  const result = await layer.evaluate(el => {
+    const hit = (node: Element) => {
+      const r = node.getBoundingClientRect()
+      return [r.top + 3, (r.top + r.bottom) / 2, r.bottom - 3].every(y =>
+        node.contains(document.elementFromPoint(r.left + r.width / 2, y)))
+    }
+    const buttons = [...el.querySelectorAll("button")].filter(b => !b.disabled && hit(b))
+    return { visible: hit(el), actions: buttons.map(b => (b.getAttribute("aria-label") || b.textContent || "").trim()) }
+  })
+  assert.ok(result.visible, selector + " is not clipped")
+  for (const action of actions) assert.ok(result.actions.includes(action), action + " is reachable")
 }
 
-// BUG-630-05 (WE-12 screenshot review): the 伏笔备注 editor (`h-40`, 160 px) put the panel outside, but the panel went
-// into the same fixed-height shell, so the editor was squeezed to ~2 px and the panel covered 「状态」 and 「触点链」.
-test("WB-240b（BUG-630-05）: 伏笔备注（160 px）框选润色：处理框在编辑器下方外侧完整可见，编辑器保持原高，下方字段随之下移、不被遮住", () => scenario(built, { mount: "window.f.mountForeshadow(" + JSON.stringify(BODY) + ")", ready: "document.querySelectorAll('[data-live-ai]').length===2" }, async ctx => {
-  const NOTE = "document.querySelectorAll('[data-live-ai]')[1]"
-  assert.equal(await ctx.ev(`${NOTE}.dataset.liveAi`), "foreshadow-note")
-  const boxes = () => ctx.ev<{ editor: { top: number; bottom: number; height: number }; status: { top: number }; touches: { top: number }; panel: { top: number; bottom: number; height: number } | null; hit: boolean | null }>(`(()=>{
-    const box=e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height}};
-    const spans=[...document.querySelectorAll('span')],status=spans.find(s=>s.textContent==='状态：').parentElement,touches=spans.find(s=>s.textContent==='触点链');
-    const p=document.querySelector('.selection-ai-panel');let hit=null;
-    if(p){const r=p.getBoundingClientRect(),x=r.left+r.width/2;hit=[r.top+4,r.top+r.height/2,r.bottom-4].every(y=>{const e=document.elementFromPoint(x,y);return !!e&&p.contains(e)})}
-    return {editor:box(${NOTE}),status:box(status),touches:box(touches),panel:p?box(p):null,hit}})()`)
-  const before = await boxes()
-  assert.ok(Math.abs(before.editor.height - 160) <= 1, `note editor ${before.editor.height} px`)
-  // Real drag over 「伏笔备注」 in the note editor (view 1), then 润色 on its card.
-  await ctx.ev("(f.view(1).dispatch({effects:f.EditorView.scrollIntoView(0,{y:'center'})}),true)"); await ctx.frames()
-  const p = await ctx.ev<{ a: { x: number; y: number }; b: { x: number; y: number } }>("(()=>{const v=f.view(1),a=v.coordsAtPos(0,1),b=v.coordsAtPos(4,-1);return {a:{x:a.left+1,y:(a.top+a.bottom)/2},b:{x:b.right-1,y:(b.top+b.bottom)/2}}})()")
-  await ctx.page.mouse.move(p.a.x, p.a.y); await ctx.page.mouse.down(); await ctx.page.mouse.move(p.b.x, p.b.y, { steps: 6 }); await ctx.page.mouse.up(); await ctx.frames()
+/** Short fields use the same 320 px minimum as writing style. Neither overlay should move the following controls. */
+async function replaceAndUndo(ctx: Ctx, i: number, kind: string, needle: string, next: string) {
+  const selector = `[data-live-ai="${kind}"]`
+  const editor = ctx.page.locator(selector)
+  await editor.evaluate(el => el.scrollIntoView({ block: "center" }))
+  await ctx.frames()
+  const source = await ctx.ev<string>(`f.view(${i}).state.sliceDoc()`)
+  const a = source.indexOf(needle), b = a + needle.length
+  assert.ok(a >= 0)
+  const geometry = async () => {
+    const root = (await editor.boundingBox())!
+    const following = (await ctx.page.getByText(next, { exact: true }).boundingBox())!
+    return { height: root.height, gap: following.y - root.y - root.height }
+  }
+  const before = await geometry()
+  assert.equal(before.height, 320)
+  assert.ok(before.gap >= 0, next + " below editor")
+  const p = await ctx.ev<{ ax: number; ay: number; bx: number; by: number }>(`(()=>{
+    const view=f.view(${i}),start=view.coordsAtPos(${a},1),end=view.coordsAtPos(${b},-1)
+    return {ax:start.left+1,ay:(start.top+start.bottom)/2,bx:end.right-1,by:(end.top+end.bottom)/2}})()`)
+  await ctx.page.mouse.move(p.ax, p.ay); await ctx.page.mouse.down()
+  await ctx.page.mouse.move(p.bx, p.by, { steps: 6 }); await ctx.page.mouse.up()
   await until(ctx, "!!f.card()", "selection card")
   await clickCard(ctx, "润色")
   await until(ctx, "f.streams.length>0&&!!document.querySelector('.selection-ai-panel')", "request + panel")
-  assert.equal((await lastRequest(ctx)).body.kind, "foreshadow-note")
-  await answer(ctx, "新的备注")
-  await ctx.page.waitForTimeout(300)
-  await ctx.ev("(document.querySelector('.selection-ai-panel').scrollIntoView({block:'nearest'}),0)"); await ctx.frames()
-  const open = await boxes()
-  assert.ok(open.panel, "panel shown")
-  assert.equal(await ctx.ev("!!document.querySelector('.md-live-outside > .selection-ai-panel')"), true, "panel in the outside slot")
-  assert.ok(Math.abs(open.editor.height - before.editor.height) <= 1, `editor keeps its height (${before.editor.height} → ${open.editor.height})`)
-  assert.ok(open.panel!.top >= open.editor.bottom - 0.5, `panel below the editor (${open.panel!.top} / ${open.editor.bottom})`)
-  assert.ok(open.panel!.bottom <= open.status.top + 0.5, `「状态」 below the panel (${open.panel!.bottom} / ${open.status.top})`)
-  assert.ok(open.panel!.bottom <= open.touches.top + 0.5, `「触点链」 below the panel (${open.panel!.bottom} / ${open.touches.top})`)
-  assert.equal(open.hit, true, "the panel is not covered or clipped")
-  // 替换: the undo bar takes the slot, same layout; 撤销 on it empties the slot and gives the layout back.
+  const { body } = await lastRequest(ctx)
+  assert.equal(body.kind, kind)
+  assert.equal(body.quote, needle)
+  await checkPanelHit(ctx, selector + " .selection-ai-panel", ["停止"])
+  await answer(ctx, "新的文字")
+  await checkPanelHit(ctx, selector + " .selection-ai-panel", ["放弃", "替换"])
+  assert.deepEqual(await geometry(), before)
   await clickPanel(ctx, "替换")
-  await until(ctx, "!!document.querySelector('.md-live-outside > .selection-ai-undo')", "undo bar outside")
-  await ctx.frames()
-  const undo = await ctx.ev<{ top: number; bottom: number }>("(()=>{const r=document.querySelector('.selection-ai-undo').getBoundingClientRect();return {top:r.top,bottom:r.bottom}})()")
-  const replaced = await boxes()
-  assert.ok(Math.abs(replaced.editor.height - before.editor.height) <= 1, `editor keeps its height with the undo bar (${replaced.editor.height})`)
-  assert.ok(undo.top >= replaced.editor.bottom - 0.5 && undo.bottom <= replaced.status.top + 0.5, "undo bar between the editor and 「状态」")
+  await checkPanelHit(ctx, selector + " .selection-ai-undo", ["撤销"])
+  assert.deepEqual(await geometry(), before)
+  assert.equal(await ctx.ev(`f.view(${i}).state.sliceDoc()`), source.replace(needle, "新的文字"))
   await clickPanel(ctx, "撤销")
-  await until(ctx, "!document.querySelector('.selection-ai-undo')&&!document.querySelector('.selection-ai-panel')", "slot empty")
-  await ctx.frames()
-  assert.equal(await ctx.ev("f.view(1).state.sliceDoc()"), "伏笔备注。", "undone")
-  const after = await boxes()
-  assert.ok(Math.abs(after.editor.height - before.editor.height) <= 1, `editor height after closing ${after.editor.height}`)
-  assert.ok(Math.abs((after.status.top - after.editor.bottom) - (before.status.top - before.editor.bottom)) <= 1, "fields back under the editor")
-  assert.equal(await ctx.ev(`${NOTE}.parentElement.hasAttribute('data-outside')`), false)
+  await until(ctx, "!document.querySelector('.selection-ai-undo, .selection-ai-panel')", "closed")
+  assert.equal(await ctx.ev(`f.view(${i}).state.sliceDoc()`), source)
+  assert.deepEqual(await geometry(), before)
+}
+
+test("WB-240b（BUG-630-05）: 伏笔备注处理框和撤销条位于编辑器内，不遮挡状态与触点链", () => scenario(built, { mount: "window.f.mountForeshadow(" + JSON.stringify(BODY) + ")", ready: "document.querySelectorAll('[data-live-ai]').length===2" }, async ctx => {
+  await replaceAndUndo(ctx, 1, "foreshadow-note", "伏笔备注", "状态：")
+  const status = await ctx.page.getByText("状态：", { exact: true }).boundingBox()
+  const touches = await ctx.page.getByText("触点链", { exact: true }).boundingBox()
+  assert.ok(status && touches && touches.y > status.y + status.height)
 }))
 
-// Real Electron WE-12: the 302 px panel under 伏笔备注 opened partly below the viewport (bottom 942 > 900) and nothing
-// scrolled it in. The v23 README says nothing about it; the panel's scroll container now scrolls just enough.
-test("WB-240c（WE-12）: 小编辑器的处理框打开（及完成后变高）时，所在滚动容器只滚到处理框完整可见", () => scenario(built, { mount: "window.f.mountForeshadow(" + JSON.stringify(BODY) + ",560)", ready: "document.querySelectorAll('[data-live-ai]').length===2" }, async ctx => {
+// Long text makes the editor taller than the column. Both the running and completed states must scroll into view.
+test("WB-240c（WE-12）: 长备注超出可视列时，自动滚动到处理框及完成后的替换操作", () => scenario(built, {
+  setup: "f.foreshadow.note=" + JSON.stringify(["伏笔备注。", ...Array.from({ length: 25 }, (_, i) => para(i + 1, 10))].join("\n\n")),
+  mount: "window.f.mountForeshadow(" + JSON.stringify(BODY) + ",560)", ready: "document.querySelectorAll('[data-live-ai]').length===2",
+}, async ctx => {
   const NOTE = "document.querySelectorAll('[data-live-ai]')[1]"
-  // Scroll the note editor near the bottom of its scroll container, so a 300 px panel under it cannot fit.
   const scroller = `(()=>{let e=${NOTE}.parentElement;while(e&&!(e.scrollHeight>e.clientHeight&&/(auto|scroll)/.test(getComputedStyle(e).overflowY)))e=e.parentElement;return e})()`
   assert.ok(await ctx.ev(`!!${scroller}`), "the note editor sits in a scroll container")
-  await ctx.ev(`(()=>{const s=${scroller},n=${NOTE}.getBoundingClientRect(),c=s.getBoundingClientRect();s.scrollTop+=n.bottom-(c.bottom-20);return 0})()`); await ctx.frames()
+  assert.ok(await ctx.ev(`${NOTE}.clientHeight > ${scroller}.clientHeight`), "note taller than the viewport")
+  await ctx.ev(`(()=>{const s=${scroller},n=${NOTE}.getBoundingClientRect(),c=s.getBoundingClientRect();s.scrollTop+=n.top-c.top-48;return 0})()`); await ctx.frames()
   const view = await ctx.ev<{ bottom: number }>(`(()=>{const c=${scroller}.getBoundingClientRect();return {bottom:Math.min(c.bottom,innerHeight)}})()`)
   await ctx.ev("(f.view(1).focus(),0)")
   const p = await ctx.ev<{ a: { x: number; y: number }; b: { x: number; y: number } }>("(()=>{const v=f.view(1),a=v.coordsAtPos(0,1),b=v.coordsAtPos(4,-1);return {a:{x:a.left+1,y:(a.top+a.bottom)/2},b:{x:b.right-1,y:(b.top+b.bottom)/2}}})()")
@@ -559,6 +550,7 @@ test("WB-240c（WE-12）: 小编辑器的处理框打开（及完成后变高）
   const top0 = await ctx.ev<number>(`${scroller}.scrollTop`)
   await clickCard(ctx, "润色")
   await until(ctx, "f.streams.length>0&&!!document.querySelector('.md-live-outside > .selection-ai-panel')", "panel outside")
+  assert.equal((await lastRequest(ctx)).body.kind, "foreshadow-note")
   const fits = (what: string) => until(ctx, `(()=>{const r=document.querySelector('.selection-ai-panel').getBoundingClientRect();return r.bottom<=${view.bottom}+0.5&&r.top>=0})()`, what, 3000)
   await fits("the opened panel scrolled into view")
   const top1 = await ctx.ev<number>(`${scroller}.scrollTop`)
@@ -566,37 +558,24 @@ test("WB-240c（WE-12）: 小编辑器的处理框打开（及完成后变高）
   // Just enough: the panel's bottom ends at the visible bottom (not centred, not to the top).
   const gap = await ctx.ev<number>(`${view.bottom}-document.querySelector('.selection-ai-panel').getBoundingClientRect().bottom`)
   assert.ok(gap >= -0.5 && gap <= 12, `scrolled just enough (gap ${gap})`)
+  await checkPanelHit(ctx, ".md-live-outside > .selection-ai-panel", ["停止"])
   // The panel grows when done (stream 160 → 260 px): still fully visible.
   await answer(ctx, "新的备注")
   await ctx.page.waitForTimeout(400)
   await fits("the grown panel stays in view")
   assert.ok(await ctx.ev<number>(`${scroller}.scrollTop`) > top1, "scrolled again for the growth")
+  await checkPanelHit(ctx, ".md-live-outside > .selection-ai-panel", ["放弃", "替换"])
 }))
 
-test("WB-240d（审核）: 伏笔内容（docs/648 随内容撑开）框选润色：处理框在编辑器下方外侧，编辑器保持原高，「备注」随之下移", () => scenario(built, { mount: "window.f.mountForeshadow(" + JSON.stringify(BODY) + ")", ready: "document.querySelectorAll('[data-live-ai]').length===2" }, async ctx => {
-  const EDITOR = "document.querySelectorAll('[data-live-ai]')[0]", NEXT = "[...document.querySelectorAll('div')].find(d=>d.textContent.startsWith('备注（')&&!d.children.length)"
-  assert.equal(await ctx.ev(`${EDITOR}.dataset.liveAi`), "foreshadow-content")
-  const before = await slotBoxes(ctx, EDITOR, NEXT)
-  // docs/648: the editor's height follows its content (at least the 256 px minimum), it no longer has a fixed 256 px box.
-  const contentH = await ctx.ev<number>(`${EDITOR}.querySelector('.cm-content').getBoundingClientRect().height`)
-  assert.ok(before.editor.height >= 255 && Math.abs(before.editor.height - 2 - contentH) <= 2, `content editor ${before.editor.height} px hugs its content (${contentH})`)
-  const a = BODY.indexOf("戊己庚辛")
-  await runInView(ctx, 0, a, a + 4, "foreshadow-content")
-  assertBelow(before, await slotBoxes(ctx, EDITOR, NEXT), "伏笔内容")
+test("WB-240d（686）: 伏笔内容处理框与撤销条可点，保持通用高度和备注位置", () => scenario(built, { mount: "window.f.mountForeshadow(" + JSON.stringify(BODY) + ")", ready: "document.querySelectorAll('[data-live-ai]').length===2" }, async ctx => {
+  await replaceAndUndo(ctx, 0, "foreshadow-content", "戊己庚辛", "备注（写作备忘，不进 AI 上下文）")
 }))
 
 test("WB-240e（审核 M2）: 叙事规划视角讲述意图（真实 PlanningWorkspace）框选润色：处理框不被外框裁掉，「替换」可点", () => scenario(built, { mount: "window.f.mountPlanning()", ready: "!!document.querySelector('button[aria-label=\"卡片一更多操作\"]')" }, async ctx => {
   await ctx.page.locator('button[aria-label="卡片一更多操作"]').click()
   await ctx.page.getByRole("menuitem", { name: "编辑", exact: true }).click()
   await until(ctx, "!!document.querySelector('[data-live-ai=\"planning-intent\"]')&&f.view(0)?.state.doc.toString().includes('戊己庚辛')", "perspective editor")
-  const EDITOR = "document.querySelector('[data-live-ai=\"planning-intent\"]')", NEXT = "[...document.querySelectorAll('summary')].find(s=>s.textContent.includes('引用与讲述设置'))"
-  const before = await slotBoxes(ctx, EDITOR, NEXT)
-  assert.ok(Math.abs(before.editor.height - 218) <= 1, `perspective editor ${before.editor.height} px (220 px with the wrapper border, as before)`)
-  const text = "视角一句戊己庚辛。", a = text.indexOf("戊己庚辛")
-  await runInView(ctx, 0, a, a + 4, "planning-intent")
-  assertBelow(before, await slotBoxes(ctx, EDITOR, NEXT), "叙事规划视角")
-  await clickPanel(ctx, "替换")
-  await until(ctx, "f.view(0).state.doc.toString()==='视角一句新的文字。'", "replaced (the button was reachable)")
+  await replaceAndUndo(ctx, 0, "planning-intent", "戊己庚辛", "引用与讲述设置")
 }))
 
 // Review S1: a shell sized by its parent (h-full in a fixed-height flex box, like ProseView) cannot grow: the editor makes

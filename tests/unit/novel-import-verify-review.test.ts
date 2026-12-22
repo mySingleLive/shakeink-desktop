@@ -76,3 +76,19 @@ test('CC-22/CC-23: a lock on a v2 field is accepted when it matches and refused 
 test('CC-24: the lane contract asks for a one-sentence reason',()=>{
  assert.match(importAiPrompt(reviewRequest()),/reason用一句中文说明资料与本段原文哪里不一致/)
 })
+
+test('656 explicit foreign candidate cannot turn into an unlinked same-target correction',()=>{
+ const candidate={value:'合成建议'}
+ const good=conflict({candidate})
+ const foreign=conflict({candidate:{...candidate,artifactId:'c-not-in-the-packet'}})
+ const tainted=conflict({candidate:{...candidate,artifactId:42}})
+ const out=normalizeReviewReply(reviewRequest(),JSON.stringify({conflicts:[foreign,tainted,good]}),parse)!
+ assert.deepEqual(out.counts,{droppedConflicts:2})
+ const rows=JSON.parse(out.text).conflicts
+ assert.equal(rows.length,1)
+ assert.equal(rows[0].candidate.value,candidate.value)
+ const peer={...person,id:'c-0000000000000002'}
+ const known=conflict({candidate:{...candidate,artifactId:peer.id}})
+ const linked=normalizeReviewReply(reviewRequest({artifacts:[person,peer]}),JSON.stringify({conflicts:[known]}),parse)!
+ assert.equal(JSON.parse(linked.text).conflicts[0].candidate.artifactId,peer.id)
+})

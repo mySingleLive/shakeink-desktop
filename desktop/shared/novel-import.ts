@@ -1,3 +1,5 @@
+import type {FactReview} from '../core/novel-import-fact-protocol'
+import {WIZARD_STEPS} from './novel-import-wizard'
 import { z } from 'zod'
 import type {ImportBudgetPolicy,ImportLegacyBudget,ImportExecutionBudget} from '../core/novel-import-budget-policy'
 import type {ImportSemanticRequestFields,ImportSemanticResult,ImportSemanticEntity,ImportMappingWarning} from '../core/novel-import-semantics'
@@ -43,7 +45,7 @@ export const importActionSchema=z.discriminatedUnion('type',[
  // docs/625: entry+title name a folder already chosen and classified in the 创建作品 dialog (no picker, title from
  // the dialog). They travel together and never with picker fields.
  z.object({type:z.literal('choose'),mode:z.enum(['files','folder']).optional(),append:z.boolean().optional(),entry:z.uuid().optional(),title:z.string().trim().min(1).max(100).optional()}).strict()
-  .refine(value=>(value.entry===undefined)===(value.title===undefined)&&(value.entry===undefined||(value.mode===undefined&&value.append===undefined)),'导入来源参数无效'),
+  .refine(value=>(value.entry===undefined)===(value.title===undefined)&&(value.entry===undefined||(value.mode===undefined&&value.append!==false)),'导入来源参数无效'),
  z.object({type:z.literal('read-source'),id:z.uuid(),fileId:z.string().min(1).max(160),offset:z.number().int().nonnegative().optional(),limit:z.number().int().min(1).max(32768).optional()}).strict(),
  z.object({type:z.literal('read-pdf-page'),...mutable,fileId:z.string().min(1).max(160),page:pdfPage,requestId:z.uuid()}).strict(),
  z.object({type:z.literal('cancel-pdf-preview'),id:z.uuid(),requestId:z.uuid()}).strict(),
@@ -55,7 +57,7 @@ export const importActionSchema=z.discriminatedUnion('type',[
  z.object({type:z.literal('set-range'),...mutable,fileId:z.string().min(1).max(160),start:z.number().int().nonnegative(),end:z.number().int().nonnegative(),kind:unitKindSchema}).strict(),
  z.object({type:z.literal('set-encoding'),...mutable,fileId:z.string().min(1).max(160),encoding:z.enum(['utf-8','utf-16le','utf-16be','gb18030'])}).strict(),
  z.object({type:z.literal('set-chapters'),...mutable,cuts:z.array(z.object({start:z.number().int().nonnegative(),title:z.string().min(1).max(300),volume:volumeName.optional()}).strict()).min(1).max(5000)}).strict(),
- z.object({type:z.literal('select'),...mutable,selected:unique(importKindSchema,13),targets:unique(targetSchema,12),infer:z.boolean()}).strict(),
+ z.object({type:z.literal('select'),...mutable,selected:unique(importKindSchema,13),targets:unique(targetSchema,12),tropeKinds:unique(z.enum(['thrill','tear']),2).refine(kinds=>kinds.length>0).optional(),infer:z.boolean()}).strict(),
  z.object({type:z.literal('set-title'),...mutable,title:z.string().max(100)}).strict(),
  z.object({type:z.literal('classify'),...mutable,mode:z.enum(['local','ai']),consent:z.boolean()}).strict(),
  z.object({type:z.literal('choose-target'),...mutable}).strict(),
@@ -68,6 +70,9 @@ export const importActionSchema=z.discriminatedUnion('type',[
  z.object({type:z.literal('resolve'),...mutable,conflictId:z.string().min(1).max(200),choice:z.enum(['source','inferred','rewrite','a','b','merge']),explanation:z.string().max(16000).optional(),mergedText:z.string().max(100000).optional()}).strict(),
  z.object({type:z.literal('apply-patches'),...mutable,patchIds:unique(z.string().min(1).max(200),5000),confirm:z.literal(true)}).strict(),
  z.object({type:z.literal('repair-target'),...mutable}).strict(),
+ z.object({type:z.literal('wizard-skip'),...mutable,step:z.enum(WIZARD_STEPS)}).strict(),
+ z.object({type:z.literal('wizard-read-chapter'),...mutable,index:z.number().int().min(0).max(19999),offset:z.number().int().nonnegative().optional()}).strict(),
+ z.object({type:z.literal('wizard-read-artifact'),...mutable,candidateId:z.string().min(1).max(160),offset:z.number().int().nonnegative().optional()}).strict(),
  z.object({type:z.literal('wizard-next'),...mutable,consent:z.boolean().optional(),imageConsent:z.boolean().optional(),skip:z.boolean().optional()}).strict(),
  z.object({type:z.literal('wizard-back'),...mutable}).strict(),
  z.object({type:z.literal('wizard-select-chapters'),...mutable,indices:z.array(z.number().int().nonnegative()).max(20000)}).strict(),
@@ -80,7 +85,7 @@ export const importActionSchema=z.discriminatedUnion('type',[
  z.object({type:z.literal('wizard-revise'),...mutable,to:z.enum(['files','work','kinds','tree','detect-char','detect-scene','detect-item','detect-world'])}).strict(),
  z.object({type:z.literal('wizard-verify-repair'),...mutable}).strict(),
  z.object({type:z.literal('wizard-retry-kind'),...mutable,kind:z.enum(['character','scene','item','world'])}).strict(),
- z.object({type:z.literal('wizard-task'),...mutable,taskId:z.string().regex(/^[a-z0-9-]{1,80}$/u).optional(),op:z.enum(['retry','skip','skip-failed'])}).strict().refine(a=>a.op==='skip-failed'?a.taskId===undefined:a.taskId!==undefined,'导入任务参数无效'),
+ z.object({type:z.literal('wizard-task'),...mutable,taskId:z.string().regex(/^[a-z0-9-]{1,80}$/u).optional(),op:z.enum(['retry','skip','skip-failed','retry-failed'])}).strict().refine(a=>a.op==='skip-failed'||a.op==='retry-failed'?a.taskId===undefined:a.taskId!==undefined,'导入任务参数无效'),
 ])
 export type ImportAction=z.infer<typeof importActionSchema>
 export interface ImportUnit {id:string;fileId:string;start:number;end:number;text:string;kind:UnitKind;part?:string}
@@ -118,7 +123,13 @@ export interface ImportEvidence {unitId:string;quote:string}
 /** schema:2 marks wizard entity results; it selects the extended native field table. */
 export interface ImportArtifact {id:string;kind:ImportTarget;name:string;text:string;facts:Record<string,string>;evidence:ImportEvidence[];sourceUnitIds:string[];origin:'source'|'inferred'|'confirmed';schema?:2}
 export interface ImportAlternative {text:string;value:string;artifactId?:string;unitId?:string}
-export interface ImportConflict {id:string;type:'setting-body'|'source-source'|'body-body';kind:ImportKind;entity:string;field:string;source:ImportAlternative;candidate:ImportAlternative;evidence:ImportEvidence[];status:'pending'|'resolved';resolution?:string;explanation?:string;hash:string;/** docs/557: one sentence from the review model on what differs (untrusted, ≤300). */reason?:string}
+export interface ImportConflict {
+ /** The model did not return the full, visible, current value. */
+ reviewUnbound?:true
+ /** Ambiguous subject or field. Cannot be used even for contextual advice. */
+ reviewUnsafe?:true
+ factOpinion?:{verdict:'supported'|'contradicted'|'uncertain';reason:string;evidence:ImportEvidence[];basis:string}
+ id:string;type:'setting-body'|'source-source'|'body-body';kind:ImportKind;entity:string;field:string;source:ImportAlternative;candidate:ImportAlternative;evidence:ImportEvidence[];status:'pending'|'resolved';resolution?:string;explanation?:string;hash:string;/** docs/557: one sentence from the review model on what differs (untrusted, ≤300). */reason?:string}
 /** docs/557: step-21 decision options; the controller accepts exactly the available ones. */
 export interface ImportConflictChoice {choice:'inferred'|'source'|'merge';available:boolean;reason?:string}
 export interface ImportConflictDetail {conflictId:string;index:number;total:number;entity:string;kindLabel:string;fieldLabel:string;reason?:string;current:string;proposed:string;mergeDefault:string;evidence:{quote:string;location:string}[];choices:ImportConflictChoice[]}
@@ -173,13 +184,16 @@ export interface ImportSceneIdentityDetail {
  relationTotal?:number
 }
 export interface ImportSceneIdentitySource {ledgerHash:string;memberKey:string;neighbor:-1|0|1;unitId?:string;offset:number;total:number;text:string;nextOffset?:number}
-export type ImportWizardView=Omit<ImportWizardState,'rosterStash'|'touchStash'|'foreshadowRefs'|'structure'|'structureDecision'|'structureHash'|'materializedVolumes'|'selectionHash'|'imageGrants'|'deferredImages'|'tasks'|'sceneIdentity'|'sceneCleanup'>&{deferredImages?:Partial<Record<'character'|'scene'|'item',{images:WizardImageKind[];model:{id:string;name:string}}>>;sceneIdentitySummary?:ImportSceneIdentitySummary;rosterFound?:number;rosterIncomplete?:number;foreshadowFound?:number;structure?:{title:string;volume?:string}[];imageGrants:Partial<Record<'character'|'scene'|'item',{model:{id:string;name:string}}|undefined>>;tasks:(Omit<ImportWizardState['tasks'][number],'resultSha256'|'image'>&{image?:{mime:string;bytes:number}})[];lineProgress?:{done:number;total:number}}
+export type ImportWizardView=Omit<ImportWizardState,'rosterStash'|'touchStash'|'foreshadowRefs'|'structure'|'structureDecision'|'structureHash'|'materializedVolumes'|'selectionHash'|'imageGrants'|'deferredImages'|'tasks'|'sceneIdentity'|'sceneCleanup'>&{deferredImages?:Partial<Record<'character'|'scene'|'item',{images:WizardImageKind[];model:{id:string;name:string}}>>;sceneIdentitySummary?:ImportSceneIdentitySummary;rosterFound?:number;rosterIncomplete?:number;foreshadowFound?:number;structure?:{title:string;volume?:string}[];imageGrants:Partial<Record<'character'|'scene'|'item',{model:{id:string;name:string}}|undefined>>;tasks:(Omit<ImportWizardState['tasks'][number],'resultSha256'|'image'>&{resultCount?:number;image?:{mime:string;bytes:number}})[];lineProgress?:{done:number;total:number}}
 export interface ImportSourcePage {fileId:string;offset:number;total:number;text:string;units:{id:string;start:number;end:number;kind:UnitKind;part?:string}[]}
-export interface ImportResponse {view:ImportView|null;/** docs/560: the import was deleted but its target folder kept unfinished files. */retained?:string;/** docs/563: the save finished while stopping; the work was kept. */saved?:string;source?:ImportSourcePage;sceneIdentityDetail?:ImportSceneIdentityDetail;sceneIdentitySource?:ImportSceneIdentitySource;pdfPage?:ImportPdfPageResponse;image?:{mime:string;bytes:Uint8Array}}
+export interface ImportResponse {preview?:{text:string;total:number;offset:number};view:ImportView|null;/** docs/560: the import was deleted but its target folder kept unfinished files. */retained?:string;/** docs/563: the save finished while stopping; the work was kept. */saved?:string;source?:ImportSourcePage;sceneIdentityDetail?:ImportSceneIdentityDetail;sceneIdentitySource?:ImportSceneIdentitySource;pdfPage?:ImportPdfPageResponse;image?:{mime:string;bytes:Uint8Array}}
 export interface ImportBridge {novelImport(action:ImportAction):Promise<ImportResponse>}
 export type ImportImageModelIssue='unselected'|'disabled'
-export interface ImportAiRequest extends ImportSemanticRequestFields {sceneFragmentRefs?:{version:1;width:12};sharedSource?:{version:1;windows:{index:number;unitIds:string[]}[];extraUnitIds:string[]};executionBudget?:ImportExecutionBudget;executionLane?:'scene-review-wave-v1'|'wizard-settings-v1'|'wizard-lines-v1'|'wizard-review-v1';/** docs/542: the wizard theme task's single book-level position request (settings lane, kind theme). */themeProfile?:true;chapters?:{id:string;title:string;start:number;end:number}[];entities?:ImportSemanticEntity[];operationId:string;phase:'classify'|'analyze'|'review'|'patch';kind?:ImportTarget;units:ImportUnit[];artifacts:ImportArtifact[];models:{text:ImportModel;review?:ImportModel};instruction?:string;conflict?:ImportConflict;workingRevision?:number}
-export interface ImportAiResult extends ImportSemanticResult {classifications?:{unitId:string;kind:UnitKind}[];artifacts?:ImportArtifact[];conflicts?:ImportConflict[];patches?:ImportPatch[];chapterCuts?:{start:number;title:string;volume?:string;candidateId?:string}[];ignoredStarts?:number[];notFound?:boolean;rosterRepairs?:ImportRosterRepairs;settingsRepairs?:ImportSettingsRepairs;linesRepairs?:ImportLinesRepairs;reviewRepairs?:ImportReviewRepairs}
+export interface ImportAiRequest extends ImportSemanticRequestFields {
+ /** Local identity check only. Never serialize the full alias index in the provider prompt. */
+ relationshipAliases?:{id:string;aliases:string[]}[]
+ sceneFragmentRefs?:{version:1;width:12};sharedSource?:{version:1;windows:{index:number;unitIds:string[]}[];extraUnitIds:string[]};executionBudget?:ImportExecutionBudget;executionLane?:'scene-review-wave-v1'|'wizard-settings-v1'|'wizard-lines-v1'|'wizard-review-v1';/** docs/542: the wizard theme task's single book-level position request (settings lane, kind theme). */themeProfile?:true;chapters?:{id:string;title:string;start:number;end:number}[];entities?:ImportSemanticEntity[];operationId:string;phase:'classify'|'analyze'|'review'|'patch';kind?:ImportTarget;units:ImportUnit[];artifacts:ImportArtifact[];models:{text:ImportModel;review?:ImportModel};instruction?:string;conflict?:ImportConflict;workingRevision?:number}
+export interface ImportAiResult extends ImportSemanticResult {factReview?:FactReview;classifications?:{unitId:string;kind:UnitKind}[];artifacts?:ImportArtifact[];conflicts?:ImportConflict[];patches?:ImportPatch[];chapterCuts?:{start:number;title:string;volume?:string;candidateId?:string}[];ignoredStarts?:number[];notFound?:boolean;rosterRepairs?:ImportRosterRepairs;settingsRepairs?:ImportSettingsRepairs;linesRepairs?:ImportLinesRepairs;reviewRepairs?:ImportReviewRepairs}
 export interface ImportRosterRepairs {droppedInvalid:number;droppedUnlocatable:number}
 /** docs/514: repair counts of a wizard other-setting batch (unlocatable quotes, dropped items, cleared reliability). */
 export interface ImportSettingsRepairs {droppedEvidence:number;droppedArtifacts:number;clearedReliability:number;/** docs/542: theme position fields cleared by repair. */clearedPosition?:number}

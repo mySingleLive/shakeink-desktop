@@ -79,10 +79,10 @@
 
 /* ---------- live preview = .markdown-body typography ---------- */
 /* v22: full width, 44 px sides; 22 px when the editor itself is narrower than 520 px. */
-.cm-editor.cm-live .cm-content { padding: 22px 44px 64px; font-family: var(--font-serif); font-size: 15px; line-height: 2.05; color: var(--foreground); caret-color: var(--primary); }
+.cm-editor.cm-live .cm-content { --md-gutter: 44px; padding: 22px var(--md-gutter) 64px; font-family: var(--font-serif); font-size: 15px; line-height: 2.05; color: var(--foreground); caret-color: var(--primary); }
 .ink .cm-editor.cm-live .cm-content { font-family: var(--font-ui); font-size: 14px; line-height: 1.9; }
 .desktop-markdown-editor .cm-editor.cm-live .cm-content { font-family: var(--desktop-body-font); font-size: var(--desktop-body-size); line-height: var(--desktop-body-line-height); }
-@container (max-width: 519.98px) { .cm-editor.cm-live .cm-content { padding: 18px 22px 56px; } }
+@container (max-width: 519.98px) { .cm-editor.cm-live .cm-content { --md-gutter: 22px; padding: 18px var(--md-gutter) 56px; --md-h2-label-gap: 8px; } }
 .cm-editor.cm-live .cm-line { position: relative; padding: 0; }
 .cm-editor.cm-live .cm-line.cm-md-blank { line-height: .9em; } /* CodeMirror measures line boxes: padding/line-height, never margin */
 .cm-editor.cm-live .cm-md-h { font-weight: 700; line-height: 1.5; padding-top: .9em; padding-bottom: .35em; }
@@ -128,13 +128,21 @@
 .cm-editor.cm-live .cm-md-image-missing { color: var(--muted-foreground); }
 .cm-editor.cm-live .cm-md-image-note { margin-left: 6px; font-family: var(--font-ui); font-size: 11.5px; opacity: .7; }
 
-/* v5/v22: format label 8 px left of the line being edited (宣纸 H2 20 px, clear of its left bar); faint empty-block hint. */
+/* 宣纸 H2 uses 20 px only in the 44 px gutter. An 8 px offset leaves 5 px clear of its 3 px bar. */
 .cm-editor.cm-live .cm-line[data-md-label]::before { content: attr(data-md-label); position: absolute; right: 100%; margin-right: 8px; top: 50%; transform: translateY(-50%);
   /* longhands with a fallback: the font tokens reference next/font variables the desktop build does not define */
   font-weight: 600; font-size: 11px; line-height: 1; font-family: var(--font-mono, ui-monospace, monospace); letter-spacing: .02em; color: var(--muted-foreground); opacity: .75; text-indent: 0; white-space: nowrap; pointer-events: none; }
-.paper .cm-editor.cm-live .cm-md-h2[data-md-label]::before { margin-right: 20px; }
+.paper .cm-editor.cm-live .cm-md-h2[data-md-label]::before { margin-right: var(--md-h2-label-gap, 20px); }
 .cm-editor.cm-live .cm-md-hint { color: var(--muted-foreground); opacity: .5; pointer-events: none; user-select: none; }
-.cm-editor.cm-live .cm-md-hr-src, .cm-editor.cm-live .cm-md-setext-src { color: var(--muted-foreground); }
+/* Only the source lines with longer labels need more than the narrow gutter.
+   “标题 1” is nearly 37 px wide, leaving 6 px for the gap even in the 44 px gutter. */
+.cm-editor.cm-live .cm-md-hr-src, .cm-editor.cm-live .cm-md-setext-src { color: var(--muted-foreground); margin-left: max(0px, 44px - var(--md-gutter)); }
+.cm-editor.cm-live .cm-md-setext-src[data-md-label]::before { margin-right: 6px; }
+/* Give the label part of the fence's 16 px padding without moving the source text. */
+.cm-editor.cm-live .cm-md-mermaid-fence[data-md-label] {
+  --md-fence-shift: clamp(0px, 32px - var(--md-gutter), 16px);
+  margin-left: var(--md-fence-shift); padding-left: calc(16px - var(--md-fence-shift));
+}
 
 /* ---------- tables (design style.css v6/v9/v10/v13/v23; table/widget.ts) ---------- */
 .cm-editor.cm-live .cm-md-table-wrap { position: relative; padding: 12px 0; text-indent: 0; }
@@ -247,7 +255,11 @@
 .md-live-shell.md-live-grow .md-live-host { height: auto; min-height: 0; }
 .md-live-shell.md-live-grow .cm-editor.cm-live { height: auto; min-height: 4rem; }
 .md-live-shell.md-live-grow .cm-editor.cm-live .cm-scroller { height: auto; overflow: visible; }
-.md-live-shell.md-live-grow .cm-editor.cm-live .cm-content { padding: 8px 10px; font-family: inherit; font-size: 14px; line-height: 1.6; }
+.md-live-shell.md-live-grow .cm-editor.cm-live .cm-content { --md-gutter: 10px; padding: 8px var(--md-gutter); --md-h2-label-gap: 8px; font-family: inherit; font-size: 14px; line-height: 1.6; }
+/* 标题聚焦前就留出行标空间，宣纸 H1 两侧对称，保持居中。 */
+.md-live-grow .cm-editor.cm-live .cm-md-h { margin-left: calc(22px - var(--md-gutter)); }
+.paper .md-live-grow .cm-editor.cm-live .cm-md-h1 { margin-right: calc(22px - var(--md-gutter)); }
+.md-live-grow .cm-editor.cm-live .cm-md-mermaid-fence[data-md-label]::before { margin-right: 2px; }
 .md-live-shell.md-live-grow .md-float-tools { display: none; }
 
 /* ---------- 内容撑开的编辑器（.md-live-auto：伏笔的「内容 / 备注」，docs/648） ---------- */
@@ -262,6 +274,8 @@
 .md-live-shell.md-live-auto .md-live-host { display: flex; flex-direction: column; flex: 1 1 auto; height: auto; min-height: 0; }
 .md-live-shell.md-live-auto .cm-editor.cm-live { flex: 1 1 auto; height: auto; min-height: 0; }
 .md-live-shell.md-live-auto .cm-editor.cm-live .cm-scroller { flex: 1 1 auto; height: auto; overflow: visible; }
+/* 紧凑字段的首行避开浮动工具栏，末行之后无需保留长文编辑区的滚动留白。 */
+.md-live-shell.md-live-compact .cm-editor.cm-live .cm-content { padding-block: 34px 8px; }
 /* 单元格统一 display: flex 会盖掉上面的视图切换隐藏规则（特异度相同、位置靠后），这里按更高特异度重申。 */
 .md-live-shell.md-live-auto .md-live-grid[data-view="preview"] > .md-live-code,
 .md-live-shell.md-live-auto .md-live-grid[data-view="preview"] > .md-live-divider,

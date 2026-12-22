@@ -1,0 +1,258 @@
+* { box-sizing:border-box }
+:root {
+  color-scheme:light;
+  --song:"Songti SC","STSong","Noto Serif SC",serif;
+  --sky:#efe4c9; --moon:#d99564; --rim:#a86d42; --hair:#344240; --face:#5b6762;
+  --haze:#f8dbb7; --lake:#d7cab0; --hill:#6f827b; --near:#304443; --swift:#714739; --sun:#ef824f;
+  --seal-sky:#f7e6c8; --seal-mid:#f3dfbf; --seal-sun:#e97c48; --seal-type:#71331c;
+  --chip:#fff6e7cf; --chip-text:#97301f;
+}
+.ink {
+  color-scheme:dark;
+  --sky:#25201e; --moon:#c4926c; --rim:#cfa77e; --hair:#211c1a; --face:#302928;
+  --haze:#cc9270; --lake:#a68b75; --hill:#413739; --near:#171617; --swift:#ddbb94; --sun:#ffbe8a;
+  --seal-sky:#32211f; --seal-mid:#684234; --seal-sun:#ffb479; --seal-type:#fff0d4;
+  --chip:#211713c9; --chip-text:#f8c5a8;
+}
+body { margin:0; height:100dvh; display:flex; flex-direction:column; font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; background:var(--background); color:var(--foreground) }
+h1,h2,h3,p { margin:0 }
+button,a { font:inherit; color:inherit; border:0; padding:0; background:none; cursor:pointer; text-decoration:none }
+button:focus-visible,a:focus-visible { outline:2px solid var(--primary); outline-offset:2px }
+[hidden] { display:none !important }
+svg.lucide { width:16px; height:16px; stroke-width:1.9; flex:none }
+#review,.brand,.group,.controls,#review button,.line,.ai,.ro,.tabs,.tabs span,.name,.role,.aliases,.aliases span,nav,summary,.stamp,footer,dialog button { display:flex; align-items:center }
+#review { flex-wrap:wrap; justify-content:center; gap:8px 24px; padding:12px; font-size:12px; background:#211e1d; color:#cecbc7; border-bottom:1px solid #383532; user-select:none }
+.brand { gap:8px; font-size:14px; color:#fff3e6 }
+.brand img { width:22px; height:22px }
+.brand span { font-size:11px; color:#b8aea5 }
+.group { padding:3px; border:1px solid #403c38; background:#191716; border-radius:9px; gap:2px }
+.controls { gap:3px }
+#review button { padding:6px 11px; gap:5px; border-radius:6px; white-space:nowrap }
+#review button:hover { background:#35312f; color:white }
+#review button[aria-pressed=true] { background:#4d3128; color:#ffae92 }
+#review svg,.ai svg,.ro svg,.role svg,.stamp svg { width:14px; height:14px }
+#desk { flex:1; min-height:0; overflow:auto }
+#panel { width:100%; margin-inline:auto; container:panel / inline-size; background:var(--background); min-height:100% }
+.narrow #desk { background:color-mix(in srgb,var(--card),#70635b 16%); padding-block:14px }
+.narrow #panel { max-width:396px; border:1px solid var(--border); border-radius:12px; overflow:hidden; box-shadow:0 12px 36px #0002 }
+.head,.body { --pad:clamp(14px,3.4cqi,32px); --sheet-pad:clamp(15px,2.55cqi,24px) }
+.head { padding:10px var(--pad) 0; background:var(--card); border-bottom:1px solid var(--border) }
+.line { gap:10px; min-height:40px }
+.avatar {
+  display:grid; flex:none; width:40px; height:40px; cursor:pointer;
+  border-radius:50%; background:var(--muted); color:var(--muted-foreground); font:20px var(--song);
+}
+#avatarArt { display:grid; place-items:center; border-radius:50%; pointer-events:none; overflow:hidden }
+#avatarArt svg,#zoomLayer svg { display:block; width:100%; height:100% }
+[data-view=old] #avatarArt { border:1px solid var(--border) }
+[data-view=filled] #avatarArt {
+  background:url("../character-panel/cast.png") 7.5% 7% / 320% auto no-repeat;
+}
+.avatar:is(:hover,:focus-visible),.hover .avatar {
+  box-shadow:0 0 0 1px var(--card),0 0 0 2.5px var(--primary),0 0 0 5px var(--active-wash);
+}
+.avatar:is(:hover,:focus-visible) #avatarArt,.hover #avatarArt { filter:brightness(1.12) }
+@media (prefers-reduced-motion:no-preference) {
+  .avatar { transition:box-shadow .18s }
+  #avatarArt { transition:filter .18s }
+}
+.line strong { font:700 18px var(--song) }
+.role { padding:3px 8px; gap:6px; border-radius:6px; color:var(--primary); background:var(--active-wash); font-size:12px; font-weight:500 }
+.version { color:var(--muted-foreground); padding-left:11px; border-left:1px solid var(--border); font-size:12px }
+.spacer { flex:1 }
+.ai,.ro { gap:5px; padding:4px 10px; font-size:12px; font-weight:500; border-radius:6px; color:var(--primary); border:1px solid color-mix(in srgb,var(--primary) 40%,transparent) }
+.ro { color:var(--muted-foreground); border-color:var(--border) }
+:root:not(.readonly) .ro,.readonly :is(.ai,.name svg,.aliases svg) { display:none }
+.tabs { gap:clamp(12px,3.5cqi,36px); height:46px; margin-top:4px; color:var(--muted-foreground); overflow:auto; scrollbar-width:none; white-space:nowrap }
+.tabs span { height:100%; gap:6px; position:relative; padding-inline:2px }
+.tabs .here { color:var(--primary); font-weight:600 }
+.here::after { content:""; position:absolute; height:3px; inset:auto 0 0; background:currentColor; border-radius:3px 3px 0 0 }
+.body { width:min(calc(100% - 2 * var(--pad)),1152px); margin:auto; padding:18px 0 42px }
+.hero,details { background:var(--card); border:1px solid var(--border); border-radius:14px; overflow:hidden }
+.hero { display:grid; grid-template-columns:minmax(0,1fr) min(34%,330px) }
+.basics,.bio { grid-column:1; margin-left:var(--sheet-pad); min-width:0 }
+.basics { display:grid; align-content:center; gap:14px; padding-block:var(--sheet-pad) 14px }
+.name { gap:14px }
+.name .role { border:1px solid var(--input); padding-block:4px }
+h1 { font:700 clamp(23px,4.55cqi,32px)/1.45 var(--song) }
+.facts { display:grid; grid-template-columns:1fr 1fr 1.8fr }
+.facts div { display:grid; gap:3px; min-width:0 }
+.facts div + div { padding-left:12px; border-left:1px solid var(--border) }
+.facts b { font-size:15px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+small { color:var(--muted-foreground); font-size:12px; font-weight:500 }
+.aliases { gap:6px }
+.aliases small { margin-right:6px }
+.aliases span { padding:4px 8px; gap:4px; background:var(--secondary); color:var(--secondary-foreground); font-size:12px; border-radius:16px; font-weight:500 }
+.aliases svg { width:12px; height:12px; color:var(--muted-foreground) }
+.bio { padding-block:12px var(--sheet-pad); border-top:1px solid var(--border) }
+.bio .line { min-height:18px; justify-content:space-between }
+#summary { line-height:1.9; margin-top:6px; text-wrap:pretty }
+nav { gap:0; margin:20px 0 18px -16px; font-size:12px; line-height:14px; color:var(--muted-foreground) }
+nav a { padding-inline:16px }
+nav a+a { border-left:1px solid var(--border) }
+nav a:hover { color:var(--primary) }
+details { margin-top:14px }
+summary { padding:16px var(--sheet-pad); gap:8px; cursor:pointer; font-size:15px; font-weight:600; list-style:none }
+summary::-webkit-details-marker { display:none }
+summary svg { color:var(--primary) }
+summary svg:last-child { margin-left:auto; color:var(--muted-foreground) }
+details[open] summary svg:last-child { transform:rotate(180deg) }
+.sheet { border-top:1px solid var(--border); padding:20px var(--sheet-pad); line-height:1.9 }
+.sheet h3 { font:700 19px/1.5 var(--song) }
+.sheet p { margin-top:12px }
+
+/* Keep the frame, fade and action in place while the illustration zooms. */
+.artwork { overflow:hidden; position:relative; container-type:size; background:linear-gradient(to right,transparent,var(--muted)) }
+#portrait { display:grid; grid-column:2; grid-row:1/3; min-height:282px; cursor:pointer }
+#portrait:focus-visible { outline-offset:-3px }
+.scene { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:8px; color:var(--muted-foreground); font-size:12px; pointer-events:none }
+.scene > svg.lucide { width:24px; height:24px }
+:root:not([data-view=old]) #portrait { mask-image:linear-gradient(to right,transparent,black 28%) }
+[data-view=empty] .scene,[data-view=empty] [data-kind=portrait]:not([data-image]) #zoomLayer {
+  display:block; background:radial-gradient(ellipse 65% 90% at 56% 40%,color-mix(in srgb,var(--moon) 18%,var(--sky)),var(--sky) 69%,var(--card));
+}
+.scene > svg:not(.lucide) {
+  display:block; width:100%; height:max(100cqh,106.061cqw);
+  position:absolute; top:min(0px,calc((100cqh - 106.061cqw)*.16));
+}
+/* The first 3:4 frame in the existing illustration sheet extends to the waist. */
+[data-view=filled] .scene::before {
+  content:""; position:absolute; width:74.8cqh; inset-block:0; left:max(50%,calc(100% - 37.4cqh));
+  transform:translateX(-50%); background:url("../character-panel/cast.png") left center / auto 100% no-repeat;
+  mask-image:linear-gradient(to right,transparent,black 22%);
+}
+@container (aspect-ratio < 3/4) {
+  [data-view=filled] .scene::before { mask-image:none }
+}
+.stamp { position:absolute; bottom:12px; right:12px; gap:6px; padding:5px 9px; color:white; background:#0007; border-radius:6px; font-size:12px; backdrop-filter:blur(8px); pointer-events:none }
+[data-view=empty] .stamp { color:var(--chip-text); background:var(--chip); box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 28%,transparent); font-weight:500 }
+[data-view=old] .stamp { display:none }
+.readonly[data-view=empty] .stamp { box-shadow:none; color:var(--foreground); background:color-mix(in srgb,var(--card) 75%,transparent) }
+:root:not([data-view=old]) #portrait:is(:hover,:focus-visible) #art,
+.hover:not([data-view=old]) #art { transform:scale(1.02) }
+[data-view=empty]:not(.readonly) #portrait:is(:hover,:focus-visible) .stamp,
+.hover[data-view=empty]:not(.readonly) .stamp { color:var(--primary-foreground); background:var(--primary); box-shadow:none }
+@media (prefers-reduced-motion:no-preference) {
+  #art { transition:transform .4s ease }
+  .stamp { transition:background-color .2s,color .2s,box-shadow .2s }
+}
+/* Fit both the window and its image to the character image editor's crop ratio. */
+dialog {
+  --edge:min(calc(100vw - 24px),62.7dvh,720px);
+  --ratio:2/3;
+  width:var(--edge); height:auto; aspect-ratio:var(--ratio); max-width:none; max-height:none; padding:0;
+  container:viewer / inline-size; overflow:hidden;
+  border:1px solid var(--input); border-radius:16px; background:var(--popover); color:var(--foreground);
+  box-shadow:0 24px 100px #0005; overscroll-behavior:contain;
+}
+dialog[data-kind=avatar] { --edge:min(calc(100vw - 24px),59.5dvh,656px); --ratio:1 }
+@supports (width:round(down,5px,4px)) {
+  dialog { width:round(down,var(--edge),4px) }
+}
+dialog[open] { display:flex; flex-direction:column }
+dialog::backdrop { background:rgb(0 0 0 / .5); backdrop-filter:blur(4px) }
+dialog .line { flex:none; height:52px; padding-inline:18px 12px; border-bottom:1px solid var(--border) }
+h2 { font:700 18px/1.5 var(--song); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+dialog button { flex:none; justify-content:center; border-radius:6px; padding:6px 12px; gap:6px; white-space:nowrap; font-size:13px; font-weight:500; border:1px solid var(--input) }
+dialog button:hover { background:var(--muted) }
+#close { border:none; padding:7px; color:var(--muted-foreground) }
+#close:hover { color:var(--foreground) }
+.hint { padding:3px 7px; border-radius:5px; background:var(--muted); font-size:11px; color:var(--muted-foreground); white-space:nowrap }
+[data-image] .hint,#preview:not([data-image]) :is(#zoomTip,#imageActions) { display:none }
+#zoomTip { display:flex; align-items:center; font-size:12px; color:var(--muted-foreground); white-space:pre }
+#zoomTip svg { margin-right:6px; width:14px; height:14px }
+.stage {
+  flex:1; min-height:0; position:relative; overflow:hidden; container-type:size; display:grid; place-items:center;
+  background:var(--background); user-select:none; overscroll-behavior:contain;
+}
+#viewport {
+  height:100cqh; aspect-ratio:var(--ratio); cursor:default;
+  position:relative; display:grid; place-items:center; container-type:size;
+}
+#viewport[role=button] { touch-action:none; cursor:zoom-in }
+#viewport:focus-visible { outline:2px solid var(--primary); outline-offset:-2px }
+#viewport[data-zoomed] { cursor:zoom-out }
+.stage:has([data-dragging]),#viewport[data-dragging] { cursor:grabbing }
+#zoomLayer { width:100%; height:100%; display:grid; place-items:center; background:var(--muted); color:var(--muted-foreground); transform-origin:center }
+[data-view=empty] [data-kind=portrait]:not([data-image]) .stage { background:var(--card) }
+[data-view=empty] [data-kind=portrait]:not([data-image]) #zoomLayer { mask-image:linear-gradient(to right,transparent,#000 6% 94%,transparent) }
+[data-view=old] #zoomLayer .lucide { width:48px; height:48px }
+#zoomLayer img { width:100%; height:100%; min-width:0; min-height:0; display:block; object-fit:contain; pointer-events:none }
+[data-kind=avatar]:not([data-image]) #zoomLayer {
+  width:84cqh; height:84cqh; border-radius:50%; font:700 34cqh var(--song);
+}
+footer { flex:none; height:58px; padding-inline:16px; border-top:1px solid var(--border); justify-content:flex-end; gap:8px }
+.tools,.zoom { display:flex; align-items:center }
+.tools { margin-right:auto; gap:8px }
+.zoom { flex:none; gap:2px; border:1px solid var(--input); border-radius:8px; padding:2px; background:var(--card) }
+.zoom button { border:0; width:30px; height:27px; padding:0; border-radius:5px }
+.zoom button:enabled:hover,#recenter:hover { color:var(--primary); background:var(--active-wash) }
+.zoom button:disabled { opacity:.35; cursor:default; background:none }
+#resetZoom { width:54px; font-variant-numeric:tabular-nums }
+#recenter { width:33px; height:33px; padding:0; border-radius:8px; background:var(--card) }
+#generate { background:var(--primary); color:var(--primary-foreground); border-color:transparent; font-weight:500 }
+#generate:hover { background:var(--primary-hover) }
+#note { position:fixed; bottom:32px; left:50%; transform:translateX(-50%); padding:10px 16px; background:var(--popover); border:1px solid var(--border); border-radius:10px; font-size:13px; box-shadow:0 8px 24px #0003 }
+@container viewer (max-width:425px) {
+  dialog .line { height:44px; padding-inline:12px 7px; gap:6px }
+  h2 { font-size:16px }
+  #zoomTip { font-size:11px }
+  footer { height:50px; padding-inline:10px; gap:6px }
+  dialog button { font-size:12px; padding:6px 8px; gap:4px }
+  .tools { gap:5px }
+  .zoom button { width:23px; height:24px }
+  #resetZoom { width:44px }
+  #recenter { height:30px; width:30px }
+}
+@container viewer (max-width:340px) {
+  #zoomTip span,#generate svg { display:none }
+  footer { padding-inline:7px; gap:4px }
+  dialog button { padding-inline:6px }
+}
+@container viewer (max-width:290px) {
+  #recenter,#zoomTip svg { display:none }
+  #cancel { padding-inline:4px }
+  #generate { font-size:11px }
+}
+@container panel (max-width:640px) {
+  .version { display:none }
+  .line { gap:7px }
+  .tabs { gap:6px; justify-content:space-between; font-size:13px }
+  nav { margin-left:-8px }
+  nav a { padding-inline:8px }
+}
+@container panel (max-width:510px) {
+  .avatar { width:32px; height:32px; font-size:16px }
+  .tabs svg { display:none }
+  .line strong { font-size:16px }
+  .role { font-size:11px; padding:2px 5px }
+  .ai { font-size:0; gap:0; padding:6px 8px }
+  .hero { position:relative; display:block }
+  .basics,.bio { margin-right:var(--sheet-pad) }
+  .basics { gap:12px }
+  .name { min-height:64px; gap:8px; padding-right:60px }
+  #portrait { position:absolute; width:48px; height:64px; right:var(--sheet-pad); top:var(--sheet-pad); min-height:0; border-radius:6px; background:var(--muted) }
+  :root:not([data-view=old]) #portrait { mask-image:none }
+  .scene { font-size:10px; gap:4px }
+  .stamp { display:none }
+  [data-view=empty]:not(.readonly) .stamp { display:flex; bottom:2px; right:2px; padding:2px; border-radius:4px }
+  .stamp svg { width:11px; height:11px }
+  .stamp span { display:none }
+  nav { margin-left:0; justify-content:space-between }
+  nav a { padding-inline:5px }
+  .facts div+div { padding-left:8px }
+}
+@media (max-width:1050px) {
+  #review { gap:6px 10px }
+  #review button { padding-inline:8px }
+  .brand { display:none }
+}
+@media (max-width:640px) {
+  #review { padding:8px 6px; gap:5px 8px }
+  #review button { padding:5px 6px }
+}
+@media (max-width:470px) {
+  #review { font-size:11px }
+  #review button { gap:3px }
+  .controls { order:1 }
+}

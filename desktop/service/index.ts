@@ -11,7 +11,7 @@ import {closedWorkLeaseTarget} from "./closed-work-lease-target"
 import { runWithNewTaskDefaults } from "./task-defaults"
 import {abortAllLocalAttempts,localAttemptCount} from "../../src/lib/local-chat-cancellation"
 import {setTimeout as delay} from "node:timers/promises"
-import {localImageRequest} from "../shared/local-images"
+import {localImageRequest, MAX_CHAT_IMAGE_BYTES} from "../shared/local-images"
 import {currentWorkAssets} from "./image-assets"
 import {randomUUID} from "node:crypto"
 import { startOwnedRoot } from "./root-startup"
@@ -125,7 +125,7 @@ const main = new RpcPeer(parentPort, async (method, data: unknown) => {
   if(method==='novel-import-lease-target')return importLeaseTarget(works,data as ImportPublishInput,()=>{
     if(!closedForMaintenance||closing||responses.size||starting.size||pendingStarts.size||localAttemptCount()||importJobs.active||importPublications.size)throw Error('本地数据尚未关闭')
   })
-  if(["start","image-asset","create-work","open-work","novel-import-ai","novel-import-publish","novel-import-discard"].includes(method)){
+  if(["start","image-asset","import-chat-image","create-work","open-work","novel-import-ai","novel-import-publish","novel-import-discard"].includes(method)){
     if(closing)throw Error("本地服务正在关闭")
     if(stoppingImports&&method.startsWith('novel-import-'))throw Error('导入任务正在停止')
     closedForMaintenance=false
@@ -150,10 +150,18 @@ const main = new RpcPeer(parentPort, async (method, data: unknown) => {
     importPublications.set(key,done);return done
   }
   if(method==="protected-directories")return works.protectedDirectories()
+  if(method==="import-chat-image"){
+    if(!(data instanceof Uint8Array)||!data.byteLength||data.byteLength>MAX_CHAT_IMAGE_BYTES)throw Error("图片须为1字节至32MiB")
+    return works.runWithGlobal("inbox",async()=>{
+      const stored=await getDatabaseContext().globalAssets!.importChatImage(data)
+      return "/_desktop/chat-images/"+stored.filename
+    })
+  }
   if(method==="image-asset"){
     if(closing||typeof data!=="string")throw new Error("本地图片暂不可用")
     const image=localImageRequest(data);if(!image)throw new Error("本地图片标识无效")
     if(image.kind==="work")return works.run(image.workspaceId,()=>currentWorkAssets().read(image.filename))
+    if(image.kind==="chat")return works.runWithGlobal("inbox",()=>getDatabaseContext().globalAssets!.read(image.filename))
     const input:LocalRequest={version:1,id:randomUUID(),path:image.path,method:"GET",headers:{}}
     const workspace=await dispatcher.workspaceFor(input)
     return works.run(workspace,async()=>{

@@ -14,14 +14,23 @@ export function nextImportImageDelay(input:{result?:ImportImageRunResult;importR
  }
 }
 
+export const importImageProcessed=(s:ImportImageStatus)=>s.done+s.skipped+s.failed
+function skippedImages(s:ImportImageStatus){
+ if(!s.skipped)return ''
+ const reasons=s.skipReasons
+ if(!reasons)return `跳过 ${s.skipped} 张`
+ const details=[reasons.exists&&`已有图片 ${reasons.exists} 张`,reasons['no-look']&&`缺少线索 ${reasons['no-look']} 张`,reasons.missing&&`条目已删除 ${reasons.missing} 张`].filter(Boolean)
+ return `跳过 ${s.skipped} 张`+(details.length?'（'+details.join('，')+'）':'')
+}
 /** The notice text for one novel's queue. Every number comes from the stored status. */
 export function importImageNotice(title:string,s:ImportImageStatus):{title:string;description:string}|null{
- const book=`《${title||'未命名作品'}》`,progress=`${s.done+s.skipped} / ${s.total}`
+ const book=`《${title||'未命名作品'}》`,progress=`${importImageProcessed(s)} / ${s.total}`
  if(s.state==='none')return null
  if(s.state==='paused'&&s.paused==='model')return {title:'图像模型配置已变化，后台生成导入图片已暂停',description:s.currentModelName?`${book}还有 ${s.pending} 张未生成。可改用当前图像模型 ${s.currentModelName} 继续。`:`${book}还有 ${s.pending} 张未生成。请先在设置中配置图像模型。`}
  if(s.state==='paused')return {title:`已暂停后台生成导入图片（${progress}）`,description:`${book}还有 ${s.pending} 张未生成。`}
- if(s.state==='active')return {title:`正在后台生成${book}的导入图片 ${progress}`,description:'空闲时逐张生成，生成的图片显示在对应面板。'}
- const extra=[s.failed?`${s.failed} 张未生成，可在对应面板重新生成`:'',s.skipped?`${s.skipped} 张因缺少外观描述或已有图片而跳过`:''].filter(Boolean).join('；')
+ const counts=[`已生成 ${s.done} 张`,s.skipped&&`跳过 ${s.skipped} 张`,s.failed&&`失败 ${s.failed} 张`].filter(Boolean).join('，')
+ if(s.state==='active')return {title:`正在后台生成${book}的导入图片 ${progress}`,description:s.skipped||s.failed?counts+'。':'空闲时逐张生成，生成的图片显示在对应面板。'}
+ const extra=[s.failed?`${s.failed} 张未生成，可在对应面板重新生成`:'',skippedImages(s)].filter(Boolean).join('；')
  return {title:`${book}导入图片已生成 ${s.done} 张`,description:extra?extra+'。':'生成的图片显示在对应面板。'}
 }
 
@@ -44,12 +53,12 @@ export function importImageNoticeKind(s:ImportImageStatus):ImportImageNoticeKind
 }
 /** The pill's accessible name and tooltip; every state can be collapsed (user 2026-12-07). */
 export function importImagePillLabel(title:string,s:ImportImageStatus){
- const book=`《${title||'未命名作品'}》`,progress=`${s.done+s.skipped} / ${s.total}`
+ const book=`《${title||'未命名作品'}》`,progress=`${importImageProcessed(s)} / ${s.total}`
  if(s.state==='paused')return s.paused==='model'?`图像模型配置已变化，${book}的导入图片已暂停 ${progress}，点击展开`:`已暂停后台生成${book}的导入图片 ${progress}，点击展开`
  if(s.state==='finished')return `${book}导入图片已生成 ${s.done} 张${s.failed?`，${s.failed} 张未生成`:''}，点击展开`
  return `正在后台生成${book}的导入图片 ${progress}，点击展开`
 }
-export const importImageProgress=(s:ImportImageStatus)=>s.total>0?Math.min(1,(s.done+s.skipped)/s.total):0
+export const importImageProgress=(s:ImportImageStatus)=>s.total>0?Math.min(1,importImageProcessed(s)/s.total):0
 export const IMPORT_IMAGE_DOCK={margin:16,gap:8,minTop:60,rounds:4,cardWidth:400,pillWidth:104,pillHeight:28,finishedMs:8000} as const
 
 /** The dock as distances from the viewport's right and bottom edges. */

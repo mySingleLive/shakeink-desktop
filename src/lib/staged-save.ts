@@ -60,6 +60,20 @@ export interface StagedBatchPayload {
   changes: StagedChange[]
 }
 
+export function hasRelationshipChange(batch: Pick<StagedBatchPayload, "changes">) {
+  return batch.changes.some(c => c.targetKind === "CHARACTER" && c.op === "modify" &&
+    c.items.some(item => item.field === "relationships"))
+}
+
+/** A turn can be accepted, or its tool can succeed, with only part of the batch written. */
+export function stagedChangeCommitted(change: StagedChange, output: unknown) {
+  const receipt = output as { ok?: boolean; committed?: unknown } | null
+  if (receipt?.ok !== true || !Array.isArray(receipt.committed)) return false
+  return receipt.committed.some(row =>
+    row?.targetKind === change.targetKind && row.targetId === change.targetId && row.op === change.op
+  )
+}
+
 /* ============================== zod ============================== */
 
 const itemSchema = z.object({
@@ -102,11 +116,27 @@ export const stagedBatchPayloadSchema = z.object({
 export interface StagedSaveTurnAction {
   kind: "stagedSave"
   batches: StagedBatchPayload[]
+  /** Only chat-turn may set this after verifying the original pending question. */
+  relationshipApproved?: true
+}
+
+export function relationshipRiskQuestion(payload: unknown): string | null {
+  const ask = payload as { questions?: { question?: unknown; options?: unknown }[]; storyNavigation?: unknown; planningAdjustment?: unknown } | null
+  if (ask?.storyNavigation || ask?.planningAdjustment || !Array.isArray(ask?.questions) || ask.questions.length !== 1) return null
+  const [q] = ask.questions
+  return typeof q?.question === "string" && q.question.includes("关系") &&
+    Array.isArray(q.options) && q.options.length === 2 && q.options.includes("取消本次提交") &&
+    q.options.includes("强制继续") ? q.question : null
+}
+
+export function isRelationshipApproval(payload: unknown, message: string): boolean {
+  const question = relationshipRiskQuestion(payload)
+  return question !== null && message === `【回答问题】${question}\n我的回答：强制继续`
 }
 
 export function parseStagedSaveAction(raw: unknown): StagedSaveTurnAction | null {
   if (!raw || typeof raw !== "object" || (raw as { kind?: unknown }).kind !== "stagedSave") return null
-  const parsed = z.object({ kind: z.literal("stagedSave"), batches: z.array(stagedBatchPayloadSchema).min(1).max(8) }).safeParse(raw)
+  const parsed = z.object({ kind: z.literal("stagedSave"), batches: z.array(stagedBatchPayloadSchema).min(1).max(8), relationshipApproved: z.literal(true).optional() }).safeParse(raw)
   return parsed.success ? parsed.data : null
 }
 

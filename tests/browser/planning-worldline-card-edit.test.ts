@@ -15,14 +15,14 @@ const PEOPLE = [
   { id: "c1", name: "林衡", avatarUrl: null }, { id: "c2", name: "苏晚", avatarUrl: null },
   { id: "c3", name: "沈既白", avatarUrl: null }, { id: "c4", name: "周伯", avatarUrl: null },
 ]
-export function editView(): WorldlineView {
+export function editView(fact = "两人在渡口初次相遇，约定三日后同行。\n\n夜里起了大雾。"): WorldlineView {
   return {
     version: 1,
     data: {
       schemaVersion: 1, worlds: [{ id: "w", name: "主世界线" }],
       events: [
         { id: "e1", line: "w", title: "渡口相遇", category: "关系", importance: 2, time: { kind: "exact", value: 24 }, duration: 6,
-          fact: "两人在渡口初次相遇，约定三日后同行。\n\n夜里起了大雾。", people: ["c1", "c2"],
+          fact, people: ["c1", "c2"],
           changes: [{ id: "x1", character: "c1", dimension: "立场", before: "旁观", after: "同行", at: "end" }] },
         { id: "e2", line: "w", title: "旧城失火", category: "变故", importance: 2, time: { kind: "exact", value: 600 }, duration: 0 },
         { id: "p", line: "w", title: "南下寻人", category: "成长", importance: 3, time: { kind: "exact", value: 1200 }, duration: 240, fact: "一路南下。", people: ["c1"] },
@@ -40,6 +40,8 @@ const tab = (page: Page, name: "时间线" | "事件表") => page.getByRole("tab
 const card = (page: Page, view: "table" | "timeline", id: string) =>
   page.locator(`${view === "table" ? "[data-event-table]" : "[data-timeline-plane]"} [data-event-card][data-event-id="${id}"]`)
 const editing = (page: Page) => page.locator("[data-event-card][data-editing]")
+const factEditor = (c: Locator) => c.getByRole("group", { name: "事实正文", exact: true }).locator("[data-live-editor][data-live-ai=setting]")
+const factContent = (c: Locator) => factEditor(c).locator(".cm-content")
 const box = (l: Locator) => l.evaluate(e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
 const settle = (page: Page) => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60)))))
 const posts = (page: Page) => page.evaluate(() => (window as any).posts as any[])
@@ -65,17 +67,19 @@ async function enterEdit(page: Page, c: Locator) {
 }
 
 for (const view of ["table", "timeline"] as const) {
-  test(`CE-01/02 (${view}): entering edit keeps the card's size and position; the old form is gone`, () => W(async page => {
+  test(`CE-01/02 (${view}): the editing card only grows by the shared editor's extra height`, () => W(async page => {
     const c = await openCard(page, view, "e1")
     const before = await box(c)
-    const next = await box(card(page, view, "e2")).catch(() => null)
+    const body = await box(c.locator("[data-markdown-preview]"))
     await enterEdit(page, c)
     const after = await box(c)
-    assert.ok(Math.abs(after.w - before.w) <= 0.5 && Math.abs(after.h - before.h) <= 0.5, `${JSON.stringify(before)} → ${JSON.stringify(after)}`)
-    assert.ok(Math.abs(after.y - before.y) <= 0.5 && Math.abs(after.x - before.x) <= 0.5)
-    if (next) { const n2 = await box(card(page, view, "e2")); assert.ok(Math.abs(n2.y - next.y) <= 0.5, "the next card does not move") }
+    const editor = await box(factEditor(c))
+    assert.ok(Math.abs(after.w - before.w) <= 0.5 && Math.abs((after.h - editor.h) - (before.h - body.h)) <= 0.5, `${JSON.stringify(before)} → ${JSON.stringify(after)}`)
+    assert.ok(Math.abs(after.x - before.x) <= 0.5 && Math.abs(editor.y - after.y - (body.y - before.y)) <= 0.5)
+    const next = await box(card(page, view, "e2"))
+    assert.ok(next.y >= after.y + after.h || next.x >= after.x + after.w || after.y >= next.y + next.h, "editor does not overlap the next card")
     await expect(c.getByLabel("事件标题")).toBeVisible()
-    await expect(c.getByRole("textbox", { name: "事实正文" })).toBeVisible()
+    await expect(factContent(c)).toBeVisible()
     await expect(c.getByRole("button", { name: "保存", exact: true })).toBeVisible()
     assert.equal(await c.locator('fieldset, select, [class*="worldEventEditor"]').count(), 0)
   }))
@@ -91,18 +95,141 @@ test("CE-04: an event with no body and no people enters edit at the same size; t
   assert.equal(await c.locator("[data-people]").count(), 0)
 }))
 
-test("CE-05: clicking the body opens the paragraph editor at the same height", () => W(async page => {
-  const c = await openCard(page, "table", "e1")
-  await enterEdit(page, c)
-  const before = await box(c)
-  await c.getByRole("textbox", { name: "事实正文" }).click()
-  const ed = c.locator('[contenteditable="true"][aria-label="事实正文"]')
-  await expect(ed).toBeVisible()
-  await settle(page)
-  assert.equal(await ed.locator("p").count(), 2)
-  const after = await box(c)
-  assert.ok(Math.abs(after.h - before.h) <= 0.5, `${before.h} → ${after.h}`)
-}))
+for (const view of ["table", "timeline"] as const) {
+  test(`CE-05 / 686-3 (${view}): existing facts use the shared editor, survive clearing and undo, and save only on request`, () => W(async page => {
+    const c = await openCard(page, view, "e1")
+    await enterEdit(page, c)
+    const editor = factEditor(c), ed = factContent(c)
+    await expect(editor).toBeVisible()
+    await expect(editor.locator(".md-live-grid")).toHaveAttribute("data-view", "preview")
+    await expect(editor.locator(".md-float-tools button")).toHaveCount(4)
+    assert.ok(await editor.evaluate(el => el instanceof HTMLElement && el.offsetHeight >= 320))
+    await ed.click()
+    await page.keyboard.press("ControlOrMeta+a")
+    await page.keyboard.press("Backspace")
+    await expect(ed).toBeFocused()
+    await expect(ed).not.toContainText("渡口")
+    await page.keyboard.press("ControlOrMeta+z")
+    await expect(ed).toContainText("夜里起了大雾。")
+    await page.keyboard.press("ControlOrMeta+a")
+    await page.keyboard.insertText("## 渡口\n\n**雾**散了。")
+    await expect(ed.locator(".cm-md-h2")).toBeVisible()
+    await editor.getByRole("button", { name: "代码", exact: true }).click()
+    await expect(editor.locator(".monaco-editor").first()).toBeVisible()
+    await expect(editor.locator(".view-lines").first()).toContainText("**雾**")
+    await editor.getByRole("button", { name: "分屏", exact: true }).click()
+    await expect(ed).toHaveAttribute("contenteditable", "false")
+    await editor.getByRole("button", { name: "预览", exact: true }).click()
+    await expect(ed).toHaveAttribute("contenteditable", "true")
+    assert.deepEqual(await posts(page), [])
+    await c.getByRole("button", { name: "保存", exact: true }).click()
+    await expect.poll(() => saved(page, "e1").then(e => e.fact)).toBe("## 渡口\n\n**雾**散了。")
+    await expect(c.locator("[data-markdown-preview] strong")).toHaveText("雾")
+    await settle(page)
+    await enterEdit(page, c)
+    await expect(ed.locator(".cm-md-strong")).toHaveText("雾")
+    await ed.click()
+    await page.keyboard.insertText("不保存")
+    await c.getByRole("button", { name: "取消", exact: true }).click()
+    await expect(editing(page)).toHaveCount(0)
+    assert.equal((await posts(page)).length, 1)
+    assert.equal((await saved(page, "e1")).fact, "## 渡口\n\n**雾**散了。")
+  }))
+
+  const mode = view === "table" ? "代码" : "分屏"
+  test(`686-3 (${view}): saving directly from Monaco ${mode} sends the latest Markdown`, () => W(async page => {
+    const c = await openCard(page, view, "e1")
+    await enterEdit(page, c)
+    const editor = factEditor(c)
+    await editor.getByRole("button", { name: mode, exact: true }).click()
+    await editor.locator(".monaco-editor .view-line").first().click()
+    await page.keyboard.press("ControlOrMeta+a")
+    const fact = "## 渡口\n\n**雪**停了。"
+    await page.keyboard.insertText(fact)
+    await c.getByRole("button", { name: "保存", exact: true }).click()
+    await expect.poll(() => posts(page)).toMatchObject([{ operations: [{ kind: "put", collection: "events", value: { id: "e1", fact } }] }])
+    assert.equal((await saved(page, "e1")).fact, fact)
+  }))
+
+  test(`686-3 (${view}): add a fact and use the diagram menu outside the card`, () => W(async page => {
+    const c = await openCard(page, view, "e2")
+    await enterEdit(page, c)
+    await expect(factEditor(c)).toHaveCount(0)
+    await c.getByRole("button", { name: "添加", exact: true }).click()
+    await page.getByRole("menuitem", { name: /正文/ }).click()
+    await expect(factContent(c)).toBeFocused()
+    await page.keyboard.insertText("夜里失火。")
+    await factEditor(c).getByRole("button", { name: "插入图表" }).click()
+    await page.getByRole("menuitem", { name: /流程图/ }).click()
+    await expect(editing(page)).toHaveCount(1)
+    await expect(factContent(c).locator(".cm-md-diagram").first()).toBeVisible()
+    await c.getByRole("button", { name: "保存", exact: true }).click()
+    await expect.poll(() => saved(page, "e2").then(e => e.fact)).toMatch(/^夜里失火。\n\n```mermaid/)
+  }))
+
+  test(`686-3 (${view}): read-only facts remain searchable static Markdown`, () => withWorldline(browser, { ...editView(), readonly: true }, async page => {
+    const c = await openCard(page, view, "e1")
+    await c.locator("[data-markdown-preview] p").first().dblclick()
+    await settle(page)
+    await expect(editing(page)).toHaveCount(0)
+    await expect(c.locator("[data-live-editor]")).toHaveCount(0)
+    await page.getByRole("searchbox", { name: "搜索事件" }).fill("大雾")
+    await expect(c.locator("[data-markdown-preview] mark[data-search-mark]")).toHaveText("大雾")
+    assert.deepEqual(await posts(page), [])
+  }))
+}
+
+test("686-3 (timeline): growing the first line of a 40-paragraph fact keeps the caret visible", () =>
+  withWorldline(browser, editView(Array.from({ length: 40 }, (_, i) => `第${i + 1}段，夜雾笼罩着渡口。`).join("\n\n")), async page => {
+    const c = await openCard(page, "timeline", "e1")
+    await revealTimelineCard(page, c.locator("[data-card-title]"))
+    await enterEdit(page, c)
+    const ed = factContent(c), first = ed.locator(".cm-line").first()
+    await revealTimelineCard(page, first)
+    await first.click()
+    await page.keyboard.press("Home")
+    const height = (await box(first)).h
+    await page.keyboard.insertText("城外大雪纷飞，行人撑开手中的油纸伞。".repeat(4))
+    await settle(page)
+    await expect(ed).toBeFocused()
+    assert.ok((await box(first)).h > height)
+    const lane = await box(page.locator("[data-timeline-lane]"))
+    const mini = await box(page.locator("[data-minimap]"))
+    const line = await box(first)
+    assert.ok(line.x + line.w > mini.x && line.x < mini.x + mini.w)
+    const caret = () => ed.evaluate(el => {
+      const selection = getSelection()!
+      if (!selection.isCollapsed || !el.contains(selection.anchorNode)) throw Error("Missing editor caret")
+      const { top, bottom } = selection.getRangeAt(0).getBoundingClientRect()
+      return { top, bottom }
+    })
+    const check = ({ top, bottom }: { top: number; bottom: number }) =>
+      assert.ok(top >= lane.y && bottom <= mini.y && bottom > top, JSON.stringify({ lane, mini, top, bottom }))
+    check(await caret())
+
+    // Put a blank line just above the minimap. A collapsed DOM Range on the next empty line can report no rect.
+    const blank = ed.locator(".cm-line").nth(1)
+    await revealTimelineCard(page, blank)
+    await page.locator("[data-timeline]").focus()
+    for (let i = 0; i < 8 && (await box(blank)).y < mini.y - 110; i++) {
+      await page.keyboard.press("ArrowUp")
+      await settle(page)
+    }
+    await blank.click()
+    const last = 12
+    for (let i = 2; i <= last; i++) {
+      await page.keyboard.press("Enter")
+      await settle(page)
+      const next = ed.locator(".cm-line").nth(i)
+      await expect(next).toHaveText("")
+      const rect = await box(next)
+      check({ top: rect.y, bottom: rect.y + rect.h })
+    }
+    await page.keyboard.insertText("雪停了。")
+    await settle(page)
+    await expect(ed.locator(".cm-line").nth(last)).toHaveText("雪停了。")
+    check(await caret())
+  }, { width: 720 }))
 
 test("CE-10: title, type and importance are edited in place and saved", () => W(async page => {
   const c = await openCard(page, "table", "e1")
@@ -129,11 +256,20 @@ test("CE-16: an empty title is refused in the save bar and nothing is sent", () 
 
 test("CE-20: 取消, Esc, a click on empty canvas, the toolbar or another card all leave edit and restore the title", () => W(async page => {
   const c = await openCard(page, "table", "e1")
+  await page.evaluate(() => {
+    const menu = document.createElement("div")
+    menu.setAttribute("role", "menu")
+    menu.setAttribute("aria-label", "外部菜单")
+    menu.textContent = "外部菜单"
+    menu.style.cssText = "position:fixed;top:0;left:0;z-index:1000"
+    document.body.append(menu)
+  })
   const ways: [string, () => Promise<void>][] = [
     ["取消", () => c.getByRole("button", { name: "取消", exact: true }).click()],
     ["Esc", () => page.keyboard.press("Escape")],
     ["canvas", async () => { const b = await box(page.locator("[data-event-table]")); await page.mouse.click(b.x + b.w - 30, b.y + b.h - 30) }],
     ["toolbar", () => page.getByRole("tab", { name: "事件表" }).click()],
+    ["unrelated menu", () => page.getByRole("menu", { name: "外部菜单" }).click()],
     ["other card", () => card(page, "table", "e2").locator("[data-card-title]").click()],
   ]
   for (const [name, act] of ways) {
@@ -176,14 +312,14 @@ test("CE-15 / CE-72 / CE-75: key changes edit in place; 新增角色转变 sits 
   await c.getByRole("button", { name: "新增角色转变" }).click()
   await expect(c.locator("[data-change-row]")).toHaveCount(2)
   assert.equal(await c.locator('[data-change-row="0"] [aria-label="新增角色转变"]').count(), 0)
-  const editH = (await box(c)).h
+  const editH = (await box(c)).h - (await box(factEditor(c))).h
   await c.getByRole("button", { name: "保存", exact: true }).click()
   await expect.poll(() => saved(page, "e1").then(e => e.changes.length)).toBe(2)
   const e = await saved(page, "e1")
   assert.deepEqual({ ...e.changes[0], id: "" }, { id: "", character: "c2", dimension: "心境", before: "戒备", after: "同行", at: "start" })
   assert.deepEqual({ ...e.changes[1], id: "" }, { id: "", character: "c1", dimension: "境界", before: "", after: "", at: "end" })
   await settle(page)
-  const openH = (await box(card(page, "table", "e1"))).h
+  const openH = (await box(c)).h - (await box(c.locator("[data-markdown-preview]"))).h
   assert.ok(Math.abs(openH - editH) <= 0.5, `edit ${editH} vs saved ${openH}`)
 }))
 
@@ -464,7 +600,8 @@ test("TP-09: the stepper steps on click, repeats while held, and keys step by 1 
 }))
 
 test("TP-10 / CE-74: the time picker sits above the save bar where they overlap (timeline, 420px card)", () => W(async page => {
-  const c = await openCard(page, "timeline", "e1")
+  // A card with a 320px Markdown editor now puts the save bar below the picker.
+  const c = await openCard(page, "timeline", "e2")
   await enterEdit(page, c)
   await c.getByRole("button", { name: "事件时间" }).click()
   const pop = c.getByRole("group", { name: "事件时间" })
@@ -599,18 +736,23 @@ test("CE-23: a double click on another card leaves the current edit and edits th
   await expect(page.getByText("请先保存或取消当前事件编辑")).toHaveCount(0)
 }))
 
-test("CE-25: on the timeline a click on the body opens the paragraph editor; selecting text there does not box-select", () => W(async page => {
+test("CE-25 / 686-3: on the timeline dragging selects Markdown, the floating toolbar formats it and Escape leaves the card open", () => W(async page => {
   const c = await openCard(page, "timeline", "e1")
   await enterEdit(page, c)
-  await c.getByRole("textbox", { name: "事实正文" }).click()
-  const ed = c.locator('[contenteditable="true"][aria-label="事实正文"]')
+  const ed = factContent(c)
+  await ed.click()
   await expect(ed).toBeFocused()
-  const p = await box(ed.locator("p").first())
+  const p = await box(ed.locator(".cm-line").first())
   await page.mouse.move(p.x + 4, p.y + p.h / 2); await page.mouse.down(); await page.mouse.move(p.x + 84, p.y + p.h / 2, { steps: 6 }); await page.mouse.up()
   assert.ok((await page.evaluate(() => getSelection()?.toString() ?? "")).length > 0, "text selected")
   await expect(page.locator("[data-selection-count]")).toHaveCount(0)
+  const toolbar = page.getByRole("toolbar", { name: "文本格式" })
+  await toolbar.getByRole("button", { name: "粗体" }).click()
+  await expect(ed.locator(".cm-md-strong")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(toolbar).toHaveCount(0)
   await expect(editing(page)).toHaveCount(1)
-}))
+}, { controller: true }))
 
 test("CE-65 (controller): with focus on a type option, Esc closes only the list", () => W(async page => {
   const c = await openCard(page, "table", "e1")
@@ -741,7 +883,7 @@ test("CE-22d / CE-22e: dragging a strip dot out of the card keeps the edit; a di
   await expect(editing(page)).toHaveCount(0)
 }))
 
-test("CE-73: title, time and body text keep the open card's font, weight, line height and colour in edit", () => W(async page => {
+test("CE-73: title and time retain their card styles, and the body returns to its display styles on cancel", () => W(async page => {
   const c = await openCard(page, "table", "e1")
   const style = (sel: string) => c.locator(sel).first().evaluate(e => { const s = getComputedStyle(e); return [s.fontSize, s.fontWeight, s.lineHeight, s.color].join("|") })
   const t0 = await style("[data-card-title]"), w0 = await style("[data-card-time]"), f0 = await style("[data-markdown-preview] p")
@@ -749,53 +891,46 @@ test("CE-73: title, time and body text keep the open card's font, weight, line h
   const t1 = await c.getByLabel("事件标题").evaluate(e => { const s = getComputedStyle(e); return [s.fontSize, s.fontWeight, s.lineHeight, s.color].join("|") })
   assert.equal(t1.split("|").slice(0, 2).join("|"), t0.split("|").slice(0, 2).join("|"))
   assert.equal(await style("[data-card-time]"), w0)
+  await expect(factEditor(c)).toBeVisible()
+  await c.getByRole("button", { name: "取消", exact: true }).click()
   assert.equal(await style("[data-markdown-preview] p"), f0)
 }))
 
-async function openParagraphs(page: Page, o: Parameters<typeof withWorldline>[3] = {}) {
+async function openFact(page: Page) {
   const c = await openCard(page, "table", "e1")
   await enterEdit(page, c)
-  await c.getByRole("textbox", { name: "事实正文" }).click()
-  const ed = c.locator('[contenteditable="true"][aria-label="事实正文"]')
+  const ed = factContent(c)
+  await ed.locator(".cm-line").last().click()
   await expect(ed).toBeFocused()
-  void o
   return { c, ed }
 }
-const factOf = (page: Page) => page.locator("[data-editing]").evaluate(() => (window as any).__noop)
 
-test("CE-11: typing, Enter, Shift+Enter and a pasted text with blank lines give the expected Markdown; formatting is refused", () => W(async page => {
-  const { c, ed } = await openParagraphs(page)
+test("CE-11: typing, Enter, Shift+Enter and pasted blank lines preserve Markdown source", () => W(async page => {
+  const { c, ed } = await openFact(page)
   await page.keyboard.press("End"); await page.keyboard.type("天亮了")
   await page.keyboard.press("Enter"); await page.keyboard.type("第三段")
   await page.keyboard.press("Shift+Enter"); await page.keyboard.type("同段")
   await ed.evaluate(el => { const dt = new DataTransfer(); dt.setData("text/plain", "甲\n\n乙\n丙"); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })) })
-  const blocked = await ed.evaluate(el => { const e = new InputEvent("beforeinput", { inputType: "formatBold", bubbles: true, cancelable: true }); el.dispatchEvent(e); return e.defaultPrevented })
-  assert.equal(blocked, true)
-  const control = await page.evaluate(() => { const d = document.createElement("div"); d.contentEditable = "true"; document.body.append(d); const e = new InputEvent("beforeinput", { inputType: "formatBold", bubbles: true, cancelable: true }); d.dispatchEvent(e); d.remove(); return e.defaultPrevented })
-  assert.equal(control, false, "an unguarded contenteditable lets formatBold through")
   await expect(editing(page)).toHaveCount(1)
   await c.getByRole("button", { name: "保存", exact: true }).click()
-  await expect.poll(() => saved(page, "e1").then(e => e.fact)).toBe("两人在渡口初次相遇，约定三日后同行。\n\n夜里起了大雾。天亮了\n\n第三段\n同段甲\n\n乙\n丙")
-  void factOf
+  await expect.poll(() => saved(page, "e1").then(e => e.fact)).toBe("两人在渡口初次相遇，约定三日后同行。\n\n夜里起了大雾。天亮了\n第三段\n同段甲\n\n乙\n丙")
 }))
 
 test("CE-11b / CE-11d (controller): Cmd+V pastes the desktop clipboard as paragraphs; Cmd+Z undoes", () => withWorldline(browser, editView(), async page => {
-  const { c, ed } = await openParagraphs(page)
+  const { ed } = await openFact(page)
   await page.keyboard.press("End")
   const cdp = await page.context().newCDPSession(page)
   await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "v", code: "KeyV", modifiers: 4, windowsVirtualKeyCode: 86 })
   await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "v", code: "KeyV", modifiers: 4, windowsVirtualKeyCode: 86 })
-  // The first pasted paragraph joins the caret's paragraph; the blank line starts a new one.
-  await expect.poll(() => ed.locator("p").allTextContents()).toEqual(["两人在渡口初次相遇，约定三日后同行。", "夜里起了大雾。雨停", "风起"])
+  await expect(ed.locator(".cm-line")).toHaveText(["两人在渡口初次相遇，约定三日后同行。", "", "夜里起了大雾。雨停", "", "风起"])
   assert.equal(await page.evaluate(() => (window as any).clipboardReads), 1)
   await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "z", code: "KeyZ", modifiers: 4, windowsVirtualKeyCode: 90 })
   await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "z", code: "KeyZ", modifiers: 4, windowsVirtualKeyCode: 90 })
-  await expect.poll(() => ed.locator("p").count()).toBeLessThan(3)
-  void c
+  await expect(ed.locator(".cm-line")).toHaveText(["两人在渡口初次相遇，约定三日后同行。", "", "夜里起了大雾。"])
 }, { controller: true, clipboard: "雨停\n\n风起" }))
 
 test("CE-12: IME composition commits into the body; Esc during composition does not cancel the edit", () => W(async page => {
-  const { ed } = await openParagraphs(page)
+  const { c, ed } = await openFact(page)
   await page.keyboard.press("End")
   const cdp = await page.context().newCDPSession(page)
   await page.evaluate(() => window.addEventListener("keydown", e => { if (e.key === "Escape") (window as any).escSeen = [e.isComposing, e.keyCode] }, true))
@@ -806,8 +941,10 @@ test("CE-12: IME composition commits into the body; Esc during composition does 
   assert.ok(seen, "Esc reached the page")
   assert.ok(seen[0] || seen[1] === 229, `Esc during composition carries isComposing / 229: ${JSON.stringify(seen)}`)
   await expect(editing(page)).toHaveCount(1)
-  await cdp.send("Input.insertText", { text: "雾" })
-  await expect.poll(() => ed.textContent()).toContain("雾")
+  await cdp.send("Input.insertText", { text: "雪" })
+  await expect(ed).toContainText("雪")
+  await c.getByRole("button", { name: "保存", exact: true }).click()
+  await expect.poll(() => saved(page, "e1").then(e => e.fact)).toMatch(/大雾。雪$/)
 }))
 
 test("CE-50a (profiling): typing 20 characters in the title re-renders only the editing card", () => withWorldline(browser, editView(), async page => {

@@ -26,6 +26,7 @@ function DropdownMenuTrigger({ ...props }: MenuPrimitive.Trigger.Props) {
 }
 
 function DropdownMenuContent({
+  anchor,
   align = "start",
   alignOffset = 0,
   side = "bottom",
@@ -34,11 +35,12 @@ function DropdownMenuContent({
   submenu = false,
   ...props
 }: MenuPrimitive.Popup.Props &
-  Pick<MenuPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset"> & { submenu?: boolean }) {
+  Pick<MenuPrimitive.Positioner.Props, "anchor" | "align" | "alignOffset" | "side" | "sideOffset"> & { submenu?: boolean }) {
   const drawer = useContentDrawerInteraction(), paused = drawer?.paused ?? false
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner
+        anchor={anchor}
         className="isolate outline-none"
         style={{ zIndex: submenu ? "var(--z-submenu)" : "var(--z-menu)" }}
         align={align}

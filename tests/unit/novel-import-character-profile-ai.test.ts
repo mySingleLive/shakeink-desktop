@@ -15,14 +15,14 @@ test('CP-09a: all 17 native role fields survive the real generation and service/
  const f=await fixture(undefined,rosterAi()),base=f.handler(),expected=new Map<string,Record<string,string>>()
  f.setAi(async r=>{
   if(r.intent!=='entity')return base(r)
-  const other=r.entities!.find(e=>e.id!==r.entityTarget!.id)!,raw=entityResult(r,()=>({roleType:r.entityTarget!.roleType!,relationships:JSON.stringify([{target:other.name,description:'合成关系',characterId:other.id}]),...profile}));expected.set(r.entityTarget!.id,structuredClone(raw.artifacts![0].facts))
+  const other=r.entities!.find(e=>e.id!==r.entityTarget!.id)!,raw=entityResult(r,()=>({roleType:r.entityTarget!.roleType!,relationships:JSON.stringify([{target:other.name,description:'合成关系',relation:'同伴',characterId:other.id}]),...profile}));expected.set(r.entityTarget!.id,structuredClone(raw.artifacts![0].facts))
   return runImportAi(r,new AbortController().signal,{resolve:async()=>model,assert:async()=>{},generate:async(_r,_m,signal,prompt)=>generateImportAiJson(r,{userId:'synthetic-user',resolvedModel:{} as ResolvedModel},signal,prompt,{generateText:async()=>({text:JSON.stringify(raw),promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'})})})
  })
  try{
   await toImportChar(f);const v=await f.settle(),j=await f.journal()
   assert.equal(v.wizard!.step,'detect-scene',JSON.stringify(v.wizard!.tasks.filter(t=>t.state==='failed')));assert.ok(v.wizard!.tasks.every(t=>t.state==='done'))
   assert.equal(Object.keys(profile).length,17);assert.deepEqual(Object.keys(profile).sort(),[...IMPORT_SEMANTIC_V2_FIELDS.character!].sort())
-  for(const a of j.artifacts){assert.equal(a.schema,2);assert.deepEqual(a.facts,expected.get(a.id));const decoded=validateImportSemanticArtifact(a);assert.equal(decoded.profile?.kind,'character');if(decoded.profile?.kind==='character'){assert.equal(decoded.profile.value.abilities,profile.abilities);assert.deepEqual(decoded.profile.value.motivations,JSON.parse(profile.motivations));assert.deepEqual(decoded.profile.value.arcStages,JSON.parse(profile.arcStages))}}
+  for(const a of j.artifacts){assert.equal(a.schema,2);const {personality,...rest}=a.facts;assert.match(personality,/^## 身份与经历/u);assert.ok(personality.includes(a.text));assert.deepEqual(rest,expected.get(a.id));const decoded=validateImportSemanticArtifact(a);assert.equal(decoded.profile?.kind,'character');if(decoded.profile?.kind==='character'){assert.equal(decoded.profile.value.abilities,profile.abilities);assert.deepEqual(decoded.profile.value.motivations,JSON.parse(profile.motivations));assert.deepEqual(decoded.profile.value.arcStages,JSON.parse(profile.arcStages))}}
  }finally{await f.dispose()}
 })
 

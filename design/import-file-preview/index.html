@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="zh-CN" class="ink">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>确认文件 · 开头预览 | 玄印写作 · 设计审核</title>
+<style>
+/* 仅供离线审核。主题色与图标取自桌面工程。 */
+.ink{
+  --background: #0d0b0a;
+  --foreground: #ece7e1;
+  --primary: #e07a5f;
+  --primary-hover: #e99c87;
+  --primary-foreground: #1d110b;
+  --muted-foreground: #9a918a;
+  --destructive: #e5534b;
+  --input: rgba(255, 248, 240, 0.13);
+}
+.paper{
+  --background: #f4edda;
+  --foreground: #2b251b;
+  --primary: #b03524;
+  --primary-hover: #97301f;
+  --primary-foreground: #faf3e3;
+  --muted-foreground: #7d7157;
+  --destructive: #9b2c1f;
+  --input: #cfc29b;
+}
+.ink{--side:#1b1917;--panel:#211e1b;--reader:#1f1a17;--good:#8fbd97;color-scheme:dark}
+.paper{--side:#f4ecda;--panel:#fcf9f1;--reader:#fefcf4;--good:#507741;color-scheme:light}
+:root{
+ --line:color-mix(in srgb,var(--foreground) 10%,transparent);
+ --hover:color-mix(in srgb,var(--foreground) 5%,transparent);
+ --tint:color-mix(in srgb,var(--primary) 11%,transparent);
+ --song:"Songti SC","STSong","SimSun",serif;
+ --gutter:32px;
+ font:13px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+ color:var(--foreground);background:var(--background);font-variant-numeric:tabular-nums;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body,h1,h2,p,pre,ol{margin:0}
+body{display:grid;place-content:center;justify-items:center;height:100dvh;gap:14px;overflow:hidden;
+ background:radial-gradient(ellipse at 50% 40%,var(--hover),transparent 75%),var(--background)}
+button{background:none;color:inherit;font:inherit;border:0;border-radius:7px;cursor:pointer;display:inline-flex;
+ align-items:center;justify-content:center;gap:7px;min-height:32px;padding:4px 11px;white-space:nowrap;transition:background .13s,color .13s}
+button:not(:disabled):hover{background:var(--hover);color:var(--foreground)}
+button:disabled{opacity:.47;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
+svg{display:block;flex:none;width:16px;height:16px;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none}
+b,strong{font-weight:600}
+small,.muted{color:var(--muted-foreground);font-size:12px}
+.flex,header,footer{display:flex;align-items:center}
+.push{margin-left:auto}
+.icon{width:32px;height:32px;padding:0;flex:none;color:var(--muted-foreground)}
+.outlined{border:1px solid var(--input)}
+.primary{background:var(--primary);color:var(--primary-foreground);font-weight:600;padding:8px 15px}
+button.primary:not(:disabled):hover{background:var(--primary-hover);color:var(--primary-foreground)}
+/* 审核控件位于应用窗口外。 */
+.review{width:min(1100px,calc(100vw - 32px));gap:12px;height:36px;justify-content:space-between;color:var(--muted-foreground);font-size:12px}
+.review .label{gap:9px;letter-spacing:.05em}
+.review .label span{border-left:1px solid var(--input);padding-left:10px;color:var(--foreground);font-size:13px}
+.controls{gap:9px}
+.switch{padding:3px;gap:2px;background:var(--hover);box-shadow:inset 0 0 0 1px var(--line);border-radius:9px}
+.review button{min-height:27px;padding:3px 12px;border-radius:6px}
+.review button[aria-pressed=true]{background:color-mix(in srgb,var(--foreground) 11%,var(--panel));color:var(--foreground);box-shadow:0 1px 4px #0001}
+#theme{width:32px;min-height:32px;padding:0}
+.window,dialog{border-radius:15px;border:1px solid var(--input);background:var(--panel);box-shadow:0 24px 90px #0002;overflow:hidden}
+.window{display:grid;grid-template-columns:226px minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+ width:min(1100px,calc(100vw - 32px));height:min(786px,calc(100dvh - 80px))}
+aside,main{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0}
+aside{isolation:isolate;background:var(--side);border-right:1px solid var(--line)}
+.brand,.book{gap:11px}
+.brand{padding:26px 23px 18px;font-size:18px;letter-spacing:.55px;font-weight:600}
+.brand svg{width:22px;height:22px;color:var(--primary)}
+.book{margin:0 21px 17px;padding-bottom:20px;border-bottom:1px solid var(--line)}
+.cover{display:grid;place-items:center;width:40px;height:53px;flex:none;color:#f9dbb0;background:linear-gradient(125deg,#50605e,#2a494c);border-radius:2px 4px 4px 2px;border-left:3px solid #2f4443;box-shadow:0 2px 6px #0003}
+.cover svg{width:20px;height:20px}
+.book div{min-width:0}
+.book b,.book small,.sample-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.book b{font-size:14px;letter-spacing:.4px}
+.book small{margin-top:3px;font-size:11.5px}
+ol{flex:1;overflow:auto;min-height:0;padding:0 14px;list-style:none}
+li>button{width:100%;justify-content:start;min-height:38px;gap:10px;padding:6px 9px;color:var(--muted-foreground)}
+li>button>svg{margin-left:auto;width:13px}
+.number{display:grid;place-items:center;width:21px;height:21px;border-radius:50%;border:1px solid var(--input);font-size:11px}
+li:first-child>button{color:var(--foreground);font-weight:600}
+li:first-child .number{background:var(--primary);color:var(--primary-foreground);border:0}
+.steps{border-left:1px solid var(--line);padding-left:11px;margin:1px 0 5px 19px}
+.steps div{display:flex;gap:9px;align-items:center;min-height:33px;color:var(--muted-foreground);padding:5px 10px;border-radius:7px;margin-block:1px}
+.steps svg{width:15px;color:var(--good)}
+.steps i{width:5px;height:5px;background:currentColor;opacity:.4;border-radius:50%;margin-inline:5px;flex:none}
+.steps [aria-current]{background:var(--tint);color:var(--primary);font-weight:600}
+.steps [aria-current] i{opacity:1;box-shadow:0 0 0 4px var(--tint)}
+.overview{align-self:flex-start;margin:14px 16px 19px;background:var(--side)}
+.landscape{position:absolute;inset:auto 0 -4px;z-index:-1;color:var(--muted-foreground);pointer-events:none}
+.landscape svg{width:100%;height:auto;fill:currentColor;fill-opacity:.085;stroke-opacity:.14;stroke-width:1}
+.landscape i{position:absolute;right:17%;top:9%;width:38px;height:38px;border-radius:50%;background:linear-gradient(transparent -55%,var(--primary));opacity:.35}
+header,footer{padding:14px var(--gutter);gap:12px;flex:none}
+header{border-bottom:1px solid var(--line);min-height:72px}
+h1{font-size:22px;font-weight:600;letter-spacing:.7px}
+h1+small{display:none}
+footer{border-top:1px solid var(--line);justify-content:space-between;min-height:68px}
+.scroll{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain;scrollbar-width:thin;padding:24px var(--gutter)}
+.lead{color:var(--muted-foreground);margin:5px 0 14px}
+.drop{border:1.5px dashed color-mix(in srgb,var(--foreground) 25%,transparent);border-radius:12px;overflow:hidden;margin-top:20px;background:color-mix(in srgb,var(--primary) 3%,transparent)}
+.drop-head,.drop-foot,.help{gap:12px;flex-wrap:wrap}
+.drop-head{padding:15px 20px;border-bottom:1px solid var(--line)}
+.drop-head b{font-size:15px}
+.drop-head>svg,.drop-foot>svg,.help button{color:var(--primary)}
+.drop-head>svg{width:18px;height:18px}
+.drop-foot{border-top:1px solid var(--line);padding:14px 20px;justify-content:center;color:var(--muted-foreground)}
+.drop-foot>svg{width:15px;height:24px}
+.drop-head .flex{gap:5px}
+.file{gap:15px;padding:12px 20px}
+.file+.file{border-top:1px solid var(--line)}
+.file:hover{background:var(--hover)}
+input[type=checkbox]{width:16px;height:16px;flex:none;margin:0;accent-color:var(--primary);cursor:pointer}
+.format{display:grid;place-items:center;border-radius:8px;width:44px;height:40px;flex:none;font-size:11px;letter-spacing:.5px;font-weight:600;color:var(--primary);background:var(--tint)}
+.meta{display:flex;flex-direction:column;align-items:start;gap:3px;min-width:0;flex:1}
+.meta strong{font-size:14px;font-weight:500;letter-spacing:.3px;overflow-wrap:anywhere}
+.meta button{padding:0 2px;min-height:22px}
+.file:has(input:not(:checked)) :is(.format,.meta){opacity:.6}
+.muted{padding:6px 9px}
+.muted svg{width:15px;height:15px}
+.remove{width:30px;min-height:30px;height:30px}
+.remove svg{width:14px;height:14px;stroke-width:1.7}
+button.remove:not(:disabled):hover{color:var(--destructive)}
+.help{min-height:34px;margin-top:16px}
+.help button{font-size:12px}
+.empty{padding:26px 15px;text-align:center;color:var(--muted-foreground)}
+/* 只有样本文字裁切，标题、背景与焦点框始终不透明。 */
+.sample{display:block;width:100%;text-align:left;white-space:normal;padding:16px 20px;border-radius:10px;
+ margin-block:12px;background:var(--hover);cursor:pointer;transition:background .14s,box-shadow .14s}
+.sample-name{font-size:11px;color:var(--muted-foreground)}
+.sample-text{display:block;max-height:3lh;overflow:hidden;font:15px/1.75 var(--song);margin-top:8px;overflow-wrap:anywhere}
+.sample-text[data-fade]{
+ -webkit-mask-image:linear-gradient(to bottom,black calc(100% - .82lh),transparent calc(100% - .22lh));
+ mask-image:linear-gradient(to bottom,black calc(100% - .82lh),transparent calc(100% - .22lh))
+}
+button.sample:not(:disabled):hover,.sample:focus-visible{
+ background:color-mix(in srgb,var(--foreground) 7%,transparent);
+ box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--primary) 38%,transparent)}
+.sample:is(:hover,:focus-visible) .sample-name{color:var(--primary)}
+.sample:active{box-shadow:inset 0 0 0 1px var(--primary)}
+/* 各入口只使用下方同一个 dialog。 */
+dialog{color:inherit;background:var(--reader);padding:0;max-width:none;max-height:none;outline:none}
+dialog::backdrop{background:#0005;backdrop-filter:blur(2px)}
+#reader{width:min(850px,calc(100vw - 40px));height:min(745px,calc(100dvh - 54px))}
+#reader[open]{display:flex;flex-direction:column}
+#reader header{padding:14px 22px;min-height:0;gap:16px}
+h2{font-size:21px;font-weight:500}
+#reader footer{padding:16px 28px;gap:10px;min-height:0;justify-content:end}
+#range{margin-right:auto}
+.article{width:100%;max-width:670px;margin:0 auto}
+#filename{font-size:13px;color:var(--muted-foreground);overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:17px/2 var(--song);margin-block:17px;color:inherit}
+.notice{text-align:center;padding-top:15vh}
+.notice svg{margin:0 auto 12px;width:24px;height:24px;color:var(--muted-foreground)}
+.notice button{margin-top:14px}
+#info{width:min(400px,calc(100vw - 32px));max-height:90dvh;overflow:auto}
+#info header{min-height:56px;padding:10px 18px}
+#info h2{font-size:16px;font-weight:600}
+#options{padding:14px 18px 20px;display:grid;gap:6px}
+#options p{color:var(--muted-foreground);line-height:1.8}
+#options button{justify-content:start;white-space:normal;text-align:left;overflow-wrap:anywhere}
+@media(max-width:1050px){
+ :root{--gutter:20px}.window{grid-template-columns:194px minmax(0,1fr)}ol{padding-inline:8px}
+}
+@media(max-width:875px){
+ .window{grid-template-columns:1fr}aside{display:none}h1{font-size:18px}h1+small{display:block;font-size:11px}
+}
+@media(max-width:640px){
+ :root{--gutter:13px}.window,.review{width:calc(100vw - 16px)}.window{height:calc(100dvh - 64px)}
+ body{gap:9px}.review{justify-content:center}.review .label{display:none}.review button{padding-inline:9px}
+ header{min-height:58px;padding-block:9px;gap:4px}footer{min-height:56px;padding-block:10px;gap:5px}
+ .scroll{padding:12px var(--gutter)}.drop{margin-top:12px}.drop-head{gap:7px;padding:11px 12px}
+ .drop-head .flex{margin-left:0;flex-basis:100%}.drop-head .outlined{flex:1;font-size:12px;padding-inline:6px}
+ .drop-foot{display:none}.file{padding:10px;gap:8px;flex-wrap:wrap}.format{width:34px;height:34px}
+ .meta{flex:1 1 calc(100% - 90px)}.meta strong{font-size:13px}.file .muted{margin-left:auto}
+ .help{gap:2px;margin-top:8px}.sample{padding:14px;margin-top:7px}.sample-text{font-size:15px}
+ #reader{width:calc(100vw - 18px);height:calc(100dvh - 28px)}
+ #reader header,#reader footer{padding:10px;gap:5px}#reader footer{flex-wrap:wrap}#range{flex-basis:100%}
+ #reader h2{font-size:17px}#reader .scroll{padding:16px 20px}pre{font-size:16px}
+}
+@media(max-height:700px){header,footer{min-height:54px;padding-block:9px}.scroll{padding-block:14px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0"><defs><symbol id="i-Sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></symbol>
+<symbol id="i-BookOpenText" viewBox="0 0 24 24"><path d="M12 5v16"></path><path d="M16 13h2"></path><path d="M16 9h2"></path><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"></path><path d="M6 13h2"></path><path d="M6 9h2"></path></symbol>
+<symbol id="i-Layers3" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"></path><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"></path><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"></path></symbol>
+<symbol id="i-ListTree" viewBox="0 0 24 24"><path d="M8 5h13"></path><path d="M13 12h8"></path><path d="M13 19h8"></path><path d="M3 10a2 2 0 0 0 2 2h3"></path><path d="M3 5v12a2 2 0 0 0 2 2h3"></path></symbol>
+<symbol id="i-ChevronDown" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></symbol>
+<symbol id="i-X" viewBox="0 0 24 24"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></symbol>
+<symbol id="i-FolderOpen" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"></path></symbol>
+<symbol id="i-FileText" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"></path><path d="M14 2v5a1 1 0 0 0 1 1h5"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></symbol>
+<symbol id="i-FileUp" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"></path><path d="M14 2v5a1 1 0 0 0 1 1h5"></path><path d="M12 12v6"></path><path d="m15 15-3-3-3 3"></path></symbol>
+<symbol id="i-Undo2" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"></path></symbol>
+<symbol id="i-ArrowRight" viewBox="0 0 24 24"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></symbol>
+<symbol id="i-FileWarning" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></symbol>
+<symbol id="i-Eye" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"></path><circle cx="12" cy="12" r="3"></circle></symbol>
+<symbol id="i-Moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"></path></symbol>
+<symbol id="i-Check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"></path></symbol>
+<symbol id="i-ChevronRight" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></symbol></defs></svg>
+<div class="review flex" aria-label="设计稿审核控件">
+ <div class="label flex">设计审核<span>开头预览</span></div>
+ <div class="controls flex">
+  <div class="switch flex" role="group" aria-label="预览示例">
+   <button data-case="long">长文</button><button data-case="short">短文</button>
+   <button data-case="multi">多文件</button><button data-case="error">读取失败</button>
+  </div>
+  <button id="theme" aria-label="切换至纸色" title="切换至纸色"><svg aria-hidden="true"><use href="#i-Sun"/></svg></button>
+ </div>
+</div>
+<div class="window" id="wizard">
+ <aside>
+  <div class="brand flex"><svg aria-hidden="true"><use href="#i-BookOpenText"/></svg>导入作品</div>
+  <div class="book flex"><span class="cover"><svg aria-hidden="true"><use href="#i-Layers3"/></svg></span><div><b>雾海长歌</b><small id="book-count"></small></div></div>
+  <ol aria-label="导入阶段" id="stages"></ol>
+  <div class="landscape" aria-hidden="true"><i></i><svg width="226" height="110" viewBox="0 0 226 110"><path d="M0 85L12 76 30 80 50 63 64 67 78 56 94 49 100 40 125 53 147 56 157 72 181 64 194 77 214 75 226 55V110H0"/><path d="M0 75L22 82 50 88 78 72 108 67 123 56 146 64 170 55 184 48 202 46 226 22V110H0"/><path d="M0 99L42 78 54 84 78 92 106 90 126 97 140 86 164 72 190 67 205 73 226 93V110H0"/></svg></div>
+  <button class="overview muted" data-overview><svg aria-hidden="true"><use href="#i-ListTree"/></svg>全部步骤</button>
+ </aside>
+ <main>
+  <header>
+   <div><h1>确认文件</h1><small>准备</small></div>
+   <button class="muted push" data-overview>第 2 / 27 步 <svg aria-hidden="true"><use href="#i-ChevronDown"/></svg></button>
+   <button class="icon" id="quit" aria-label="关闭导入窗口" title="关闭导入窗口"><svg aria-hidden="true"><use href="#i-X"/></svg></button>
+  </header>
+  <section class="scroll" id="list" aria-label="确认文件">
+   <p class="lead">按列表顺序合并文件。可在这里核对编码和 PDF 图像页。</p>
+   <div class="drop">
+    <div class="drop-head flex">
+     <svg aria-hidden="true"><use href="#i-FolderOpen"/></svg><b>已选文件</b><small id="count"></small>
+     <div class="push flex">
+      <button class="outlined" id="choose"><svg aria-hidden="true"><use href="#i-FileText"/></svg>选择文件</button>
+      <button class="outlined" id="folder"><svg aria-hidden="true"><use href="#i-FolderOpen"/></svg>选择文件夹</button>
+     </div>
+    </div>
+    <div id="files"></div>
+    <div class="drop-foot flex"><svg aria-hidden="true"><use href="#i-FileUp"/></svg>可拖放文件或文件夹到此处 <small>TXT · Markdown · EPUB · PDF · Word · HTML</small></div>
+   </div>
+   <div class="help flex"><small id="help-text">移除仅影响本次导入，原文件保持不变。</small><button hidden id="undo"><svg aria-hidden="true"><use href="#i-Undo2"/></svg>撤销移除</button></div>
+   <button id="sample" class="sample" aria-haspopup="dialog" aria-controls="reader" hidden>
+    <span class="sample-name"></span>
+    <span class="sample-text" aria-hidden="true"></span>
+   </button>
+  </section>
+  <footer>
+   <button id="previous">上一步</button><small id="selected" aria-live="polite"></small><button class="primary" id="next">继续 <svg aria-hidden="true"><use href="#i-ArrowRight"/></svg></button>
+  </footer>
+ </main>
+</div>
+<dialog id="reader" aria-labelledby="reader-title" aria-describedby="filename">
+ <header>
+  <button id="back">返回列表</button>
+  <h2 id="reader-title">文件预览</h2>
+  <button class="icon push" id="close" autofocus aria-label="关闭文件预览" title="关闭文件预览"><svg aria-hidden="true"><use href="#i-X"/></svg></button>
+ </header>
+ <div class="scroll" id="reading" role="region" aria-label="文件正文" tabindex="0">
+  <div class="article">
+   <p id="filename"></p>
+   <pre id="page"></pre>
+   <div class="notice" hidden id="failed" role="alert"><svg aria-hidden="true"><use href="#i-FileWarning"/></svg><p>文件读取失败。</p><button class="outlined" id="retry">重试</button></div>
+  </div>
+ </div>
+ <footer>
+  <small id="range" aria-live="polite"></small>
+  <button class="outlined" id="prev-page">上一页</button><button class="outlined" id="next-page">下一页</button>
+ </footer>
+</dialog>
+<dialog id="info" aria-labelledby="info-title">
+ <header><h2 id="info-title"></h2><button class="icon push" aria-label="关闭" id="dismiss"><svg aria-hidden="true"><use href="#i-X"/></svg></button></header>
+ <div id="options"></div>
+</dialog>
+<script>
+'use strict'
+const $=selector=>document.querySelector(selector)
+const icon=name=>'<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>'
+// 虚构的本地样例，不读取用户文件。缩短分页以便快速检查翻页和关闭。
+const opening=[
+ '雾海长歌\n\n第一章　迟来的信\n\n　　白塔港的钟声响到第七下时，沈岚在退潮后的石阶上捡到一封信。信纸干得发脆，折痕里却夹着一粒还在发亮的海盐。她把信封翻了个面，看见自己的名字，和一枚三十年前就已停用的蓝色邮戳。\n\n　　天还没有亮透。对岸的灯塔在雾里闪了两次，停了片刻，又闪了第三次。卖鱼的老人搁下竹篓，朝她招了招手，示意她看看脚下。湿漉漉的石板上，一串细小的脚印从海里走上来，恰好停在她站着的地方。\n\n　　「你等的船回来了。」老人说。\n\n　　沈岚抬起头。雾气沿着堤岸缓缓散开，露出一根乌黑的桅杆，接着是半面破损的白帆。船上没有人。只有一盏旧式风灯挂在船头，随着潮水轻轻摇晃。\n\n　　她拆开信封。里面是一张手绘的海图，背面留着一行铅笔字，写字的人似乎走得很急，最后一个字拖出一道长长的灰线。',
+ '　　「别让他们把灯点亮。」\n\n　　她认得这个笔迹。小时候父亲教她描海图，总是把铅笔削得很尖，遇到暗礁就用指甲在纸上轻轻一按。她把纸举到天光里，果然看见三道浅浅的半月痕。\n\n　　第一道在北岸的盐仓，第二道在旧灯塔脚下。第三道压在两条航线的交点上，那片海域本该空无一物。\n\n　　老人已经挑起担子走远了。听见她在身后叫他，便侧过脸来，用空着的手指了指港口的钟楼。\n\n　　楼顶的铜钟还在摇晃，钟下却没有撞锤。那只几百斤重的青铜家伙，此刻正安安稳稳地躺在空船的甲板上。',
+ '　　沈岚把信装进贴身的口袋，踩着跳板走上甲板。木头在她脚底发出轻响。船舱的门虚掩着，透出一股晒过的松木气味。\n\n　　桌上摆着一壶热茶，两只杯子。一只已经空了，另一只杯口朝下，压着一枚崭新的铜钥匙。\n\n　　她伸手去拿钥匙，身后的风灯忽然灭了。\n\n　　远处，整座白塔港的灯火也跟着暗了下来。'
+]
+const books=[
+ {name:'雾海长歌-原始文本.txt',pages:opening},
+ {name:'雾海长歌-引子.txt',pages:['潮汐退去以后，海面上浮起了一座城。']},
+ {name:'雾海长歌-第二卷.txt',pages:['第二卷　守塔人\n\n　　入冬后的第一场雪落在塔顶。林棠沿着盘旋的铁梯向上走，每隔十级，就在墙上画一道短线。走到第十八道线时，她停了下来。窗外是海，月光照着一条从未见过的银色长堤。\n\n　　她将掌心贴上玻璃。海的另一头，也有人把手掌贴在了窗上。她向左走了两步，那个人却仍然站在原地，手肘旁露出一本封皮泛白的旧簿子。\n\n　　封面上是上一任守塔人的名字。','　　窗上的水汽凝成一滴，沿着玻璃缓缓滑下。林棠揉了揉眼睛，远处的灯光重新亮起。']}
+]
+const groups=[
+ ['准备','选择来源','确认文件','作品与目录','选择内容'],
+ ['结构与正文','识别卷章','选择卷章','导入大纲结构','导入正文'],
+ ['角色 · 场景 · 物品','识别角色','导入角色','识别场景','导入场景','识别物品','导入物品'],
+ ['世界观','识别世界观','导入世界观'],
+ ['创作设定','导入主题','导入文风','导入金手指','导入爽点','导入泪点'],
+ ['剧情','导入世界线','导入叙事线','补充细纲','导入伏笔'],
+ ['校验与完成','校验与保存','导入完成']
+]
+const sample=$('#sample'),text=sample.querySelector('.sample-text'),reader=$('#reader'),info=$('#info')
+let scene,entries,removed,first,opened,origin,pageNumber,failed
+const format=n=>n.toLocaleString('zh-CN')
+const file=i=>({id:i,...books[i],full:books[i].pages.join(''),checked:true,encoding:'UTF-8',auto:true})
+function stages(expanded=0){
+ $('#stages').innerHTML=groups.map(([name,...steps],i)=>
+  '<li><button aria-expanded="'+(expanded===i)+'"><span class="number">'+(i+1)+'</span>'+name+icon(expanded===i?'ChevronDown':'ChevronRight')+'</button>'+
+  (expanded===i?'<div class="steps">'+steps.map((step,j)=>'<div'+(!i&&j===1?' aria-current="step"':'')+'>'+(!i&&!j?icon('Check'):'<i></i>')+step+'</div>').join('')+'</div>':'')+'</li>').join('')
+ $('#stages').querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{
+  stages(expanded===i?-1:i)
+  $('#stages').querySelectorAll('button')[i].focus({preventScroll:true})
+ })
+}
+function selectScene(which){
+ scene=which
+ entries=(which==='short'?[1]:which==='multi'?[0,2,1]:[0]).map(file)
+ removed=[]
+ document.querySelectorAll('[data-case]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.case===scene)))
+ drawFiles()
+ $('#list').scrollTop=0
+}
+function drawFiles(){
+ const list=$('#files')
+ list.replaceChildren()
+ if(!entries.length)list.innerHTML='<div class="empty">选择或拖放文件或文件夹</div>'
+ for(const f of entries){
+  const row=document.createElement('div')
+  row.className='file flex'
+  row.innerHTML='<input type="checkbox" aria-label="纳入 '+f.name+'"><span class="format">TXT</span>'+
+   '<div class="meta"><strong>'+f.name+'</strong><small>'+format(f.full.length)+' 字符 · '+f.encoding+(f.auto?'（自动识别）':' ')+' <button>编码不对？</button></small></div>'+
+   '<button class="muted see" aria-label="预览 '+f.name+'" aria-haspopup="dialog" aria-controls="reader">'+icon('Eye')+'预览</button>'+
+   '<button class="icon remove" aria-label="移除 '+f.name+'">'+icon('X')+'</button>'
+  const check=row.querySelector('input')
+  check.checked=f.checked
+  check.onchange=()=>{f.checked=check.checked;updateSample()}
+  row.querySelector('.see').onclick=e=>showFile(f,e.currentTarget)
+  row.querySelector('.remove').onclick=()=>{
+   removed.push({f,index:entries.indexOf(f)})
+   entries.splice(entries.indexOf(f),1)
+   drawFiles()
+  }
+  row.querySelector('.meta button').onclick=()=>options('文件编码',['UTF-8','UTF-16LE','UTF-16BE','GB18030'].map(name=>[name,()=>{f.encoding=name;f.auto=false;drawFiles()}]))
+  list.append(row)
+ }
+ $('#undo').hidden=!removed.length
+ updateSample()
+}
+function updateSample(){
+ const list=entries.filter(f=>f.checked)
+ const amount=list.length+' 个文件'
+ $('#selected').textContent='已选 '+amount
+ $('#count').textContent='可导入 '+amount
+ $('#book-count').textContent=list.length?'TXT · '+amount:'尚未选择来源'
+ $('#next').disabled=!list.length
+ $('#help-text').hidden=!list.length
+ first=list[0]
+ sample.hidden=!first
+ if(!first){text.textContent='';return}
+ sample.querySelector('.sample-name').textContent='开头预览 · '+first.name
+ sample.setAttribute('aria-label','预览文件 '+first.name)
+ text.textContent=first.full.slice(0,320)
+ measure()
+}
+function measure(){
+ if(!first||sample.hidden)return
+ text.toggleAttribute('data-fade',first.full.length>text.textContent.length||text.scrollHeight>text.clientHeight)
+}
+new ResizeObserver(measure).observe(text)
+document.fonts.ready.then(measure)
+sample.onclick=()=>showFile(first,sample)
+$('#undo').onclick=()=>{
+ const {index,f}=removed.pop()
+ entries.splice(index,0,f);drawFiles()
+}
+function showFile(f,trigger){
+ if(!f||reader.open)return
+ opened=f;origin=trigger;pageNumber=0;failed=scene==='error'
+ $('#filename').textContent=opened.name
+ renderPage()
+ reader.showModal()
+}
+function renderPage(){
+ const page=opened.pages[pageNumber]
+ const start=opened.pages.slice(0,pageNumber).join('').length
+ $('#failed').hidden=!failed
+ $('#page').hidden=failed
+ $('#page').textContent=failed?'':page
+ $('#range').textContent=failed?'':'第 '+format(start+1)+'–'+format(start+page.length)+' 字符 · 共 '+format(opened.full.length)+' 字符'
+ $('#prev-page').disabled=failed||!pageNumber
+ $('#next-page').disabled=failed||pageNumber===opened.pages.length-1
+ $('#reading').scrollTop=0
+}
+$('#prev-page').onclick=()=>{pageNumber--;renderPage()}
+$('#next-page').onclick=()=>{pageNumber++;renderPage()}
+$('#retry').onclick=()=>{failed=false;renderPage();$('#reading').focus({preventScroll:true})}
+$('#back').onclick=$('#close').onclick=()=>reader.close()
+reader.addEventListener('close',()=>{
+ if(!reader.open&&origin?.isConnected)origin.focus({preventScroll:true})
+})
+function options(title,items,detail){
+ $('#info-title').textContent=title
+ const box=$('#options')
+ box.replaceChildren()
+ if(detail){const p=document.createElement('p');p.textContent=detail;box.append(p)}
+ for(const [label,action] of items){
+  const b=document.createElement('button')
+  b.textContent=label;b.onclick=()=>{info.close();action()}
+  box.append(b)
+ }
+ info.showModal()
+}
+$('#dismiss').onclick=()=>info.close()
+$('#folder').onclick=()=>options('示例文件夹',[['分卷原稿 · 3 个文件',()=>selectScene('multi')],['全本定稿 · 1 个文件',()=>selectScene('long')]])
+$('#choose').onclick=()=>options('选择示例文件',books.map((f,i)=>[f.name,()=>{
+ const match=entries.find(x=>x.id===i)
+ if(match)match.checked=true
+ else{entries.push(file(i));removed=removed.filter(r=>r.f.id!==i)}
+ drawFiles()
+}]))
+for(const button of document.querySelectorAll('[data-overview]'))button.onclick=()=>options('全部步骤',groups.map(([name,...steps],i)=>[(i+1)+'　'+name+'　·　'+steps.length+' 步',()=>stages(i)]),'当前为第 2 / 27 步，确认文件。点选阶段可展开左侧清单。')
+for(const button of document.querySelectorAll('[data-case]'))button.onclick=()=>selectScene(button.dataset.case)
+$('#theme').onclick=()=>{
+ const paper=document.documentElement.className==='ink'
+ document.documentElement.className=paper?'paper':'ink'
+ const button=$('#theme')
+ button.innerHTML=icon(paper?'Moon':'Sun')
+ button.title=paper?'切换至墨色':'切换至纸色'
+ button.setAttribute('aria-label',button.title)
+ measure()
+}
+$('#previous').onclick=$('#next').onclick=$('#quit').onclick=()=>options('确认文件 · 设计审核',[['返回确认文件',()=>{}]],'本稿演示开头预览和文件阅读。可用上方控件切换样例，所有操作仅在本页生效。')
+document.addEventListener('dragover',e=>e.preventDefault())
+document.addEventListener('drop',e=>{e.preventDefault();if(!document.querySelector('dialog[open]'))$('#choose').click()})
+stages()
+selectScene(({short:'short',multi:'multi',error:'error'})[location.hash.slice(1)]||'long')
+if(location.hash==='#reader')sample.click()
+</script>
+</body>
+</html>

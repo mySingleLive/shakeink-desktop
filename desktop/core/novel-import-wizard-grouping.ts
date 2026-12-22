@@ -5,7 +5,7 @@ import {WORLD_TIMELINE_LINE_ID,type WorldTimelineState} from './novel-import-wiz
 import {WORLDLINE_CATEGORY_VALUES,worldlineGradeFromFacts} from './novel-import-worldline-facts'
 
 /** docs/587 §1: one row per inferred main-line event with a placed time, in story-time order. */
-export interface WorldGroupingEntry {id:string;name:string;text:string;time?:string;category:string;importance:number}
+export interface WorldGroupingEntry {gradeOnly?:true;id:string;name:string;text:string;time?:string;category:string;importance:number}
 export interface WorldGroupingGroup {name:string;summary:string;category:string;importance:number;members:string[]}
 export interface WorldGroupingReply {groups:WorldGroupingGroup[];grades:[string,string,number][]}
 export interface WorldGroupingState {groups:number;parents:string[];graded:number;dropped:number}
@@ -17,15 +17,19 @@ const cut=(text:string|undefined,n:number)=>{if(!text)return '';const chars=[...
 const clean=(v:unknown)=>typeof v==='string'?v.toWellFormed().replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/gu,' ').replace(/\s+/gu,' ').trim():''
 const grouped=(a:ImportArtifact)=>a.kind==='worldline'&&a.origin==='inferred'&&a.facts.lineId===WORLD_TIMELINE_LINE_ID&&a.facts.timeKind==='exact'&&Number.isFinite(Number(a.facts.timeValue))
 
-export function worldGroupingCatalog(artifacts:ImportArtifact[]):WorldGroupingEntry[]{
+export function worldGroupingCatalog(artifacts:ImportArtifact[],locks:readonly ImportSemanticLock[]=[]):WorldGroupingEntry[]{
+ // Include existing family members for grading. The model must see the
+ // same membership restrictions enforced when its reply is committed.
+ const blocked=new Set(locks.filter(l=>l.field==='parentId').map(l=>l.artifactId))
+ for(const a of artifacts)if(a.kind==='worldline'&&a.facts.parentId){blocked.add(a.id);blocked.add(a.facts.parentId)}
  return artifacts.map((a,k)=>({a,k})).filter(({a})=>grouped(a)).sort((x,y)=>Number(x.a.facts.timeValue)-Number(y.a.facts.timeValue)||x.k-y.k).map(({a})=>{
   const g=worldlineGradeFromFacts(a.facts)
-  return {id:a.id,name:a.name,text:a.text,...(a.facts.time?.trim()?{time:a.facts.time}:{}),category:g.category,importance:g.importance}
+  return {...(blocked.has(a.id)?{gradeOnly:true as const}:{}),id:a.id,name:a.name,text:a.text,...(a.facts.time?.trim()?{time:a.facts.time}:{}),category:g.category,importance:g.importance}
  })
 }
-/** Compact rows [key,name,summary,time,category,importance] with short keys e1..en. */
+/** Compact rows [key,name,summary,time,category,importance,eligibility?] with short keys e1..en. */
 export function worldGroupingRequestRows(segment:WorldGroupingEntry[]):string{
- return JSON.stringify(segment.map((e,k)=>['e'+(k+1),cut(e.name,ROW_NAME),cut(e.text,ROW_TEXT),cut(e.time,ROW_TIME),e.category,e.importance]))
+ return JSON.stringify(segment.map((e,k)=>['e'+(k+1),cut(e.name,ROW_NAME),cut(e.text,ROW_TEXT),cut(e.time,ROW_TIME),e.category,e.importance,...(e.gradeOnly?['grade-only']:[])]))
 }
 export const worldGroupingRowSize=(segment:WorldGroupingEntry[])=>worldGroupingRequestRows(segment).length
 

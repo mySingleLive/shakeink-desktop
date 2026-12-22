@@ -159,6 +159,33 @@ test("WU-27: cell Markdown → HTML for display", () => {
   assert.equal(cellHtml(t.header[0]), "甲|乙")
 })
 
+test("689: only parsed bare breaks split table text; editing the second line preserves spelling and marks", () => {
+  const md = "甲<BR />乙<br/>丙<br>丁", map = cellMap(md)
+  assert.equal(cellHtml(md), "甲<br>乙<br>丙<br>丁")
+  assert.deepEqual(map.runs.map(r => r.text), ["甲", "乙", "丙", "丁"])
+  assert.equal(runOffset(map, 1, 0, "start"), md.indexOf("乙"))
+  assert.equal(runOffset(map, 0, 1, "end"), 1)
+  assert.equal(cellSlice(map, 0, runOffset(map, 1, 1, "end")), "甲<BR />乙")
+  assert.equal(cellTyped(map, ["甲","乙加","丙","丁"]), "甲<BR />乙加<br/>丙<br>丁")
+  assert.equal(cellTyped(map, ["甲","乙","丙","丁"], [], [1]), "甲<BR />乙丙<br>丁")
+  assert.equal(cellTyped(cellMap("**<br>**"), [], [], [0]), "")
+  assert.equal(cellTyped(cellMap("前"), ["前<br>"]), "前\\<br>")
+  assert.equal(cellHtml("**甲。**乙<br>**她细心。**听"), "<strong>甲。</strong>乙<br><strong>她细心。</strong>听")
+  assert.equal(cellHtml("<STRONG>甲<br><br />乙</STRONG>"), "<strong>甲<br><br>乙</strong>")
+  assert.equal(cellHtml("<b>甲</b><i>乙</i><s>丙</s>"), "<strong>甲</strong><em>乙</em><del>丙</del>")
+  assert.equal(cellClear("**甲**<BR />**乙**"), "甲<BR />乙")
+  assert.match(tableHtml(parseTable("| 甲 |\n| --- |\n| 前<br>后 |")), /<td>前<br>后<\/td>/)
+})
+
+test("689: cell breaks reject attributes, code and escaped or unknown tags", () => {
+  for (const md of ["<br onclick=bad>", "<br x>", "<brx>", "</br>", "<constructor>甲</constructor>", "<img src=x>"]) {
+    assert.equal(cellHtml(md), md.replaceAll("<", "&lt;").replaceAll(">", "&gt;"))
+    assert.equal(cellMap(md).runs.map(r => r.text).join(""), md)
+  }
+  assert.equal(cellHtml("\\<br>"), "&lt;br&gt;")
+  assert.equal(cellHtml("`<br>`"), "<code>&lt;br&gt;</code>")
+})
+
 /** Rendered text of cell HTML (tags removed, the entities cellHtml writes decoded). */
 const shown = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&")
 /** Cells whose source the old DOM → Markdown rewrite changed (code review 8+3 M1, probe4). */

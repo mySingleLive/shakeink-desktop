@@ -1,3 +1,5 @@
+import {assertWizardRelationships} from '../core/novel-import-relationship-roster'
+import {importCharacterWriting} from '../core/novel-import-biography'
 import {assertImportChapterVersion,importVolumeGroups} from '../core/novel-import-chapters'
 import {worldlineGradeFromFacts} from '../core/novel-import-worldline-facts'
 import {worldlineFamilyRanges} from '../core/novel-import-wizard-grouping'
@@ -7,6 +9,7 @@ import {sourceTextSummary} from '../core/novel-import-pdf-source-text'
 import {pdfReviewAudit,validatePdfStoredFields} from '../core/novel-import-pdf'
 import type {ImportPdfPageReviewAudit} from '../shared/novel-import'
 import {prisma} from '../../src/lib/db'
+import {relationshipKeys} from '../../src/lib/relationship-fingerprint'
 import {ContentError} from '../../src/lib/content-errors'
 import {lockContentOperation} from '../../src/lib/services/content-commit'
 import {emptyPlanning,validatePlanning,eventSchema,worldlineSchema,periodSchema,lineSchema,volumeSchema,chapterSchema,cardSchema} from '../../src/lib/planning/domain'
@@ -14,7 +17,7 @@ import {importChapters,importHash,importPlanHash,importBudgetAudit,sourceBody,so
 import {validateImportBudgetState} from '../core/novel-import-budget-policy'
 import {validateDetailedOutlines} from '../core/novel-import-outline'
 import {validateImportSemanticState,importNativeMappings,importSemanticAudit,importSemanticResultHash,importSemanticInputHash,importSemanticDecisionHash,assertImportSemanticLocks} from '../core/novel-import-semantic-state'
-import {IMPORT_THEME_PROFILE_ID,importLengthClass,importThemeSynopsis,stripImportKnowledgeAnnotations,mapImportWorldContentText,validateImportSemanticArtifact} from '../core/novel-import-semantics'
+import {unwrapImportMarkdown,IMPORT_THEME_PROFILE_ID,importLengthClass,importThemeSynopsis,stripImportKnowledgeAnnotations,mapImportWorldContentText,validateImportSemanticArtifact} from '../core/novel-import-semantics'
 import type {ImportMappingWarning} from '../core/novel-import-semantics'
 import {within} from '../core/root-ownership'
 import {createHash,randomUUID} from 'node:crypto'
@@ -80,7 +83,10 @@ function assertPlan(input:ImportPublishInput){
  if(s.chapters.map(c=>c.content).join('')!==s.workingProse)throw Error('章节正文覆盖不完整')
  for(const c of s.chapters)if(c.content!==s.workingProse.slice(c.start,c.end))throw Error('章节正文范围不匹配')
  for(const file of s.files.filter(f=>f.included))if(within(file.path,input.selection.path)||within(input.selection.path,file.sourceRoot??file.path))throw Error('导入目录不能覆盖来源目录')
- if(s.semanticVersion===1){importNativeMappings(s.artifacts);assertImportSemanticLocks(s.artifacts,s.semanticState?.locks??[]);if(s.semanticState&&(s.semanticState.inputHash!==importSemanticInputHash(s)||s.semanticState.decisionHash!==importSemanticDecisionHash(s)||s.semanticState.workingRevision!==s.workingRevision||s.semanticState.stage!=='ready'||s.semanticState.verifiedHash!==importSemanticResultHash(s)||s.semanticState.repairs.some(r=>!r.committed||r.tasks.some(t=>!t.done))||s.semanticState.omissions.some(o=>!o.done||o.unitIds.some(id=>!o.completedUnitIds?.includes(id)))||s.semanticState.persistentConflicts.length))throw Error('导入语义修订或完整复核尚未完成');if(s.infer&&s.selected.includes('body')&&s.targets.length&&!s.semanticState)throw Error('缺少完整语义复核检查点')}
+ if(s.semanticVersion===1){
+  const mapping=importNativeMappings(s.artifacts)
+  if(s.wizardVersion===1)assertWizardRelationships(s,mapping)
+  assertImportSemanticLocks(s.artifacts,s.semanticState?.locks??[]);if(s.semanticState&&(s.semanticState.inputHash!==importSemanticInputHash(s)||s.semanticState.decisionHash!==importSemanticDecisionHash(s)||s.semanticState.workingRevision!==s.workingRevision||s.semanticState.stage!=='ready'||s.semanticState.verifiedHash!==importSemanticResultHash(s)||s.semanticState.repairs.some(r=>!r.committed||r.tasks.some(t=>!t.done))||s.semanticState.omissions.some(o=>!o.done||o.unitIds.some(id=>!o.completedUnitIds?.includes(id)))||s.semanticState.persistentConflicts.length))throw Error('导入语义修订或完整复核尚未完成');if(s.infer&&s.selected.includes('body')&&s.targets.length&&!s.semanticState)throw Error('缺少完整语义复核检查点')}
  for(const a of s.artifacts){if(a.origin==='inferred')validateImportEvidence(a,[...s.units,...(s.workingUnits??[])]);if(s.semanticVersion!==1&&a.kind==='trope'&&!['SATISFACTION','TEAR'].includes(a.facts.tropeKind))throw Error('请明确爽点或泪点类别')}
 }
 export async function importLeaseTarget(works:Workspaces,input:ImportPublishInput,assertCurrent:()=>void){assertPlan(input);return works.importLeaseTarget(input.selection,{requestId:input.session.id,title:input.session.title,importHash:input.importHash},assertCurrent)}
@@ -108,15 +114,55 @@ export async function publishNovelImport(works:Workspaces,input:ImportPublishInp
    if(previous){if(previous.requestHash!==input.importHash||previous.novelId!==novelId)throw new ContentError('REQUEST_CONFLICT','导入请求指纹冲突');return}
    const data=emptyPlanning(),mapping=s.semanticVersion===1?importNativeMappings(s.artifacts):undefined,byKind=(kind:ImportArtifact['kind'])=>s.artifacts.filter(a=>a.kind===kind&&(!mapping||mapping.projectable.has(a.id)))
    // docs/542: inferred prose is published as is, without knowledge notes; source copies stay verbatim.
-   const nativeText=(a:ImportArtifact,text=a.text)=>a.origin!=='source'?clean(text):text
+   const nativeText=(a:ImportArtifact,text=a.text)=>a.origin!=='source'?clean(unwrapImportMarkdown(text)):text
    const joined=(kind:ImportArtifact['kind'])=>byKind(kind).map(a=>nativeText(a)).join('\n\n')
    const characterIds=new Map<string,string>(),characterNames=new Map<string,string>(),sceneIds=new Map<string,string>(),itemIds=new Map<string,string>()
    const characterReference=(value:string)=>characterIds.get(value)??characterNames.get(value)
    // docs/544 M2: profile prose (motivations, beliefs, arc stages, effects…) of inferred artifacts is cleaned too.
-   const profiles=new Map(s.artifacts.filter(a=>a.schema===2).flatMap(a=>{const p=validateImportSemanticArtifact(a,a.origin==='source'?'source-copy':'strict').profile;return p?[[a.id,a.origin==='source'?p:cleanDeep(p)] as const]:[]}))
+   // Keep raw-only documents in the import record without decoding their rejected profile again.
+   const profiles=new Map(s.artifacts.filter(a=>a.schema===2&&(!mapping||mapping.projectable.has(a.id))).flatMap(a=>{const p=mapping?mapping.decoded.get(a.id)?.profile:validateImportSemanticArtifact(a,a.origin==='source'?'source-copy':'strict').profile;return p?[[a.id,a.origin==='source'?p:cleanDeep(p)] as const]:[]}))
    const characterProfile=(id:string)=>{const p=profiles.get(id);if(p?.kind!=='character')return {};const {arcStages:_arc,...v}=p.value;return {...v,personalityTags:json(v.personalityTags),motivations:json(normalizeMotivations(v.motivations)),beliefs:json(normalizeBeliefs(v.beliefs)),...(v.bigFive?{bigFive:json(normalizeBigFive(v.bigFive))}:{})}}
-   for(const a of byKind('character')){const f=a.facts,native=mapping?.decoded.get(a.id)?.native;if(native?.kind==='character'){const {kind:_kind,...fields}=native,c=await tx.character.create({data:{novelId,name:a.name,...fields,...characterProfile(a.id),bio:nativeText(a),extra:json(fields.extra),relationships:json([])}});characterIds.set(a.id,c.id)}else{const roleType=['PROTAGONIST','SUPPORTING','ANTAGONIST'].includes(f.roleType)?f.roleType as 'PROTAGONIST'|'SUPPORTING'|'ANTAGONIST':'SUPPORTING';const c=await tx.character.create({data:{novelId,name:a.name,roleType,age:f.age??'',gender:f.gender??'',occupation:f.occupation??'',bio:a.text,personality:f.personality??'',appearance:f.appearance??'',clothing:f.clothing??'',catchphrase:f.catchphrase??'',growthArc:f.growthArc??'',relationships:[],extra:{importArtifactId:a.id}}});characterIds.set(a.id,c.id);characterNames.set(a.name,c.id)}}
-   if(mapping){for(const a of byKind('character'))if(byKind('character').filter(c=>c.name===a.name).length===1)characterNames.set(a.name,characterIds.get(a.id)!);for(const a of byKind('character')){const native=mapping.decoded.get(a.id)!.native;if(native?.kind==='character')await tx.character.update({where:{id:characterIds.get(a.id)!},data:{relationships:json(native.relationships.map(r=>({...r,...(a.origin!=='source'?{description:clean(r.description)}:{}),...(r.characterId?{characterId:characterIds.get(r.characterId)!}:{})})))}})}}
+   for(const a of byKind('character')){
+    const f=a.facts,native=mapping?.decoded.get(a.id)?.native
+    // Project only the editable card. Source copies and review evidence stay
+    // byte-exact in the record, and the author's explicit choices take priority.
+    const text=nativeText(a),personality=nativeText(a,f.personality??'')
+    const writing=importCharacterWriting(a.name,text,{...f,personality})
+    const locks=s.semanticState?.locks.filter(l=>l.artifactId===a.id)??[]
+    if(a.origin==='confirmed'||locks.some(l=>l.field==='text'))writing.bio=text
+    if(a.origin==='confirmed'||locks.some(l=>l.field==='personality'))writing.personality=personality
+    if(native?.kind==='character'){
+     const {kind:_kind,...fields}=native
+     const c=await tx.character.create({data:{novelId,name:a.name,...fields,...characterProfile(a.id),...writing,extra:json(fields.extra),relationships:json([])}})
+     characterIds.set(a.id,c.id)
+    }else{
+     const roleType=['PROTAGONIST','SUPPORTING','ANTAGONIST'].includes(f.roleType)?f.roleType as 'PROTAGONIST'|'SUPPORTING'|'ANTAGONIST':'SUPPORTING'
+     const c=await tx.character.create({data:{novelId,name:a.name,roleType,age:f.age??'',gender:f.gender??'',occupation:f.occupation??'',...writing,appearance:f.appearance??'',clothing:f.clothing??'',catchphrase:f.catchphrase??'',growthArc:f.growthArc??'',relationships:[],extra:{importArtifactId:a.id}}})
+     characterIds.set(a.id,c.id);characterNames.set(a.name,c.id)
+    }
+   }
+   if(mapping){
+    const characters=byKind('character')
+    for(const a of characters){
+     const id=characterIds.get(a.id)!
+     if(characters.filter(c=>c.name===a.name).length===1)characterNames.set(a.name,id)
+     const native=mapping.decoded.get(a.id)!.native
+     if(native?.kind!=='character'||!native.relationships.length)continue
+     // Keep the editable rows in the existing business schema. Label keys depend
+     // on the final IDs, cleaned descriptions and order of *all* duplicate rows.
+     const relationships=native.relationships.map(({target,description,characterId})=>({
+      target,description:a.origin==='source'?description:clean(description),
+      ...(characterId?{characterId:characterIds.get(characterId)!}:{})
+     }))
+     const data:Prisma.CharacterUpdateInput={relationships:json(relationships)}
+     if(native.relationships.some(r=>r.relation!==undefined)){
+      const keys=relationshipKeys(relationships),labels:Record<string,string>={}
+      native.relationships.forEach(({relation},i)=>{if(relation!==undefined)labels[keys[i]]=relation})
+      data.extra=json({...native.extra,importRelationshipLabels:labels})
+     }
+     await tx.character.update({where:{id},data})
+    }
+   }
    await hooks?.phase?.('domain-writing');assertCurrent()
    if(mapping){const ids=new Map<string,string>(),pending=byKind('scene');while(pending.length){let wrote=false;for(const a of [...pending]){const n=mapping.decoded.get(a.id)!.native;if(n?.kind!=='scene')throw Error('地点原生映射无效');if(n.parentId&&!ids.has(n.parentId))continue;const scene=profiles.get(a.id),row=await tx.scene.create({data:{novelId,name:a.name,description:nativeText(a,n.description),coordinates:n.coordinates,parentId:n.parentId?ids.get(n.parentId)!:null,...(scene?.kind==='scene'?scene.value:{})}});sceneIds.set(a.id,row.id);ids.set(a.id,row.id);pending.splice(pending.indexOf(a),1);wrote=true}if(!wrote)throw Error('地点父级引用不能解析')}}else for(const a of byKind('scene'))await tx.scene.create({data:{novelId,name:a.name,description:a.text}})
    for(const a of byKind('item')){const item=profiles.get(a.id),row=await tx.item.create({data:{novelId,name:a.name,description:nativeText(a),...(item?.kind==='item'?{appearance:item.value.appearance,acquisition:item.value.acquisition,effects:json(item.value.effects),aliases:json(item.value.aliases),tags:json(item.value.tags)}:{})}});itemIds.set(a.id,row.id)}
@@ -257,5 +303,5 @@ async function publishWizardLinks(tx:Tx,o:{novelId:string;session:ImportSession;
  }
  // docs/617: images chosen for the background are queued in the same transaction, for entities that were really imported.
  const jobs=queuedImageJobs(w,{character:o.characterIds,scene:o.sceneIds,item:o.itemIds})
- if(jobs.length)await createImportImageQueue(tx,{models:Object.fromEntries(Object.entries(w.deferredImages??{}).filter(([,d])=>d).map(([k,d])=>[k,structuredClone(d!.model)])),jobs})
+ if(jobs.length)await createImportImageQueue(tx,{contextGrants:w.deferredImages,models:Object.fromEntries(Object.entries(w.deferredImages??{}).filter(([,d])=>d).map(([k,d])=>[k,structuredClone(d!.model)])),jobs})
 }

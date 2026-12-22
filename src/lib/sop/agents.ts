@@ -18,6 +18,8 @@ import { worldNameSchema } from "@/lib/world-schema"
 
 import { SettingType } from "@/generated/prisma/enums"
 import { arcStageListSchema } from "@/lib/arc-stage"
+import { withCharacterWritingGuide } from "@/lib/ai/character-writing"
+import { generatedCharacterFields } from "@/lib/ai/character-writing-schema"
 import { generateJSON } from "@/lib/ai/generate"
 import { renderCharacter } from "@/lib/ai/context"
 import { prisma } from "@/lib/db"
@@ -60,8 +62,7 @@ export const playwrightCharacterSchema = z.object({
   age: z.string().default(""),
   gender: z.string().default(""),
   occupation: z.string().default(""),
-  bio: z.string().default(""),
-  personality: z.string().default(""),
+  ...generatedCharacterFields,
   personalityTags: z.array(z.string()).default([]),
   appearance: z.string().default(""),
   height: z.string().default(""),
@@ -324,7 +325,7 @@ export async function callAgent<I extends SopAgentId>(
     resolvedModel: opts.resolvedModel,
     action: spec.promptKey,
     preview: spec.kind === "playwright",
-    prompt,
+    prompt: agentId === "playwright.character" ? withCharacterWritingGuide(prompt) : prompt,
     // spec.schema 为 ZodTypeAny，此处按调用方的 agentId 泛型收窄输出类型
     schema: spec.schema as z.ZodType<SopAgentOutput<I>>,
   })

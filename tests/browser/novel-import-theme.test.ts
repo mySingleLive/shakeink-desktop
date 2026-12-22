@@ -34,7 +34,22 @@ async function pageFor(theme:'ink'|'paper',reference=false){
 }
 async function settleStyle(locator:Locator){await locator.evaluate(async element=>{await new Promise(requestAnimationFrame);await Promise.allSettled(element.getAnimations().map(animation=>animation.finished))})}
 async function style(locator:Locator){return locator.evaluate(element=>{const s=getComputedStyle(element),svg=element.querySelector('svg');return {background:s.backgroundColor,color:s.color,borderColor:s.borderColor,borderWidth:s.borderWidth,borderStyle:s.borderStyle,height:s.height,minHeight:s.minHeight,padding:s.padding,borderRadius:s.borderRadius,fontSize:s.fontSize,fontWeight:s.fontWeight,lineHeight:s.lineHeight,opacity:s.opacity,filter:s.filter,boxShadow:s.boxShadow,outline:s.outline,outlineOffset:s.outlineOffset,...(svg?{svgWidth:getComputedStyle(svg).width,svgHeight:getComputedStyle(svg).height}:{})}})}
-async function tabTo(page:Page,target:Locator){await page.mouse.move(0,0);for(let i=0;i<60;i++){await page.keyboard.press('Tab');if(await target.evaluate(element=>document.activeElement===element)){assert.equal(await target.evaluate(element=>element.matches(':focus-visible')),true);await settleStyle(target);return}}assert.fail('real Tab navigation never reached the enabled shared Button')}
+async function tabTo(page:Page,target:Locator){
+ // The comparison alternates between two pages. Let focus wrap in the dialog before sending the next Tab.
+ await page.bringToFront()
+ await page.waitForFunction(()=>document.hasFocus())
+ await page.mouse.move(0,0)
+ for(let i=0;i<60;i++){
+  await page.keyboard.press('Tab')
+  await page.evaluate(()=>new Promise(requestAnimationFrame))
+  if(await target.evaluate(element=>document.activeElement===element)){
+   assert.equal(await target.evaluate(element=>element.matches(':focus-visible')),true)
+   await settleStyle(target)
+   return
+  }
+ }
+ assert.fail('real Tab navigation never reached the enabled shared Button')
+}
 async function tokens(locator:Locator){return locator.evaluate(element=>{const p=document.createElement('span');p.style.cssText='position:absolute;pointer-events:none;background:var(--primary);color:var(--primary-foreground);border-color:var(--input);box-shadow:var(--shadow-2)';element.appendChild(p);const s=getComputedStyle(p),primary=s.backgroundColor,primaryForeground=s.color,input=s.borderColor,shadow=s.boxShadow;p.style.background='var(--chat-overlay,var(--popover))';const overlay=getComputedStyle(p).backgroundColor;p.remove();return {primary,primaryForeground,input,shadow,overlay}})}
 const calls=(page:Page)=>page.evaluate(()=>window.novelImportFixture.calls)
 const screenshot=(page:Page,name:string)=>page.screenshot({path:`${evidenceDirectory}/theme-${name}-${styleId}.png`})

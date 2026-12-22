@@ -1,0 +1,3232 @@
+{
+  "date": "2026-12-19",
+  "model": "deepseek-flash",
+  "ratesCnyPerMillion": {
+    "hit": 0.02,
+    "miss": 1,
+    "output": 4
+  },
+  "receiptBasis": "complete token usage only",
+  "input": {
+    "characters": 741482,
+    "bytes": 1460672,
+    "chapters": 213,
+    "workingUnits": 760,
+    "sameBytes": true
+  },
+  "previous654": {
+    "startCST": "06:14:07.172",
+    "completedCST": "06:48:52.543",
+    "verifiedCST": "06:49:07.887",
+    "totals": {
+      "ms": 2085371,
+      "operatorMs": 36609,
+      "calls": 1993,
+      "errors": 406,
+      "cancel": 7,
+      "http": 2315,
+      "known": 2308,
+      "extra": 322,
+      "hit": 41569013,
+      "miss": 43031852,
+      "out": 5105694,
+      "manualRetries": 7,
+      "pausedMs": 0,
+      "estimateCny": 64.28600826
+    },
+    "entityTotals": {
+      "taskCount": 1010,
+      "firstFailed": 166,
+      "firstUnknown": 0,
+      "auto": 280,
+      "retry": 21,
+      "done": 1009,
+      "skipped": 1
+    },
+    "selection": [
+      {
+        "step": "detect-char",
+        "total": 131,
+        "selected": 131,
+        "missing": 0
+      },
+      {
+        "step": "detect-scene",
+        "total": 563,
+        "selected": 553,
+        "missing": 0
+      },
+      {
+        "step": "detect-item",
+        "total": 112,
+        "selected": 112,
+        "missing": 0
+      },
+      {
+        "step": "detect-world",
+        "total": 214,
+        "selected": 214,
+        "missing": 0
+      }
+    ],
+    "tasksByStage": {
+      "import-char": {
+        "initial": 75,
+        "firstFailed": 56,
+        "firstUnknown": 0,
+        "auto": 80,
+        "retry": 2,
+        "manualRetries": 1,
+        "done": 131,
+        "skipped": 0
+      },
+      "import-scene": {
+        "initial": 541,
+        "firstFailed": 12,
+        "firstUnknown": 0,
+        "auto": 12,
+        "retry": 0,
+        "manualRetries": 0,
+        "done": 553,
+        "skipped": 0
+      },
+      "import-item": {
+        "initial": 102,
+        "firstFailed": 10,
+        "firstUnknown": 0,
+        "auto": 10,
+        "retry": 0,
+        "manualRetries": 0,
+        "done": 112,
+        "skipped": 0
+      },
+      "import-world": {
+        "initial": 126,
+        "firstFailed": 88,
+        "firstUnknown": 0,
+        "auto": 178,
+        "retry": 19,
+        "manualRetries": 5,
+        "done": 213,
+        "skipped": 1
+      }
+    },
+    "entityErrors": {
+      "character": {
+        "format": 83,
+        "reference": 2,
+        "cancel": 2,
+        "evidence": 1
+      },
+      "scene": {
+        "format": 12
+      },
+      "item": {
+        "format": 9,
+        "evidence": 1
+      },
+      "world": {
+        "format": 94,
+        "evidence": 103,
+        "other": 1
+      }
+    },
+    "quality": {
+      "character": {
+        "total": 131,
+        "distinctNames": 131,
+        "medianLength": 173,
+        "empty": 0,
+        "cited": 131,
+        "quotes": 687,
+        "unlocated": 0,
+        "provided": {
+          "bigFive": 131,
+          "arcStages": 50,
+          "motivations": 74,
+          "beliefs": 58,
+          "relationships": 118,
+          "sampleDialogue": 85
+        },
+        "multipleHeadings": 0,
+        "startsWithStandardHeading": 0
+      },
+      "scene": {
+        "total": 553,
+        "distinctNames": 299,
+        "medianLength": 409,
+        "empty": 0,
+        "cited": 553,
+        "quotes": 766,
+        "unlocated": 0
+      },
+      "item": {
+        "total": 112,
+        "distinctNames": 112,
+        "medianLength": 568.0,
+        "empty": 0,
+        "cited": 112,
+        "quotes": 663,
+        "unlocated": 0
+      },
+      "world": {
+        "total": 213,
+        "distinctNames": 213,
+        "medianLength": 65,
+        "empty": 0,
+        "cited": 213,
+        "quotes": 1418,
+        "unlocated": 0
+      },
+      "theme": {
+        "total": 55,
+        "distinctNames": 55,
+        "medianLength": 127,
+        "empty": 0,
+        "cited": 55,
+        "quotes": 155,
+        "unlocated": 0
+      },
+      "style": {
+        "total": 57,
+        "distinctNames": 57,
+        "medianLength": 156,
+        "empty": 0,
+        "cited": 57,
+        "quotes": 182,
+        "unlocated": 0
+      },
+      "goldenFinger": {
+        "total": 30,
+        "distinctNames": 30,
+        "medianLength": 248.5,
+        "empty": 0,
+        "cited": 30,
+        "quotes": 133,
+        "unlocated": 0
+      },
+      "trope": {
+        "total": 84,
+        "distinctNames": 84,
+        "medianLength": 75.5,
+        "empty": 0,
+        "cited": 84,
+        "quotes": 205,
+        "unlocated": 0
+      },
+      "worldline": {
+        "total": 1116,
+        "distinctNames": 1116,
+        "medianLength": 90.0,
+        "empty": 0,
+        "cited": 1116,
+        "quotes": 2537,
+        "unlocated": 0
+      },
+      "narrative": {
+        "total": 1023,
+        "distinctNames": 1023,
+        "medianLength": 163,
+        "empty": 0,
+        "cited": 1023,
+        "quotes": 2974,
+        "unlocated": 0,
+        "chapters": 213,
+        "locallyCitedChapters": 213,
+        "localOnly": 1023,
+        "foreign": 0
+      },
+      "outline": {
+        "total": 213,
+        "distinctNames": 213,
+        "medianLength": 629,
+        "empty": 0,
+        "cited": 213,
+        "quotes": 2061,
+        "unlocated": 0,
+        "chapters": 213,
+        "locallyCitedChapters": 213,
+        "localOnly": 117,
+        "foreign": 184
+      },
+      "foreshadow": {
+        "total": 478,
+        "distinctNames": 474,
+        "medianLength": 40.0,
+        "empty": 0,
+        "cited": 478,
+        "quotes": 604,
+        "unlocated": 0
+      },
+      "worldTasks": {
+        "CONCEPT": {
+          "total": 32,
+          "firstFailed": 15,
+          "failures": 25,
+          "maxFailures": 6,
+          "done": 32
+        },
+        "CULTURE": {
+          "total": 13,
+          "firstFailed": 5,
+          "failures": 10,
+          "maxFailures": 4,
+          "done": 13
+        },
+        "FACTION": {
+          "total": 56,
+          "firstFailed": 23,
+          "failures": 38,
+          "maxFailures": 5,
+          "done": 56
+        },
+        "GEOGRAPHY": {
+          "total": 13,
+          "firstFailed": 4,
+          "failures": 5,
+          "maxFailures": 2,
+          "done": 13
+        },
+        "LEVEL_SYSTEM": {
+          "total": 5,
+          "firstFailed": 3,
+          "failures": 46,
+          "maxFailures": 24,
+          "done": 4
+        },
+        "MAP": {
+          "total": 18,
+          "firstFailed": 8,
+          "failures": 20,
+          "maxFailures": 8,
+          "done": 18
+        },
+        "POWER_SYSTEM": {
+          "total": 20,
+          "firstFailed": 12,
+          "failures": 27,
+          "maxFailures": 6,
+          "done": 20
+        },
+        "SOCIETY": {
+          "total": 30,
+          "firstFailed": 11,
+          "failures": 17,
+          "maxFailures": 4,
+          "done": 30
+        },
+        "WORLD_HISTORY": {
+          "total": 25,
+          "firstFailed": 5,
+          "failures": 8,
+          "maxFailures": 2,
+          "done": 25
+        },
+        "root": {
+          "total": 2,
+          "firstFailed": 2,
+          "failures": 2,
+          "maxFailures": 1,
+          "done": 2
+        }
+      },
+      "review": {
+        "covered": 760,
+        "units": 760,
+        "failedPackets": 0,
+        "skipped": 1,
+        "dropped": {
+          "roster": 3,
+          "settings": 4,
+          "lines": 4,
+          "touch": 10,
+          "materialRef": 51
+        },
+        "roster": [
+          {
+            "rosterKind": "character",
+            "invalid": 0,
+            "unlocatable": 1
+          },
+          {
+            "rosterKind": "item",
+            "invalid": 1,
+            "unlocatable": 50
+          },
+          {
+            "rosterKind": "world",
+            "invalid": 5,
+            "unlocatable": 1
+          }
+        ],
+        "conflicts": {
+          "pending-worldline-sceneId": 1,
+          "pending-outline-text": 6,
+          "pending-world-content": 6,
+          "pending-narrative-name": 1,
+          "pending-outline-chapterIndex": 3,
+          "pending-narrative-chapterIndex": 1,
+          "pending-character-text": 1,
+          "resolved-item-effects": 1,
+          "resolved-item-text": 1,
+          "resolved-world-text": 1
+        }
+      },
+      "selection": {
+        "excluded": 10,
+        "unresolved": 0
+      }
+    },
+    "entities": {
+      "nativeExact": true,
+      "funnelExact": false,
+      "orphanTasks": 0,
+      "unmapped": 0,
+      "brokenVersionLinks": 0,
+      "brokenNativeLinks": 0,
+      "groups": {
+        "character": {
+          "candidates": 131,
+          "selected": 131,
+          "notSelected": 0,
+          "eligible": 131,
+          "deferred": 0,
+          "tasks": 131,
+          "done": 131,
+          "skipped": 0,
+          "failed": 0,
+          "unfinished": 0,
+          "pre": 131,
+          "version": 131,
+          "native": 131,
+          "duplicateCandidates": 0,
+          "duplicateTasks": 0,
+          "duplicatePre": 0,
+          "duplicateVersion": 0,
+          "selectedToTasks": {
+            "matched": 131,
+            "missing": 0,
+            "extra": 0
+          },
+          "tasksToDone": {
+            "matched": 131,
+            "missing": 0,
+            "extra": 0
+          },
+          "doneToPre": {
+            "matched": 131,
+            "missing": 0,
+            "extra": 0
+          },
+          "preToVersion": {
+            "matched": 131,
+            "missing": 0,
+            "extra": 0
+          },
+          "changedAtSave": 0,
+          "matched": 131,
+          "fieldMissing": 0,
+          "fieldExtra": 0,
+          "ownershipMismatch": 0,
+          "missing": 0,
+          "extra": 0
+        },
+        "scene": {
+          "candidates": 563,
+          "selected": 553,
+          "notSelected": 10,
+          "eligible": 553,
+          "deferred": 0,
+          "tasks": 553,
+          "done": 553,
+          "skipped": 0,
+          "failed": 0,
+          "unfinished": 0,
+          "pre": 553,
+          "version": 553,
+          "native": 553,
+          "duplicateCandidates": 0,
+          "duplicateTasks": 0,
+          "duplicatePre": 0,
+          "duplicateVersion": 0,
+          "selectedToTasks": {
+            "matched": 553,
+            "missing": 0,
+            "extra": 0
+          },
+          "tasksToDone": {
+            "matched": 553,
+            "missing": 0,
+            "extra": 0
+          },
+          "doneToPre": {
+            "matched": 553,
+            "missing": 0,
+            "extra": 0
+          },
+          "preToVersion": {
+            "matched": 553,
+            "missing": 0,
+            "extra": 0
+          },
+          "changedAtSave": 0,
+          "matched": 553,
+          "fieldMissing": 0,
+          "fieldExtra": 0,
+          "ownershipMismatch": 0,
+          "missing": 0,
+          "extra": 0
+        },
+        "item": {
+          "candidates": 112,
+          "selected": 112,
+          "notSelected": 0,
+          "eligible": 112,
+          "deferred": 0,
+          "tasks": 112,
+          "done": 112,
+          "skipped": 0,
+          "failed": 0,
+          "unfinished": 0,
+          "pre": 112,
+          "version": 112,
+          "native": 112,
+          "duplicateCandidates": 0,
+          "duplicateTasks": 0,
+          "duplicatePre": 0,
+          "duplicateVersion": 0,
+          "selectedToTasks": {
+            "matched": 112,
+            "missing": 0,
+            "extra": 0
+          },
+          "tasksToDone": {
+            "matched": 112,
+            "missing": 0,
+            "extra": 0
+          },
+          "doneToPre": {
+            "matched": 112,
+            "missing": 0,
+            "extra": 0
+          },
+          "preToVersion": {
+            "matched": 112,
+            "missing": 0,
+            "extra": 0
+          },
+          "changedAtSave": 0,
+          "matched": 112,
+          "fieldMissing": 0,
+          "fieldExtra": 0,
+          "ownershipMismatch": 0,
+          "missing": 0,
+          "extra": 0
+        },
+        "world": {
+          "candidates": 2,
+          "selected": 2,
+          "notSelected": 0,
+          "eligible": 2,
+          "deferred": 0,
+          "tasks": 2,
+          "done": 2,
+          "skipped": 0,
+          "failed": 0,
+          "unfinished": 0,
+          "pre": 2,
+          "version": 2,
+          "native": 2,
+          "duplicateCandidates": 0,
+          "duplicateTasks": 0,
+          "duplicatePre": 0,
+          "duplicateVersion": 0,
+          "selectedToTasks": {
+            "matched": 2,
+            "missing": 0,
+            "extra": 0
+          },
+          "tasksToDone": {
+            "matched": 2,
+            "missing": 0,
+            "extra": 0
+          },
+          "doneToPre": {
+            "matched": 2,
+            "missing": 0,
+            "extra": 0
+          },
+          "preToVersion": {
+            "matched": 2,
+            "missing": 0,
+            "extra": 0
+          },
+          "changedAtSave": 0,
+          "matched": 2,
+          "fieldMissing": 0,
+          "fieldExtra": 0,
+          "ownershipMismatch": 0,
+          "missing": 0,
+          "extra": 0
+        },
+        "setting": {
+          "candidates": 212,
+          "selected": 212,
+          "notSelected": 0,
+          "eligible": 212,
+          "deferred": 0,
+          "tasks": 212,
+          "done": 211,
+          "skipped": 1,
+          "failed": 0,
+          "unfinished": 0,
+          "pre": 211,
+          "version": 211,
+          "native": 211,
+          "duplicateCandidates": 0,
+          "duplicateTasks": 0,
+          "duplicatePre": 0,
+          "duplicateVersion": 0,
+          "selectedToTasks": {
+            "matched": 212,
+            "missing": 0,
+            "extra": 0
+          },
+          "tasksToDone": {
+            "matched": 211,
+            "missing": 1,
+            "extra": 0
+          },
+          "doneToPre": {
+            "matched": 211,
+            "missing": 0,
+            "extra": 0
+          },
+          "preToVersion": {
+            "matched": 211,
+            "missing": 0,
+            "extra": 0
+          },
+          "changedAtSave": 0,
+          "matched": 211,
+          "fieldMissing": 0,
+          "fieldExtra": 0,
+          "ownershipMismatch": 0,
+          "missing": 0,
+          "extra": 0
+        }
+      }
+    },
+    "stored": {
+      "valid": true,
+      "narrativeAudit": {
+        "materials": 1023,
+        "cards": 1023,
+        "matchedRows": 1023,
+        "missing": 0,
+        "empty": 0,
+        "exact": 1023,
+        "wrongChapter": 0,
+        "quotes": 2974,
+        "foreignQuotes": 0,
+        "withLocal": 1023,
+        "withOnlyLocal": 1023,
+        "chapters": 213,
+        "savedChapters": 213,
+        "ambiguousQuotes": 6
+      },
+      "volumes": 1,
+      "chapters": 213,
+      "matches": 213,
+      "originals": 213,
+      "escaped": 213,
+      "independent": 213,
+      "record": true,
+      "duplicates": 0,
+      "orphans": 0,
+      "artifacts": {
+        "character": 131,
+        "scene": 553,
+        "item": 112,
+        "world": 213,
+        "theme": 55,
+        "style": 57,
+        "goldenFinger": 30,
+        "trope": 84,
+        "worldline": 1116,
+        "narrative": 1023,
+        "outline": 213,
+        "foreshadow": 478
+      },
+      "deposited": {
+        "character": 131,
+        "scene": 553,
+        "item": 112,
+        "world": 2,
+        "settings": 211,
+        "style": 1,
+        "theme": 1,
+        "goldenFinger": 30,
+        "thrill": 50,
+        "tear": 34,
+        "worldline": 1116,
+        "narrative": 1023,
+        "outline": 213,
+        "foreshadow": 478,
+        "touches": 604,
+        "references": 1208
+      },
+      "mismatches": []
+    },
+    "markdown": {
+      "metrics": {
+        "character": {
+          "total": 131,
+          "formatted": 0,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 131,
+          "headings": 0,
+          "hierarchy": 0,
+          "strong": 0,
+          "italic": 0,
+          "table": 0,
+          "list": 0,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "scene": {
+          "total": 553,
+          "formatted": 537,
+          "diagrams": 96,
+          "rendered": 92,
+          "failed": 4,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 553,
+          "headings": 368,
+          "hierarchy": 131,
+          "strong": 531,
+          "italic": 44,
+          "table": 20,
+          "list": 223,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0,
+          "flowchart": 90,
+          "block": 1,
+          "mindmap": 1,
+          "other": 3,
+          "sequence": 1,
+          "flowchartRendered": 89,
+          "flowchartFailed": 1,
+          "blockRendered": 1,
+          "mindmapRendered": 1,
+          "otherFailed": 3,
+          "sequenceRendered": 1
+        },
+        "item": {
+          "total": 112,
+          "formatted": 99,
+          "diagrams": 32,
+          "rendered": 31,
+          "failed": 1,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 112,
+          "headings": 97,
+          "hierarchy": 50,
+          "strong": 81,
+          "italic": 24,
+          "table": 19,
+          "list": 74,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0,
+          "flowchart": 28,
+          "mindmap": 4,
+          "flowchartRendered": 27,
+          "mindmapRendered": 4,
+          "flowchartFailed": 1
+        },
+        "world": {
+          "total": 2,
+          "formatted": 2,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 2,
+          "headings": 2,
+          "hierarchy": 2,
+          "strong": 2,
+          "italic": 2,
+          "table": 1,
+          "list": 2,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "settings": {
+          "total": 211,
+          "formatted": 140,
+          "diagrams": 83,
+          "rendered": 83,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 211,
+          "headings": 121,
+          "hierarchy": 107,
+          "strong": 132,
+          "italic": 54,
+          "table": 50,
+          "list": 96,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0,
+          "flowchart": 61,
+          "mindmap": 21,
+          "sequence": 1,
+          "flowchartRendered": 61,
+          "mindmapRendered": 21,
+          "sequenceRendered": 1
+        },
+        "theme": {
+          "total": 1,
+          "formatted": 0,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 1,
+          "headings": 0,
+          "hierarchy": 0,
+          "strong": 0,
+          "italic": 0,
+          "table": 0,
+          "list": 0,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "style": {
+          "total": 1,
+          "formatted": 1,
+          "diagrams": 3,
+          "rendered": 3,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 1,
+          "headings": 1,
+          "hierarchy": 1,
+          "strong": 1,
+          "italic": 0,
+          "table": 1,
+          "list": 1,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0,
+          "flowchart": 2,
+          "sequence": 1,
+          "flowchartRendered": 2,
+          "sequenceRendered": 1
+        },
+        "goldenFinger": {
+          "total": 30,
+          "formatted": 1,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 30,
+          "headings": 0,
+          "hierarchy": 0,
+          "strong": 1,
+          "italic": 0,
+          "table": 0,
+          "list": 1,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "trope": {
+          "total": 84,
+          "formatted": 0,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 84,
+          "headings": 0,
+          "hierarchy": 0,
+          "strong": 0,
+          "italic": 0,
+          "table": 0,
+          "list": 0,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "foreshadow": {
+          "total": 478,
+          "formatted": 0,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 478,
+          "headings": 0,
+          "hierarchy": 0,
+          "strong": 0,
+          "italic": 0,
+          "table": 0,
+          "list": 0,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "outline": {
+          "total": 213,
+          "formatted": 20,
+          "diagrams": 1,
+          "rendered": 1,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 213,
+          "headings": 11,
+          "hierarchy": 2,
+          "strong": 18,
+          "italic": 0,
+          "table": 0,
+          "list": 1,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0,
+          "flowchart": 1,
+          "flowchartRendered": 1
+        },
+        "worldline": {
+          "total": 1116,
+          "formatted": 0,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 1116,
+          "headings": 0,
+          "hierarchy": 0,
+          "strong": 0,
+          "italic": 0,
+          "table": 0,
+          "list": 0,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "narrative": {
+          "total": 1023,
+          "formatted": 0,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 1023,
+          "headings": 0,
+          "hierarchy": 0,
+          "strong": 0,
+          "italic": 0,
+          "table": 0,
+          "list": 0,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        }
+      },
+      "summary": {
+        "total": 3955,
+        "formatted": 800,
+        "diagrams": 215,
+        "rendered": 210,
+        "failed": 5,
+        "timedOut": 0,
+        "unavailable": 0,
+        "unclosed": 0,
+        "leakedMarkup": 0,
+        "ok": false,
+        "coverage": {
+          "hierarchy": 293,
+          "strong": 766,
+          "italic": 124,
+          "table": 91,
+          "flowchart": 180,
+          "block": 1,
+          "mindmap": 26
+        }
+      }
+    },
+    "verified": {
+      "steps": 27
+    }
+  },
+  "main655": {
+    "startCST": "07:42:54.664",
+    "completedCST": "08:09:22.669",
+    "verifiedCST": "08:09:35.332",
+    "totals": {
+      "ms": 1588005,
+      "operatorMs": 34209,
+      "calls": 1737,
+      "errors": 320,
+      "cancel": 5,
+      "http": 2083,
+      "known": 2078,
+      "extra": 346,
+      "hit": 36415862,
+      "miss": 40645466,
+      "out": 4468223,
+      "manualRetries": 6,
+      "pausedMs": 0,
+      "estimateCny": 59.24667524
+    },
+    "entityTotals": {
+      "taskCount": 868,
+      "firstFailed": 139,
+      "firstUnknown": 0,
+      "auto": 215,
+      "retry": 9,
+      "done": 868,
+      "skipped": 0
+    },
+    "selection": [
+      {
+        "step": "detect-char",
+        "total": 145,
+        "selected": 145,
+        "missing": 0
+      },
+      {
+        "step": "detect-scene",
+        "total": 460,
+        "selected": 436,
+        "missing": 0
+      },
+      {
+        "step": "detect-item",
+        "total": 90,
+        "selected": 90,
+        "missing": 0
+      },
+      {
+        "step": "detect-world",
+        "total": 200,
+        "selected": 200,
+        "missing": 0
+      }
+    ],
+    "tasksByStage": {
+      "import-char": {
+        "initial": 121,
+        "firstFailed": 24,
+        "firstUnknown": 0,
+        "auto": 30,
+        "retry": 0,
+        "manualRetries": 0,
+        "done": 145,
+        "skipped": 0
+      },
+      "import-scene": {
+        "initial": 428,
+        "firstFailed": 5,
+        "firstUnknown": 0,
+        "auto": 5,
+        "retry": 0,
+        "manualRetries": 0,
+        "done": 433,
+        "skipped": 0
+      },
+      "import-item": {
+        "initial": 78,
+        "firstFailed": 12,
+        "firstUnknown": 0,
+        "auto": 12,
+        "retry": 0,
+        "manualRetries": 0,
+        "done": 90,
+        "skipped": 0
+      },
+      "import-world": {
+        "initial": 102,
+        "firstFailed": 98,
+        "firstUnknown": 0,
+        "auto": 168,
+        "retry": 9,
+        "manualRetries": 4,
+        "done": 200,
+        "skipped": 0
+      }
+    },
+    "entityErrors": {
+      "character": {
+        "format": 30
+      },
+      "scene": {
+        "format": 5
+      },
+      "item": {
+        "format": 9,
+        "evidence": 3
+      },
+      "world": {
+        "format": 150,
+        "evidence": 27
+      }
+    },
+    "quality": {
+      "character": {
+        "total": 145,
+        "distinctNames": 145,
+        "medianLength": 1250,
+        "empty": 0,
+        "cited": 145,
+        "quotes": 786,
+        "unlocated": 0,
+        "provided": {
+          "bigFive": 145,
+          "arcStages": 67,
+          "motivations": 95,
+          "beliefs": 69,
+          "relationships": 115,
+          "sampleDialogue": 78
+        },
+        "multipleHeadings": 145,
+        "startsWithStandardHeading": 0
+      },
+      "scene": {
+        "total": 433,
+        "distinctNames": 244,
+        "medianLength": 444,
+        "empty": 0,
+        "cited": 433,
+        "quotes": 684,
+        "unlocated": 0
+      },
+      "item": {
+        "total": 90,
+        "distinctNames": 90,
+        "medianLength": 623.0,
+        "empty": 0,
+        "cited": 90,
+        "quotes": 503,
+        "unlocated": 0
+      },
+      "world": {
+        "total": 200,
+        "distinctNames": 200,
+        "medianLength": 59.0,
+        "empty": 0,
+        "cited": 200,
+        "quotes": 931,
+        "unlocated": 0
+      },
+      "theme": {
+        "total": 45,
+        "distinctNames": 45,
+        "medianLength": 172,
+        "empty": 0,
+        "cited": 45,
+        "quotes": 175,
+        "unlocated": 0
+      },
+      "style": {
+        "total": 66,
+        "distinctNames": 66,
+        "medianLength": 117.5,
+        "empty": 0,
+        "cited": 66,
+        "quotes": 195,
+        "unlocated": 0
+      },
+      "goldenFinger": {
+        "total": 25,
+        "distinctNames": 25,
+        "medianLength": 333,
+        "empty": 0,
+        "cited": 25,
+        "quotes": 137,
+        "unlocated": 0
+      },
+      "trope": {
+        "total": 56,
+        "distinctNames": 56,
+        "medianLength": 207.5,
+        "empty": 0,
+        "cited": 56,
+        "quotes": 156,
+        "unlocated": 0
+      },
+      "worldline": {
+        "total": 1082,
+        "distinctNames": 1082,
+        "medianLength": 84.0,
+        "empty": 0,
+        "cited": 1082,
+        "quotes": 2453,
+        "unlocated": 0
+      },
+      "narrative": {
+        "total": 987,
+        "distinctNames": 987,
+        "medianLength": 159,
+        "empty": 0,
+        "cited": 987,
+        "quotes": 2932,
+        "unlocated": 0,
+        "chapters": 213,
+        "locallyCitedChapters": 213,
+        "localOnly": 987,
+        "foreign": 0
+      },
+      "outline": {
+        "total": 213,
+        "distinctNames": 213,
+        "medianLength": 616,
+        "empty": 0,
+        "cited": 213,
+        "quotes": 2370,
+        "unlocated": 0,
+        "chapters": 213,
+        "locallyCitedChapters": 213,
+        "localOnly": 111,
+        "foreign": 270
+      },
+      "foreshadow": {
+        "total": 517,
+        "distinctNames": 513,
+        "medianLength": 39,
+        "empty": 0,
+        "cited": 517,
+        "quotes": 680,
+        "unlocated": 0
+      },
+      "worldTasks": {
+        "CONCEPT": {
+          "total": 43,
+          "firstFailed": 17,
+          "failures": 24,
+          "maxFailures": 2,
+          "done": 43
+        },
+        "CULTURE": {
+          "total": 23,
+          "firstFailed": 10,
+          "failures": 16,
+          "maxFailures": 4,
+          "done": 23
+        },
+        "FACTION": {
+          "total": 44,
+          "firstFailed": 14,
+          "failures": 18,
+          "maxFailures": 2,
+          "done": 44
+        },
+        "GEOGRAPHY": {
+          "total": 16,
+          "firstFailed": 14,
+          "failures": 21,
+          "maxFailures": 4,
+          "done": 16
+        },
+        "LEVEL_SYSTEM": {
+          "total": 2,
+          "firstFailed": 0,
+          "failures": 0,
+          "maxFailures": 0,
+          "done": 2
+        },
+        "MAP": {
+          "total": 24,
+          "firstFailed": 14,
+          "failures": 24,
+          "maxFailures": 3,
+          "done": 24
+        },
+        "POWER_SYSTEM": {
+          "total": 16,
+          "firstFailed": 9,
+          "failures": 22,
+          "maxFailures": 7,
+          "done": 16
+        },
+        "SOCIETY": {
+          "total": 18,
+          "firstFailed": 13,
+          "failures": 41,
+          "maxFailures": 18,
+          "done": 18
+        },
+        "WORLD_HISTORY": {
+          "total": 12,
+          "firstFailed": 6,
+          "failures": 9,
+          "maxFailures": 2,
+          "done": 12
+        },
+        "root": {
+          "total": 2,
+          "firstFailed": 1,
+          "failures": 2,
+          "maxFailures": 2,
+          "done": 2
+        }
+      },
+      "review": {
+        "covered": 760,
+        "units": 760,
+        "failedPackets": 0,
+        "skipped": 0,
+        "dropped": {
+          "roster": 3,
+          "settings": 4,
+          "lines": 3,
+          "touch": 16,
+          "materialRef": 33
+        },
+        "roster": [
+          {
+            "rosterKind": "character",
+            "invalid": 0,
+            "unlocatable": 1
+          },
+          {
+            "rosterKind": "item",
+            "invalid": 0,
+            "unlocatable": 49
+          },
+          {
+            "rosterKind": "world",
+            "invalid": 9,
+            "unlocatable": 0
+          }
+        ],
+        "conflicts": {
+          "pending-scene-parentId": 1,
+          "pending-goldenFinger-text": 1,
+          "pending-character-habits": 1,
+          "resolved-character-appearance": 1,
+          "resolved-character-age": 1,
+          "pending-worldline-lineName": 1,
+          "resolved-character-backstory": 2,
+          "pending-world-content": 2,
+          "pending-narrative-sceneId": 1,
+          "pending-worldline-people": 1,
+          "pending-worldline-temporalScope": 1,
+          "pending-world-facts.attribution": 1,
+          "pending-world-facts.content": 1,
+          "pending-character-text": 1,
+          "pending-narrative-text": 1
+        }
+      },
+      "selection": {
+        "excluded": 24,
+        "unresolved": 3
+      }
+    },
+    "entities": {
+      "nativeExact": true,
+      "funnelExact": true,
+      "orphanTasks": 0,
+      "unmapped": 0,
+      "brokenVersionLinks": 0,
+      "brokenNativeLinks": 0,
+      "groups": {
+        "character": {
+          "candidates": 145,
+          "selected": 145,
+          "notSelected": 0,
+          "eligible": 145,
+          "deferred": 0,
+          "tasks": 145,
+          "done": 145,
+          "skipped": 0,
+          "failed": 0,
+          "unfinished": 0,
+          "pre": 145,
+          "version": 145,
+          "native": 145,
+          "duplicateCandidates": 0,
+          "duplicateTasks": 0,
+          "duplicatePre": 0,
+          "duplicateVersion": 0,
+          "selectedToTasks": {
+            "matched": 145,
+            "missing": 0,
+            "extra": 0
+          },
+          "tasksToDone": {
+            "matched": 145,
+            "missing": 0,
+            "extra": 0
+          },
+          "doneToPre": {
+            "matched": 145,
+            "missing": 0,
+            "extra": 0
+          },
+          "preToVersion": {
+            "matched": 145,
+            "missing": 0,
+            "extra": 0
+          },
+          "changedAtSave": 0,
+          "matched": 145,
+          "fieldMissing": 0,
+          "fieldExtra": 0,
+          "ownershipMismatch": 0,
+          "missing": 0,
+          "extra": 0
+        },
+        "scene": {
+          "candidates": 460,
+          "selected": 433,
+          "notSelected": 27,
+          "eligible": 433,
+          "deferred": 3,
+          "tasks": 433,
+          "done": 433,
+          "skipped": 0,
+          "failed": 0,
+          "unfinished": 0,
+          "pre": 433,
+          "version": 433,
+          "native": 433,
+          "duplicateCandidates": 0,
+          "duplicateTasks": 0,
+          "duplicatePre": 0,
+          "duplicateVersion": 0,
+          "selectedToTasks": {
+            "matched": 433,
+            "missing": 0,
+            "extra": 0
+          },
+          "tasksToDone": {
+            "matched": 433,
+            "missing": 0,
+            "extra": 0
+          },
+          "doneToPre": {
+            "matched": 433,
+            "missing": 0,
+            "extra": 0
+          },
+          "preToVersion": {
+            "matched": 433,
+            "missing": 0,
+            "extra": 0
+          },
+          "changedAtSave": 0,
+          "matched": 433,
+          "fieldMissing": 0,
+          "fieldExtra": 0,
+          "ownershipMismatch": 0,
+          "missing": 0,
+          "extra": 0
+        },
+        "item": {
+          "candidates": 90,
+          "selected": 90,
+          "notSelected": 0,
+          "eligible": 90,
+          "deferred": 0,
+          "tasks": 90,
+          "done": 90,
+          "skipped": 0,
+          "failed": 0,
+          "unfinished": 0,
+          "pre": 90,
+          "version": 90,
+          "native": 90,
+          "duplicateCandidates": 0,
+          "duplicateTasks": 0,
+          "duplicatePre": 0,
+          "duplicateVersion": 0,
+          "selectedToTasks": {
+            "matched": 90,
+            "missing": 0,
+            "extra": 0
+          },
+          "tasksToDone": {
+            "matched": 90,
+            "missing": 0,
+            "extra": 0
+          },
+          "doneToPre": {
+            "matched": 90,
+            "missing": 0,
+            "extra": 0
+          },
+          "preToVersion": {
+            "matched": 90,
+            "missing": 0,
+            "extra": 0
+          },
+          "changedAtSave": 0,
+          "matched": 90,
+          "fieldMissing": 0,
+          "fieldExtra": 0,
+          "ownershipMismatch": 0,
+          "missing": 0,
+          "extra": 0
+        },
+        "world": {
+          "candidates": 2,
+          "selected": 2,
+          "notSelected": 0,
+          "eligible": 2,
+          "deferred": 0,
+          "tasks": 2,
+          "done": 2,
+          "skipped": 0,
+          "failed": 0,
+          "unfinished": 0,
+          "pre": 2,
+          "version": 2,
+          "native": 2,
+          "duplicateCandidates": 0,
+          "duplicateTasks": 0,
+          "duplicatePre": 0,
+          "duplicateVersion": 0,
+          "selectedToTasks": {
+            "matched": 2,
+            "missing": 0,
+            "extra": 0
+          },
+          "tasksToDone": {
+            "matched": 2,
+            "missing": 0,
+            "extra": 0
+          },
+          "doneToPre": {
+            "matched": 2,
+            "missing": 0,
+            "extra": 0
+          },
+          "preToVersion": {
+            "matched": 2,
+            "missing": 0,
+            "extra": 0
+          },
+          "changedAtSave": 0,
+          "matched": 2,
+          "fieldMissing": 0,
+          "fieldExtra": 0,
+          "ownershipMismatch": 0,
+          "missing": 0,
+          "extra": 0
+        },
+        "setting": {
+          "candidates": 198,
+          "selected": 198,
+          "notSelected": 0,
+          "eligible": 198,
+          "deferred": 0,
+          "tasks": 198,
+          "done": 198,
+          "skipped": 0,
+          "failed": 0,
+          "unfinished": 0,
+          "pre": 198,
+          "version": 198,
+          "native": 198,
+          "duplicateCandidates": 0,
+          "duplicateTasks": 0,
+          "duplicatePre": 0,
+          "duplicateVersion": 0,
+          "selectedToTasks": {
+            "matched": 198,
+            "missing": 0,
+            "extra": 0
+          },
+          "tasksToDone": {
+            "matched": 198,
+            "missing": 0,
+            "extra": 0
+          },
+          "doneToPre": {
+            "matched": 198,
+            "missing": 0,
+            "extra": 0
+          },
+          "preToVersion": {
+            "matched": 198,
+            "missing": 0,
+            "extra": 0
+          },
+          "changedAtSave": 0,
+          "matched": 198,
+          "fieldMissing": 0,
+          "fieldExtra": 0,
+          "ownershipMismatch": 0,
+          "missing": 0,
+          "extra": 0
+        }
+      }
+    },
+    "stored": {
+      "valid": true,
+      "narrativeAudit": {
+        "materials": 987,
+        "cards": 987,
+        "matchedRows": 987,
+        "missing": 0,
+        "empty": 0,
+        "exact": 987,
+        "wrongChapter": 0,
+        "quotes": 2932,
+        "foreignQuotes": 0,
+        "withLocal": 987,
+        "withOnlyLocal": 987,
+        "chapters": 213,
+        "savedChapters": 213,
+        "ambiguousQuotes": 6
+      },
+      "volumes": 1,
+      "chapters": 213,
+      "matches": 213,
+      "originals": 213,
+      "escaped": 213,
+      "independent": 213,
+      "record": true,
+      "duplicates": 0,
+      "orphans": 0,
+      "artifacts": {
+        "character": 145,
+        "scene": 433,
+        "item": 90,
+        "world": 200,
+        "theme": 45,
+        "style": 66,
+        "goldenFinger": 25,
+        "trope": 56,
+        "worldline": 1082,
+        "narrative": 987,
+        "outline": 213,
+        "foreshadow": 517
+      },
+      "deposited": {
+        "character": 145,
+        "scene": 433,
+        "item": 90,
+        "world": 2,
+        "settings": 198,
+        "style": 1,
+        "theme": 1,
+        "goldenFinger": 25,
+        "thrill": 28,
+        "tear": 28,
+        "worldline": 1082,
+        "narrative": 987,
+        "outline": 213,
+        "foreshadow": 517,
+        "touches": 680,
+        "references": 1360
+      },
+      "mismatches": []
+    },
+    "markdown": {
+      "metrics": {
+        "character": {
+          "total": 145,
+          "formatted": 145,
+          "diagrams": 110,
+          "rendered": 99,
+          "failed": 11,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 145,
+          "headings": 145,
+          "hierarchy": 53,
+          "strong": 145,
+          "italic": 13,
+          "table": 8,
+          "list": 113,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0,
+          "sequence": 5,
+          "flowchart": 103,
+          "mindmap": 2,
+          "sequenceRendered": 5,
+          "flowchartRendered": 92,
+          "flowchartFailed": 11,
+          "mindmapRendered": 2
+        },
+        "scene": {
+          "total": 433,
+          "formatted": 421,
+          "diagrams": 88,
+          "rendered": 88,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 433,
+          "headings": 273,
+          "hierarchy": 110,
+          "strong": 420,
+          "italic": 51,
+          "table": 23,
+          "list": 193,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0,
+          "flowchart": 83,
+          "block": 2,
+          "mindmap": 2,
+          "sequence": 1,
+          "flowchartRendered": 83,
+          "blockRendered": 2,
+          "mindmapRendered": 2,
+          "sequenceRendered": 1
+        },
+        "item": {
+          "total": 90,
+          "formatted": 76,
+          "diagrams": 35,
+          "rendered": 33,
+          "failed": 2,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 90,
+          "headings": 73,
+          "hierarchy": 41,
+          "strong": 67,
+          "italic": 12,
+          "table": 13,
+          "list": 54,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0,
+          "flowchart": 32,
+          "sequence": 2,
+          "mindmap": 1,
+          "flowchartRendered": 31,
+          "sequenceFailed": 1,
+          "flowchartFailed": 1,
+          "sequenceRendered": 1,
+          "mindmapRendered": 1
+        },
+        "world": {
+          "total": 2,
+          "formatted": 2,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 2,
+          "headings": 2,
+          "hierarchy": 2,
+          "strong": 2,
+          "italic": 1,
+          "table": 1,
+          "list": 1,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "settings": {
+          "total": 198,
+          "formatted": 140,
+          "diagrams": 93,
+          "rendered": 92,
+          "failed": 1,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 198,
+          "headings": 116,
+          "hierarchy": 95,
+          "strong": 135,
+          "italic": 52,
+          "table": 59,
+          "list": 101,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0,
+          "flowchart": 80,
+          "mindmap": 7,
+          "sequence": 5,
+          "block": 1,
+          "flowchartRendered": 80,
+          "mindmapRendered": 7,
+          "sequenceRendered": 4,
+          "sequenceFailed": 1,
+          "blockRendered": 1
+        },
+        "theme": {
+          "total": 1,
+          "formatted": 0,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 1,
+          "headings": 0,
+          "hierarchy": 0,
+          "strong": 0,
+          "italic": 0,
+          "table": 0,
+          "list": 0,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "style": {
+          "total": 1,
+          "formatted": 1,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 1,
+          "headings": 1,
+          "hierarchy": 0,
+          "strong": 1,
+          "italic": 0,
+          "table": 0,
+          "list": 1,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "goldenFinger": {
+          "total": 25,
+          "formatted": 16,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 25,
+          "headings": 5,
+          "hierarchy": 5,
+          "strong": 16,
+          "italic": 0,
+          "table": 1,
+          "list": 5,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "trope": {
+          "total": 56,
+          "formatted": 23,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 56,
+          "headings": 16,
+          "hierarchy": 14,
+          "strong": 23,
+          "italic": 0,
+          "table": 0,
+          "list": 13,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "foreshadow": {
+          "total": 517,
+          "formatted": 0,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 517,
+          "headings": 0,
+          "hierarchy": 0,
+          "strong": 0,
+          "italic": 0,
+          "table": 0,
+          "list": 0,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "outline": {
+          "total": 213,
+          "formatted": 51,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 213,
+          "headings": 18,
+          "hierarchy": 7,
+          "strong": 47,
+          "italic": 2,
+          "table": 0,
+          "list": 11,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "worldline": {
+          "total": 1082,
+          "formatted": 0,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 1082,
+          "headings": 0,
+          "hierarchy": 0,
+          "strong": 0,
+          "italic": 0,
+          "table": 0,
+          "list": 0,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "narrative": {
+          "total": 987,
+          "formatted": 0,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 987,
+          "headings": 0,
+          "hierarchy": 0,
+          "strong": 0,
+          "italic": 0,
+          "table": 0,
+          "list": 0,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        }
+      },
+      "summary": {
+        "total": 3750,
+        "formatted": 875,
+        "diagrams": 326,
+        "rendered": 312,
+        "failed": 14,
+        "timedOut": 0,
+        "unavailable": 0,
+        "unclosed": 0,
+        "leakedMarkup": 0,
+        "ok": false,
+        "coverage": {
+          "hierarchy": 327,
+          "strong": 856,
+          "italic": 131,
+          "table": 105,
+          "flowchart": 286,
+          "block": 3,
+          "mindmap": 12
+        }
+      }
+    },
+    "verified": {
+      "steps": 27
+    },
+    "biographyBeforeFormatting": {
+      "count": 145,
+      "heading": 145,
+      "strong": 145,
+      "both": 145,
+      "standard": 0
+    },
+    "characterOperations": {
+      "segment": {
+        "calls": 41,
+        "errors": 7,
+        "cancel": 0
+      },
+      "single": {
+        "calls": 153,
+        "errors": 22,
+        "cancel": 0
+      },
+      "merge": {
+        "calls": 15,
+        "errors": 1,
+        "cancel": 0
+      }
+    },
+    "worldOperations": {
+      "indexed": {
+        "calls": 334,
+        "errors": 159,
+        "cancel": 0
+      },
+      "direct": {
+        "calls": 43,
+        "errors": 18,
+        "cancel": 0
+      }
+    }
+  },
+  "additional655": {
+    "review": {
+      "totals": {
+        "ms": 11182,
+        "operatorMs": 0,
+        "calls": 12,
+        "errors": 0,
+        "cancel": 0,
+        "http": 12,
+        "known": 12,
+        "extra": 0,
+        "hit": 30592,
+        "miss": 131941,
+        "out": 374,
+        "manualRetries": 0,
+        "pausedMs": 0,
+        "estimateCny": 0.13404884
+      },
+      "disputes": {
+        "pending": 19,
+        "excluded": 7,
+        "independent": true,
+        "absenceConfirmsCorrectness": false,
+        "rows": [
+          {
+            "kind": "outline",
+            "field": "text",
+            "units": 5,
+            "calls": 1,
+            "changed": false,
+            "sameField": false,
+            "finalSameField": false,
+            "sameSuggestion": false,
+            "finalSameSuggestion": false,
+            "reported": 0,
+            "finalReported": 0,
+            "dropped": 0,
+            "invalid": 0,
+            "status": "not-reported"
+          },
+          {
+            "kind": "narrative",
+            "field": "name",
+            "units": 2,
+            "calls": 1,
+            "changed": false,
+            "sameField": false,
+            "finalSameField": false,
+            "sameSuggestion": false,
+            "finalSameSuggestion": false,
+            "reported": 0,
+            "finalReported": 0,
+            "dropped": 0,
+            "invalid": 0,
+            "status": "not-reported"
+          },
+          {
+            "kind": "outline",
+            "field": "text",
+            "units": 5,
+            "calls": 1,
+            "changed": false,
+            "sameField": false,
+            "finalSameField": false,
+            "sameSuggestion": false,
+            "finalSameSuggestion": false,
+            "reported": 0,
+            "finalReported": 0,
+            "dropped": 0,
+            "invalid": 0,
+            "status": "not-reported"
+          },
+          {
+            "kind": "character",
+            "field": "text",
+            "units": 8,
+            "calls": 1,
+            "changed": false,
+            "sameField": false,
+            "finalSameField": false,
+            "sameSuggestion": false,
+            "finalSameSuggestion": false,
+            "reported": 0,
+            "finalReported": 0,
+            "dropped": 0,
+            "invalid": 0,
+            "status": "not-reported"
+          },
+          {
+            "kind": "outline",
+            "field": "text",
+            "units": 5,
+            "calls": 1,
+            "changed": false,
+            "sameField": false,
+            "finalSameField": false,
+            "sameSuggestion": false,
+            "finalSameSuggestion": false,
+            "reported": 1,
+            "finalReported": 1,
+            "dropped": 0,
+            "invalid": 1,
+            "status": "inconclusive"
+          },
+          {
+            "kind": "outline",
+            "field": "text",
+            "units": 5,
+            "calls": 1,
+            "changed": false,
+            "sameField": false,
+            "finalSameField": false,
+            "sameSuggestion": false,
+            "finalSameSuggestion": false,
+            "reported": 0,
+            "finalReported": 0,
+            "dropped": 0,
+            "invalid": 0,
+            "status": "not-reported"
+          },
+          {
+            "kind": "outline",
+            "field": "text",
+            "units": 4,
+            "calls": 1,
+            "changed": false,
+            "sameField": false,
+            "finalSameField": false,
+            "sameSuggestion": false,
+            "finalSameSuggestion": false,
+            "reported": 0,
+            "finalReported": 0,
+            "dropped": 0,
+            "invalid": 0,
+            "status": "not-reported"
+          },
+          {
+            "kind": "world",
+            "field": "content",
+            "units": 7,
+            "calls": 1,
+            "changed": false,
+            "sameField": false,
+            "finalSameField": false,
+            "sameSuggestion": false,
+            "finalSameSuggestion": false,
+            "reported": 0,
+            "finalReported": 0,
+            "dropped": 0,
+            "invalid": 0,
+            "status": "not-reported"
+          },
+          {
+            "kind": "world",
+            "field": "content",
+            "units": 9,
+            "calls": 1,
+            "changed": false,
+            "sameField": false,
+            "finalSameField": false,
+            "sameSuggestion": false,
+            "finalSameSuggestion": false,
+            "reported": 0,
+            "finalReported": 0,
+            "dropped": 0,
+            "invalid": 0,
+            "status": "not-reported"
+          },
+          {
+            "kind": "world",
+            "field": "content",
+            "units": 3,
+            "calls": 1,
+            "changed": false,
+            "sameField": false,
+            "finalSameField": false,
+            "sameSuggestion": false,
+            "finalSameSuggestion": false,
+            "reported": 0,
+            "finalReported": 0,
+            "dropped": 0,
+            "invalid": 0,
+            "status": "not-reported"
+          },
+          {
+            "kind": "world",
+            "field": "content",
+            "units": 11,
+            "calls": 1,
+            "changed": false,
+            "sameField": false,
+            "finalSameField": false,
+            "sameSuggestion": false,
+            "finalSameSuggestion": false,
+            "reported": 0,
+            "finalReported": 0,
+            "dropped": 0,
+            "invalid": 0,
+            "status": "not-reported"
+          },
+          {
+            "kind": "outline",
+            "field": "text",
+            "units": 4,
+            "calls": 1,
+            "changed": false,
+            "sameField": false,
+            "finalSameField": false,
+            "sameSuggestion": false,
+            "finalSameSuggestion": false,
+            "reported": 0,
+            "finalReported": 0,
+            "dropped": 0,
+            "invalid": 0,
+            "status": "not-reported"
+          }
+        ]
+      }
+    },
+    "single": {
+      "totals": {
+        "ms": 2373,
+        "operatorMs": 0,
+        "calls": 1,
+        "errors": 0,
+        "cancel": 0,
+        "http": 1,
+        "known": 1,
+        "extra": 0,
+        "hit": 9728,
+        "miss": 630,
+        "out": 166,
+        "manualRetries": 0,
+        "pausedMs": 0,
+        "estimateCny": 0.00148856
+      },
+      "disputes": {
+        "pending": 19,
+        "excluded": 7,
+        "independent": true,
+        "index": 4,
+        "absenceConfirmsCorrectness": false,
+        "rows": [
+          {
+            "kind": "outline",
+            "field": "text",
+            "units": 5,
+            "calls": 1,
+            "changed": false,
+            "sameField": false,
+            "finalSameField": false,
+            "sameSuggestion": false,
+            "finalSameSuggestion": false,
+            "reported": 1,
+            "finalReported": 1,
+            "dropped": 0,
+            "invalid": 1,
+            "status": "inconclusive"
+          }
+        ]
+      }
+    },
+    "blind": {
+      "totals": {
+        "ms": 2099,
+        "operatorMs": 0,
+        "calls": 1,
+        "errors": 0,
+        "cancel": 0,
+        "http": 1,
+        "known": 1,
+        "extra": 0,
+        "hit": 9600,
+        "miss": 686,
+        "out": 10,
+        "manualRetries": 0,
+        "pausedMs": 0,
+        "estimateCny": 0.000918
+      },
+      "disputes": {
+        "pending": 19,
+        "excluded": 7,
+        "independent": true,
+        "index": 4,
+        "absenceConfirmsCorrectness": false,
+        "rows": [
+          {
+            "kind": "outline",
+            "field": "text",
+            "units": 5,
+            "calls": 1,
+            "changed": false,
+            "sameField": false,
+            "finalSameField": false,
+            "sameSuggestion": false,
+            "finalSameSuggestion": false,
+            "reported": 0,
+            "finalReported": 0,
+            "dropped": 0,
+            "invalid": 0,
+            "targetMatches": 0,
+            "exactCurrent": 0,
+            "uniqueExcerpt": 0,
+            "status": "not-reported"
+          }
+        ]
+      }
+    },
+    "diagnose": {
+      "totals": {
+        "ms": 21717,
+        "operatorMs": 0,
+        "calls": 6,
+        "errors": 6,
+        "cancel": 0,
+        "http": 6,
+        "known": 6,
+        "extra": 0,
+        "hit": 190720,
+        "miss": 1093,
+        "out": 12421,
+        "manualRetries": 0,
+        "pausedMs": 0,
+        "estimateCny": 0.0545914
+      },
+      "sample": [
+        {
+          "i": 0,
+          "ok": false,
+          "code": "format"
+        },
+        {
+          "i": 1,
+          "ok": false,
+          "code": "evidence"
+        },
+        {
+          "i": 2,
+          "ok": false,
+          "code": "format"
+        },
+        {
+          "i": 3,
+          "ok": false,
+          "code": "format"
+        },
+        {
+          "i": 4,
+          "ok": false,
+          "code": "format"
+        },
+        {
+          "i": 5,
+          "ok": false,
+          "code": "format"
+        }
+      ]
+    },
+    "corrected": {
+      "totals": {
+        "ms": 7177,
+        "operatorMs": 0,
+        "calls": 6,
+        "errors": 2,
+        "cancel": 0,
+        "http": 6,
+        "known": 6,
+        "extra": 0,
+        "hit": 0,
+        "miss": 192503,
+        "out": 7161,
+        "manualRetries": 0,
+        "pausedMs": 0,
+        "estimateCny": 0.221147
+      },
+      "sample": [
+        {
+          "i": 0,
+          "ok": false,
+          "code": "evidence"
+        },
+        {
+          "i": 1,
+          "ok": false,
+          "code": "evidence"
+        },
+        {
+          "i": 2,
+          "ok": true
+        },
+        {
+          "i": 3,
+          "ok": true
+        },
+        {
+          "i": 4,
+          "ok": true
+        },
+        {
+          "i": 5,
+          "ok": true
+        }
+      ]
+    },
+    "fixed": {
+      "totals": {
+        "ms": 13903,
+        "operatorMs": 0,
+        "calls": 6,
+        "errors": 0,
+        "cancel": 0,
+        "http": 6,
+        "known": 6,
+        "extra": 0,
+        "hit": 2304,
+        "miss": 190347,
+        "out": 8568,
+        "manualRetries": 0,
+        "pausedMs": 0,
+        "estimateCny": 0.22466508
+      },
+      "sample": [
+        {
+          "i": 0,
+          "ok": true
+        },
+        {
+          "i": 1,
+          "ok": true
+        },
+        {
+          "i": 2,
+          "ok": true
+        },
+        {
+          "i": 3,
+          "ok": true
+        },
+        {
+          "i": 4,
+          "ok": true
+        },
+        {
+          "i": 5,
+          "ok": true
+        }
+      ]
+    }
+  },
+  "additionalEstimateCny": 0.63685888,
+  "totalEstimateCny": 59.88353412,
+  "offline": {
+    "sameStorage": true,
+    "sameEntities": true,
+    "preservation": {
+      "unchanged": true,
+      "retained": 13,
+      "pending": 13,
+      "blocked": 0
+    },
+    "markdown": {
+      "metrics": {
+        "character": {
+          "total": 145,
+          "formatted": 145,
+          "diagrams": 110,
+          "rendered": 110,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 145,
+          "headings": 145,
+          "hierarchy": 53,
+          "strong": 145,
+          "italic": 13,
+          "table": 8,
+          "list": 113,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0,
+          "sequence": 5,
+          "flowchart": 103,
+          "mindmap": 2,
+          "sequenceRendered": 5,
+          "flowchartRendered": 103,
+          "mindmapRendered": 2
+        },
+        "scene": {
+          "total": 433,
+          "formatted": 421,
+          "diagrams": 88,
+          "rendered": 88,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 433,
+          "headings": 273,
+          "hierarchy": 110,
+          "strong": 420,
+          "italic": 51,
+          "table": 23,
+          "list": 193,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0,
+          "flowchart": 83,
+          "block": 2,
+          "mindmap": 2,
+          "sequence": 1,
+          "flowchartRendered": 83,
+          "blockRendered": 2,
+          "mindmapRendered": 2,
+          "sequenceRendered": 1
+        },
+        "item": {
+          "total": 90,
+          "formatted": 76,
+          "diagrams": 35,
+          "rendered": 35,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 90,
+          "headings": 73,
+          "hierarchy": 41,
+          "strong": 67,
+          "italic": 12,
+          "table": 13,
+          "list": 54,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0,
+          "flowchart": 32,
+          "sequence": 2,
+          "mindmap": 1,
+          "flowchartRendered": 32,
+          "sequenceRendered": 2,
+          "mindmapRendered": 1
+        },
+        "world": {
+          "total": 2,
+          "formatted": 2,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 2,
+          "headings": 2,
+          "hierarchy": 2,
+          "strong": 2,
+          "italic": 1,
+          "table": 1,
+          "list": 1,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "settings": {
+          "total": 198,
+          "formatted": 140,
+          "diagrams": 93,
+          "rendered": 93,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 198,
+          "headings": 116,
+          "hierarchy": 95,
+          "strong": 135,
+          "italic": 52,
+          "table": 59,
+          "list": 101,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0,
+          "flowchart": 80,
+          "mindmap": 7,
+          "sequence": 5,
+          "block": 1,
+          "flowchartRendered": 80,
+          "mindmapRendered": 7,
+          "sequenceRendered": 5,
+          "blockRendered": 1
+        },
+        "theme": {
+          "total": 1,
+          "formatted": 0,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 1,
+          "headings": 0,
+          "hierarchy": 0,
+          "strong": 0,
+          "italic": 0,
+          "table": 0,
+          "list": 0,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "style": {
+          "total": 1,
+          "formatted": 1,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 1,
+          "headings": 1,
+          "hierarchy": 0,
+          "strong": 1,
+          "italic": 0,
+          "table": 0,
+          "list": 1,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "goldenFinger": {
+          "total": 25,
+          "formatted": 16,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 25,
+          "headings": 5,
+          "hierarchy": 5,
+          "strong": 16,
+          "italic": 0,
+          "table": 1,
+          "list": 5,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "trope": {
+          "total": 56,
+          "formatted": 23,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 56,
+          "headings": 16,
+          "hierarchy": 14,
+          "strong": 23,
+          "italic": 0,
+          "table": 0,
+          "list": 13,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "foreshadow": {
+          "total": 517,
+          "formatted": 0,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 517,
+          "headings": 0,
+          "hierarchy": 0,
+          "strong": 0,
+          "italic": 0,
+          "table": 0,
+          "list": 0,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "outline": {
+          "total": 213,
+          "formatted": 51,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 213,
+          "headings": 18,
+          "hierarchy": 7,
+          "strong": 47,
+          "italic": 2,
+          "table": 0,
+          "list": 11,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "worldline": {
+          "total": 1082,
+          "formatted": 0,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 1082,
+          "headings": 0,
+          "hierarchy": 0,
+          "strong": 0,
+          "italic": 0,
+          "table": 0,
+          "list": 0,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        },
+        "narrative": {
+          "total": 987,
+          "formatted": 0,
+          "diagrams": 0,
+          "rendered": 0,
+          "failed": 0,
+          "timedOut": 0,
+          "unavailable": 0,
+          "unique": 987,
+          "headings": 0,
+          "hierarchy": 0,
+          "strong": 0,
+          "italic": 0,
+          "table": 0,
+          "list": 0,
+          "unclosed": 0,
+          "empty": 0,
+          "placeholder": 0,
+          "leakedMarkup": 0
+        }
+      },
+      "summary": {
+        "total": 3750,
+        "formatted": 875,
+        "diagrams": 326,
+        "rendered": 326,
+        "failed": 0,
+        "timedOut": 0,
+        "unavailable": 0,
+        "unclosed": 0,
+        "leakedMarkup": 0,
+        "ok": true,
+        "coverage": {
+          "hierarchy": 327,
+          "strong": 856,
+          "italic": 131,
+          "table": 105,
+          "flowchart": 298,
+          "block": 3,
+          "mindmap": 12
+        }
+      }
+    },
+    "reviewReplay": {
+      "prev": {
+        "dropped": 1,
+        "automatic": 3,
+        "packets": 0,
+        "reviewed": 760,
+        "before": 19,
+        "after": 12,
+        "report": [
+          {
+            "kind": "worldline",
+            "field": "sceneId",
+            "normalized": false,
+            "current": 18,
+            "proposal": 18,
+            "evidence": 1,
+            "reason": "unchanged",
+            "allowed": [
+              "source"
+            ]
+          },
+          {
+            "kind": "outline",
+            "field": "text",
+            "normalized": false,
+            "current": 432,
+            "proposal": 28,
+            "evidence": 1,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source",
+              "merge"
+            ]
+          },
+          {
+            "kind": "world",
+            "field": "content",
+            "normalized": false,
+            "current": 815,
+            "proposal": 815,
+            "evidence": 1,
+            "reason": "unchanged",
+            "allowed": [
+              "source"
+            ]
+          },
+          {
+            "kind": "narrative",
+            "field": "name",
+            "normalized": false,
+            "current": 21,
+            "proposal": 21,
+            "evidence": 1,
+            "reason": "pending",
+            "allowed": [
+              "source"
+            ]
+          },
+          {
+            "kind": "outline",
+            "field": "chapterIndex",
+            "normalized": false,
+            "current": 2,
+            "proposal": 2,
+            "evidence": 1,
+            "reason": "unsupported-move",
+            "allowed": [
+              "source"
+            ]
+          },
+          {
+            "kind": "outline",
+            "field": "text",
+            "normalized": false,
+            "current": 582,
+            "proposal": 19,
+            "evidence": 1,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source",
+              "merge"
+            ]
+          },
+          {
+            "kind": "narrative",
+            "field": "chapterIndex",
+            "normalized": false,
+            "current": 2,
+            "proposal": 2,
+            "evidence": 1,
+            "reason": "unchanged",
+            "allowed": [
+              "source"
+            ]
+          },
+          {
+            "kind": "character",
+            "field": "text",
+            "normalized": false,
+            "current": 326,
+            "proposal": 25,
+            "evidence": 1,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source",
+              "merge"
+            ]
+          },
+          {
+            "kind": "outline",
+            "field": "text",
+            "normalized": false,
+            "current": 526,
+            "proposal": 116,
+            "evidence": 2,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source",
+              "merge"
+            ]
+          },
+          {
+            "kind": "outline",
+            "field": "text",
+            "normalized": false,
+            "current": 682,
+            "proposal": 119,
+            "evidence": 2,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source",
+              "merge"
+            ]
+          },
+          {
+            "kind": "outline",
+            "field": "text",
+            "normalized": false,
+            "current": 411,
+            "proposal": 94,
+            "evidence": 2,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source",
+              "merge"
+            ]
+          },
+          {
+            "kind": "outline",
+            "field": "chapterIndex",
+            "normalized": false,
+            "current": 3,
+            "proposal": 3,
+            "evidence": 1,
+            "reason": "unchanged",
+            "allowed": [
+              "source"
+            ]
+          },
+          {
+            "kind": "world",
+            "field": "content",
+            "normalized": false,
+            "current": 754,
+            "proposal": 166,
+            "evidence": 1,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source"
+            ]
+          },
+          {
+            "kind": "outline",
+            "field": "chapterIndex",
+            "normalized": false,
+            "current": 3,
+            "proposal": 3,
+            "evidence": 1,
+            "reason": "unsupported-move",
+            "allowed": [
+              "source"
+            ]
+          },
+          {
+            "kind": "world",
+            "field": "content",
+            "normalized": false,
+            "current": 1039,
+            "proposal": 1072,
+            "evidence": 2,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source"
+            ]
+          },
+          {
+            "kind": "world",
+            "field": "content",
+            "normalized": false,
+            "current": 430,
+            "proposal": 454,
+            "evidence": 1,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source"
+            ]
+          },
+          {
+            "kind": "world",
+            "field": "content",
+            "normalized": false,
+            "current": 530,
+            "proposal": 530,
+            "evidence": 1,
+            "reason": "unchanged",
+            "allowed": [
+              "source"
+            ]
+          },
+          {
+            "kind": "world",
+            "field": "content",
+            "normalized": false,
+            "current": 1213,
+            "proposal": 1168,
+            "evidence": 1,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source"
+            ]
+          },
+          {
+            "kind": "outline",
+            "field": "text",
+            "normalized": false,
+            "current": 410,
+            "proposal": 38,
+            "evidence": 1,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source",
+              "merge"
+            ]
+          }
+        ]
+      },
+      "main": {
+        "dropped": 2,
+        "automatic": 4,
+        "packets": 0,
+        "reviewed": 760,
+        "before": 13,
+        "after": 11,
+        "report": [
+          {
+            "kind": "scene",
+            "field": "parentId",
+            "normalized": false,
+            "current": 18,
+            "proposal": 18,
+            "evidence": 1,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source"
+            ]
+          },
+          {
+            "kind": "goldenFinger",
+            "field": "text",
+            "normalized": false,
+            "current": 638,
+            "proposal": 86,
+            "evidence": 2,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source",
+              "merge"
+            ]
+          },
+          {
+            "kind": "character",
+            "field": "habits",
+            "normalized": false,
+            "current": 49,
+            "proposal": 49,
+            "evidence": 1,
+            "reason": "unchanged",
+            "allowed": [
+              "source",
+              "merge"
+            ]
+          },
+          {
+            "kind": "worldline",
+            "field": "lineName",
+            "normalized": false,
+            "current": 4,
+            "proposal": 22,
+            "evidence": 1,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source",
+              "merge"
+            ]
+          },
+          {
+            "kind": "world",
+            "field": "content",
+            "normalized": false,
+            "current": 860,
+            "proposal": 860,
+            "evidence": 1,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source"
+            ]
+          },
+          {
+            "kind": "narrative",
+            "field": "sceneId",
+            "normalized": false,
+            "current": 18,
+            "proposal": 19,
+            "evidence": 2,
+            "reason": "pending",
+            "allowed": [
+              "source"
+            ]
+          },
+          {
+            "kind": "worldline",
+            "field": "people",
+            "normalized": false,
+            "current": 64,
+            "proposal": 106,
+            "evidence": 1,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source"
+            ]
+          },
+          {
+            "kind": "worldline",
+            "field": "temporalScope",
+            "normalized": false,
+            "current": 5,
+            "proposal": 11,
+            "evidence": 2,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source"
+            ]
+          },
+          {
+            "kind": "world",
+            "field": "attribution",
+            "normalized": true,
+            "current": 29,
+            "proposal": 13,
+            "evidence": 1,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source"
+            ]
+          },
+          {
+            "kind": "world",
+            "field": "content",
+            "normalized": true,
+            "current": 2195,
+            "proposal": 68,
+            "evidence": 1,
+            "reason": "pending",
+            "allowed": [
+              "source"
+            ]
+          },
+          {
+            "kind": "world",
+            "field": "content",
+            "normalized": false,
+            "current": 979,
+            "proposal": 980,
+            "evidence": 1,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source"
+            ]
+          },
+          {
+            "kind": "character",
+            "field": "text",
+            "normalized": false,
+            "current": 1446,
+            "proposal": 37,
+            "evidence": 2,
+            "reason": "pending",
+            "allowed": [
+              "inferred",
+              "source",
+              "merge"
+            ]
+          },
+          {
+            "kind": "narrative",
+            "field": "text",
+            "normalized": false,
+            "current": 188,
+            "proposal": 188,
+            "evidence": 1,
+            "reason": "unchanged",
+            "allowed": [
+              "source",
+              "merge"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

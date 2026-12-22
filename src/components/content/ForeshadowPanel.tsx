@@ -31,6 +31,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { SelectField } from "@/components/ui/select-field"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
@@ -40,6 +41,7 @@ import type { ForeshadowDTO, ForeshadowTouchDTO } from "@/lib/services/foreshado
 
 import { apiGet, apiSend } from "./api"
 import type { ContentPanelProps } from "./registry"
+import { settingMarkdownProps } from "./setting-markdown"
 import { nextForeshadowTitle } from "@/lib/foreshadow-title"
 import type { OutlineVolumeNode } from "./types"
 
@@ -326,9 +328,11 @@ function ForeshadowDetail({
       </div>
 
       <div className="mt-4 flex flex-col gap-4">
-        <div>
-          <div className="mb-1 text-xs text-muted-foreground">内容（谜面 / 真相 / 兑现计划）</div>
-          <MarkdownEditor value={content} onChange={setContent} live={{ ai: { novelId, kind: "foreshadow-content" }, grow: { min: 256 } }} />
+        <div className="grid gap-2">
+          <Label>内容（谜面 / 真相 / 兑现计划）</Label>
+          <div className="h-full">
+            <MarkdownEditor {...settingMarkdownProps(novelId, "foreshadow-content")} value={content} onChange={setContent} />
+          </div>
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
@@ -348,9 +352,11 @@ function ForeshadowDetail({
             />
           </div>
         </div>
-        <div>
-          <div className="mb-1 text-xs text-muted-foreground">备注（写作备忘，不进 AI 上下文）</div>
-          <MarkdownEditor value={note} onChange={setNote} live={{ ai: { novelId, kind: "foreshadow-note" }, grow: { min: 160 } }} />
+        <div className="grid gap-2">
+          <Label>备注（写作备忘，不进 AI 上下文）</Label>
+          <div className="h-full">
+            <MarkdownEditor {...settingMarkdownProps(novelId, "foreshadow-note")} value={note} onChange={setNote} />
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs text-muted-foreground">状态：</span>

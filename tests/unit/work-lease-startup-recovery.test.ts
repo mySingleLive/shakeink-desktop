@@ -4,11 +4,16 @@ import { once } from 'node:events'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { hostname, tmpdir } from 'node:os'
-import { mkdtemp, mkdir, readFile, writeFile, rm, realpath, lstat, readdir } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, writeFile, rm, realpath, lstat, readdir, rename } from 'node:fs/promises'
+import fs, { readFileSync, writeFileSync, renameSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
 import { DataRootManager } from '../../desktop/core/data-root'
 import { directoryIdentity } from '../../desktop/core/root-ownership'
 import { recoverWorkLeasesAutomatically } from '../../desktop/main/work-lease-startup-recovery'
+import { observeWorkLeaseAudit, WorkLeaseRecovery } from '../../desktop/core/work-lease-recovery'
+import { CURRENT_NAMES } from '../../desktop/shared/brand-names'
+import { previousDeviceAudit } from '../helpers/previous-device-audit'
 
 const deadPid = (async () => {
   const child = spawn(process.execPath, ['-e', 'process.exit(0)'], { stdio: 'ignore' })
@@ -46,6 +51,131 @@ async function staleLock(work: Work, owner: Record<string, unknown> | string) {
 }
 
 const cold = { assertColdHost() {} }
+
+async function historicalWork(variant = 'completed') {
+  const f = await fixture(1)
+  const [work] = f.works
+  const prior = { token: randomUUID(), pid: await deadPid, host: hostname() }
+  await staleLock(work, prior)
+  const options = { bootstrap: f.boot, ...cold }
+  assert.deepEqual((await recoverWorkLeasesAutomatically(options)).recovered, [work.id])
+  const owner = { ...prior, token: variant === 'replay' ? prior.token : randomUUID() }
+  if (variant === 'live') owner.pid = process.pid
+  if (variant === 'foreign') owner.host = 'other.invalid'
+  if (variant === 'empty') await mkdir(work.lock)
+  else await staleLock(work, owner)
+  const audit = await previousDeviceAudit(work.path, variant)
+  if (variant === 'replaced') {
+    await rename(audit, audit + '.saved')
+    await writeFile(audit, await readFile(audit + '.saved'))
+  }
+  return { ...f, work, options, owner, audit }
+}
+
+test('only a listed cold work with a separate dead owner can supersede a completed audit from a prior device', async () => {
+  const f = await historicalWork('reuse')
+  try {
+    const { work, options, audit } = f
+    const root = await directoryIdentity(work.path)
+    assert.throws(() => observeWorkLeaseAudit(root, CURRENT_NAMES), { code: 'AUDIT_CHANGED' })
+    const ordinary = new WorkLeaseRecovery({ namesForWork: () => CURRENT_NAMES, assertHost() {}, assertWorkClosed() {}, assertConfirmed() {} })
+    await assert.rejects(ordinary.prepare(root), { code: 'AUDIT_CHANGED' })
+    const files = [join(f.root, 'catalog.json'), join(work.path, CURRENT_NAMES.workManifest), join(work.path, 'assets', 'original.png')]
+    const bytes = () => Promise.all(files.map(file => readFile(file)))
+    const before = await bytes()
+    const old = JSON.parse(await readFile(audit, 'utf8'))
+    assert.deepEqual((await recoverWorkLeasesAutomatically(options)).recovered, [work.id])
+    await assert.rejects(lstat(work.lock), { code: 'ENOENT' })
+    assert.equal(observeWorkLeaseAudit(root, CURRENT_NAMES).phase, 'recovered')
+    const current = JSON.parse(await readFile(audit, 'utf8'))
+    assert.equal(current.payload.revision, old.payload.revision + 2)
+    assert.equal(current.fileIdentity.device, root.device)
+    assert.deepEqual(current.payload.owner, f.owner)
+    assert.deepEqual(await bytes(), before)
+    assert.deepEqual((await recoverWorkLeasesAutomatically(options)).recovered, [])
+  } finally { await f.cleanup() }
+})
+
+test('prior-device audits never authorize ambiguous, altered, replayed or unowned locks', async () => {
+  for (const variant of ['mixed', 'observed', 'path', 'directory', 'invalid', 'replaced', 'empty', 'replay', 'live', 'foreign', 'uncertain']) {
+    const f = await historicalWork(variant)
+    try {
+      const bytes = await readFile(f.audit)
+      const report = await recoverWorkLeasesAutomatically({
+        ...f.options,
+        ...(variant === 'uncertain' ? { probePid() { throw Object.assign(Error(), { code: 'EPERM' }) } } : {}),
+      })
+      assert.deepEqual(report.recovered, [], variant)
+      assert.deepEqual(await readFile(f.audit), bytes, variant)
+      if (variant === 'empty') assert.deepEqual(await readdir(f.work.lock), [])
+      else assert.equal(await readFile(f.work.ownerPath, 'utf8'), JSON.stringify(f.owner), variant)
+    } finally { await f.cleanup() }
+  }
+})
+
+test('cold recovery stops when a registered manifest, catalog or current owner changes after the PID probe', async () => {
+  for (const name of ['manifest', 'catalog', 'owner', 'audit', 'process', 'authority']) {
+    const f = await historicalWork()
+    try {
+      const { work } = f
+      const file = name === 'manifest' ? join(work.path, CURRENT_NAMES.workManifest) : name === 'catalog' ? join(f.root, 'catalog.json') : name === 'audit' ? f.audit : work.ownerPath
+      let probes = 0
+      const report = await recoverWorkLeasesAutomatically({
+        ...f.options,
+        assertColdHost() { if (name === 'authority' && probes > 0) throw Error('lost instance lock') },
+        probePid() {
+          probes++
+          if (name === 'process' && probes > 1) return
+          if (probes === 1 && name !== 'process' && name !== 'authority') {
+            const saved = join(f.base, 'saved')
+            renameSync(file, saved)
+            writeFileSync(file, readFileSync(saved))
+          }
+          throw Object.assign(Error(), { code: 'ESRCH' })
+        },
+      })
+      assert.ok(probes > 0, name)
+      assert.deepEqual(report.recovered, [], name)
+      assert.equal(await readFile(work.ownerPath, 'utf8'), JSON.stringify(f.owner), name)
+    } finally { await f.cleanup() }
+  }
+})
+
+test('an audit write retry only finishes the original lease and never adopts a replacement', async () => {
+  for (const replace of [false, true]) {
+    const f = await historicalWork()
+    let failures = 0, waits = 0
+    const original = fs.renameSync
+    try {
+      fs.renameSync = (from, to) => {
+        if (to === f.audit && !failures) {
+          failures++
+          throw Object.assign(Error('transient write failure'), { code: 'EIO' })
+        }
+        original(from, to)
+      }
+      syncBuiltinESMExports()
+      const result = await recoverWorkLeasesAutomatically({
+        ...f.options,
+        async wait() {
+          waits++
+          if (replace) {
+            await rename(f.work.ownerPath, join(f.base, 'original'))
+            await writeFile(f.work.ownerPath, JSON.stringify(f.owner))
+          }
+        },
+      })
+      assert.equal(failures, 1)
+      assert.equal(waits, 1)
+      assert.deepEqual(result.recovered, replace ? [] : [f.work.id])
+      if (replace) assert.equal(await readFile(f.work.ownerPath, 'utf8'), JSON.stringify(f.owner))
+    } finally {
+      fs.renameSync = original
+      syncBuiltinESMExports()
+      await f.cleanup()
+    }
+  }
+})
 
 test('WLP-01/02/03/05: only a provably exited local owner is recovered; live, foreign and unlocked works are left alone', { timeout: 60000 }, async () => {
   const f = await fixture(4)

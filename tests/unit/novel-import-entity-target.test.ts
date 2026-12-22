@@ -62,7 +62,7 @@ for(const permanent of [false,true])test(`CI-08: service field failures ${perman
  f.setAi(async r=>{
   if(r.intent!=='entity')return base(r)
   selectedId??=r.entityTarget!.id
-  const output=entityResult(r,()=>({roleType:r.entityTarget!.roleType!,relationships:JSON.stringify([{target:r.entities!.find(e=>e.id!==r.entityTarget!.id)!.name,description:'合成关系',characterId:r.entities!.find(e=>e.id!==r.entityTarget!.id)!.id}])}))
+  const output=entityResult(r,()=>({roleType:r.entityTarget!.roleType!,relationships:JSON.stringify([{target:r.entities!.find(e=>e.id!==r.entityTarget!.id)!.name,description:'合成关系',relation:'同伴',characterId:r.entities!.find(e=>e.id!==r.entityTarget!.id)!.id}])}))
   return runImportAi(r,new AbortController().signal,{resolve:async()=>model,assert:async()=>{},generate:async(_request,_model,signal,prompt)=>generateImportAiJson(r,{userId:'synthetic-user',resolvedModel:{} as ResolvedModel},signal,prompt,{generateText:async()=>{
    const id=r.entityTarget!.id,n=(counts.get(id)??0)+1;counts.set(id,n)
    const value=structuredClone(output)
@@ -72,7 +72,7 @@ for(const permanent of [false,true])test(`CI-08: service field failures ${perman
  })
  try{
   await toImportChar(f);const v=await f.settle(),j=await f.journal(),requests=f.requests.filter(r=>r.intent==='entity'&&r.entityTarget!.id===selectedId)
-  assert.equal(requests.length,2);assert.equal(counts.get(selectedId!),permanent?4:3)
+  assert.equal(requests.length,permanent?4:3);assert.equal(counts.get(selectedId!),requests.length)
   assert.match(requests[1].instruction!,/上一次结果字段结构不合法/)
   const task=v.wizard!.tasks.find(t=>t.candidateId===selectedId)!
   assert.equal(task.state,permanent?'failed':'done')
@@ -81,10 +81,88 @@ for(const permanent of [false,true])test(`CI-08: service field failures ${perman
  }finally{await f.dispose()}
 })
 
+for(const outcome of ['recovered','malformed','HTTP 503'])test(`691: retry just the missing names without regenerating the character (${outcome})`,async()=>{
+ const f=await fixture(undefined,rosterAi()),base=f.handler()
+ const actions:string[]=[],labelPrompts:string[]=[]
+ let cards=0
+ f.setAi(async r=>{
+  if(r.intent==='roster'&&r.kind==='character'){
+   const result=await base(r)
+   for(const row of result.roster??[])if(row.name==='顾三')row.aliases=['三郎别称']
+   return result
+  }
+  if(r.intent!=='entity')return base(r)
+  if(r.entities!.find(e=>e.id===r.entityTarget!.id)!.name!=='林舟')return entityResult(r)
+  const peer=(target:string)=>({target,characterId:r.entities!.find(e=>e.name===target)!.id})
+  const rows=[
+   {...peer('沈砚'),description:'结伴同行。',relation:'同伴'},
+   {...peer('顾三'),description:'林舟护送顾三回渡口。'},
+   {...peer('顾三'),description:'顾三救下落水的林舟。'},
+  ]
+  return runImportAi(r,new AbortController().signal,{
+   resolve:async()=>model,assert:async()=>{},
+   generate:async(request,_model,signal,prompt,context)=>generateImportAiJson(request,
+    {...context,userId:'synthetic-user',resolvedModel:{} as ResolvedModel},signal,prompt,{generateText:async options=>{
+     actions.push(options.action)
+     let value:unknown
+     if(options.action==='novel.import.relationships'){
+      labelPrompts.push('prompt'in options?options.prompt:'')
+      if(outcome==='HTTP 503')throw Object.assign(Error('模型接口请求失败（HTTP 503）'),{statusCode:503})
+      value=outcome==='malformed'||labelPrompts.length===1
+       ?{labels:[{id:2,relation:'护送者'}]}
+       :{labels:[{id:3,relation:'获救者'},{id:2,relation:'护送者'}]}
+     }else{
+      // A whole-card retry could silently erase the evidence of a missing name.
+      cards++
+      value=entityResult(r,()=>({roleType:r.entityTarget!.roleType!,relationships:JSON.stringify(cards===1?rows:[])}))
+     }
+     return {text:JSON.stringify(value),promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'}
+    }})
+  })
+ })
+ try{
+  await toImportChar(f)
+  const view=await f.settle(),journal=await f.journal()
+  const requests=f.requests.filter(r=>r.intent==='entity'&&r.entities?.find(e=>e.id===r.entityTarget?.id)?.name==='林舟')
+  assert.deepEqual(actions,['novel.import.analyze','novel.import.relationships','novel.import.relationships'])
+  assert.equal(requests.length,1);assert.equal(cards,1)
+  for(const prompt of labelPrompts){
+   assert.match(prompt,/护送顾三/);assert.match(prompt,/救下落水/)
+   assert.doesNotMatch(prompt,/结伴同行|三郎别称/)
+  }
+  const request=requests[0],id=request.entityTarget!.id,gu=request.entities!.find(e=>e.name==='顾三')!.id
+  assert.deepEqual(request.relationshipAliases?.find(row=>row.id===gu)?.aliases,['三郎别称'])
+  // The existing roster in instruction already lists aliases. No additional
+  // alias metadata may be serialized, even if it differs from that roster.
+  const payload=serializeImportAiPayload(request)
+  const withoutIndex:ImportAiRequest={...request,relationshipAliases:undefined}
+  const localIndex:ImportAiRequest={...request,relationshipAliases:[{id:gu,aliases:['只供本地识别']}]}
+  assert.equal(serializeImportAiPayload(withoutIndex),payload)
+  assert.equal(serializeImportAiPayload(localIndex),payload)
+  const task=view.wizard!.tasks.find(t=>t.candidateId===id)!,card=journal.artifacts.find(a=>a.id===id)
+  if(outcome!=='recovered'){
+   assert.equal(view.wizard!.step,'import-char');assert.equal(task.state,'failed')
+   assert.match(task.error!,outcome==='HTTP 503'?/人物关系|关系名称|503/:/人物关系|关系名称/);assert.equal(card,undefined)
+  }else{
+   assert.equal(task.state,'done');assert.equal(view.wizard!.step,'detect-scene')
+   assert.deepEqual(JSON.parse(card!.facts.relationships),[
+    {target:'沈砚',characterId:request.entities!.find(e=>e.name==='沈砚')!.id,description:'结伴同行。',relation:'同伴'},
+    {target:'顾三',characterId:gu,description:'林舟护送顾三回渡口。',relation:'护送'},
+   ])
+   const other=journal.artifacts.find(a=>a.id===gu)!
+   assert.deepEqual(JSON.parse(other.facts.relationships),[
+    {target:'林舟',characterId:id,description:'顾三救下落水的林舟。',relation:'救助'},
+   ])
+  }
+ }finally{await f.dispose()}
+})
+
 test('CI-09: authorization, network, cancellation, budget and persistence failures do not enter entity field correction',async()=>{
  for(const error of [Error('模型配置或授权已变化，未采用返回结果'),Error('fetch failed'),new DOMException('导入操作已取消','AbortError'),Error('导入请求超过模型预算，请继续分批'),Error('运行时证据保存失败'),Error('模型返回的角色字段结构无效（SYNTHETIC_SECRET），请核对后重试'),Error('模型证据无法定位（SYNTHETIC_SECRET）')]){
   const f=await fixture(undefined,rosterAi()),base=f.handler()
   f.setAi(async r=>{if(r.intent!=='entity')return base(r);throw error})
-  try{await toImportChar(f);await f.settle();const ids=f.requests.filter(r=>r.intent==='entity').map(r=>r.entityTarget!.id);assert.ok(ids.length>0);assert.equal(new Set(ids).size,ids.length,error.message)}finally{await f.dispose()}
+  try{await toImportChar(f);await f.settle();const ids=f.requests.filter(r=>r.intent==='entity').map(r=>r.entityTarget!.id);assert.ok(ids.length>0);const expected=error.message==='fetch failed'?4:1
+   for(const id of new Set(ids))assert.equal(ids.filter(x=>x===id).length,expected,error.message)
+   assert.ok(f.requests.filter(r=>r.intent==='entity').every(r=>!r.instruction?.includes('上一次结果字段结构不合法')))}finally{await f.dispose()}
  }
 })

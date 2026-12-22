@@ -1,9 +1,10 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import { expect } from "@playwright/test"
 import { bundle, clickAt, scenario, useBrowser, type Ctx } from "../helpers/markdown-live-fixture"
 import { AI_PAGE, card, clickCard, clickPanel, panel, until } from "../helpers/markdown-live-ai"
 
-// docs/648: the foreshadow panel's two Markdown editors grow with their content (MarkdownEditor live.grow).
+// docs/686: both foreshadow fields share the multi-field Markdown layout used by writing style.
 // Real ForeshadowPanel in Chromium with the shared live-preview fixture; the selection AI endpoint is the SSE
 // stand-in of markdown-live-ai. Browser-simulation evidence only.
 const built = bundle("foreshadow-grow", AI_PAGE + String.raw`
@@ -26,24 +27,29 @@ f.mount=(content,note,height=700)=>{f.db.foreshadows[0].content=content;f.db.for
 useBrowser()
 
 const LIVE = `[...document.querySelectorAll('.desktop-markdown-editor[data-live-editor]')].filter(r=>r.getClientRects().length>0)`
-/** Minimum heights of the two editors (px): 内容 256, 备注 160. */
-const MIN = [256, 160]
+const MIN = 320
 const NAMES = ["内容", "备注"]
 const rootHeight = (ctx: Ctx, i: number) => ctx.ev<number>(`${LIVE}[${i}].getBoundingClientRect().height`)
 const viewIndex = (ctx: Ctx, i: number) => ctx.ev<number>(`[...document.querySelectorAll('.cm-editor')].indexOf(${LIVE}[${i}].querySelector('.cm-editor'))`)
 /** The panel column that scrolls: the first overflow-y auto/scroll ancestor of editor i. */
 const column = (ctx: Ctx, i = 0) => ctx.ev<{ top: number; bottom: number; left: number; right: number; scrollHeight: number; clientHeight: number; scrollTop: number }>(`(()=>{for(let e=${LIVE}[${i}].parentElement;e;e=e.parentElement){const y=getComputedStyle(e).overflowY;if(y==='auto'||y==='scroll'){const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight,scrollTop:e.scrollTop}}}return null})()`)
 const scroller = (ctx: Ctx, i: number) => ctx.ev<{ scroll: number; client: number; overflowY: string }>(`(()=>{const s=${LIVE}[${i}].querySelector('.cm-scroller');return {scroll:s.scrollHeight,client:s.clientHeight,overflowY:getComputedStyle(s).overflowY}})()`)
-const shell = (ctx: Ctx, i: number) => ctx.ev<{ grow: boolean; min: string; outside: string | null; fit: string | null; h: string; sbw: string }>(`(()=>{const s=${LIVE}[${i}].closest('.md-live-shell');return {grow:s.classList.contains('md-live-auto'),min:s.style.getPropertyValue('--md-live-min'),outside:s.getAttribute('data-outside'),fit:s.getAttribute('data-fit'),h:s.style.getPropertyValue('--md-live-h'),sbw:s.querySelector('.desktop-markdown-editor').style.getPropertyValue('--md-sbw')}})()`)
-const noInnerScroll = async (ctx: Ctx, i: number) => {
+const checkLayout = async (ctx: Ctx, i: number, long: boolean) => {
+  const shell = ctx.page.locator(".md-live-shell").nth(i)
+  assert.equal(await shell.evaluate(el => getComputedStyle(el).minHeight), MIN + "px")
+  assert.equal(await shell.evaluate(el => el.matches(".md-live-auto, .md-live-grow")), false)
+  assert.equal(await shell.locator("[data-live-editor]").getAttribute("data-live-ai"), i ? "foreshadow-note" : "foreshadow-content")
+  const height = await rootHeight(ctx, i)
   const s = await scroller(ctx, i)
-  assert.ok(s.scroll <= s.client + 1, `editor ${i}: no inner scrollbar (${s.scroll} > ${s.client})`)
-  assert.equal(s.overflowY, "visible", `editor ${i}: the scroller does not clip`)
-}
-const noPinning = async (ctx: Ctx, i: number) => {
-  const s = await shell(ctx, i)
-  assert.equal(s.grow, true, "shell is in grow mode")
-  assert.equal(s.outside, null); assert.equal(s.fit, null); assert.equal(s.h, "", "no data-outside / data-fit / --md-live-h pinning")
+  assert.equal(s.overflowY, "auto")
+  if (long) {
+    const col = await column(ctx, i)
+    assert.ok(height >= MIN)
+    assert.ok(s.scroll > s.client || col.scrollHeight > col.clientHeight, "long content can scroll")
+  } else {
+    assert.equal(height, MIN)
+    assert.ok(s.scroll <= s.client + 1)
+  }
 }
 /** Real mouse click on a floating tool of editor i (the tools are hidden until the pointer is over the editor). */
 const clickTool = async (ctx: Ctx, i: number, label: string) => {
@@ -83,12 +89,8 @@ const dragRange = async (ctx: Ctx, a: number, b: number) => {
 test("FG-01: 预览 · 短内容保持最小高度，框内空白区可点击聚焦，浮动工具条仍在", () => scenario(built, { mount: "window.f.mount('伏笔内容一句。','伏笔备注一句。')" }, async ctx => {
   await ctx.page.waitForFunction(`${LIVE}.length===2`)
   for (const i of [0, 1]) {
-    await noPinning(ctx, i)
-    assert.equal((await shell(ctx, i)).min, `${MIN[i]}px`, `editor ${i}: --md-live-min`)
-    const h = await rootHeight(ctx, i)
-    assert.ok(Math.abs(h - MIN[i]) <= 1, `editor ${i}: minimum height (${h})`)
-    await noInnerScroll(ctx, i)
-    assert.equal((await shell(ctx, i)).sbw, "0px", "no scrollbar width to keep clear of")
+    await checkLayout(ctx, i, false)
+    assert.equal(await ctx.ev(`${LIVE}[${i}].querySelector('.md-live-grid').dataset.view`), "preview")
   }
   // The blank area under the text still focuses the editor.
   const pt = await ctx.ev<{ x: number; y: number }>(`(()=>{const r=${LIVE}[0].getBoundingClientRect(),c=${LIVE}[0].querySelector('.cm-content').getBoundingClientRect();return {x:r.left+r.width/2,y:Math.min(r.bottom-10,c.bottom+40)}})()`)
@@ -101,58 +103,49 @@ test("FG-01: 预览 · 短内容保持最小高度，框内空白区可点击聚
   assert.notEqual(tools.display, "none"); assert.deepEqual(tools.labels, ["代码", "分屏", "预览"])
 }))
 
-for (const i of [0, 1]) test(`FG-02${i}: 预览 · ${NAMES[i]} 随内容撑开，全文可见`, () => scenario(built, { mount: "window.f.mount('伏笔内容一句。','伏笔备注一句。')" }, async ctx => {
+for (const i of [0, 1]) test(`FG-02${i}: 预览 · ${NAMES[i]}滚动可见末段，撤销保留原文`, () => scenario(built, { mount: "window.f.mount('伏笔内容一句。','伏笔备注一句。')" }, async ctx => {
   await ctx.page.waitForFunction(`${LIVE}.length===2`)
-  const before = await rootHeight(ctx, i)
-  await focusEnd(ctx, i)
-  await ctx.insert("\n\n" + await ctx.ev<string>("f.LONG"))
-  await until(ctx, `${LIVE}[${i}].getBoundingClientRect().height > ${MIN[i] + 200}`, `editor ${i} grows`)
-  const after = await rootHeight(ctx, i)
-  assert.ok(after > before + 200, `editor ${i}: grew from ${before} to ${after}`)
-  const content = await ctx.ev<number>(`${LIVE}[${i}].querySelector('.cm-content').getBoundingClientRect().height`)
-  assert.ok(Math.abs(after - 2 - content) <= 2, `editor ${i}: the box hugs the content (${after} vs ${content})`)
-  await noInnerScroll(ctx, i)
-  // CodeMirror draws the part of the document near the window; scrolling the column to its end draws the last paragraph.
-  await ctx.ev(`(()=>{for(let e=${LIVE}[${i}].parentElement;e;e=e.parentElement){const y=getComputedStyle(e).overflowY;if(y==='auto'||y==='scroll'){e.scrollTop=e.scrollHeight;return true}}return false})()`)
-  await ctx.frames(); await ctx.frames()
-  const drawn = await ctx.ev<string>(`${LIVE}[${i}].querySelector('.cm-content').textContent`)
-  assert.ok(drawn.includes("第40段"), "the last paragraph is drawn at the end of the box")
+  const v = await focusEnd(ctx, i)
+  const original = await ctx.ev<string>(`f.view(${v}).state.sliceDoc()`)
+  const extra = "\n\n" + await ctx.ev<string>("f.LONG")
+  await ctx.insert(extra)
+  await checkLayout(ctx, i, true)
+  assert.equal(await ctx.ev(`f.view(${v}).state.sliceDoc()`), original + extra)
+  await ctx.ev(`(()=>{const view=f.view(${v});view.dispatch({effects:f.EditorView.scrollIntoView(view.state.doc.length,{y:"center"})});return true})()`)
+  const last = ctx.page.locator(".cm-content").nth(i).getByText("第40段")
+  await last.scrollIntoViewIfNeeded()
+  const box = await last.boundingBox()
   const col = await column(ctx, i)
-  assert.ok(col.scrollHeight > col.clientHeight, "the panel column scrolls instead of the editor")
-}))
-
-test("FG-03: 预览 · 删减内容后回落到最小高度", () => scenario(built, { mount: "window.f.mount(f.LONG,'伏笔备注一句。')" }, async ctx => {
-  await ctx.page.waitForFunction(`${LIVE}.length===2`)
-  assert.ok((await rootHeight(ctx, 0)) > MIN[0] + 200, "starts tall")
-  await focusEnd(ctx, 0)
-  await ctx.key("a", ["Meta"]); await ctx.key("Backspace")
-  await until(ctx, `Math.abs(${LIVE}[0].getBoundingClientRect().height-${MIN[0]})<=1`, "back to the minimum height")
-  await noInnerScroll(ctx, 0)
-  await ctx.insert("一行")
+  assert.ok(box && box.y >= col.top - 1 && box.y + box.height <= col.bottom + 1, "last paragraph in view")
+  assert.equal(await ctx.ev(`f.undo(f.view(${v}))`), true)
   await ctx.frames()
-  assert.ok(Math.abs((await rootHeight(ctx, 0)) - MIN[0]) <= 1, "one line stays at the minimum")
+  assert.equal(await ctx.ev(`f.view(${v}).state.sliceDoc()`), original)
+  await checkLayout(ctx, i, false)
 }))
 
-test("FG-04: 代码 · Monaco 高度等于内容高度，无内部纵向滚动条", () => scenario(built, { mount: "window.f.mount(f.LONG,'伏笔备注一句。')" }, async ctx => {
+test("FG-03: 预览 · 删减内容后回到通用最小高度", () => scenario(built, { mount: "window.f.mount(f.LONG,'伏笔备注一句。')" }, async ctx => {
+  await ctx.page.waitForFunction(`${LIVE}.length===2`)
+  await checkLayout(ctx, 0, true)
+  await clickAt(ctx.page, 2)
+  await ctx.key("a", ["Meta"]); await ctx.key("Backspace")
+  await until(ctx, "f.lv().state.doc.length === 0", "content cleared")
+  await checkLayout(ctx, 0, false)
+  await ctx.insert("一行")
+  assert.equal(await ctx.ev("f.lv().state.sliceDoc()"), "一行")
+  await checkLayout(ctx, 0, false)
+}))
+
+test("FG-04: 代码 · Monaco 内部滚动，编辑后切回预览保留完整原文和新增内容", () => scenario(built, { mount: "window.f.mount(f.LONG,'伏笔备注一句。')" }, async ctx => {
   await ctx.page.waitForFunction(`${LIVE}.length===2`)
   await clickTool(ctx, 0, "代码")
-  await ctx.page.waitForFunction(`!!${LIVE}[0].querySelector('.monaco-editor')`)
-  const facts = () => ctx.ev<{ content: number; scroll: number; layout: number; container: number; cell: number }>(`(()=>{const e=f.monaco(),c=${LIVE}[0].querySelector('.md-live-code > div');return {content:e.getContentHeight(),scroll:e.getScrollHeight(),layout:e.getLayoutInfo().height,container:c.getBoundingClientRect().height,cell:${LIVE}[0].querySelector('.md-live-code').getBoundingClientRect().height}})()`)
-  await until(ctx, `f.monaco().getContentHeight() > ${MIN[0]} && Math.abs(${LIVE}[0].querySelector('.md-live-code > div').getBoundingClientRect().height - f.monaco().getContentHeight()) <= 1`, "Monaco sized to its content")
-  await until(ctx, "f.monaco().getScrollHeight() <= f.monaco().getLayoutInfo().height + 1", "no inner vertical scrollbar")
-  const f0 = await facts()
-  assert.ok(Math.abs(f0.container - f0.content) <= 1, `container ${f0.container} vs content ${f0.content}`)
-  assert.ok(f0.scroll <= f0.layout + 1, "no inner vertical scrollbar")
-  const len = await ctx.ev<number>(`f.monaco().getModel().getValue().length`)
-  await ctx.ev(`(window.monacoType(${len},'\\n'+Array.from({length:30},()=>'新增一行文字。').join('\\n')),true)`)
-  await until(ctx, `f.monaco().getContentHeight() > ${f0.content + 100}`, "Monaco content grew")
-  await ctx.page.waitForFunction(`Math.abs(${LIVE}[0].querySelector('.md-live-code > div').getBoundingClientRect().height - f.monaco().getContentHeight()) <= 1`)
-  await until(ctx, "f.monaco().getScrollHeight() <= f.monaco().getLayoutInfo().height + 1", "no inner vertical scrollbar after typing")
-  const f1 = await facts()
-  assert.ok(Math.abs(f1.container - f1.content) <= 1); assert.ok(f1.scroll <= f1.layout + 1)
+  await until(ctx, "f.monaco()?.getValue() === f.LONG", "Monaco has the full source")
+  const extra = "\n" + Array.from({length:30}, () => "新增一行文字。").join("\n")
+  await ctx.ev(`(window.monacoType(f.LONG.length, ${JSON.stringify(extra)}),true)`)
+  await until(ctx, "f.monaco().getScrollHeight() > f.monaco().getLayoutInfo().height", "Monaco can scroll")
+  assert.equal(await rootHeight(ctx, 0), MIN)
   await clickTool(ctx, 0, "预览")
-  const v = await viewIndex(ctx, 0)
-  await until(ctx, `f.view(${v}).state.sliceDoc().includes('新增一行文字。')`, "text kept after switching views")
+  await checkLayout(ctx, 0, true)
+  assert.equal(await ctx.ev("f.lv().state.sliceDoc()"), await ctx.ev<string>("f.LONG") + extra)
 }))
 
 test("FG-04b: 代码 · 短内容时 Monaco 填满最小高度，空白区可聚焦", () => scenario(built, { mount: "window.f.mount('伏笔内容一句。','伏笔备注一句。')" }, async ctx => {
@@ -162,27 +155,27 @@ test("FG-04b: 代码 · 短内容时 Monaco 填满最小高度，空白区可聚
   const f = await ctx.ev<{ content: number; container: number; cell: number }>(`(()=>{const e=f.monaco(),c=${LIVE}[0].querySelector('.md-live-code > div');return {content:e.getContentHeight(),container:c.getBoundingClientRect().height,cell:${LIVE}[0].querySelector('.md-live-code').getBoundingClientRect().height}})()`)
   assert.ok(f.content - 1 <= f.container && f.container <= f.cell + 1, `container ${f.container} between content ${f.content} and cell ${f.cell}`)
   assert.ok(Math.abs(f.container - f.cell) <= 1, `the container fills the cell (${f.container} vs ${f.cell})`)
-  assert.ok(Math.abs(f.cell - (MIN[0] - 2)) <= 2, `the cell keeps the minimum height (${f.cell})`)
+  assert.ok(Math.abs(f.cell - (MIN - 2)) <= 2, `the cell keeps the minimum height (${f.cell})`)
   const pt = await ctx.ev<{ x: number; y: number }>(`(()=>{const r=${LIVE}[0].getBoundingClientRect(),t=${LIVE}[0].querySelector('.monaco-editor .view-lines').getBoundingClientRect();return {x:r.left+r.width/2,y:Math.min(r.bottom-10,t.bottom+40)}})()`)
   await ctx.page.mouse.click(pt.x, pt.y); await ctx.frames()
   assert.equal(await ctx.ev(`f.monaco().hasTextFocus()`), true, "clicking the blank area focuses Monaco")
 }))
 
-test("FG-05: 分屏 · 两栏都随内容撑开，无内部滚动条", () => scenario(built, { mount: "window.f.mount(f.LONG,'伏笔备注一句。')" }, async ctx => {
+test("FG-05: 分屏 · 两栏等高，长文可滚动，内容保持一致", () => scenario(built, { mount: "window.f.mount(f.LONG,'伏笔备注一句。')" }, async ctx => {
   await ctx.page.waitForFunction(`${LIVE}.length===2`)
   await clickTool(ctx, 0, "分屏")
-  await ctx.page.waitForFunction(`!!${LIVE}[0].querySelector('.monaco-editor')`)
-  const f = await ctx.ev<{ code: number; preview: number; monaco: number; live: number; root: number }>(`(()=>{const r=${LIVE}[0],code=r.querySelector('.md-live-code').getBoundingClientRect().height,preview=r.querySelector('.md-live-preview').getBoundingClientRect().height;return {code,preview,monaco:f.monaco().getContentHeight(),live:r.querySelector('.cm-content').getBoundingClientRect().height,root:r.getBoundingClientRect().height}})()`)
-  assert.ok(Math.abs(f.code - f.preview) <= 1, `both panes share the row height (${f.code} / ${f.preview})`)
-  assert.ok(Math.abs(f.root - 2 - Math.max(f.monaco, f.live)) <= 3, `root ${f.root} vs max pane ${Math.max(f.monaco, f.live)}`)
-  assert.equal(await ctx.ev(`f.monaco().getScrollHeight() <= f.monaco().getLayoutInfo().height + 1`), true, "Monaco has no inner vertical scrollbar")
-  await noInnerScroll(ctx, 0)
+  await until(ctx, "f.monaco()?.getValue() === f.LONG", "Monaco has the full source")
+  await checkLayout(ctx, 0, true)
+  assert.equal(await ctx.ev("f.monaco().getValue()===f.LONG && f.lv().state.sliceDoc()===f.LONG"), true)
+  const panes = await ctx.page.locator(".md-live-grid[data-view=split] .md-live-cell").evaluateAll(cells => cells.map(e => e.clientHeight))
+  assert.equal(panes.length, 2)
+  assert.equal(panes[0], panes[1])
+  assert.ok(panes[0] >= MIN - 2)
 }))
 
 test("FG-06: 选区 AI · 工具条与请求框落在详情列可视区内，选区滚出后隐藏", () => scenario(built, { mount: "window.f.mount(f.LONG,'伏笔备注一句。')" }, async ctx => {
   await ctx.page.waitForFunction(`${LIVE}.length===2`)
-  const col0 = await column(ctx, 0)
-  assert.ok((await rootHeight(ctx, 0)) > col0.clientHeight, "the editor is taller than the column")
+  await checkLayout(ctx, 0, true)
   await scrollColumnToMiddle(ctx, 0); await ctx.frames()
   const range = await pickVisible(ctx)
   assert.ok(range, "a visible paragraph")
@@ -194,6 +187,7 @@ test("FG-06: 选区 AI · 工具条与请求框落在详情列可视区内，选
   assert.equal(await visible(ctx, ".selection-ai-card"), false, "card hidden while the selection is out of view")
   await scrollColumnToMiddle(ctx, 0); await ctx.frames(); await ctx.frames()
   assert.equal(await visible(ctx, ".selection-ai-card"), true, "card back in view")
+  await expect(ctx.page.locator(".selection-ai-card")).toBeInViewport()
   await clickCard(ctx, "输入修改要求")
   await until(ctx, "!!document.querySelector('.selection-ai-request')", "request box")
   await ctx.page.waitForTimeout(200); await ctx.frames()
@@ -201,29 +195,30 @@ test("FG-06: 选区 AI · 工具条与请求框落在详情列可视区内，选
   assert.ok(box && within(box, await column(ctx, 0)), `request box inside the column (${JSON.stringify(box)})`)
 }))
 
-test("FG-07: AI 处理面板 · 位于 outside slot，打开期间编辑器高度不变", () => scenario(built, { mount: "window.f.mount(f.LONG,'伏笔备注一句。')" }, async ctx => {
+test("FG-07: AI 处理面板 · 长文自动显示处理面板，可停止与放弃，内容保持不变", () => scenario(built, { mount: "window.f.mount(f.LONG,'伏笔备注一句。')" }, async ctx => {
   await ctx.page.waitForFunction(`${LIVE}.length===2`)
-  const range = await pickVisible(ctx, 150)
+  const range = await pickVisible(ctx)
   assert.ok(range, "a visible paragraph")
-  await dragRange(ctx, range!.a, range!.b)
+  await dragRange(ctx, range.a, range.b)
   await until(ctx, "!!f.card()", "selection card")
+  const before = await rootHeight(ctx, 0)
   await clickCard(ctx, "润色")
   await until(ctx, "f.streams.length>0&&!!document.querySelector('.selection-ai-panel')", "request + panel")
-  const hugsContent = async () => Math.abs((await rootHeight(ctx, 0)) - 2 - (await ctx.ev<number>(`${LIVE}[0].querySelector('.cm-content').getBoundingClientRect().height`))) <= 2
-  await noPinning(ctx, 0)
-  assert.equal(await ctx.ev(`!!document.querySelector('.selection-ai-panel').closest('.md-live-outside')`), true, "panel in the outside slot")
-  // The panel takes no room from the editor: the box still follows its content height while it is open.
-  assert.ok(await hugsContent(), "the box still hugs its content while the panel is open")
-  await ctx.page.waitForFunction(`(()=>{const p=document.querySelector('.selection-ai-panel');if(!p)return false;let c=null;for(let e=p.parentElement;e;e=e.parentElement){const y=getComputedStyle(e).overflowY;if(y==='auto'||y==='scroll'){c=e;break}}if(!c)return false;
-    const b=p.getBoundingClientRect(),r=c.getBoundingClientRect();return b.top>=r.top-1&&b.bottom<=r.bottom+1})()`, undefined, { timeout: 8000 })
+  await checkLayout(ctx, 0, true)
+  await expect(ctx.page.locator(".md-live-outside .selection-ai-panel")).toBeInViewport({ ratio: .99 })
+  assert.ok(Math.abs(await rootHeight(ctx, 0) - before) <= 1, "the processing panel does not shrink the editor")
   assert.ok((await panel(ctx))!.buttons.length > 0)
   // While running the only action is 停止; 放弃 appears once it has stopped.
   await clickPanel(ctx, "停止")
   await until(ctx, "[...document.querySelectorAll('.selection-ai-panel button')].some(b=>(b.getAttribute('aria-label')||b.textContent).trim()==='放弃')", "discard button")
   await clickPanel(ctx, "放弃")
   await until(ctx, "!document.querySelector('.selection-ai-panel')", "panel closed")
-  await noPinning(ctx, 0)
-  assert.ok(await hugsContent(), "the box still hugs its content after the panel closes")
+  await checkLayout(ctx, 0, true)
+  // Scrolling to the panel refines CodeMirror's off-screen line heights. Closing releases the temporary height.
+  await until(ctx, `!${LIVE}[0].parentElement.style.getPropertyValue('--md-live-h')`, "editor height released")
+  const content = await ctx.ev<number>(`${LIVE}[0].querySelector('.cm-content').getBoundingClientRect().height`)
+  assert.ok(Math.abs(await rootHeight(ctx, 0) - 2 - content) <= 2)
+  assert.equal(await ctx.ev("f.lv().state.sliceDoc() === f.LONG"), true)
 }))
 
 test("FG-08: 保存请求体不变（回归 WB-270c）", () => scenario(built, { mount: "window.f.mount('伏笔内容一句。','伏笔备注一句。')" }, async ctx => {
