@@ -1,12 +1,12 @@
 import {createHash} from 'node:crypto'
-import {WIZARD_STEPS,WIZARD_STEP_TITLES,normalizeWizardName,type WizardStep} from '../shared/novel-import-wizard'
+import {WIZARD_STEPS,WIZARD_STEP_TITLES,WIZARD_SETTING_STEPS,wizardSettingTarget,normalizeWizardName,type WizardStep,type WizardTropeKind} from '../shared/novel-import-wizard'
 export {WIZARD_STEPS,WIZARD_STEP_TITLES,normalizeWizardName,type WizardStep}
 import type {WizardCandidate,WizardCandidateKind,WizardRoleType,WizardSettingType} from '../shared/novel-import-wizard'
 export type {WizardCandidate,WizardCandidateKind,WizardRoleType,WizardSettingType}
 import {validateImportVolumeName} from './novel-import-chapters'
 import type {ImportChapter,ImportKind,ImportTarget} from '../shared/novel-import'
 
-export interface WizardSelection {selected:readonly ImportKind[];targets:readonly ImportTarget[];infer:boolean;textModel:boolean}
+export interface WizardSelection {selected:readonly ImportKind[];targets:readonly ImportTarget[];tropeKinds?:readonly WizardTropeKind[];infer:boolean;textModel:boolean}
 const ENTITY_STEPS:[ImportTarget,WizardStep,WizardStep][]=[['character','detect-char','import-char'],['scene','detect-scene','import-scene'],['item','detect-item','import-item'],['world','detect-world','import-world']]
 const LINE_STEPS:[ImportTarget,WizardStep][]=[['worldline','worldline'],['narrative','narrative'],['outline','outline'],['foreshadow','foreshadow']]
 
@@ -17,8 +17,10 @@ export function wizardSkippedSteps(s:WizardSelection):Set<WizardStep>{
  const skipped=new Set<WizardStep>()
  if(!body)for(const step of ['detect-struct','tree','import-struct','import-body'] as const)skipped.add(step)
  for(const [kind,detect,load] of ENTITY_STEPS)if(!uses(kind)){skipped.add(detect);skipped.add(load)}
- // Step 16 also carries theme, style, golden finger and tropes, so it runs whenever any of them is used.
- if(WIZARD_SETTINGS_KINDS.some(uses))skipped.delete('import-world')
+ for(const step of WIZARD_STEPS){
+  const kind=WIZARD_SETTING_STEPS[step]
+  if(kind&&(!uses(wizardSettingTarget(kind))||((kind==='thrill'||kind==='tear')&&s.tropeKinds&&!s.tropeKinds.includes(kind))))skipped.add(step)
+ }
  // Line steps copy source files and/or infer; they are skipped only when neither applies.
  for(const [kind,stepId] of LINE_STEPS)if(!uses(kind))skipped.add(stepId)
  return skipped

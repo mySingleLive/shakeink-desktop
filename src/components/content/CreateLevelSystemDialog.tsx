@@ -30,7 +30,7 @@ const SCOPE_OPTIONS: { value: LevelScope; icon: typeof User; desc: string }[] = 
 
 const FORM_OPTIONS: { value: LevelForm; icon: typeof Route; desc: string }[] = [
   { value: "SINGLE", icon: Route, desc: "一条从低到高的等级阶梯，如炼气 → 筑基 → 金丹 → 元婴" },
-  { value: "MULTI_PATHWAY", icon: Network, desc: "多条并行途径，各自一套等级序列，如《诡秘之主》22 条神之途径" },
+  { value: "MULTI_PATHWAY", icon: Network, desc: "多条并行途径，每条途径都有独立的等级序列" },
 ]
 
 function OptionCard({

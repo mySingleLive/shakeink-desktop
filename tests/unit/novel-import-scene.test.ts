@@ -7,7 +7,7 @@ import {importNativeMappings} from '../../desktop/core/novel-import-semantic-sta
 import {buildWizardCandidates} from '../../desktop/core/novel-import-wizard-roster'
 import type {ImportAiRequest,ImportArtifact} from '../../desktop/shared/novel-import'
 import type {ResolvedModel} from '../../src/lib/ai/provider'
-import {fixture,source,rosterAi,entityResult,model,sleep} from '../helpers/novel-import-wizard-fixture'
+import {fixture,legacySceneFixture,source,rosterAi,entityResult,model,sleep} from '../helpers/novel-import-wizard-fixture'
 
 const r:ImportAiRequest={semanticVersion:1,operationId:'scene-test',phase:'analyze',intent:'roster',kind:'scene',units:[{id:'u',fileId:'f',start:0,end:12,text:'北城内的南巷灯火通明。',kind:'body'}],artifacts:[],workingRevision:0,models:{text:model}}
 const valid={roster:[{name:'北城',aliases:[]},{name:'南巷',aliases:[],parent:'北城'}]}
@@ -19,8 +19,21 @@ test('SI-01: scene roster has an isolated list contract; other prompts are byte-
  assert.ok(fixed.includes('场景名称清单'));assert.ok(fixed.includes('{"roster":['));assert.ok(fixed.includes('省略'))
  assert.ok(!fixed.includes('<semantic-native-contract>'));assert.ok(!fixed.includes('Scene须entityType'))
  assertImportFixedPromptReserve(prompt,'{}')
- for(const [intent,kind,hash] of [['roster','character','2e57b57312fad7bd5d3aa90904c0f4cf694a439f7b5f6903c4b4a1ed6ccfe8a8'],['roster','item','ced9a4fff168b4afa23e6fd0cada5cc703840243c8897a1a56252804c7af34d2'],['roster','world','43de58e2c9fcc1e772ec49bf6c2cbe3d5f37150a6e0242d098bfc5836f0848ca'],[undefined,'scene','39d7e0e2a7d0dcf78d12633b71e436b6368fbaf627e67b5c9a873a0ca3fca0d8']] as const){
-  const p=importAiPrompt({...r,intent,kind,units:[],artifacts:[],workingRevision:0},'{}');assert.equal(createHash('sha256').update(p).digest('hex'),hash,`${intent}:${kind}`)
+ // Compared b7f090a and 08fff07 byte for byte. Only item categorization
+ // and world / parallel-world definitions evolved before v4.
+ for(const [intent,kind,hash] of [
+  ['roster','character','2e57b57312fad7bd5d3aa90904c0f4cf694a439f7b5f6903c4b4a1ed6ccfe8a8'],
+  ['roster','item','df8a6dd0c2323c69b636e9ed8470e8fa143527403a1199905c3860a6c1463b26'],
+  ['roster','world','e5d922573c5823b47244c8255c377bc626c4ff621e29222f9f21d611a214873a'],
+  [undefined,'scene','39d7e0e2a7d0dcf78d12633b71e436b6368fbaf627e67b5c9a873a0ca3fca0d8']
+ ] as const){
+  const p=importAiPrompt({...r,intent,kind,units:[],artifacts:[],workingRevision:0},'{}')
+  if(kind==='item')assert.ok(p.includes('category必填')&&p.includes('itemType只写物品自身类别'))
+  // 660 adds an exact two-field world setting contract, not a quota.
+  const added='每个设定只写两个字段 {"settingType":"FACTION","name":"原文名称"}，示例仅说明格式，类别按上方枚举选，不要输出别名、介绍、来源或其它键。只收录本批原文实际具名且有独立设定资料的对象，优先关键设定，不要凑数、编造名称或重复拆分。'
+  if(kind==='world')assert.ok(p.includes('parallel:true只用于')&&p.includes('主世界'))
+  assert.equal(p.split(added).length,kind==='world'?2:1)
+  assert.equal(createHash('sha256').update(kind==='world'?p.replace(added,''):p).digest('hex'),hash,`${intent}:${kind}`)
  }
 })
 
@@ -48,9 +61,9 @@ async function toScenes(f:Awaited<ReturnType<typeof fixture>>){
  await f.act('classify',{mode:'ai',consent:true});await f.settle();await f.act('select',{selected:['body'],targets:['scene'],infer:true});await f.act('wizard-next',{consent:true});await f.settle()
  await f.act('wizard-next',{consent:true});const v=await f.settle();assert.equal(v.wizard!.step,'detect-scene');return v
 }
-test('SI-03: all selected scene IDs, native fields and forward parents survive multiple commits',async()=>{
+test('SI-03: all selected legacy roster scene IDs, native fields and forward parents survive multiple commits',async()=>{
  const names=Array.from({length:16},(_,i)=>'合成地点'+String.fromCharCode(0x7532+i)),body=names.map((n,i)=>`第${i+1}章 地点${i}\n\n${n}有灯火。\n\n`).join('')
- const f=await fixture([source(body,'正文.txt','f-body')],rosterAi({'roster:scene':req=>({roster:req.units.flatMap(u=>names.filter(n=>u.text.includes(n)).map(name=>({name,aliases:[],...(name!==names.at(-1)?{parent:names[names.indexOf(name)+1]}:{}),evidence:{unitId:u.id,quote:name}})))})})),base=f.handler(),expected=new Map<string,ImportArtifact>()
+ const f=await legacySceneFixture([source(body,'正文.txt','f-body')],rosterAi({'roster:scene':req=>({roster:req.units.flatMap(u=>names.filter(n=>u.text.includes(n)).map(name=>({name,aliases:[],...(name!==names.at(-1)?{parent:names[names.indexOf(name)+1]}:{}),evidence:{unitId:u.id,quote:name}})))})})),base=f.handler(),expected=new Map<string,ImportArtifact>()
  let committedBeforeLater=false,requests=0
  f.setAi(async req=>{
   if(req.intent!=='entity')return base(req)
@@ -77,18 +90,29 @@ test('SI-04: scene service rejects foreign or wrong-type parents and bad evidenc
  for(const evidence of [[{unitId:'foreign',quote:'南巷'}],[{unitId:'u',quote:'不存在的原文'}]])await assert.rejects(run(request,{...a,evidence}),/引文|证据|来源|结构/u)
 })
 
-test('SI-05: redetect keeps successful roster batches and requests only uncovered units',async()=>{
+for(const failure of ['模型返回结构不完整','模型接口请求失败（HTTP 401）'])test('SI-05: legacy roster redetect keeps successful batches and requests only uncovered units after '+failure,async()=>{
  const body=Array.from({length:400},(_,i)=>`第${i+1}章 地点${i}\n\n合成地点${i}。${'风声。'.repeat(400)}\n\n`).join('')
  let failed=false,failMode=true;const calls:string[][]=[]
- const f=await fixture([source(body,'正文.txt','f-body')],rosterAi({'roster:scene':req=>{
-  calls.push(req.units.map(u=>u.id));if(failMode&&req.units.some(u=>u.text.includes('合成地点7。'))){failed=true;throw Error('模型返回结构不完整')}
+ const f=await legacySceneFixture([source(body,'正文.txt','f-body')],rosterAi({'roster:scene':req=>{
+  calls.push(req.units.map(u=>u.id));if(failMode&&req.units.some(u=>u.text.includes('合成地点7。'))){failed=true;throw Error(failure)}
   return {roster:req.units.flatMap(u=>{const name=u.text.match(/合成地点\d+/u)?.[0];return name?[{name,aliases:[],evidence:{unitId:u.id,quote:name}}]:[]})}
  }}))
- try{const first=await toScenes(f),before=await f.journal();assert.equal(first.wizard!.stepState['detect-scene'],'failed')
+ try{const first=await toScenes(f),before=await f.journal();assert.ok(failed)
   const coverage=before.coverage['roster:scene']??[],stash=before.wizard!.rosterStash!.scene!;assert.ok(coverage.length>0);assert.ok(stash.length>0)
-  assert.ok(calls[0].every(id=>!coverage.includes(id)));failMode=false;const at=calls.length
+  const missing=before.workingUnits!.filter(u=>!coverage.includes(u.id))
+  assert.ok(missing.some(u=>u.text.includes('合成地点7。')))
+  if(failure==='模型返回结构不完整'){
+   // docs/503 splits malformed batches, then exposes the unresolved unit in the list.
+   assert.equal(first.wizard!.stepState['detect-scene'],'waiting')
+   assert.equal(first.wizard!.rosterIncomplete,1);assert.equal(missing.length,1)
+   assert.equal(calls.filter(ids=>ids.length===1&&ids[0]===missing[0].id).length,3)
+  }else{
+   assert.equal(first.wizard!.stepState['detect-scene'],'failed')
+   assert.ok(calls[0].every(id=>!coverage.includes(id)))
+  }
+  failMode=false;const at=calls.length
   await f.act('wizard-redetect');const v=await f.settle(),s=await f.journal();assert.equal(v.wizard!.stepState['detect-scene'],'waiting');assert.equal(v.wizard!.stepError,undefined)
-  assert.ok(calls.slice(at).flat().every(id=>!coverage.includes(id)));assert.deepEqual([...s.coverage['roster:scene']].sort(),s.workingUnits!.map(u=>u.id).sort())
+  assert.deepEqual(calls.slice(at).flat().sort(),missing.map(u=>u.id).sort());assert.deepEqual([...s.coverage['roster:scene']].sort(),s.workingUnits!.map(u=>u.id).sort())
   const names=new Set(s.wizard!.candidates.scene!.map(c=>c.name));assert.equal(names.size,400);assert.ok(stash.every(e=>names.has(e.name)))
  }finally{await f.dispose()}
 })

@@ -1,0 +1,136 @@
+/* Review controls are separated from the import window. */
+#review .reviewtitle,#review .actions{flex:none;flex-wrap:nowrap;white-space:nowrap}
+#review .tabs,#review .reviewShortcuts{min-width:0}
+#review .tabs{overscroll-behavior-inline:contain}
+@media(max-width:1080px){#review{gap:9px;padding-inline:10px}#review button{padding-inline:7px}}
+@media(max-width:940px){#review .reviewtitle{display:none}}
+@media(max-width:560px){#review button{padding-inline:5px}#review .actions{padding-left:3px}#review .demo svg{display:none}}
+#batchBar:not([hidden]){display:flex;flex:none;align-items:center;justify-content:center;gap:28px;padding:8px 12px;background:var(--bar);border-bottom:1px solid var(--line)}
+.batchSwitch,.jumpControls{display:flex;align-items:center;gap:4px;min-width:0}
+#batchBar button{font-size:12px;min-height:28px;padding:4px 11px;background:none;border:0;color:var(--dim);gap:6px}
+#batchBar button svg{width:14px;height:14px}
+#batchBar button:hover{color:var(--foreground);background:var(--hover)}
+#batchBar .on{background:var(--tint);color:var(--accent);font-weight:550}
+.jumpControls{padding-left:23px;border-left:1px solid var(--line)}
+#batchBar .jumpControls button.on{background:var(--faint);color:var(--foreground)}
+#batchBar .jumpControls .icon{padding:0}
+#review [data-a="preset:parallel"]{color:var(--accent)}
+#batchBar:not([hidden])+#canvas{padding-block:clamp(9px,2.1vh,22px)}
+.jobPanel .scroll{padding-top:20px}
+.jobPanel .head{padding-block:18px}
+.jobPanel .legend{gap:14px}
+.jobPanel .metrics{gap:8px}
+.batchSummary{flex:none;min-width:0}
+.laneTitle.ghost{width:100%;justify-content:start;gap:12px;padding:0;margin:12px 0 5px;color:var(--foreground);font-weight:550}
+.laneTitle .row{gap:7px}
+.laneTitle .row svg{width:16px;color:var(--dim)}
+.laneTitle .med{font-size:12px;font-weight:400;min-width:0;white-space:normal;text-align:left}
+.laneTitle.ghost>svg{margin-left:auto;color:var(--dim);width:15px}
+.laneTitle.ghost:hover{color:var(--accent);background:none}
+#lanes:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.lane{--tone:var(--accent);position:relative;display:grid;grid-template-columns:minmax(0,1fr);border:1px solid var(--line);background:color-mix(in srgb,var(--tone) 4%,transparent);border-radius:10px;padding:11px 14px;gap:3px;text-align:left;overflow:hidden;transition:background .18s,border-color .18s}
+.lane .between{margin-bottom:3px;gap:4px}
+.batchNumber,.lane small{color:var(--dim);font-size:12px}
+.lane strong{display:block;font-weight:550;font-size:13.5px}
+.laneStatus.row{font-size:12px;gap:5px}
+.laneStatus svg,.jobState svg{width:15px;height:15px}
+.laneStatus b{font-weight:550}
+.lane.ok{--tone:var(--ok)}
+.lane.skip,.lane.frozen{--tone:var(--dim)}
+.lane.waiting,.lane.resending{--tone:var(--warn)}
+.lane.fail{--tone:var(--destructive)}
+.lane.waiting small,.lane.fail small{color:var(--destructive)}
+.lane.waiting,.lane.fail{animation:batchAlert .75s ease-out}
+.lane:hover:not(:disabled),.lane.selected{border-color:color-mix(in srgb,var(--tone) 50%,var(--line));background:color-mix(in srgb,var(--tone) 9%,var(--panel))}
+.lane:is(.working,.resending,.preparing):after{content:"";position:absolute;left:0;bottom:0;height:2px;width:100%;background:linear-gradient(90deg,transparent,var(--tone),transparent) 0 0/48% 100% no-repeat;animation:batchSweep 2.3s linear infinite}
+.lane:nth-child(2):after{animation-delay:-.85s}
+.lane:nth-child(3):after{animation-delay:-1.55s}
+.lane.resending:after{animation-duration:1.55s;animation-direction:reverse}
+.jobTools{gap:10px;margin:14px 0 10px}
+.jobTools .tabs{gap:1px}
+.jobTools .tab{font-size:12px;padding-inline:8px;gap:4px}
+.jobTools .tab.on:is(.waiting,.resending){color:var(--warn);background:color-mix(in srgb,var(--warn) 9%,transparent)}
+.jobTools .tab.on.fail{color:var(--destructive);background:color-mix(in srgb,var(--destructive) 9%,transparent)}
+.jobTools .search{width:156px}
+#focusedBatch:not(:empty){margin:0 0 8px}
+#focusedBatch button{color:var(--accent);background:var(--tint);border:0}
+#focusedBatch svg{width:14px}
+.liveList .grid:not(.thead){min-height:44px}
+.liveList .treeRow .treeEnd .state{width:82px}
+.liveList .treeRow .treeEnd{gap:12px}
+.jobPanel .pager{min-height:40px}
+.jobPanel .state{font-size:12.5px;gap:6px}
+.liveList [data-state]{position:relative}
+.liveList [data-state]>*{z-index:1}
+.liveList [data-state=waiting] .name svg{color:var(--warn)}
+.liveList .thead{z-index:2}
+.liveList [data-state=working],.liveList [data-state=resending]{--rowTone:var(--accent);background-color:color-mix(in srgb,var(--rowTone) 3.5%,transparent)}
+.liveList [data-state=resending]{--rowTone:var(--warn)}
+.liveList [data-state=waiting]{background-color:color-mix(in srgb,var(--warn) 5%,transparent)}
+.liveList :is([data-state=working],[data-state=resending]):after{content:"";pointer-events:none;position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,color-mix(in srgb,var(--rowTone) 7%,transparent),transparent 70%) 120% 0/230% 100% no-repeat;animation:rowLight 3.4s ease-in-out infinite}
+.liveList [data-state]:nth-child(odd):after{animation-delay:-.7s}
+.liveList [data-state=waiting] .jobState{color:var(--warn)}
+:is(.jobState,.lane):is(.working,.resending) svg{animation:rotateMark 1.3s linear infinite}
+:is(.jobState,.lane):is(.preparing,.waiting) svg{animation:glow 1.3s ease-in-out infinite}
+.jobState.queued svg{opacity:.72}
+.jobState.ok svg,.lane.ok .laneStatus svg{animation:batchTick .4s ease-out}
+.jobState.fail svg{animation:batchTick .4s ease-out}
+.jobPaused .liveList [data-state]:after{opacity:0}
+.jobPaused .lane:after{display:none}
+:is(.jobPaused,body:has(dialog[open]) .jobPanel) :is(.lane,.jobState,.lane svg,.jobState svg),:is(.jobPaused,body:has(dialog[open]) .jobPanel) *:after{animation-play-state:paused!important}
+@keyframes batchSweep{from{background-position:-95% 0}to{background-position:195% 0}}
+@keyframes rowLight{to{background-position:-20% 0}}
+@keyframes batchAlert{from{background:color-mix(in srgb,var(--destructive) 18%,transparent)}}
+@keyframes batchTick{0%{opacity:.2;transform:scale(.75)}60%{transform:scale(1.22)}100%{transform:scale(1)}}
+@media(max-height:805px){
+ .jobPanel .head{padding-block:11px}.jobPanel .scroll{padding-top:13px}
+ .jobPanel .metrics{margin-bottom:8px}.laneTitle.ghost{margin:6px 0 3px}
+ .lane{padding:7px 10px;gap:1px}.lane .between{margin-bottom:0}
+ .jobTools{margin:9px 0}.jobPanel .pager{min-height:32px}
+ .jobPanel footer{padding-block:10px}
+}
+@media(max-width:1160px){
+ .jobTools .tabs{flex-wrap:wrap}.jobTools .tab{padding-inline:6px;min-height:26px}
+ .jobTools .search{width:130px;flex:none}
+ .jobPanel .legend{gap:10px}
+}
+@media(max-width:830px){
+ #batchBar:not([hidden]){gap:9px;padding:6px}
+ #batchBar button{padding-inline:7px}
+ .jumpControls{padding-left:9px}.lane{padding:8px}
+}
+@media(max-width:735px){
+ #batchBar:not([hidden]){flex-direction:column;gap:3px}
+ .jumpControls{padding:0;border:0}
+ #batchBar button{padding:2px 6px;font-size:11px;min-height:25px}
+ .jobPanel .scroll.fixed{overflow:auto}
+ .jobTools .tabs{flex-wrap:wrap}
+ .jobTools .search{width:auto}
+ #lanes:not([hidden]){grid-template-columns:minmax(0,1fr);gap:5px}
+ .lane{grid-template-columns:minmax(0,1fr) 150px;gap:7px;min-height:34px;padding:6px 10px}
+ .lane strong{font-size:12px}.lane .between{grid-column:2;grid-row:1;margin:0}
+ .lane small{display:none}
+ .jobPanel .liveList{min-height:196px;flex-shrink:0}
+ .liveList .treeRow .treeEnd{gap:6px}
+ .liveList .treeRow .treeEnd .state{width:72px;font-size:11px;gap:3px}
+}
+@media(max-width:560px){
+ .jobPanel .liveList .grid:not(.thead){min-height:52px}
+ .jobPanel .head .tag{display:inline-flex;font-size:11px;padding-inline:5px}
+ .jobPanel .head h1{font-size:17px}
+ .jobPanel .legend{gap:6px 10px}
+ .jobPanel .legend span{gap:4px}
+ .jobPanel .laneTitle.ghost{gap:8px}
+ .jobPanel .state{font-size:11px;gap:4px}
+ .jobPanel .lane{grid-template-columns:minmax(0,1fr) 141px}
+ .jobPanel .batchNumber,.jobPanel .laneStatus{font-size:11px}
+ .jobTools .tab{font-size:11px;min-height:24px;padding:2px 6px}
+ .jobTools .tabs{gap:2px}
+ .jobPanel .jobTools .search{width:100%}
+ .jobPanel .jobTools .tab span{font-size:11px}
+ .jobPanel .liveList .treeEnd .state{width:63px}
+ .jobPanel .liveList .failedRow .treeEnd .state{width:42px}
+ .jobPanel footer .actions{flex-wrap:wrap}
+}
+@media(max-height:640px){.jobPanel .scroll.fixed{overflow:auto}.jobPanel .liveList{min-height:160px;flex-shrink:0}}
+@media(prefers-reduced-motion:reduce){.jobPanel *,.jobPanel *:after{animation:none!important;transition:none!important}}

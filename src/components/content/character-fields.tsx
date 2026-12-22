@@ -1,17 +1,10 @@
 "use client"
 
-/**
- * 角色资料字段编辑控件（CharacterPanel 与角色弧线阶段编辑器共用）。
- * 抽取自 CharacterPanel 内联实现（纯搬移，行为不变）：
- * BigFiveSlider（性格五维滑杆）、BeliefsFields（观念四项）、MotivationsEditor（核心动机分层）、
- * RelationshipsEditor（人物关系行 + 「TA 们与我的关系」反查）、FieldCard（字段卡片容器）。
- * 所有控件只通过 onChange/onBlurSave 上抛变更，由调用方并入表单状态并走统一自动保存。
- */
+/** 角色资料和弧线快照共用的字段控件。实时人物关系由独立的关系面板处理。 */
 import { Plus, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { SuggestField } from "@/components/ui/suggest-field"
 import {
   Select,
@@ -20,14 +13,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Textarea } from "@/components/ui/textarea"
-import { MOTIVATION_IMPORTANCE_DEFAULT, motivationLayerLabel } from "@/lib/motivation"
+import { MarkdownEditor } from "@/components/editor/MarkdownEditor"
+import { CharacterField } from "./CharacterField"
+import { compactSettingMarkdownProps } from "./setting-markdown"
+import { BELIEF_TEXT_MAX } from "@/lib/beliefs"
+import { MOTIVATION_IMPORTANCE_DEFAULT, MOTIVATION_TEXT_MAX, MOTIVATION_ITEMS_MAX, MOTIVATION_LAYERS_MAX, motivationLayerLabel } from "@/lib/motivation"
 
 import {
   BELIEF_KEYS,
   BIG_FIVE_DIMENSIONS,
   BIG_FIVE_NEUTRAL,
-  normalizeRelationships,
   type BeliefKey,
   type Beliefs,
   type BigFive,
@@ -35,18 +30,6 @@ import {
   type MotivationLayer,
   type RelationshipItem,
 } from "./types"
-
-/** 属性网格中的内置字段卡片：与自定义属性卡片同款外观，保证「一视同仁」 */
-export function FieldCard({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="rounded-lg border bg-card/60 px-3 py-2">
-      <span className="block truncate text-xs font-medium text-muted-foreground">
-        {label}
-      </span>
-      <div className="mt-1.5">{children}</div>
-    </div>
-  )
-}
 
 /** 未评估时滑杆的展示值（全部中值；首次拨动即以它为底构造完整五维落库） */
 const BIG_FIVE_UNSET: BigFive = {
@@ -65,25 +48,28 @@ export function BigFiveSlider({
   value,
   onChange,
   onCommit,
+  readOnly = false,
 }: {
   value: BigFive | null
   onChange: (next: BigFive) => void
   onCommit: () => void
+  readOnly?: boolean
 }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       {value === null && (
-        <p className="text-xs text-muted-foreground">未评估（拨动滑杆即设定）</p>
+        <p className="text-xs text-muted-foreground">{readOnly ? "未评估" : "未评估，拨动滑杆后设定"}</p>
       )}
-      <div className={value === null ? "flex flex-col gap-2 opacity-60" : "flex flex-col gap-2"}>
+      <div className={value === null ? "flex flex-col gap-3 opacity-60" : "flex flex-col gap-3"}>
         {BIG_FIVE_DIMENSIONS.map(({ key, label, low, high }) => (
           <div key={key} className="flex items-center gap-2">
-            <span className="w-14 shrink-0 text-xs text-muted-foreground">{label}</span>
-            <span className="@sm:inline hidden w-16 shrink-0 text-right text-[11px] text-muted-foreground/70">
+            <span className="w-14 shrink-0 text-sm">{label}</span>
+            <span className="hidden w-16 shrink-0 @sm:inline text-right text-xs text-muted-foreground">
               {low}
             </span>
             <input
               type="range"
+              disabled={readOnly}
               min={0}
               max={100}
               value={value?.[key] ?? BIG_FIVE_NEUTRAL}
@@ -95,12 +81,12 @@ export function BigFiveSlider({
               onBlur={onCommit}
               className="h-1.5 min-w-16 flex-1 cursor-pointer accent-primary"
             />
-            <span className="@sm:inline hidden w-16 shrink-0 text-[11px] text-muted-foreground/70">
+            <span className="hidden w-16 shrink-0 @sm:inline text-xs text-muted-foreground">
               {high}
             </span>
-            <span className="w-9 shrink-0 rounded bg-muted/60 px-1 py-0.5 text-center font-mono text-[11px] text-muted-foreground">
-              {value?.[key] ?? BIG_FIVE_NEUTRAL}
-            </span>
+            <output className="w-9 shrink-0 rounded bg-muted/60 px-1 py-0.5 text-center font-mono text-xs text-foreground">
+              {value?.[key] ?? "—"}
+            </output>
           </div>
         ))}
       </div>
@@ -108,30 +94,23 @@ export function BigFiveSlider({
   )
 }
 
-/** 观念四项（世界观/价值观/人生观/其他）：每项一个自适应多行框 */
 export function BeliefsFields({
-  value,
-  onChange,
-  onBlurSave,
+  novelId, value, onChange, onBlurSave, readOnly = false,
 }: {
+  novelId: string
   value: Beliefs
   onChange: (key: BeliefKey, text: string) => void
   onBlurSave: () => void
+  readOnly?: boolean
 }) {
   return (
-    <div className="grid gap-3">
+    <div className="flex min-w-0 flex-col gap-4">
       {BELIEF_KEYS.map(({ key, label, placeholder }) => (
-        <div key={key} className="grid gap-1">
-          <Label className="text-xs text-muted-foreground">{label}</Label>
-          <Textarea
-            value={value[key] ?? ""}
-            onChange={(e) => onChange(key, e.target.value)}
-            onBlur={onBlurSave}
-            rows={2}
-            className="resize-none"
-            placeholder={placeholder}
-          />
-        </div>
+        <CharacterField key={key} label={label} max={BELIEF_TEXT_MAX} value={value[key] ?? ""}
+          readOnly={readOnly} onBlurSave={onBlurSave}>
+          <MarkdownEditor {...compactSettingMarkdownProps(novelId)} value={value[key] ?? ""} readOnly={readOnly}
+            onChange={text => onChange(key, text)} placeholder={placeholder} />
+        </CharacterField>
       ))}
     </div>
   )
@@ -145,11 +124,29 @@ export function MotivationsEditor({
   value,
   onChange,
   onBlurSave,
+  readOnly = false,
 }: {
   value: MotivationLayer[]
   onChange: (layers: MotivationLayer[], immediate?: boolean) => void
   onBlurSave: () => void
+  readOnly?: boolean
 }) {
+  if (readOnly) {
+    return <div className="grid min-w-0 gap-3 text-sm">
+      {!value.length && <p className="text-muted-foreground">未填写</p>}
+      {value.map((layer, li) => (
+        <section key={li} className="grid gap-2">
+          <h4 className="text-xs text-muted-foreground">{motivationLayerLabel(li, value.length)}</h4>
+          {layer.items.map((item,i) => (
+            <p key={i} className="flex justify-between gap-2">
+              <span className="wrap-anywhere">{item.text}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">重要 {item.importance}</span>
+            </p>
+          ))}
+        </section>
+      ))}
+    </div>
+  }
   const setText = (li: number, ii: number, text: string) =>
     onChange(
       value.map((l, j) =>
@@ -207,7 +204,7 @@ export function MotivationsEditor({
       {value.map((layer, li) => (
         <div
           key={li}
-          className="flex flex-col gap-2 rounded-md border border-border/60 bg-background/40 p-2"
+          className="flex min-w-0 flex-col gap-2 border-b pb-3"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground">
@@ -230,10 +227,12 @@ export function MotivationsEditor({
             <div key={ii} className="flex items-center gap-2">
               <Input
                 value={m.text}
+                aria-label="动机"
+                maxLength={MOTIVATION_TEXT_MAX}
                 onChange={(e) => setText(li, ii, e.target.value)}
                 onBlur={onBlurSave}
                 placeholder={placeholder(li)}
-                className="flex-1"
+                className="min-w-0 flex-1"
               />
               <Select
                 value={String(m.importance)}
@@ -266,6 +265,7 @@ export function MotivationsEditor({
             variant="ghost"
             size="sm"
             className="self-start text-muted-foreground"
+            disabled={layer.items.length >= MOTIVATION_ITEMS_MAX}
             onClick={() => addItem(li)}
           >
             <Plus />
@@ -278,6 +278,7 @@ export function MotivationsEditor({
         variant="outline"
         size="sm"
         className="self-start"
+        disabled={value.length >= MOTIVATION_LAYERS_MAX}
         onClick={addLayer}
       >
         <Plus />
@@ -287,108 +288,63 @@ export function MotivationsEditor({
   )
 }
 
-/**
- * 人物关系编辑：可输入可下拉的关系对象（命中既有角色名则链接 characterId）+ 关系描述，
- * 末尾附「TA 们与我的关系」反查块（showInbound=false 时隐藏，阶段卡片等快照语境用）。
- */
+/** 只改本阶段的关系快照。无同名或同名不唯一时保留作者输入的自由名称。 */
 export function RelationshipsEditor({
-  value,
-  onChange,
-  onBlurSave,
-  selfId,
-  selfName,
-  allCharacters,
-  showInbound = true,
+  novelId, value, onChange, onBlurSave, selfId, allCharacters, readOnly = false,
 }: {
+  novelId: string
   value: RelationshipItem[]
   onChange: (next: RelationshipItem[]) => void
   onBlurSave: () => void
-  /** 本角色 id：候选列表排除自己 */
   selfId: string
-  /** 本角色姓名：反查时匹配自由文本目标 */
-  selfName: string
   allCharacters: CharacterRecord[]
-  showInbound?: boolean
+  readOnly?: boolean
 }) {
-  /** 关系对象下拉候选：排除自己 */
-  const relationshipCandidates = allCharacters.filter((c) => c.id !== selfId)
-
-  /** 「TA 们与我的关系」：其他角色资料里指向本角色的关系条目（characterId 命中，或自由文本名命中） */
-  const inboundRelationships = relationshipCandidates.flatMap((c) =>
-    normalizeRelationships(c.relationships)
-      .filter((r) =>
-        r.characterId
-          ? r.characterId === selfId
-          : r.target.trim() !== "" && r.target.trim() === selfName.trim()
-      )
-      .map((r) => ({ name: c.name, description: r.description }))
-  )
-
-  const setRelationship = (i: number, patch: Partial<RelationshipItem>) =>
-    onChange(value.map((r, j) => (j === i ? { ...r, ...patch } : r)))
-
-  /** 关系对象输入：与既有角色同名（trim 后精确匹配）则链接 characterId，否则记自由文本 */
-  const setRelationshipTarget = (i: number, target: string) => {
-    const hit = relationshipCandidates.find((c) => c.name.trim() === target.trim())
-    setRelationship(i, { target, characterId: hit ? hit.id : null })
-  }
-
+  const candidates = allCharacters.filter(c => c.id !== selfId)
+  const names = Array.from(new Set(candidates.map(c => c.name)))
+  const patch = (index: number, changes: Partial<RelationshipItem>) =>
+    onChange(value.map((item, i) => i === index ? { ...item, ...changes } : item))
   return (
-    <>
-      <div className="flex flex-col gap-2">
-        {value.map((rel, i) => (
-          <div key={i} className="flex items-start gap-2">
-            <SuggestField
-              value={rel.target}
-              onValueChange={(target) => setRelationshipTarget(i, target)}
-              options={relationshipCandidates.map((c) => ({ value: c.name, label: c.name }))}
-              onBlur={onBlurSave}
-              placeholder="关系对象"
-              className="w-40 shrink-0"
-            />
-            <Input
-              value={rel.description}
-              onChange={(e) => setRelationship(i, { description: e.target.value })}
-              onBlur={onBlurSave}
-              placeholder="关系描述"
-              className="flex-1"
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="删除该关系"
-              onClick={() => onChange(value.filter((_, j) => j !== i))}
-            >
-              <Trash2 />
-            </Button>
+    <div className="grid min-w-0 gap-3">
+      {value.map((rel, i) => (
+        <div key={i} className="grid min-w-0 gap-2 border-t pt-3 first:border-0 first:pt-0">
+          <div className="flex min-w-0 items-center gap-2"
+            data-invalid={(!readOnly && (rel.target.length > 100 || (!rel.target.trim() && rel.description))) ? true : undefined}>
+            {readOnly ? <span className="text-sm font-medium wrap-anywhere">{rel.target || "未指定对象"}</span> : (
+              <>
+                <SuggestField
+                  value={rel.target}
+                  ariaLabel="阶段关系对象"
+                  onValueChange={target => {
+                    const hits = candidates.filter(c => c.name.trim() === target.trim())
+                    patch(i, { target, characterId: hits.length === 1 ? hits[0].id : null })
+                  }}
+                  options={names.map(name => ({ value: name, label: name }))}
+                  onBlur={onBlurSave}
+                  placeholder="关系对象"
+                  className="min-w-0 flex-1"
+                />
+                <Button type="button" variant="ghost" size="icon-sm" aria-label="删除该关系"
+                  onClick={() => onChange(value.filter((_, j) => j !== i))}>
+                  <Trash2 />
+                </Button>
+              </>
+            )}
           </div>
-        ))}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="self-start"
-          onClick={() =>
-            onChange([...value, { target: "", description: "", characterId: null }])
-          }
-        >
-          <Plus />
-          添加关系
-        </Button>
-        {showInbound && inboundRelationships.length > 0 && (
-          <div className="mt-2 flex flex-col gap-1 rounded-lg border border-dashed px-3 py-2">
-            <span className="text-xs font-medium text-muted-foreground">
-              TA 们与我的关系
-            </span>
-            {inboundRelationships.map((r, i) => (
-              <p key={i} className="text-xs text-muted-foreground">
-                {r.name}：{r.description || "未填写描述"}
-              </p>
-            ))}
-          </div>
-        )}
-      </div>
-    </>
+          <CharacterField label="阶段关系介绍" max={500} value={rel.description}
+            readOnly={readOnly} onBlurSave={onBlurSave}>
+            <MarkdownEditor {...compactSettingMarkdownProps(novelId)} value={rel.description} readOnly={readOnly}
+              onChange={description => patch(i, {description})} placeholder="记录这个阶段的人物关系…" />
+          </CharacterField>
+        </div>
+      ))}
+      {!readOnly && <Button
+        type="button" variant="ghost" size="sm" className="justify-self-start text-muted-foreground"
+        disabled={value.length >= 50}
+        onClick={() => onChange([...value, { target: "", description: "", characterId: null }])}
+      >
+        <Plus />添加关系
+      </Button>}
+    </div>
   )
 }

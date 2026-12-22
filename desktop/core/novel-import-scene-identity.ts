@@ -306,9 +306,19 @@ export function applySceneCleanup(ledger:SceneIdentityLedger,outcomes:readonly C
  // Chosen names: among the group's choices, the item mentioned earliest decides; the literal is the member spelled that way.
  const position=new Map(work.members.map((m,i)=>[m.key,i]))
  for(const i of work.identities){const choices=applied.filter(a=>a.name&&i.memberKeys.includes(a.fromFirst)).sort((x,y)=>position.get(x.fromFirst)!-position.get(y.fromFirst)!);if(!choices.length)continue;const literal=work.members.find(m=>i.memberKeys.includes(m.key)&&(m.origin==='body'?m.literal:m.sourceName)===choices[0].name);if(literal)i.nameParts=[{kind:'literal',key:literal.key}]}
+ // A short, validated mention can consist of just a name. Check the
+ // inscription immediately before that exact mention, never a nearby name.
+ const unitById=unitsMap(s.workingUnits),signedBuildings=new Set<string>()
+ for(const member of work.members){
+  if(member.origin!=='body')continue
+  const {unitId,start}=member.range,unit=unitById.get(unitId)
+  if(!unit)continue
+  const before=unit.text.slice(Math.max(0,start-72),start)
+  if(/(?:大殿|门楼|门楣|大门|楼阁|楼宇|殿门|院门|建筑|城门|楼门|宫门|正门)[^。！？；\n]{0,10}(?:牌匾|匾额|招牌|门牌)[^。！？；\n]{0,32}(?:写着|刻着|题着|刻有|写有|题有|大字|字样)\s*[：:]?\s*[「“《]?$/u.test(before))signedBuildings.add(member.key)
+ }
  // A drop applies only when no applied merge involves the item.
  const involved=new Set(applied.flatMap(a=>[...a.keys])),excluded:{id:string;evidence:SourceRange}[]=[]
- for(const index of order){const {decision:d,packet}=decided.get(index)!;if(d.action!=='drop')continue;const i=byIndex.get(index)!;if(i.memberKeys.some(k=>involved.has(k)))continue;const now=work.identities.find(v=>v.memberKeys.length===i.memberKeys.length&&v.memberKeys.every(k=>i.memberKeys.includes(k)));if(!now)continue;excluded.push({id:now.id,evidence:restoreRange(anchorRange(d.evidence!,unitsMap(packet.units)),packet.units,s)})}
+ for(const index of order){const {decision:d,packet}=decided.get(index)!;if(d.action!=='drop')continue;const i=byIndex.get(index)!;if(i.memberKeys.some(k=>involved.has(k)||signedBuildings.has(k)))continue;const now=work.identities.find(v=>v.memberKeys.length===i.memberKeys.length&&v.memberKeys.every(k=>i.memberKeys.includes(k)));if(!now)continue;excluded.push({id:now.id,evidence:restoreRange(anchorRange(d.evidence!,unitsMap(packet.units)),packet.units,s)})}
  const next=finish(work,ledgerHash(work)!==ledger.ledgerHash);assertLedgerRanges(next,s);checkedCache.set(next,s)
  return {ledger:next,excluded,merged,ignored,reverted}
 }

@@ -1,3 +1,4 @@
+import { chatImagesForNovel, chatImagesSchema } from "./chat-images"
 import { z } from "zod"
 import { storyTaskNavigationSchema, storySelectionSchema } from "./story-task"
 import { chatActionSchema } from "./chat-parts"
@@ -23,6 +24,7 @@ export const RECLAIM_GRACE_MS = 10_000
 /** 单条对话消息上限（字）；延迟建书前也按此预检 */
 export const CHAT_MESSAGE_MAX = 4000
 export const chatRequestSchema = z.object({
+  images: chatImagesSchema.optional(),
   action: chatActionSchema.optional(),
   storySelection: storySelectionSchema.optional(),
   clientRequestId: z.string().min(8).max(140),
@@ -34,7 +36,8 @@ export const chatRequestSchema = z.object({
   interaction: z.object({ turnId: z.string(), id: z.string(), revision: z.number().int().positive(), action: z.enum(["answer", "approve"]) }).optional(),
   /** 三阶段保存：随消息上行的面板暂存修改批次（阶段三唯一落库入口） */
   stagedChanges: z.array(stagedBatchPayloadSchema).max(8).optional(),
-}).refine(input => input.message || input.retryOfTurnId || (input.stagedChanges?.length ?? 0) > 0, { message: "消息不能为空" })
+}).refine(input => !input.images?.length || !input.retryOfTurnId && !input.interaction && !!input.message && chatImagesForNovel(input.images, input.novelId), { message: "请在图片所属的普通对话中发送" })
+.refine(input => input.message || input.retryOfTurnId || (input.stagedChanges?.length ?? 0) > 0, { message: "消息不能为空" })
 export type ChatRequestInput = z.infer<typeof chatRequestSchema>
 
 export const contentApprovalSchema = z.discriminatedUnion("kind", [

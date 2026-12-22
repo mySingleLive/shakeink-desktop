@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto'
 import {join} from 'node:path'
 import {NovelImportController} from '../../desktop/main/novel-import'
 import type {ImportAiRequest,ImportFile,ImportSession,ImportView} from '../../desktop/shared/novel-import'
-import {WIZARD_ROSTER_CONCURRENCY,WIZARD_CHARACTER_CONCURRENCY} from '../../desktop/main/novel-import'
+import {WIZARD_ROSTER_CONCURRENCY,WIZARD_CHARACTER_CONCURRENCY,WIZARD_IMAGE_CONCURRENCY} from '../../desktop/main/novel-import'
 import {allCuts,bodyF,cast,classifyF,entityName,entityResult,entityTarget,filesF,fixture,legacySceneFixture,fullAi,indexOfTitle,linesAi,model,passCharacters,relatingAi,injectJournalEdit,review,rosterAi,settingsF,sleep,source,toImportChar,toRoster,toStep,toTree,toVerify,toWorldImport,touchesAi,verifyAgain,volumesF,worldsAi} from '../helpers/novel-import-wizard-fixture'
 
 test('NIW-C01: wizard sessions order files, work and kinds; step 3 requires a title and folder',async()=>{
@@ -179,12 +179,12 @@ test('NIW-C29: character imports use the bounded character pool and completion p
  }finally{for(const gate of gates.values())gate.release();await f.dispose()}
 })
 test('NIW-C30/C31: a failure leaves the others running; the scheduler exits and retry restarts it',async()=>{
- let first=true
+ let attempts=0
  const f=await fixture(filesF(),rosterAi());const base=f.handler()
- f.setAi(async r=>{if(r.intent!=='entity')return base(r);if(first&&entityName(r)==='林舟'){first=false;throw Error('Server Error')}return entityResult(r)})
+ f.setAi(async r=>{if(r.intent!=='entity')return base(r);if(entityName(r)==='林舟'&&++attempts<=4){throw Error('Server Error')}return entityResult(r)})
  try{
   await toImportChar(f);let v=await f.settle()
-  const failed=v.wizard!.tasks.filter(t=>t.state==='failed');assert.equal(failed.length,1);assert.equal(failed[0].error,'模型服务返回服务器错误提示，请稍后重试')
+  const failed=v.wizard!.tasks.filter(t=>t.state==='failed');assert.equal(failed.length,1);assert.equal(attempts,4);assert.equal(failed[0].autoRetries,3);assert.equal(failed[0].error,'模型服务返回服务器错误提示，请稍后重试')
   assert.equal(v.phase,'select');assert.equal(v.wizard!.step,'import-char');assert.equal(v.wizard!.stepState['import-char'],'waiting');assert.equal(f.controller.active,0)
   const epoch=(await f.journal()).epoch
   await f.act('wizard-task',{taskId:failed[0].id,op:'retry'});v=await f.settle()
@@ -283,13 +283,13 @@ test('NIW-C27: a failed world does not hold its settings; skipping it also skips
   assert.notEqual(v.wizard!.step,'import-world',v.wizard!.stepError)
  }finally{await f.dispose()}
 })
-test('NIW-C10: step 16 runs one task per other setting kind; source-only kinds copy without a model call',async()=>{
+test('NIW-C10: steps 17–21 run one task per setting kind; source-only kinds copy without a model call',async()=>{
  const f=await legacySceneFixture(filesF(),rosterAi());const w=worldsAi(f.handler())
  f.setAi(async r=>{if(r.phase==='analyze'&&!r.intent&&r.kind==='style'){const u=r.units[0];return {artifacts:[{id:'style-1',kind:'style',name:'文风',text:'冷峻短句。',facts:{},evidence:[{unitId:u.id,quote:u.text.slice(0,10)}],sourceUnitIds:[u.id],origin:'inferred'}]}}return w(r)})
  try{
   await toImportChar(f);await toWorldImport(f);await f.act('wizard-next');const v=await f.settle()
   const settings=v.wizard!.tasks.filter(t=>t.kind==='settings')
-  assert.deepEqual(settings.map(t=>t.settingsKind).sort(),['goldenFinger','style','theme','trope'])
+  assert.deepEqual(settings.map(t=>t.settingsKind).sort(),['goldenFinger','style','tear','theme','thrill'])
   assert.ok(f.requests.some(r=>r.phase==='analyze'&&!r.intent&&r.kind==='style'));assert.ok(!f.requests.some(r=>r.kind==='foreshadow'&&r.phase==='analyze'&&!r.intent))
   assert.ok((await f.journal()).artifacts.some(a=>a.kind==='style'&&a.text==='冷峻短句。'))
  }finally{await f.dispose()}
@@ -393,7 +393,8 @@ test('NIW-C73/C75/C76: image failures retry or skip without touching the entity;
   const lin=v.wizard!.tasks.find(t=>t.kind==='image'&&name(t)==='林舟')!;assert.equal(lin.state,'failed')
   assert.ok(!fake.calls.some(c=>c.prompt.includes('顾三')))
   const shen=(await f.journal()).artifacts.find(a=>a.name==='沈砚')!
-  assert.equal(fake.calls.find(c=>c.prompt.includes('沈砚'))!.prompt,buildCharacterImagePrompt('avatar',{name:'沈砚',appearance:'清瘦',clothing:'青布长衫',personality:'',age:'',gender:'',occupation:''},{}))
+  assert.match(shen.facts.personality,/沈砚的资料。/)
+  assert.equal(fake.calls.find(c=>c.prompt.includes('沈砚'))!.prompt,buildCharacterImagePrompt('avatar',{name:'沈砚',appearance:'清瘦',clothing:'青布长衫',personality:shen.facts.personality,age:'',gender:'',occupation:''},{}))
   await f.act('wizard-task',{taskId:lin.id,op:'retry'});v=await f.settle();await f.act('wizard-task',{taskId:gu.id,op:'skip'});v=await f.settle()
   assert.ok(v.wizard!.skipped.some(s=>s.label==='顾三的头像'));assert.equal(v.wizard!.step,'detect-scene')
   assert.equal((await f.journal()).artifacts.find(a=>a.name==='沈砚')!.text,shen.text)
@@ -571,19 +572,57 @@ async function tenFixture(n:number,handler:(r:import('../../desktop/shared/novel
  const base=f.handler();f.setAi(r=>r.intent==='entity'?handler(r,base):base(r));return f
 }
 test('NIW-C31/F6: retry and skip are accepted while other imports run and do not change the epoch',async()=>{
- let release=false
- const f=await tenFixture(10,async r=>{const n=entityName(r);if(n===tenCast[0])throw Error('Server Error');if(n===tenCast[1]&&!release)throw Error('Server Error');await sleep(n===tenCast[9]?150:40);return entityResult(r)})
+ let release=false,held=false,finish!:()=>void
+ const inFlight=new Promise<void>(resolve=>{finish=resolve})
+ const f=await tenFixture(10,async r=>{const n=entityName(r);if(n===tenCast[0])throw Error('Server Error');if(n===tenCast[1]&&!release)throw Error('Server Error');if(n===tenCast[9]){held=true;await inFlight}else await sleep(40);return entityResult(r)})
  try{
   await toImportChar(f);let v=await f.view()
   for(let i=0;i<400;i++){v=await f.view();if(v.wizard!.tasks.filter(t=>t.state==='failed').length===2)break;await sleep(5)}
+  assert.equal(v.wizard!.tasks.filter(t=>t.state==='failed').length,2);assert.ok(held)
   assert.ok(f.controller.active>0,'still running');const epoch=(await f.journal()).epoch
   const id=(n:string)=>v.wizard!.tasks.find(t=>v.wizard!.candidates.character!.find(c=>c.id===t.candidateId)?.name===n)!.id
   await f.act('wizard-task',{taskId:id(tenCast[0]),op:'skip'});release=true
   await f.act('wizard-task',{taskId:id(tenCast[1]),op:'retry'})
-  assert.equal((await f.journal()).epoch,epoch)
+  assert.equal((await f.journal()).epoch,epoch);finish()
   v=await f.settle();assert.equal(v.wizard!.step,'detect-scene',v.error);assert.ok(v.wizard!.skipped.some(s=>s.label===tenCast[0]))
   assert.equal((await f.journal()).artifacts.filter(a=>a.kind==='character').length,9)
- }finally{await f.dispose()}
+ }finally{finish();await f.dispose()}
+})
+test('NIW-C31c: a late text retry while only idle image workers remain starts a new wave',async t=>{
+ let attempts=0,textExited=0,imagesExited=0
+ const f=await tenFixture(1,async r=>{if(++attempts===1)throw Error('资料无效');return entityResult(r)})
+ const wake:(()=>void)[]=[]
+ try{
+  await toRoster(f)
+  // Image workers reach the first idle wait while text workers await source verification.
+  const timer=globalThis.setTimeout
+  t.mock.method(globalThis,'setTimeout',(fn:()=>void,ms:number,...args:unknown[])=>{
+   if(ms===50&&wake.length<WIZARD_IMAGE_CONCURRENCY){wake.push(fn);return}
+   return timer(fn,ms,...args)
+  })
+  // Observe the two pools' actual completion order without delaying any text worker.
+  const settle=Promise.allSettled.bind(Promise)
+  t.mock.method(Promise,'allSettled',(jobs:Iterable<unknown>)=>{
+   if(Array.isArray(jobs)&&jobs.length===WIZARD_CHARACTER_CONCURRENCY+WIZARD_IMAGE_CONCURRENCY){
+    jobs.forEach((job,i)=>{void Promise.resolve(job).then(()=>{if(i<WIZARD_CHARACTER_CONCURRENCY)textExited++;else imagesExited++},()=>{})})
+   }
+   return settle(jobs)
+  })
+  await f.act('wizard-next')
+  for(let i=0;i<400&&textExited<WIZARD_CHARACTER_CONCURRENCY;i++)await sleep(5)
+  t.mock.restoreAll()
+  assert.equal(textExited,WIZARD_CHARACTER_CONCURRENCY);assert.equal(imagesExited,0)
+  let v=await f.view()
+  assert.equal(v.wizard!.tasks[0].state,'failed');assert.equal(wake.length,WIZARD_IMAGE_CONCURRENCY)
+  assert.ok(f.controller.active)
+  const retry=await f.act('wizard-task',{taskId:v.wizard!.tasks[0].id,op:'retry'})
+  assert.equal(retry.view!.wizard!.tasks[0].state,'waiting')
+  for(const resume of wake.splice(0))resume()
+  v=await f.settle()
+  assert.equal(v.wizard!.step,'detect-scene',v.error);assert.equal(attempts,2)
+  assert.ok(v.wizard!.tasks.every(t=>t.kind!=='image'))
+  assert.equal((await f.journal()).artifacts.filter(a=>a.kind==='character').length,1)
+ }finally{t.mock.restoreAll();for(const resume of wake)resume();await f.dispose()}
 })
 test('NIW-C46/F4: sources are checked once for the step instead of around every request',async()=>{
  const f=await tenFixture(10,async r=>{await sleep(10);return entityResult(r)});let checks=0,inFlight=0,maxInFlight=0
@@ -687,14 +726,14 @@ test('NIW-C12s/F11: text of a deselected source entry never reaches the model',a
   const record=JSON.stringify(buildPublicationRecordForTest(f.published!));assert.ok(!record.includes('无人知晓的密室'),'deselected entry is not in the import record')
  }finally{await f.dispose()}
 })
-test('NIW-C41/F19: a malformed field is retried once with a structure hint; twice malformed fails the item',async()=>{
+test('NIW-C41/F19: a malformed field gets targeted hints and at most three retries before failing',async()=>{
  const seen=new Map<string,number>()
  const f=await fixture(filesF(),rosterAi());const base=f.handler()
  f.setAi(async r=>{if(r.intent!=='entity'||r.kind!=='character')return base(r);const n=entityName(r),k=(seen.get(n)??0)+1;seen.set(n,k);const bad=n==='顾三'||n==='林舟'&&k===1;return entityResult(r,():Record<string,string>=>bad?{motivations:'想要变强'}:{})})
  try{
   await toImportChar(f);const v=await f.settle()
   const state=(n:string)=>v.wizard!.tasks.find(t=>v.wizard!.candidates.character!.find(c=>c.id===t.candidateId)?.name===n)!.state
-  assert.equal(state('林舟'),'done');assert.equal(state('顾三'),'failed');assert.equal(seen.get('林舟'),2);assert.equal(seen.get('顾三'),2);assert.equal(seen.get('沈砚'),1)
+  assert.equal(state('林舟'),'done');assert.equal(state('顾三'),'failed');assert.equal(seen.get('林舟'),2);assert.equal(seen.get('顾三'),4);assert.equal(seen.get('沈砚'),1)
   const retry=f.requests.filter(r=>r.intent==='entity'&&entityName(r)==='林舟')[1];assert.match(retry.instruction!,/字段结构不合法/)
  }finally{await f.dispose()}
 })

@@ -45,6 +45,7 @@ import {
   type LevelSystemContent,
 } from "./setting-content"
 import type { ConceptFocus } from "./SettingContentEditor"
+import { settingMarkdownProps } from "./setting-markdown"
 import {
   LevelCardBody,
   LevelSeqBadge,
@@ -445,36 +446,15 @@ function PathwayCard({
   )
 }
 
-/* ---------------- 头部区：属性条 + 等级体系卡片（仅总览页） ---------------- */
-
-/**
- * 等级体系的两个文本字段（体系介绍 / 等级规则）：Markdown 编辑器，宽度与最小高度沿用原输入框，框高随内容撑开。
- * 只给所见即所得的预览视图：代码 / 分屏视图的 Monaco 必须有固定高度，无法随内容撑开（样式见 live.css 的 .md-live-grow）。
- */
-function GrowMarkdownField({
-  value,
-  onChange,
-  onBlur,
-  placeholder,
-}: {
-  value: string
-  onChange: (value: string) => void
-  onBlur?: () => void
-  placeholder?: string
-}) {
-  return (
-    // MarkdownEditor 没有 onBlur：失焦保存在包裹层上（与 SettingContentEditor 的 BigTextarea 同一做法）
-    <div onBlur={onBlur}>
-      <MarkdownEditor value={value} onChange={onChange} placeholder={placeholder} modes={["preview"]} live={{}} className="md-live-grow" />
-    </div>
-  )
-}
+/* ---------------- 头部区：属性条 + 等级体系（仅总览页） ---------------- */
 
 function LevelSystemHeader({
+  novelId,
   content,
   onChange,
   onBlur,
 }: {
+  novelId?: string
   content: LevelSystemContent
   onChange: (content: LevelSystemContent) => void
   onBlur?: () => void
@@ -526,28 +506,32 @@ function LevelSystemHeader({
         </div>
       </div>
 
-      <section aria-label="等级体系" className="flex flex-col gap-2.5 rounded-xl border border-primary/30 bg-primary/[0.04] p-3.5">
+      <section aria-label="等级体系" className="flex flex-col gap-4">
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-primary">
           <ScrollText aria-hidden="true" className="size-3.5" />
           等级体系
         </span>
-        <div className="grid gap-1.5">
+        <div className="grid gap-2">
           <Label>体系介绍</Label>
-          <GrowMarkdownField
-            value={content.description}
-            onChange={(description) => onChange({ ...content, description })}
-            onBlur={onBlur}
-            placeholder="一两句话概述这套等级体系"
-          />
+          <div className="h-full" onBlur={onBlur}>
+            <MarkdownEditor
+              {...settingMarkdownProps(novelId)}
+              value={content.description}
+              onChange={(description) => onChange({ ...content, description })}
+              placeholder="一两句话概述这套等级体系"
+            />
+          </div>
         </div>
-        <div className="grid gap-1.5">
+        <div className="grid gap-2">
           <Label>等级规则</Label>
-          <GrowMarkdownField
-            value={content.rules}
-            onChange={(rules) => onChange({ ...content, rules })}
-            onBlur={onBlur}
-            placeholder="晋升、互斥、代价等适用于整套体系的通用规则，如「途径之间不可交互晋升」"
-          />
+          <div className="h-full" onBlur={onBlur}>
+            <MarkdownEditor
+              {...settingMarkdownProps(novelId)}
+              value={content.rules}
+              onChange={(rules) => onChange({ ...content, rules })}
+              placeholder="晋升、互斥、代价等适用于整套体系的通用规则，如「途径之间不可交互晋升」"
+            />
+          </div>
         </div>
       </section>
     </>
@@ -831,6 +815,7 @@ function LevelDetail({
 type RenameTarget = { kind: "level"; path: Path } | { kind: "pathway"; index: number }
 
 export function LevelSystemEditor({
+  novelId,
   content,
   onChange,
   onBlur,
@@ -838,6 +823,7 @@ export function LevelSystemEditor({
   settingId,
   settingName,
 }: {
+  novelId?: string
   content: LevelSystemContent
   onChange: (content: LevelSystemContent) => void
   onBlur?: () => void
@@ -1089,7 +1075,7 @@ export function LevelSystemEditor({
     }
     return (
       <div ref={containerRef} className="@container flex h-full flex-col gap-3">
-        <LevelSystemHeader content={content} onChange={onChange} onBlur={onBlur} />
+        <LevelSystemHeader novelId={novelId} content={content} onChange={onChange} onBlur={onBlur} />
         <LevelOverview
           levels={content.levels}
           settingId={settingId}
@@ -1116,7 +1102,7 @@ export function LevelSystemEditor({
     }
     return (
       <div ref={containerRef} className="@container flex h-full flex-col gap-3">
-        <LevelSystemHeader content={content} onChange={onChange} onBlur={onBlur} />
+        <LevelSystemHeader novelId={novelId} content={content} onChange={onChange} onBlur={onBlur} />
         {content.pathways.length === 0 ? (
           <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-border p-6">
             <p className="text-sm text-muted-foreground">还没有途径。添加第一条途径，为它建立从低到高的等级序列。</p>

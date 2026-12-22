@@ -8,6 +8,9 @@ import {tmpdir} from "node:os"
 import sharp from "sharp"
 import {RpcPeer} from "../../desktop/service/rpc"
 import {DirectoryAuthority} from "../../desktop/main/directory-authority"
+import {FileExports} from "../../desktop/main/file-export"
+import {guardFileExportTarget} from "../../desktop/main/file-export-target"
+import {PreviewImageActions} from "../../desktop/main/preview-image"
 import type {LocalResponse} from "../../desktop/shared/ipc"
 import {defaultState} from "../../desktop/core/settings"
 import {freezeTaskDefaults} from "../../desktop/shared/task-defaults"
@@ -22,16 +25,31 @@ test("built worker saves original cover/scene histories into a work and serves e
  const worker=new Worker(entry,{workerData:{root:join(root,"app"),migrations:join(process.cwd(),"prisma/migrations")}})
  const rpc=new RpcPeer(worker,async method=>{if(method==="model.defaults")return freezeTaskDefaults(defaultState.settings.agent,0);throw Error(`Unexpected external model request ${method}`)})
  worker.on("error",()=>rpc.dispose());worker.on("exit",()=>rpc.dispose())
- async function request(path:string,body?:FormData|Record<string,unknown>){
+ async function localResponse(path:string,body?:FormData|Record<string,unknown>){
   const wire=new Request("https://local.invalid"+path,{method:body?"POST":"GET",body:body instanceof FormData?body:body?JSON.stringify(body):undefined,headers:body&&!(body instanceof FormData)?{"content-type":"application/json"}:undefined})
   const id=randomUUID(),response=await rpc.call<LocalResponse>("start",{version:1,id,path,method:wire.method,headers:Object.fromEntries(wire.headers),body:body?new Uint8Array(await wire.arrayBuffer()):undefined})
   const chunks:Uint8Array[]=[]
   for(;;){const frame=await rpc.call<{done:boolean;bytes?:Uint8Array}>("read",id);if(frame.done)break;chunks.push(frame.bytes!)}
-  return{status:response.status,data:JSON.parse(Buffer.concat(chunks).toString("utf8"))}
+  return new Response(new Uint8Array(Buffer.concat(chunks)),{status:response.status,headers:response.headers})
+ }
+ async function request(path:string,body?:FormData|Record<string,unknown>){
+  const response=await localResponse(path,body)
+  return{status:response.status,data:await response.json()}
  }
  function upload(bytes:Buffer,kind?:string){const form=new FormData();form.append("file",new File([new Uint8Array(bytes)],"local.png",{type:"image/png"}));if(kind)form.append("kind",kind);return form}
  try{
   await rpc.call("ready");await mkdir(directory)
+  // Standalone chat has no work, directory grant or model. Imported pictures
+  // survive closing the inbox and cannot be addressed through a work.
+  const pasted=await sharp({create:{width:7,height:9,channels:3,background:"#156589"}}).png().toBuffer()
+  const pastedSrc=await rpc.call<string>("import-chat-image",pasted)
+  assert.match(pastedSrc,/^\/_desktop\/chat-images\/[a-f0-9-]{36}\.png$/)
+  assert.equal(await rpc.call("import-chat-image",pasted),pastedSrc)
+  assert.deepEqual(Buffer.from((await rpc.call<{bytes:Uint8Array}>("image-asset",pastedSrc)).bytes),pasted)
+  for(const invalid of ["/private/image.jpg",{bytes:pasted},Buffer.from("<svg/>"),pasted.subarray(0,32)])
+   await assert.rejects(rpc.call("import-chat-image",invalid),/图片/)
+  for(const path of [pastedSrc+"?x",pastedSrc.replace(".png",".svg"),pastedSrc.replace("chat-images/","chat-images/../")])
+   await assert.rejects(rpc.call("image-asset",path),/标识/)
   const grants=new DirectoryAuthority(),grant=await grants.issue(directory,"create-work","image-fixture")
   const created=await rpc.call<{novel:{id:string}}>("create-work",{selection:await grants.consume(grant.id,"create-work","image-fixture"),input:{title:"本地图片原组件",requestId:"create-image-fixture"}})
   const novel=created.novel.id,small=await sharp({create:{width:3,height:2,channels:3,background:"#cbbba3"}}).png().toBuffer()
@@ -45,6 +63,35 @@ test("built worker saves original cover/scene histories into a work and serves e
   const sceneImage=await request(`/api/novels/${novel}/scenes/${scene.data.scene.id}/images`,upload(small,"exterior"));assert.equal(sceneImage.status,200)
   assert.equal(sceneImage.data.applied,true)
   assert.deepEqual(Buffer.from((await rpc.call<{bytes:Uint8Array}>("image-asset",sceneImage.data.url)).bytes),small)
+  // The image tag uses image-asset above. ImagePreview's fetch(src) goes
+  // through the /api/ GET route instead, including its own MIME headers.
+  const path=sceneImage.data.url
+  assert.equal(path,`/api/novels/${novel}/scenes/${scene.data.scene.id}/images/${sceneImage.data.image.id}/asset`)
+  const response=await localResponse(path)
+  assert.equal(response.status,200)
+  const blob=await response.blob()
+  assert.equal(blob.type,"image/png")
+  const bytes=new Uint8Array(await blob.arrayBuffer())
+  assert.deepEqual(Buffer.from(bytes),small)
+  const preview=new PreviewImageActions(),copied:Blob[]=[]
+  const host={
+   owner:"scene-preview",assertActive(){},writePng:async(png:Blob)=>{copied.push(png)},
+   readPng:async()=>copied.at(-1),
+   files:new FileExports({
+    assertOwner(owner){assert.equal(owner,"scene-preview")},
+    chooseSave:async(_,options)=>join(root,options.filename),
+    guardTarget:target=>guardFileExportTarget(target,{dataRoots:[join(root,"app")],workRoots:[directory]}),
+   }),
+  }
+  const source={name:"外部示意图",mime:blob.type,bytes}
+  const copyId=randomUUID()
+  assert.equal(await preview.run({...source,action:"copy",copyId},host),"copied")
+  assert.equal(await preview.matches(copyId,host),true)
+  assert.equal(copied[0].type,"image/png")
+  assert.deepEqual(await sharp(await copied[0].arrayBuffer()).raw().toBuffer(),await sharp(small).raw().toBuffer())
+  assert.equal(await preview.run({...source,action:"save"},host),"saved")
+  assert.equal(await preview.matches(copyId,host),true)
+  assert.deepEqual(await readFile(join(root,"外部示意图.png")),small)
   await assert.rejects(rpc.call("image-asset",sceneImage.data.url.replace(scene.data.scene.id,scene2.data.scene.id)),/图片/)
   await assert.rejects(rpc.call("image-asset",cover.data.url.replace(marker.id,randomUUID())),/作品|目录/)
   for(const invalid of ["/api/admin/prompts",cover.data.url+"?anything",cover.data.url.replace(".png",".svg")])await assert.rejects(rpc.call("image-asset",invalid),/标识/)
@@ -55,6 +102,9 @@ test("built worker saves original cover/scene histories into a work and serves e
   assert.deepEqual(Buffer.from((await rpc.call<{bytes:Uint8Array}>("image-asset",second.data.url)).bytes),large)
   assert.equal((await readdir(join(directory,"assets"))).length,3)
   await rpc.call("close")
+  assert.equal(await rpc.call("import-chat-image",pasted),pastedSrc)
+  assert.deepEqual(await readdir(join(root,"app","inbox","assets")),[pastedSrc.split("/").at(-1)])
+  assert.deepEqual(Buffer.from((await rpc.call<{bytes:Uint8Array}>("image-asset",pastedSrc)).bytes),pasted)
   assert.deepEqual(Buffer.from((await rpc.call<{bytes:Uint8Array}>("image-asset",sceneImage.data.url)).bytes),small)
   assert.deepEqual((await request(`/api/novels/${novel}/cover/images`)).data.images.map((row:{url:string})=>row.url),[second.data.url,cover.data.url])
  }finally{await rpc.call("close").catch(()=>{});rpc.dispose();await worker.terminate();await rm(root,{recursive:true,force:true})}

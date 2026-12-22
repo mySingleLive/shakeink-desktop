@@ -90,3 +90,34 @@ test('MG17: whole-value containment never drops a clause; unchanged long values 
  assert.equal(kept.conflicts.length,0);assert.equal(kept.artifacts[0].facts.personality,long)
  const grow=merge(person('p',{personality:long}),person('q',{personality:'乙'},'inferred','u2'));assert.equal(grow.conflicts.length,1)
 })
+
+test('690: merge labels across old, named and unnamed records without overwriting conflicts',()=>{
+ const link={target:'合成乙',description:'授课'}
+ const part=(id:string,row:object)=>person(id,{relationships:JSON.stringify([row])})
+ const named=part('n',{...link,relation:'老师',description:'上课',characterId:'pupil'})
+ for(const row of [link,{...link,relation:''}]){
+  const unnamed=part('u',row)
+  for(const [a,b] of [[named,unnamed],[unnamed,named]]){
+   const result=merge(a,b)
+   assert.equal(result.conflicts.length,0)
+   assert.deepEqual(JSON.parse(result.artifacts[0].facts.relationships),[{...link,relation:'老师',description:a===named?'上课；授课':'授课；上课',characterId:'pupil'}])
+  }
+ }
+ for(const row of [{...link,relation:'邻居'},{...link,relation:42},{...link,unexpected:true}]){
+  assert.equal(merge(named,part('q',row)).conflicts[0]?.field,'relationships')
+ }
+})
+
+test('690: semantic mapping accepts optional directional labels and rejects bad names and keys',()=>{
+ const base={target:'合成乙',description:'两人为同事。'}
+ const decode=(row:object)=>importNativeMappings([person('p',{relationships:JSON.stringify([{...base,...row}])})]).decoded.get('p')!.native
+ for(const row of [{},{relation:''},{relation:'父'},{relation:'同事'},{relation:'儿时玩伴好友'}]){
+  const result=decode(row)
+  assert.ok(result?.kind==='character')
+  assert.deepEqual(result.relationships,[{...base,...row}])
+ }
+ for(const relation of ['合成人物甲','合成乙','本方记录','对方记录','关系','未知','不明','未知关系','关系未知','无依据','暂无关系','无法确定','不详','待定','未提及','过于冗长的关系名','朋友。','abc',null,1,['同事']]){
+  assert.throws(()=>decode({relation}),/关系/)
+ }
+ assert.throws(()=>decode({relation:'同事',unrelated:1}),/关系/)
+})

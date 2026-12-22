@@ -7,6 +7,11 @@ import {Workspaces} from '../../desktop/service/workspaces'
 import {loadDatabaseSeed} from '../../desktop/service/database/seed'
 import {prisma} from '../../src/lib/db'
 import {publishNovelImport,readNovelImportRecord} from '../../desktop/service/novel-import-publish'
+import {importPlanHash} from '../../desktop/core/novel-import'
+import {importSemanticResultHash} from '../../desktop/core/novel-import-semantic-state'
+import {entriesFor,groupsFor} from '../../src/components/content/character-relations/model'
+import {syncTargets} from '../../src/components/content/character-relations/sync-plan'
+import type {CharacterRecord} from '../../src/components/content/types'
 import {resolveReferenceAnchor} from '../../src/lib/foreshadow-reference'
 import {storedChapterProse} from '../helpers/import-stored-prose'
 import {validatePlanning} from '../../src/lib/planning/domain'
@@ -21,7 +26,7 @@ after(async()=>{await works?.close();if(root)await rm(root,{recursive:true,force
 
 const profile={height:'178cm',build:'瘦削',habits:'思考时捏袖口',personalityTags:'["沉稳"]',motivations:'[{"items":[{"text":"找回父亲","importance":5}]}]',beliefs:'{"values":"守诺"}',bigFive:'{"openness":60}',abilities:'辨识古物',backstory:'渡口长大',arcStages:'[{"id":"s1","name":"出走","chapterIndex":0,"description":"离开渡口","isDebut":true}]'}
 function richAi(base:Ai):Ai{return async r=>{
- if(r.intent==='entity'&&r.kind==='character'){const name=entityName(r);return entityResult(r,():Record<string,string>=>name==='沈砚'?{...profile,relationships:JSON.stringify([{target:'林舟',description:'旧识',characterId:r.entities!.find(e=>e.name==='林舟')!.id}])}:{})}
+ if(r.intent==='entity'&&r.kind==='character'){const name=entityName(r);return entityResult(r,():Record<string,string>=>name==='沈砚'?{...profile,relationships:JSON.stringify([{target:'林舟',description:'旧识',relation:'旧识',characterId:r.entities!.find(e=>e.name==='林舟')!.id}])}:{})}
  if(r.intent==='entity'&&r.kind==='scene'){const own=r.entities!.find(e=>e.name===entityName(r))!;return entityResult(r,():Record<string,string>=>({...(own.parentId?{parentId:own.parentId}:{}),exteriorDescription:'青石城墙'}))}
  if(r.intent==='entity'&&r.kind==='item')return entityResult(r,()=>({appearance:'锈蚀的青铜',aliases:JSON.stringify(Array.from({length:12},(_,i)=>'别名'+i)),tags:JSON.stringify(['信物'])}))
  if(r.intent==='entity'&&r.kind==='world')return entityResult(r)
@@ -54,7 +59,8 @@ test('NIW-S06/S07/S08/S09/S15: wizard publication writes only selected chapters,
    const characters=await prisma.character.findMany({where:{novelId:w.novelId}}),shen=characters.find(c=>c.name==='沈砚')!,lin=characters.find(c=>c.name==='林舟')!
    assert.equal(shen.height,'178cm');assert.equal(shen.habits,'思考时捏袖口');assert.deepEqual(shen.personalityTags,['沉稳']);assert.deepEqual(shen.motivations,[{items:[{text:'找回父亲',importance:5}]}]);assert.deepEqual(shen.beliefs,{values:'守诺'});assert.equal(shen.abilities,'辨识古物')
    const arc=shen.arcStages as {startChapter:{chapterId:string;volumeId:string;label:string}|null}[];assert.equal(arc[0].startChapter?.chapterId,all[0].id);assert.equal(arc[0].startChapter?.volumeId,all[0].volumeId);assert.match(arc[0].startChapter!.label,/^第1卷 .+ · 第1章 /u)
-   assert.equal((shen.relationships as {characterId?:string}[])[0].characterId,lin.id)
+   assert.deepEqual(shen.relationships,[{target:'林舟',description:'旧识',characterId:lin.id}])
+   assert.equal(entriesFor(shen as unknown as CharacterRecord,{})[0].name,'旧识')
    const items=await prisma.item.findMany({where:{novelId:w.novelId}});assert.equal(items.length,1);assert.equal((items[0].aliases as string[]).length,10);assert.equal(items[0].appearance,'锈蚀的青铜')
    const scenes=await prisma.scene.findMany({where:{novelId:w.novelId}});assert.ok(scenes.some(s=>s.exteriorDescription==='青石城墙'))
    const foreshadows=await prisma.foreshadow.findMany({where:{novelId:w.novelId},include:{touches:{include:{references:true}}}});assert.equal(foreshadows.length,1);assert.equal(foreshadows[0].status,'PLANTED')
@@ -66,6 +72,122 @@ test('NIW-S06/S07/S08/S09/S15: wizard publication writes only selected chapters,
    assert.ok(record.wizard,'record keeps wizard choices');assert.equal(record.wizard!.chapterSelection.length,6);assert.ok(record.wizard!.candidates.length>0);assert.ok(Array.isArray(record.wizard!.dropped))
   })
  }finally{await w.f.controller.close();await rm(w.f.root,{recursive:true,force:true})}
+})
+
+/** Freeze a real wizard publication request. Only the model and receipt are synthetic. */
+async function characterRequest(f:Awaited<ReturnType<typeof fixture>>,ai:Ai,skipFailed?:string){
+ let frozen:ImportPublishInput|undefined
+ const capture=f.options.publish
+ f.options.publish=async input=>{frozen=structuredClone(input);return capture(input)}
+ f.setAi(ai)
+ await f.act('choose',{mode:'files'});await f.act('wizard-next')
+ await f.act('set-title',{title:'合成人物关系'});await f.act('choose-target');await f.act('wizard-next')
+ await f.act('classify',{mode:'ai',consent:true});await f.settle()
+ await f.act('select',{selected:['body'],targets:['character'],infer:true})
+ await f.act('wizard-next',{consent:true});await f.settle()
+ await f.act('wizard-next',{consent:true})
+ if(skipFailed){
+  await f.settle();await f.act('wizard-next');await f.settle()
+  await f.act('wizard-task',{op:'skip-failed'})
+  assert.deepEqual((await f.settle()).wizard!.skipped.map(s=>s.label),[skipFailed])
+ }
+ await toStep(f,'verify')
+ await f.act('wizard-next')
+ const done=await f.settle()
+ assert.equal(done.phase,'completed',done.error??done.wizard?.stepError)
+ assert.ok(frozen)
+ return frozen
+}
+
+test('691: wizard publishes all named relationships without self links and reopens with zero missing names',{timeout:90000},async()=>{
+ const files=[source(bodyF().replace('沈砚在','沈砚（阿砚）在'),'正文.txt','f-body')]
+ const f=await fixture(files,rosterAi()),base=f.handler()
+ const description='沈砚与林舟同窗三年，离开书院后结伴同行。'
+ const free={target:'摆渡人',description:'摆渡人从水中救起沈砚。'}
+ try{
+  const input=await characterRequest(f,async r=>{
+   if(r.intent==='roster'&&r.kind==='character'){
+    const result=await base(r)
+    for(const row of result.roster??[])if(row.name==='沈砚')row.aliases=['阿砚']
+    return result
+   }
+   if(r.intent!=='entity'||r.kind!=='character')return base(r)
+   if(entityName(r)!=='沈砚')return entityResult(r)
+   const linked={target:'林舟',description,characterId:r.entities!.find(e=>e.name==='林舟')!.id}
+   return entityResult(r,id=>({aliases:'["阿砚"]',relationships:JSON.stringify([
+    {...linked,relation:'同窗'},
+    {...free,relation:'获救者'},
+    {...linked,relation:'旅伴'},
+    {target:'顾三',description:'二人是同事。',relation:'',characterId:r.entities!.find(e=>e.name==='顾三')!.id},
+    {target:'旧称',description:'指向自己的编号。',relation:'同僚',characterId:id},
+    {target:'沈砚',description:'同名。',relation:'同乡'},
+    {target:'阿砚',description:'本人独有别名。',relation:'旧识'},
+   ])}))
+  })
+  const {workId,novelId}=await publishNovelImport(works,input)
+  await works.close()
+  await works.run(workId,async()=>{
+   const people=await prisma.character.findMany({where:{novelId}}) as unknown as CharacterRecord[]
+   const shen=people.find(c=>c.name==='沈砚')!,lin=people.find(c=>c.name==='林舟')!,gu=people.find(c=>c.name==='顾三')!
+   assert.ok(shen&&lin&&gu)
+   assert.ok(Array.isArray(shen.aliases)&&shen.aliases.includes('阿砚'))
+   const linked={target:'林舟',description,characterId:lin.id}
+   assert.deepEqual(shen.relationships,[linked,free,linked,{target:'顾三',description:'二人是同事。',characterId:gu.id}])
+   const labels=entriesFor(shen,{})
+   assert.deepEqual(labels.map(row=>row.name),['同窗','获救者','旅伴','同事'])
+   assert.equal(new Set(labels.map(e=>e.key)).size,4)
+   assert.deepEqual((shen.extra as Record<string,unknown>).importRelationshipLabels,
+    Object.fromEntries(labels.map(row=>[row.key.slice(shen.id.length+1),row.name])))
+   for(const person of people){
+    const groups=groupsFor(person.id,people,{})
+    assert.ok(groups.every(group=>group.key!==person.id))
+    assert.equal(syncTargets(person,people,groups).missing,0)
+   }
+  })
+ }finally{await works.close();await f.dispose()}
+})
+
+test('691: removing a skipped target ID preserves the real free relationship but no self link',{timeout:90000},async()=>{
+ const f=await fixture(filesF(),rosterAi()),base=f.handler()
+ const free={target:'顾三',description:'两人曾在同一书院求学。'}
+ try{
+  const input=await characterRequest(f,async r=>{
+   if(r.intent!=='entity'||r.kind!=='character')return base(r)
+   if(entityName(r)==='顾三')throw Error('合成的角色导入失败')
+   if(entityName(r)!=='沈砚')return entityResult(r)
+   const characterId=r.entities!.find(e=>e.name==='顾三')!.id
+   return entityResult(r,()=>({relationships:JSON.stringify([
+    {target:'沈砚',description:'失效外键解除后指向本人。',relation:'同门',characterId},
+    {...free,relation:'同窗',characterId},
+   ])}))
+  },'顾三')
+  const {workId,novelId}=await publishNovelImport(works,input)
+  await works.close()
+  await works.run(workId,async()=>{
+   const people=await prisma.character.findMany({where:{novelId}}) as unknown as CharacterRecord[]
+   assert.ok(!people.some(c=>c.name==='顾三'))
+   const shen=people.find(c=>c.name==='沈砚')!
+   assert.deepEqual(shen.relationships,[free])
+   assert.deepEqual(entriesFor(shen,{}).map(row=>row.name),['同窗'])
+   assert.equal(syncTargets(shen,people,groupsFor(shen.id,people,{})).missing,0)
+  })
+ }finally{await works.close();await f.dispose()}
+})
+
+test('691: a verified wizard request cannot publish an unnamed relationship after rehashing',{timeout:90000},async()=>{
+ const f=await fixture(filesF(),rosterAi())
+ try{
+  const input=await characterRequest(f,richAi(f.handler()))
+  const s=input.session
+  const lead=s.artifacts.find(a=>a.kind==='character'&&a.name==='沈砚')!
+  const rows=JSON.parse(lead.facts.relationships)
+  assert.equal(rows.length,1)
+  lead.facts.relationships=JSON.stringify([{...rows[0],description:'两人在路上擦肩而过。',relation:''}])
+  if(s.semanticState)s.semanticState.verifiedHash=importSemanticResultHash(s)
+  input.importHash=importPlanHash(s)
+  await assert.rejects(publishNovelImport(works,input),/关系名称|人物关系/u)
+  assert.deepEqual(await readdir(f.target),[])
+ }finally{await works.close();await f.dispose()}
 })
 test('NIW-S14: the import initializer has an asset store',{timeout:60000},async()=>{
  const target=await realpath(await mkdtemp(join(root,'assets-'))),s=await stat(target,{bigint:true})
@@ -178,4 +300,181 @@ test('CD-I01: an inferred Big Five reaches Character.bigFive through the real se
  const characters=await works.run(w.workId,()=>prisma.character.findMany({where:{novelId:w.novelId}}))
  assert.ok(characters.length>=3)
  for(const c of characters)assert.deepEqual(c.bigFive,scores[c.name],c.name)
+})
+
+test('650-06/08 scene-only: unprojectable legacy source remains in the record while valid scenes publish', {timeout:90000}, async()=>{
+ const notes='# 场景\n\n## 北城\n\n城门常开。\n\n## 南巷\n\n石板路。\n'
+ const f=await legacySceneFixture([source(notes,'场景.md','f-scenes')],async()=>{throw Error('仅原资料导入不发送请求')},{models:{}})
+ f.options.publish=async input=>publishNovelImport(works,input)
+ try{
+  await f.act('choose')
+  await f.act('wizard-next')
+  await f.act('set-title',{title:'合成场景'})
+  await f.act('choose-target')
+  await f.act('wizard-next')
+  await f.act('select',{selected:['scene'],targets:['scene'],infer:false})
+  await f.act('wizard-next')
+  const view=await toStep(f,'verify')
+  assert.ok(view.wizard!.checks?.every(c=>c.ok))
+  // Simulate an old journal with an unprojectable v2 raw source at finalization.
+  const s=(f.controller as unknown as {session:ImportSession}).session
+  const raw=s.artifacts.find(a=>a.name==='北城')!
+  assert.equal(raw.origin,'source')
+  raw.schema=2
+  raw.facts.parentId=''
+  await f.act('wizard-next')
+  const done=await f.settle()
+  assert.equal(done.phase,'completed',done.error)
+  assert.equal(f.requests.length,0)
+  const {workId,novelId}=done.publication!
+  await works.run(workId!,async()=>{
+   const scenes=await prisma.scene.findMany({where:{novelId}})
+   assert.deepEqual(scenes.map(a=>a.name),['南巷'])
+   const {record,page}=await readNovelImportRecord(novelId!,{material:raw.id})
+   assert.equal(page?.text,raw.text)
+   assert.ok(record?.mappingWarnings?.some(m=>m.artifactId===raw.id))
+  })
+ }finally{await f.controller.close();await rm(f.root,{recursive:true,force:true})}
+})
+
+test('650-06/08/09 skipped scene, valid child and world Markdown survive verification and publication', {timeout:90000}, async()=>{
+ const md='## 城门\n\n**开放** 与 *关闭*\n\n| 街道 | 状态 |\n|---|---|\n| 南巷 | 开放 |\n\n```mermaid\nflowchart LR\n A --> B\n```'
+ const f=await legacySceneFixture(filesF(),rosterAi()),base=f.handler()
+ f.setAi(async r=>{
+  if(r.intent!=='entity')return base(r)
+  if(r.kind==='scene'){
+   if(entityName(r)==='北城')throw Error('模型接口请求失败（HTTP 401）')
+   const parentId=r.entities!.find(e=>e.name==='北城')!.id
+   return entityResult(r,()=>({parentId,sceneId:parentId}))
+  }
+  const result=entityResult(r),a=result.artifacts![0]
+  if(a.facts.entityType==='SETTING')a.facts.content=JSON.stringify({text:md})
+  return result
+ })
+ f.options.publish=async input=>publishNovelImport(works,input)
+ try{
+  await toTree(f)
+  await f.act('wizard-back')
+  await f.act('select',{selected:['body'],targets:['scene','world'],infer:true})
+  await f.act('wizard-next',{consent:true});await f.settle()
+  await f.act('wizard-next',{consent:true})
+  const stop=await toStep(f,'import-scene')
+  assert.equal(stop.wizard!.tasks.filter(t=>t.state==='failed').length,1)
+  await f.act('wizard-skip',{step:'import-scene'})
+  const verify=await toStep(f,'verify')
+  assert.ok(verify.wizard!.checks?.every(c=>c.ok))
+  const setting=(await f.journal()).artifacts.find(a=>a.facts.entityType==='SETTING')!
+  assert.equal((await f.act('wizard-read-artifact',{candidateId:setting.id})).preview?.text,md)
+  await f.act('wizard-next')
+  const done=await f.settle()
+  assert.equal(done.phase,'completed',done.error)
+  const {workId,novelId}=done.publication!
+  await works.run(workId!,async()=>{
+   const scenes=await prisma.scene.findMany({where:{novelId}})
+   assert.deepEqual(scenes.map(a=>[a.name,a.parentId]),[['南巷',null]])
+   const row=await prisma.setting.findFirstOrThrow({where:{novelId,name:setting.name}})
+   assert.deepEqual(row.content,{text:md})
+   const {record}=await readNovelImportRecord(novelId!) as unknown as {record:{wizard:{dropped:{kind:string}[]}}}
+   assert.ok(record.wizard.dropped.some(d=>d.kind==='parent'))
+  })
+ }finally{await f.controller.close();await rm(f.root,{recursive:true,force:true})}
+})
+
+test('659 W5 recovered main world and its setting remain bound after publication and reopening',{timeout:90000},async()=>{
+ const body='第一章 雾起\n\n青湖的渡船载着北岸旅人穿过晨雾，直到日落才返回。'
+ const app=join(root,'world-reopen')
+ await mkdir(app)
+ const open=async()=>{
+  const db=new Workspaces(app,resolve('prisma/migrations'),await loadDatabaseSeed(resolve('prisma/empty-database.json')))
+  await db.initialize()
+  return db
+ }
+ let db=await open(),count=0
+ const ai=rosterAi({'roster:world':r=>({roster:[{name:'主世界',aliases:[],settings:[{settingType:'GEOGRAPHY',name:'青湖'}],evidence:{unitId:r.units[0].id,quote:'青湖'}}]})})
+ const f=await fixture([source(body,'正文.txt','f-body')],async r=>{
+  if(r.intent!=='entity')return ai(r)
+  if(entityName(r)==='主世界'){count++;throw Error('模型返回结构不完整（artifacts.0）')}
+  return entityResult(r)
+ })
+ try{
+  f.options.publish=input=>publishNovelImport(db,input)
+  await f.act('choose',{mode:'files'});await f.act('wizard-next');await f.act('set-title',{title:'合成世界'});await f.act('choose-target')
+  await f.act('wizard-next');await f.act('classify',{mode:'ai',consent:true});await f.settle()
+  await f.act('select',{selected:['body'],targets:['world'],infer:true})
+  await f.act('wizard-next',{consent:true});await f.settle()
+  await f.act('wizard-next',{consent:true});await toStep(f,'verify')
+  assert.equal(count,4)
+  const saved=(await f.journal()).artifacts.find(a=>a.facts.entityType==='WORLD')!
+  assert.ok(saved.text.includes('原文摘录'))
+  await f.act('wizard-next');const done=await f.settle();assert.equal(done.phase,'completed',done.error)
+  await db.close();db=await open()
+  const {workId,novelId}=done.publication!
+  await db.run(workId!,async()=>{
+   const worlds=await prisma.world.findMany({where:{novelId}}),settings=await prisma.setting.findMany({where:{novelId}})
+   assert.equal(worlds.length,1);assert.equal(settings.length,1)
+   assert.equal(worlds[0].description,saved.text)
+   assert.equal(settings[0].worldId,worlds[0].id)
+   assert.equal(settings[0].name,'青湖')
+  })
+ }finally{await db.close();await f.dispose()}
+})
+
+test('693: normalize roles, voices, distinct layers and colleague group before publication, reopen the real work',{timeout:90000},async()=>{
+ const f=await fixture([source(bodyF(),'正文.txt','f-body')],rosterAi()),base=f.handler()
+ try{
+  const input=await characterRequest(f,async r=>{
+   if(r.intent!=='entity'||r.kind!=='character')return base(r)
+   const link=(target:string,relation:string,description:string)=>({target,relation,description,characterId:r.entities!.find(e=>e.name===target)!.id})
+   const rows=entityName(r)==='沈砚'?[link('林舟','同僚','在同一镖局任职。'),link('顾三','同僚','他们都在同一镖局任职。'),
+    link('林舟','朋友','多年相识。'),link('林舟','好友','一度同生共死。'),link('林舟','被利用','林舟借他的名义过关。'),link('顾三','求助对象','沈砚向顾三求助。')]:
+    entityName(r)==='林舟'?[link('顾三','交易对象','林舟向顾三购药。'),link('沈砚','利用对象','林舟骗过守卫。')]:[link('林舟','交易伙伴','顾三卖药。')]
+   return entityResult(r,()=>({roleType:r.entityTarget!.roleType!,relationships:JSON.stringify(rows)}))
+  })
+  const {workId,novelId}=await publishNovelImport(works,input)
+  await works.close()
+  await works.run(workId,async()=>{
+   const people=await prisma.character.findMany({where:{novelId}}) as unknown as CharacterRecord[]
+   const byName=(name:string)=>people.find(p=>p.name===name)!
+   const entries=(owner:string,target:string)=>entriesFor(byName(owner),{}).filter(e=>e.item.characterId===byName(target).id)
+   const labels=(a:string,b:string)=>entries(a,b).map(e=>e.name).sort()
+   assert.deepEqual(labels('沈砚','林舟'),['同僚','好友'].sort())
+   assert.deepEqual(labels('林舟','沈砚'),['利用'])
+   assert.deepEqual(labels('沈砚','顾三'),['同僚','求助'].sort())
+   assert.match(entries('林舟','沈砚')[0].item.description,/过关/)
+   assert.match(entries('林舟','沈砚')[0].item.description,/守卫/)
+   for(const [a,b] of [['林舟','顾三'],['顾三','林舟']]){
+    assert.deepEqual(labels(a,b),['交易','同僚'].sort())
+    assert.ok(groupsFor(byName(a).id,people,{}).find(g=>g.key===byName(b).id)!.rows.every(r=>r.dir==='both'))
+   }
+  })
+ }finally{await works.close();await f.dispose()}
+})
+
+test('697 R2 published chapter cards keep outline separate, reading order, event and recall reliability',async()=>{
+ const f=await legacySceneFixture(filesF(),rosterAi()),base=touchesAi(linesAi(richAi(f.handler())))
+ f.options.publish=input=>publishNovelImport(works,input)
+ f.setAi(async r=>{
+  const result=await base(r),row=result.artifacts?.[0]
+  if(row?.kind!=='narrative'||row.facts.chapterIndex!=='0')return result
+  const u=r.units.find(u=>u.text.includes('沈砚在北城南巷'))!
+  const eventId=JSON.parse(row.facts.refs)[0].eventId
+  return {artifacts:['沈砚在','北城南巷','拾起青铜钥匙','起之夜。'].map((quote,i)=>({...row,id:'card-'+i,name:'片段'+i,
+   text:quote,sourceUnitIds:[u.id],evidence:[{unitId:u.id,quote}],facts:{...row.facts,order:String([1,2,0,3][i]),
+    refs:JSON.stringify([{eventId,kind:i===2?'recall':'mention',reliability:'客观事实'}])}}))}
+ })
+ try{
+  await toTree(f);await f.act('wizard-next',{consent:true});await toStep(f,'verify');await f.settle()
+  await f.act('wizard-next');const done=await f.settle();assert.equal(done.phase,'completed',done.error)
+  const {workId,novelId}=done.publication!
+  await works.run(workId!,async()=>{
+   const planning=validatePlanning((await prisma.planningDocument.findUnique({where:{novelId:novelId!}}))!.data)
+   const cards=planning.cards.filter(c=>c.chapter===planning.chapters[0].id).sort((a,b)=>a.order-b.order)
+   assert.ok(cards[0].id.startsWith('import-chapter-card-'))
+   assert.deepEqual(cards.slice(1).map(c=>c.title),['片段0','片段1','片段2','片段3'])
+   assert.equal(new Set(cards.map(c=>c.order)).size,cards.length)
+   const ref=cards[3].tellings[0].refs[0]
+   assert.ok(planning.events.some(e=>e.id===ref.event))
+   assert.equal(ref.source,'导入语义关系：recall');assert.equal(ref.reliability,'客观事实')
+  })
+ }finally{await f.controller.close();await rm(f.root,{recursive:true,force:true})}
 })

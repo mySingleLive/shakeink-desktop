@@ -35,15 +35,15 @@ for(const failure of ['fields','anchor','json','incomplete'] as const)for(const 
    return {text:invalid&&failure==='json'?'{invalid-json':JSON.stringify({artifacts:[a]}),promptTokens:0,completionTokens:0,cost:0,finishReason:invalid&&failure==='incomplete'?'length':'stop'}
   }})})
  })
- try{await toImportScene(f);const v=await f.settle(),s=await f.journal();assert.ok(target);assert.equal(counts.get(target),permanent?4:3);assert.equal(requests.get(target),2)
+ try{await toImportScene(f);const v=await f.settle(),s=await f.journal();assert.ok(target);assert.equal(counts.get(target),permanent?4:3);assert.equal(requests.get(target),counts.get(target),'one provider generation per scheduled request')
   if(permanent){assert.equal(v.wizard!.step,'import-scene');assert.equal(v.wizard!.tasks.find(t=>t.candidateId===target)!.state,'failed');assert.ok(!s.artifacts.some(a=>a.id===target))}
   else{assert.equal(v.wizard!.step,'verify');assert.ok(v.wizard!.tasks.every(t=>t.state==='done'));for(const a of s.artifacts){assert.equal(a.schema,2);for(const key of Object.keys(facts))assert.equal(a.facts[key],facts[key as keyof typeof facts]);assert.ok(a.evidence.length);assert.ok(a.sourceUnitIds.length)}}
  }finally{await f.dispose()}
 })
-test('SI-09c: scene outer correction does not retry authorization, network, budget, cancellation or persistence errors',async()=>{
+test('SI-09c: only transient network failures retry, never authorization, budget, cancellation or persistence failures',async()=>{
  for(const error of [Error('模型配置或授权已变化，未采用返回结果'),Error('网络中断'),Error('导入请求超过模型预算，请继续分批'),new DOMException('取消','AbortError'),Error('导入运行时证据无法保存，请核对保存目录后重试')]){
   const f=await legacySceneFixture(undefined,rosterAi()),base=f.handler(),counts=new Map<string,number>()
   f.setAi(async r=>{if(r.intent!=='entity')return base(r);const id=r.entityTarget!.id;counts.set(id,(counts.get(id)??0)+1);throw error})
-  try{await toImportScene(f);await f.settle();assert.ok(counts.size>0);assert.ok([...counts.values()].every(n=>n===1),error.message)}finally{await f.dispose()}
+  try{await toImportScene(f);await f.settle();assert.ok(counts.size>0);assert.ok([...counts.values()].every(n=>n===(error.message==='网络中断'?4:1)),error.message)}finally{await f.dispose()}
  }
 })

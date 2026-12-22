@@ -33,11 +33,12 @@ import {DesktopCommandController} from './src/components/desktop/DesktopCommandC
 import {TextContextMenuHost} from './src/components/desktop/TextContextMenuHost';
 import {useDesktopStore} from './src/stores/desktop';import {defaultState} from './desktop/core/settings';
 import {desktopCommandTargets} from './src/lib/desktop/command-runtime';
+import {initializeStartupCommandCatalog} from './src/lib/desktop/startup-command-catalog';
 globalThis.renders={};globalThis.__renderProbe=(id)=>{globalThis.renders[id]=(globalThis.renders[id]??0)+1};
 const onRender=(id)=>{globalThis.renders[id]=(globalThis.renders[id]??0)+1};
 globalThis.mountWorldline=(view,mount={})=>{
  window.desktop=mount.controller?{command:async()=>{},readClipboardText:async()=>{globalThis.clipboardReads++;return mount.clipboard??''},settings:async()=>{throw Error('unexpected settings write')}}:{};
- if(mount.controller)useDesktopStore.setState({bootstrap:{...defaultState,platform:'darwin'}});
+ if(mount.controller){initializeStartupCommandCatalog('darwin');useDesktopStore.setState({bootstrap:{...defaultState,platform:'darwin'}})}
  globalThis.shortcutOverrides=overrides=>useDesktopStore.setState(state=>({bootstrap:{...state.bootstrap,settings:{...state.bootstrap.settings,shortcuts:{...state.bootstrap.settings.shortcuts,darwin:overrides}}}}));
  useChatStore.setState({draft:'',draftNovelId:null});
  let state={...view,data:planningSchema.parse(view.data)};
@@ -83,15 +84,10 @@ globalThis.mountWorldline=(view,mount={})=>{
 };
 ` },
     bundle: true, write: false, platform: "browser", format: "iife", tsconfig: "tsconfig.json",
-    outfile: "worldline-browser-fixture.js", loader: { ".css": "local-css", ".ttf": "dataurl", ".woff": "dataurl", ".woff2": "dataurl" },
-    define: { "process.env.NODE_ENV": options.profiling ? '"development"' : '"production"' },
+    outfile: "worldline-browser-fixture.js", loader: { ".module.css": "local-css", ".css": "css", ".ttf": "dataurl", ".woff": "dataurl", ".woff2": "dataurl" },
+    define: { "process.env.NODE_ENV": options.profiling ? '"development"' : '"production"', "import.meta.url": "location.href" },
     alias: options.profiling ? { "react-dom/client": "react-dom/profiling" } : {},
-    plugins: [{ name: "unmounted-monaco-boundary", setup(b) {
-      b.onResolve({ filter: /\/MonacoMarkdownEditor$/ }, () => ({ path: "unmounted-monaco", namespace: "worldline-fixture" }))
-      b.onLoad({ filter: /.*/, namespace: "worldline-fixture" }, () => ({
-        contents: "export default function MonacoMarkdownEditor(props){return React.createElement('textarea',{'aria-label':props['aria-label']??'事实正文',defaultValue:props.value,onChange:e=>props.onChange?.(e.target.value)})};import React from 'react'", loader: "js", resolveDir: process.cwd(),
-      }))
-    } }],
+    minifyWhitespace: !options.profiling,
   }).then(result => ({
     js: result.outputFiles!.find(file => file.path.endsWith(".js"))!.text,
     css: result.outputFiles!.filter(file => file.path.endsWith(".css")).map(file => file.text).join("\n"),
@@ -104,6 +100,9 @@ export function launch() {
 
 export interface WorldlineView { version: number; data: unknown; characters: { id: string; name: string; avatarUrl: string | null }[]; materials: unknown[]; readonly: boolean; history: unknown[]; proposals: unknown[] }
 
+const fixtures = new Map<boolean, ReturnType<typeof bundleWorldline>>()
+let monacoWorker: Promise<string> | undefined
+
 /** Opens a page, mounts the panel with `view`, runs `body`, and fails on any page error. */
 export async function withWorldline(browser: Browser, view: WorldlineView, body: (page: Page) => Promise<void>, options: { profiling?: boolean; theme?: "ink" | "paper"; width?: number; refId?: string; panels?: number; controller?: boolean; reducedMotion?: boolean; zoomLevels?: boolean | "default"; clipboard?: string; characterRecords?: unknown[] } = {}) {
   const page = await browser.newPage({ viewport: { width: options.width ?? 1440, height: 1000 }, deviceScaleFactor: 1 })
@@ -115,10 +114,18 @@ export async function withWorldline(browser: Browser, view: WorldlineView, body:
     await page.route("**/*", route => route.request().isNavigationRequest()
       ? route.fulfill({ contentType: "text/html", body: `<html class="${options.theme ?? "ink"}"><body><div id="app" style="height:100vh"></div></body></html>` })
       : route.abort())
+    await page.route("**/editor.worker.js", async route => {
+      monacoWorker ??= build({ entryPoints: ["node_modules/monaco-editor/esm/vs/editor/editor.worker.js"], bundle: true, write: false, platform: "browser", format: "esm", minify: true })
+        .then(result => result.outputFiles![0].text)
+      await route.fulfill({ contentType: "text/javascript", body: await monacoWorker })
+    })
     await page.goto("http://127.0.0.1:1/worldline-isolated")
-    const compiled = await bundleWorldline({ profiling: options.profiling })
+    const key = !!options.profiling
+    if (!fixtures.has(key)) fixtures.set(key, bundleWorldline(options))
+    const compiled = await fixtures.get(key)!
     await page.addStyleTag({ content: `${await stylesheet}\n${compiled.css}` })
-    await page.addScriptTag({ content: compiled.js })
+    await page.route("**/worldline-browser-fixture.js", route => route.fulfill({ contentType: "text/javascript", body: compiled.js }))
+    await page.addScriptTag({ url: "/worldline-browser-fixture.js" })
     if (options.reducedMotion) await page.emulateMedia({ reducedMotion: "reduce" })
     await page.evaluate(([v, m]) => (window as any).mountWorldline(v, m), [view, { refId: options.refId, panels: options.panels, controller: options.controller, zoomLevels: options.zoomLevels ?? false, clipboard: options.clipboard, characterRecords: options.characterRecords }] as const)
     await page.getByRole("heading", { name: "世界线", exact: true }).first().waitFor()

@@ -6,7 +6,7 @@ export interface DatabaseAuthority {
   execute<T>(operation:(context:DatabaseContext)=>Promise<T>):Promise<T>
   retainTask?():()=>void
 }
-export interface DatabaseContext { requestOrigin?:import('../shared/conversation-task').ConversationRequestOrigin; workspaceId: string; database: PrismaClient; assets?:WorkspaceAssets; transactionActive?: boolean; allowNovelCreation?: boolean; globalDatabase?: PrismaClient; retainTask?: () => () => void; authority?:DatabaseAuthority; authorityPhase?:boolean }
+export interface DatabaseContext { requestOrigin?:import('../shared/conversation-task').ConversationRequestOrigin; workspaceId: string; database: PrismaClient; assets?:WorkspaceAssets; transactionActive?: boolean; allowNovelCreation?: boolean; globalDatabase?: PrismaClient; globalAssets?:WorkspaceAssets; retainTask?: () => () => void; authority?:DatabaseAuthority; authorityPhase?:boolean }
 const storage = new AsyncLocalStorage<DatabaseContext>()
 export function runInDatabaseContext<T>(context: DatabaseContext, run: () => T): T {
   if (!context.workspaceId || !context.database) throw new Error("Invalid trusted database context")
@@ -44,7 +44,7 @@ export function createScopedClient(target: "request" | "global" = "request"): Pr
   const execute=<T>(context:DatabaseContext,invoke:(fixed:DatabaseContext)=>T|PromiseLike<T>):Promise<T>=>{
     const authority=bound(context)
     if(!authority)return Promise.resolve(invoke(context))
-    return authority.execute(fixed=>storage.run(Object.freeze({...fixed,globalDatabase:context.globalDatabase??fixed.globalDatabase,authority,authorityPhase:true}),()=>Promise.resolve(invoke(getDatabaseContext()))))
+    return authority.execute(fixed=>storage.run(Object.freeze({...fixed,globalDatabase:context.globalDatabase??fixed.globalDatabase,globalAssets:context.globalAssets??fixed.globalAssets,authority,authorityPhase:true}),()=>Promise.resolve(invoke(getDatabaseContext()))))
   }
   /** Preserve lazy PrismaPromise construction. A batch materializes native
    * promises only after one fixed authority/connection has been selected. */

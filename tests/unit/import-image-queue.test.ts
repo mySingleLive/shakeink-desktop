@@ -59,7 +59,7 @@ test('IIQ-U05/U06/U07/U14: confirming needs consent, records the queued kinds an
   await assert.rejects(f.act('wizard-next'),/允许/)
   await f.act('wizard-next',{imageConsent:true});const v=await f.settle()
   const j=await f.journal()
-  assert.deepEqual(j.wizard!.deferredImages,{character:{images:['avatar','portrait'],model:{id:imageModel.id,name:imageModel.name,authRevision:imageModel.authRevision}}})
+  assert.deepEqual(j.wizard!.deferredImages,{character:{allowContext:true,images:['avatar','portrait'],model:{id:imageModel.id,name:imageModel.name,authRevision:imageModel.authRevision}}})
   assert.deepEqual(j.wizard!.imageGrants,{});assert.equal(j.wizard!.tasks.filter(t=>t.kind==='image').length,0);assert.equal(calls.length,0)
   assert.notEqual(v.wizard!.step,'import-char','the import step finishes without waiting for images')
   assert.deepEqual(v.wizard!.deferredImages,{character:{images:['avatar','portrait'],model:{id:imageModel.id,name:imageModel.name}}})
@@ -90,7 +90,7 @@ test('IIQ-U09: deferred images survive the grant revocation of a restart during 
   const {NovelImportController}=await import('../../desktop/main/novel-import')
   const again=new NovelImportController(f.options as never);await again.initialize()
   const s=(again as unknown as {session:ImportSession}).session
-  assert.ok(s,'a session that began saving is kept');assert.deepEqual(s.wizard!.imageGrants,{});assert.ok(s.wizard!.deferredImages?.character)
+  assert.ok(s,'a session that began saving is kept');assert.deepEqual(s.wizard!.imageGrants,{});assert.equal(s.wizard!.deferredImages?.character?.allowContext,true)
   await again.close()
  }finally{await f.dispose()}
 })
@@ -153,15 +153,24 @@ test('IIQ-U30/U31/U32: pacing, notice texts and refresh throttle',()=>{
  assert.equal(nextImportImageDelay({result:'idle'}),null);assert.equal(nextImportImageDelay({importRunning:true,result:'done'}),10000)
  assert.deepEqual([1,2,3,4,5].map(errors=>nextImportImageDelay({errors})),[5000,10000,20000,40000,60000])
  const s=(over:Partial<ImportImageStatus>):ImportImageStatus=>({state:'active',total:266,done:10,skipped:2,failed:0,pending:254,failures:[],...over})
- assert.deepEqual(importImageNotice('诡秘',s({})),{title:'正在后台生成《诡秘》的导入图片 12 / 266',description:'空闲时逐张生成，生成的图片显示在对应面板。'})
+ assert.deepEqual(importImageNotice('诡秘',s({})),{title:'正在后台生成《诡秘》的导入图片 12 / 266',description:'已生成 10 张，跳过 2 张。'})
  assert.equal(importImageNotice('诡秘',s({state:'paused',paused:'user'}))!.title,'已暂停后台生成导入图片（12 / 266）')
  assert.match(importImageNotice('诡秘',s({state:'paused',paused:'model',currentModelName:'新模型'}))!.description,/可改用当前图像模型 新模型 继续/)
  assert.match(importImageNotice('诡秘',s({state:'paused',paused:'model',currentModelName:null}))!.description,/请先在设置中配置图像模型/)
  const done=importImageNotice('诡秘',s({state:'finished',done:250,skipped:6,failed:10,pending:0}))!
- assert.equal(done.title,'《诡秘》导入图片已生成 250 张');assert.equal(done.description,'10 张未生成，可在对应面板重新生成；6 张因缺少外观描述或已有图片而跳过。')
+ assert.equal(done.title,'《诡秘》导入图片已生成 250 张');assert.equal(done.description,'10 张未生成，可在对应面板重新生成；跳过 6 张。')
  assert.equal(importImageNotice('诡秘',s({state:'none'})),null)
  let t=0,refreshed=0;const timers:{run:()=>void;at:number}[]=[]
  const throttle=createRefreshThrottle(()=>refreshed++,8000,()=>t,(run,ms)=>timers.push({run,at:t+ms}))
  throttle.hit();t=1000;throttle.hit();t=2000;throttle.hit();assert.equal(refreshed,1);assert.equal(timers.length,1);assert.equal(timers[0].at,8000)
  t=8000;timers[0].run();assert.equal(refreshed,2);throttle.flush();assert.equal(refreshed,3)
+})
+
+test('696-Q5: queued image consent and actual completion counts, including individual skip reasons',()=>{
+ assert.match(wizardImageOptionNote('character','模型甲',true),/简介/)
+ const s:ImportImageStatus={state:'active',total:8,done:2,skipped:3,failed:1,pending:2,failures:[],skipReasons:{exists:1,'no-look':1,missing:1}}
+ const active=importImageNotice('山',s)!
+ assert.match(active.description,/已生成 2 张/);assert.match(active.description,/跳过 3 张/);assert.match(active.description,/失败 1 张/)
+ const notice=importImageNotice('山',{...s,state:'finished',total:6,pending:0})!
+ assert.match(notice.description,/已有图片 1 张/);assert.match(notice.description,/缺少线索 1 张/);assert.match(notice.description,/条目已删除 1 张/)
 })

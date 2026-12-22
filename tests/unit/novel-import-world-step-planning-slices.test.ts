@@ -32,7 +32,7 @@ async function toDetectWorld(delay={settings:200,entity:200}){
 async function waitFor(f:Awaited<ReturnType<typeof fixture>>,done:(v:Awaited<ReturnType<typeof f.view>>)=>boolean,ms=180000){
  const end=Date.now()+ms;for(;;){const v=await f.view();if(done(v))return v;if(Date.now()>end)throw Error('等待超时 '+v.wizard?.step);await sleep(50)}
 }
-const leftWorld=(v:{wizard?:{step:string;stepState:Record<string,string>}})=>!!v.wizard&&(v.wizard.step!=='import-world'||v.wizard.stepState['import-world']==='waiting')
+const leftSettings=(v:{wizard?:{step:string;stepState:Record<string,string>}})=>!!v.wizard&&(!v.wizard.step.startsWith('import-')||v.wizard.stepState[v.wizard.step]==='waiting')
 /** Wraps the planner: records each slice's synchronous time and its event-loop iteration. */
 function instrument(){
  const original=proto.settingsPlan;assert.equal(typeof original,'function','settingsPlan exists')
@@ -49,10 +49,10 @@ test('WR-04: on a long book, no single planning slice blocks the main process fo
  const f=await toDetectWorld(),probe=instrument()
  let last=performance.now(),worst=0;const timer=setInterval(()=>{const now=performance.now();worst=Math.max(worst,now-last-10);last=now},10)
  try{
-  await f.act('wizard-next');const v=await waitFor(f,leftWorld)
+  await f.act('wizard-next');const v=await waitFor(f,leftSettings)
   assert.ok(!v.wizard!.tasks.some(t=>t.state==='failed'),'no task failed')
   const longest=Math.max(...probe.slices.map(s=>s.ms))
-  console.log('WR-04 slices',probe.slices.length,'longest slice ms',Math.round(longest),'step-16 worst loop stall ms',Math.round(worst))
+  console.log('WR-04 slices',probe.slices.length,'longest slice ms',Math.round(longest),'world and settings worst loop stall ms',Math.round(worst))
   assert.ok(probe.yields.count>10,'planning yields many times');assert.ok(longest<Number(process.env.WR_MAX_SLICE??100),`a planning slice blocked ${Math.round(longest)} ms`)
  }finally{clearInterval(timer);probe.restore();await f.dispose()}
 })
@@ -60,7 +60,7 @@ test('WR-04: on a long book, no single planning slice blocks the main process fo
 test('WR-05: slicing never changes the planned setting requests',async()=>{
  const f=await toDetectWorld()
  try{
-  await f.act('wizard-next');await waitFor(f,leftWorld)
+  await f.act('wizard-next');await waitFor(f,leftSettings)
   const c=f.controller as unknown as Planner,s=c.session
   for(const kind of ['theme','style','goldenFinger','trope']){
    const plain=[...proto.settingsPlan.call(c,s,kind,Infinity)],sliced=[...proto.settingsPlan.call(c,s,kind,0)]
@@ -72,14 +72,14 @@ test('WR-05: slicing never changes the planned setting requests',async()=>{
  }finally{await f.dispose()}
 })
 
-test('WR-07: setting requests use the artifacts present when step 16 starts, even when world entries commit meanwhile',async()=>{
+test('WR-07: settings use a frozen catalogue including all completed world entries',async()=>{
  const f=await toDetectWorld({settings:0,entity:0})
  try{
   const c=f.controller as unknown as Planner,sent:{request:ImportAiRequest;worlds:number}[]=[],base=f.handler()
   let start:ImportSession['artifacts']|undefined
-  f.setAi(async r=>{start??=c.session.artifacts;if(settingsLane(r))sent.push({request:r,worlds:c.session.artifacts.filter(a=>a.kind==='world'&&a.origin!=='source').length});return base(r)})
-  await f.act('wizard-next');await waitFor(f,leftWorld)
-  assert.ok(start);assert.ok(sent.some(x=>x.worlds>0),'some setting batch was sent after a world entry committed')
+  f.setAi(async r=>{if(settingsLane(r)){start??=c.session.artifacts;sent.push({request:r,worlds:c.session.artifacts.filter(a=>a.kind==='world'&&a.origin!=='source').length})}return base(r)})
+  await f.act('wizard-next');await waitFor(f,leftSettings)
+  assert.ok(start);assert.ok(sent.length&&sent.every(x=>x.worlds===sent[0].worlds&&x.worlds>0),'all settings see the same committed worlds')
   for(const kind of ['theme','style','goldenFinger','trope']){
    const expected=[...proto.settingsPlan.call(c,c.session,kind,Infinity,start)].filter((r):r is Draft=>typeof r!=='symbol').map(content).sort()
    assert.deepEqual(sent.filter(x=>x.request.kind===kind).map(x=>content(x.request)).sort(),expected,kind+' requests come from the frozen artifacts')
@@ -95,15 +95,15 @@ test('WR-06a: skipping a setting while it plans stops its planning and sends non
   for(let i=0;i<4000&&!probe.slices.some(s=>s.kind==='theme'&&probe.yields.count>0);i++)await sleep(5)
   await f.act('wizard-task',{taskId:'g-theme',op:'skip'})
   const at=probe.slices.filter(s=>s.kind==='theme').length
-  const v=await waitFor(f,leftWorld)
+  const v=await waitFor(f,leftSettings)
   assert.ok(probe.slices.filter(s=>s.kind==='theme').length<=at+1,'theme stops trial batching after the skip')
   assert.ok(!sent.some(r=>settingsLane(r)&&r.kind==='theme'),'no theme batch was sent')
   const task=(id:string)=>v.wizard!.tasks.find(t=>t.id===id)!
-  assert.equal(task('g-theme').state,'skipped');for(const id of ['g-style','g-goldenfinger','g-trope'])assert.equal(task(id).state,'done',id)
+  assert.equal(task('g-theme').state,'skipped');for(const id of ['g-style','g-goldenfinger','g-thrill','g-tear'])assert.equal(task(id).state,'done',id)
  }finally{probe.restore();await f.dispose()}
 })
 
-test('WR-06b: pausing while settings plan stops planning at once; resuming finishes step 16',async()=>{
+test('WR-06b: pausing while settings plan stops planning at once; resuming finishes the settings steps',async()=>{
  const f=await toDetectWorld(),probe=instrument()
  try{
   await f.act('wizard-next')
@@ -112,7 +112,7 @@ test('WR-06b: pausing while settings plan stops planning at once; resuming finis
   const after=probe.calls.next;await sleep(300)
   console.log('WR-06b pause ms',Math.round(pauseMs))
   assert.ok(probe.calls.next<=after+4,'no planner continues after the pause');assert.equal(f.controller.active,0,'background work drained')
-  await f.act('resume',{consent:true});const v=await waitFor(f,leftWorld)
+  await f.act('resume',{consent:true});const v=await waitFor(f,leftSettings)
   assert.notEqual(v.wizard!.step,'import-world');assert.ok(!v.wizard!.tasks.some(t=>t.state==='failed'))
  }finally{probe.restore();await f.dispose()}
 })
@@ -120,20 +120,20 @@ test('WR-06b: pausing while settings plan stops planning at once; resuming finis
 test('WR-08: two planning slices never start in the same event-loop iteration',async()=>{
  const f=await toDetectWorld(),probe=instrument()
  try{
-  await f.act('wizard-next');await waitFor(f,leftWorld)
+  await f.act('wizard-next');await waitFor(f,leftSettings)
   const ticks=probe.slices.map(s=>s.tick),same=ticks.filter((t,i)=>i>0&&t===ticks[i-1]).length
   assert.ok(probe.slices.length>20);assert.equal(same,0,`${same} slices shared an iteration with the previous one`)
  }finally{probe.restore();await f.dispose()}
 })
 
-test('WR-09: retrying the world kind from step 21 plans settings again in slices and finishes',async()=>{
+test('WR-09: retrying worlds from verification preserves completed settings without another extraction',async()=>{
  const f=await toDetectWorld({settings:0,entity:0})
  try{
   await f.act('wizard-next');await toStep(f,'verify')
   const probe=instrument()
   try{
-   await f.act('wizard-retry-kind',{kind:'world'});const v=await waitFor(f,leftWorld)
-   assert.notEqual(v.wizard!.step,'import-world');assert.ok(probe.yields.count>10,'re-planned in slices');assert.ok(!v.wizard!.tasks.some(t=>t.state==='failed'))
+   await f.act('wizard-retry-kind',{kind:'world'});const v=await waitFor(f,leftSettings)
+   assert.notEqual(v.wizard!.step,'import-world');assert.equal(probe.calls.next,0,'no setting is re-planned');assert.equal(v.wizard!.stepState['import-tear'],'done');assert.ok(!v.wizard!.tasks.some(t=>t.state==='failed'))
   }finally{probe.restore()}
  }finally{await f.dispose()}
 })

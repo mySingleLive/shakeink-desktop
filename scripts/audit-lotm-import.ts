@@ -10,6 +10,7 @@ import {validateImportBudgetState} from '../desktop/core/novel-import-budget-pol
 import {importSemanticAudit,importSemanticInputHash,importSemanticDecisionHash,importSemanticResultHash,importNativeMappings,validateImportSemanticState} from '../desktop/core/novel-import-semantic-state'
 import {importReviewTaskKeys} from '../desktop/core/novel-import-review-tasks'
 import {stripImportKnowledgeAnnotations} from '../desktop/core/novel-import-semantics'
+import {validateDetailedOutlines} from '../desktop/core/novel-import-outline'
 import {formatImportChapterProse} from '../desktop/core/novel-import-prose'
 import {loadMigrations} from '../desktop/service/database/migrations'
 import {validatePlanning} from '../src/lib/planning/domain'
@@ -30,7 +31,7 @@ const utf8=(bytes:Uint8Array)=>new TextDecoder('utf-8',{fatal:true}).decode(byte
 const within=(path:string,root:string)=>{const r=relative(root,path);return r===''||!isAbsolute(r)&&r!=='..'&&!r.startsWith('../')}
 const field=(v:any,names:readonly string[])=>Object.fromEntries(names.filter(name=>Object.hasOwn(v,name)).map(name=>[name,v[name]]))
 function projectSession(value:any):ImportSession{
- const s=field(value,['version','semanticVersion','chapterVersion','id','revision','epoch','phase','title','files','units','selected','targets','infer','artifacts','conflicts','patches','originalProse','workingProse','workingRevision','workingUnits','chapters','steps','coverage','notFound','decisions','createdAt','updatedAt','publication','budgetPolicy','legacyBudget','semanticState','mappingWarnings','chapterDetection'])
+ const s=field(value,['version','semanticVersion','chapterVersion','id','revision','epoch','phase','title','files','units','selected','targets','infer','artifacts','conflicts','patches','originalProse','workingProse','workingRevision','workingUnits','chapters','detailedOutlineIds','steps','coverage','notFound','decisions','createdAt','updatedAt','publication','budgetPolicy','legacyBudget','semanticState','mappingWarnings','chapterDetection'])
  if(Array.isArray(s.files))s.files=s.files.map((f:any)=>field(f,['id','name','format','path','bytes','hash','text','encoding','requiresEncodingConfirmation','included','error','parts']))
  return s as unknown as ImportSession
 }
@@ -92,6 +93,8 @@ export function verifyCompleted(s:ImportSession,p:AuditPrepared,binding:{session
  requireAudit(s.files.length===1&&s.files[0].included&&!s.files[0].error&&s.files[0].format==='txt'&&s.files[0].path===p.run.sourcePath&&s.files[0].hash===p.run.sourceSha256&&s.files[0].text===p.body,'SESSION_SOURCE_MISMATCH')
  requireAudit(equal(s.selected,['body'])&&s.infer&&equal([...s.targets].sort(),[...LOTM_TARGETS].sort())&&s.notFound.length===0&&s.artifacts.every(a=>a.origin!=='source'&&LOTM_TARGETS.includes(a.kind as typeof LOTM_TARGETS[number]))&&s.workingRevision===0&&s.originalProse===p.body&&s.workingProse===p.body&&s.chapters.map(c=>c.content).join('')===p.body&&!s.patches.length&&s.conflicts.every(c=>c.status==='resolved'),'CHECKPOINT_BODY_OR_TARGETS_CHANGED')
  validateImportCoverage(s);validateImportBudgetState(s);validateImportSemanticState(s)
+ // The chapter-to-artifact mapping is part of both the checkpoint hash and the native projection.
+ if(s.detailedOutlineIds||s.artifacts.some(a=>a.kind==='outline'&&a.facts.chapterIndex!==undefined))validateDetailedOutlines(s)
  requireAudit(s.originalProse===sourceBody(s)&&importPlanHash(s)===s.publication.hash,'CHECKPOINT_HASH_MISMATCH')
  const state=s.semanticState;requireAudit(state?.stage==='ready'&&state.inputHash===importSemanticInputHash(s)&&state.decisionHash===importSemanticDecisionHash(s)&&state.workingRevision===0&&state.verifiedHash===importSemanticResultHash(s),'SEMANTIC_BINDING_INCOMPLETE')
  requireAudit(state!.persistentConflicts.length===0&&state!.repairs.every(r=>r.committed&&r.original.id===r.artifactId&&importHash(r.original)===r.baseHash&&r.tasks.every(t=>t.done))&&state!.omissions.every(o=>o.done&&o.unitIds.every(id=>o.completedUnitIds?.includes(id))),'SEMANTIC_TASKS_INCOMPLETE')
@@ -125,7 +128,7 @@ export function verifyNativeRows(s:ImportSession,r:any,p:AuditPrepared):AuditRes
   check('native-prepared-body-formatted-equality',r.chapters.map((c:any)=>c.content).join('\u0000')===p.chapters.map((e:any)=>formatImportChapterProse(p.body.slice(e.start,e.end),{title:e.title,volume:r.volumes[e.volume-1]?.title}).text).join('\u0000'))
   check('native-bodies-carry-no-inserted-volume-header',r.chapters.every((c:any,i:number)=>{const expected=p.chapters[i];if(!expected)return false;const header=expected.insertedHeaderCharacters?p.headers[expected.volume-1].text.trim():'';return !header||!c.content.startsWith(header.split(/\r?\n/u)[0])}))
   const mapping=importNativeMappings(s),artifacts=s.artifacts.filter(a=>mapping.projectable.has(a.id)),qualified=(a:ImportArtifact)=>a.origin==='source'?a.text:stripImportKnowledgeAnnotations(a.text)
-  check('outline-full-source-text-first-volume',r.volumes[0]?.summary===artifacts.filter(a=>a.kind==='outline').map(qualified).join('\n\n')&&r.volumes.slice(1).every((v:any)=>v.summary===''))
+  check('outline-full-source-text-first-volume',r.volumes[0]?.summary===artifacts.filter(a=>a.kind==='outline'&&a.facts.chapterIndex===undefined).map(qualified).join('\n\n')&&r.volumes.slice(1).every((v:any)=>v.summary===''))
   const multi=(values:unknown[])=>values.map(importHash).sort()
   check('items-exact-complete-name-text-multiset',equal(multi(r.items.map((x:any)=>({name:x.name,text:x.description}))),multi(artifacts.filter(a=>a.kind==='item').map(a=>({name:a.name,text:qualified(a)})))))
   check('foreshadows-exact-complete-name-text-multiset',equal(multi(r.foreshadows.map((x:any)=>({name:x.title,text:x.content}))),multi(artifacts.filter(a=>a.kind==='foreshadow').map(a=>({name:a.name,text:qualified(a)})))))

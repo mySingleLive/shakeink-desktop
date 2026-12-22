@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import { stagedMessageSummary } from "@/lib/staged-save"
 import { escapeHtml, linkifyHtml } from "./entity-refs"
 import { StagedHistoryChips } from "./StagedChips"
+import { ChatImages } from "./ChatImages"
 import { MessageEditor } from "./MessageEditor"
 import type { ChatMessageView } from "./types"
 import type { EntityIndex } from "./use-entity-index"
@@ -91,6 +92,8 @@ export interface UserMessageProps {
   mid: string
   content: string
   entityIndex: EntityIndex
+  images?: ChatMessageView["images"]
+  invalidImages?: boolean
   stagedBatches?: ChatMessageView["stagedBatches"]
   createdAt?: number
   novelId?: string | null
@@ -115,6 +118,8 @@ export function UserMessage({
   mid,
   content,
   entityIndex,
+  images,
+  invalidImages,
   stagedBatches,
   createdAt,
   novelId,
@@ -172,6 +177,8 @@ export function UserMessage({
       className={cn("chat-msg-enter chat-user-msg group", editing && "is-editing")}
     >
       <div className="chat-user-bubble">
+        {invalidImages && <div className="mb-1 text-xs text-muted-foreground">图片引用已失效</div>}
+        {images?.length ? <ChatImages images={images} /> : null}
         {editing ? (
           <MessageEditor
             text={editingText}

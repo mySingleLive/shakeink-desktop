@@ -47,9 +47,11 @@ import {
   Trash2,
 } from "lucide-react";
 import { MarkdownEditor } from "@/components/editor/MarkdownEditor";
+import { settingMarkdownProps } from "../setting-markdown";
 import { wholeUnit } from "@/lib/planning/event-time-strip";
 import { sameEvent } from "@/lib/planning/event-draft";
 import { registerWorldlineEscape, worldlineEscapeOwner, type WorldlineEscapeOwner } from "@/lib/desktop/worldline-escape";
+import { liveEscapeTop, liveLayerEditor } from "@/lib/desktop/live-escape";
 import { openEntityRef } from "@/components/chat/entity-refs";
 import type { EventEditorValue } from "./worldline/EventCardEditor";
 import { CharacterHoverCard, characterHover } from "./worldline/CharacterHover";
@@ -1281,16 +1283,13 @@ function PlanningWorkspace({
             移除此视角
           </button>
         </label>
-        <div className={s.proseEdit}>
-          <MarkdownEditor
-            key={t.id}
-            value={t.intent}
-            onChange={(intent) => update({ intent })}
-            placeholder="从这个视角讲什么…"
-            className="h-[218px]"
-            live={{ ai: { novelId, kind: "planning-intent" } }}
-          />
-        </div>
+        <MarkdownEditor
+          key={t.id}
+          {...settingMarkdownProps(novelId, "planning-intent")}
+          value={t.intent}
+          onChange={(intent) => update({ intent })}
+          placeholder="从这个视角讲什么…"
+        />
         <details>
           <summary>引用与讲述设置</summary>
           <button
@@ -2057,6 +2056,7 @@ function PlanningWorkspace({
   const editorValue = useMemo<EventEditorValue | null>(() => {
     if (!eventDraft || !activeWorld) return null;
     return {
+      novelId,
       draft: eventDraft,
       setDraft: (update) => setEventDraft((v) => (v ? update(v) : v)),
       units: { start: startUnit, duration: durationUnit, endMode: endTimeMode },
@@ -2077,7 +2077,7 @@ function PlanningWorkspace({
       onCancel: () => { void cancelEventEdit(); },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eventDraft, activeWorld, startUnit, durationUnit, endTimeMode, message, editorNote, busy, worldAllEvents, data, wAdapter, wCharacters, editorPicker]);
+  }, [novelId, eventDraft, activeWorld, startUnit, durationUnit, endTimeMode, message, editorNote, busy, worldAllEvents, data, wAdapter, wCharacters, editorPicker]);
   // docs/599 acceptance 1: an open picker of the editing card closes on a press anywhere outside it (inside the card
   // too); the edit stays unless the press is also outside the card (click-outside, §12.2). Its own trigger toggles it.
   useEffect(() => {
@@ -2125,11 +2125,12 @@ function PlanningWorkspace({
     }
     const sb = target.closest<HTMLElement>("[data-worldline-search]");
     if (sb && searchQuery) { setSearchQuery(""); return true; }
+    if (liveEscapeTop(target)) return false;
     if (draftRef.current) { void cancelRef.current(); return true; }
     return false;
   };
   const wantsEscape = (target: HTMLElement) =>
-    stripDrag.active() || dragLive() || characterHover.isOpen() || !!editorPicker || !!draftRef.current ||
+    stripDrag.active() || dragLive() || characterHover.isOpen() || !!editorPicker || (!!draftRef.current && !liveEscapeTop(target)) ||
     !!document.querySelector("[data-menu-surface]") ||
     (!!target.closest("[data-worldline-search]") && !!searchQuery);
   const wantsRef = useRef(wantsEscape);
@@ -2158,8 +2159,12 @@ function PlanningWorkspace({
       const el = t as Element | null;
       if (!el?.closest) return false;
       if (el.closest('[role="dialog"],[role="alertdialog"],[data-character-hover],[data-menu-surface]')) return true;
-      if (el.closest('[data-slot="select-content"]') && editingCardRef.current?.querySelector('[role="combobox"][aria-expanded="true"]')) return true;
-      return !!editingCardRef.current?.contains(el as Node);
+      // The selection toolbar and the diagram dropdown are rendered in body portals.
+      const card = editingCardRef.current;
+      if (card?.contains(liveLayerEditor(el))) return true;
+      if (el.closest('[role="menu"][data-live-widget]') && card?.querySelector('[data-live-widget][role="toolbar"] [aria-expanded="true"]')) return true;
+      if (el.closest('[data-slot="select-content"]') && card?.querySelector('[role="combobox"][aria-expanded="true"]')) return true;
+      return !!card?.contains(el);
     };
     // §13.9: a press on a scrollbar of a scrolling element is not a click outside.
     const onScrollbar = (e: PointerEvent) => {

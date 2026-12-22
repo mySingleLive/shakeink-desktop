@@ -8,6 +8,7 @@
  */
 import { ImageIcon } from "lucide-react"
 
+import { ImagePreviewTrigger } from "@/components/content/ImagePreviewTrigger"
 import { buildTabId, useTabsStore } from "@/stores/tabs"
 
 import { openEntityRef } from "./entity-refs"
@@ -113,42 +114,51 @@ export function ImageCards({
   return (
     <>
       {entries.map((e) => (
-        <button
-          key={e.key}
-          type="button"
-          disabled={!e.target}
-          title={e.target ? (e.target.type === "cover" ? "打开封面面板" : "打开角色面板") : undefined}
-          onClick={() => {
-            if (!e.target) return
-            if (e.target.type === "cover") {
-              openTab({
-                id: buildTabId("novel-cover", novelId),
-                type: "novel-cover",
-                novelId,
-                title: "小说封面",
-              })
-            } else {
-              openEntityRef({ kind: "character", id: e.target.id, name: e.target.name }, novelId)
-            }
-          }}
-          className="chat-enter group w-1/2 min-w-[200px] max-w-[360px] overflow-hidden rounded-card border border-(--chat-line) bg-chat-surface text-left shadow-1 transition-colors hover:border-primary disabled:cursor-default disabled:hover:border-(--chat-line)"
-        >
-          <div className="flex items-center gap-1.5 border-b border-(--chat-line) px-3.5 py-2">
-            <ImageIcon className="size-3.5 shrink-0 text-primary" />
-            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
-              {e.title}
-            </span>
-          </div>
-          <div className="p-3">
-            {/* eslint-disable-next-line @next/next/no-img-element -- 本地生成图，画幅比例按出图类型固定 */}
-            <img
-              src={e.url}
-              alt={e.title}
-              style={{ aspectRatio: ASPECTS[e.kind] }}
-              className="block h-auto w-full rounded-inner border border-border object-cover"
-            />
-          </div>
-        </button>
+        <div key={e.key} className="chat-enter relative w-1/2 min-w-[200px] max-w-[360px]">
+          <button
+            type="button"
+            disabled={!e.target}
+            title={e.target ? (e.target.type === "cover" ? "打开封面面板" : "打开角色面板") : undefined}
+            onClick={() => {
+              if (!e.target) return
+              if (e.target.type === "cover") {
+                openTab({
+                  id: buildTabId("novel-cover", novelId),
+                  type: "novel-cover",
+                  novelId,
+                  title: "小说封面",
+                })
+              } else {
+                openEntityRef({ kind: "character", id: e.target.id, name: e.target.name }, novelId)
+              }
+            }}
+            className="group block w-full overflow-hidden rounded-card border border-(--chat-line) bg-chat-surface text-left shadow-1 transition-colors hover:border-primary disabled:cursor-default disabled:hover:border-(--chat-line)"
+          >
+            <div className="flex items-center gap-1.5 border-b border-(--chat-line) py-2 pr-10 pl-3.5">
+              <ImageIcon className="size-3.5 shrink-0 text-primary" />
+              <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
+                {e.title}
+              </span>
+            </div>
+            <div className="p-3">
+              {/* eslint-disable-next-line @next/next/no-img-element -- 本地生成图，画幅比例按出图类型固定 */}
+              <img
+                src={e.url}
+                alt={e.title}
+                style={{ aspectRatio: ASPECTS[e.kind] }}
+                className="block h-auto w-full rounded-inner border border-border object-cover"
+              />
+            </div>
+          </button>
+          <ImagePreviewTrigger
+            novelId={novelId}
+            src={e.url}
+            kind={e.kind}
+            title={e.title}
+            name={e.target?.type === "character" ? e.target.name : undefined}
+            className="absolute top-1.5 right-1.5"
+          />
+        </div>
       ))}
     </>
   )

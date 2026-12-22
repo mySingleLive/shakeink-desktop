@@ -10,7 +10,7 @@ export const wizardStepNumber=(step:WizardStep)=>WIZARD_STEPS.indexOf(step)+1
 export function wizardTaskBarText(input:{step:WizardStep;title:string;waiting:boolean;paused:boolean}){
  return `导入作品 · 第 ${wizardStepNumber(input.step)} 步 ${WIZARD_STEP_TITLES[input.step]}${input.paused?' · 已暂停':input.waiting?' · 等待确认':''} · ${input.title||'未命名作品'}`
 }
-export function wizardStageText(step:WizardStep,stage:number,stageTitle:string){return `阶段 ${stage+1} / 6 · ${stageTitle} · 第 ${wizardStepNumber(step)} / ${WIZARD_STEPS.length} 步`}
+export function wizardStageText(step:WizardStep,stage:number,stageTitle:string){return `阶段 ${stage+1} / 7 · ${stageTitle} · 第 ${wizardStepNumber(step)} / ${WIZARD_STEPS.length} 步`}
 
 export function wizardImportButton(kind:WizardEntityKind,selected:number,images:readonly WizardImageKind[]){
  if(!selected)return '跳过'
@@ -54,6 +54,45 @@ export function wizardQueuedImageCount(w:{deferredImages?:Partial<Record<'charac
 export function wizardImageOptionNote(kind:'character'|'scene'|'item',modelName:string|undefined,queued:boolean,issue?:'unselected'|'disabled'){
  const label=WIZARD_ENTITY_LABELS[kind]
  if(!modelName)return issue==='unselected'?'已添加图像模型，但尚未选择默认文生图模型。':issue==='disabled'?'默认文生图模型已停用。':'尚未配置图像模型。'
- return queued?`作品保存后，在后台空闲时为每个导入成功的${label}各生成一张，不占用导入时间。勾选并开始导入即允许把外观描述发送给图像模型 ${modelName}；之后可在面板重新生成。`
+ return queued?`作品保存后，在后台空闲时为每个导入成功的${label}各生成一张，不占用导入时间。勾选并开始导入即允许把外观描述发送给图像模型 ${modelName}；描述不足时也会发送该条目的简介、行为或场景背景，线索不足则跳过。`
   :`为每个导入成功的${label}各生成一张。勾选并开始导入即允许把外观描述发送给图像模型 ${modelName}；之后可在面板重新生成。`
+}
+
+/** A due retry stays in the queue until the worker really takes it. Never synthesize a running batch. */
+export function wizardState(task:Pick<WizardTask,'state'|'autoRetries'|'retryAt'>) {
+ if(task.state==='waiting'&&task.retryAt!==undefined)return 'retryWait'
+ if(task.state==='running'&&task.autoRetries)return 'retrying'
+ return task.state
+}
+export type DisplayTaskState=ReturnType<typeof wizardState>
+export function wizardTaskSummary(tasks:readonly Parameters<typeof wizardState>[0][]) {
+ const counts={total:tasks.length,finished:0,waiting:0,running:0,retryWait:0,retrying:0,done:0,failed:0,skipped:0,paused:0}
+ for(const task of tasks)counts[wizardState(task)]++
+ counts.finished=counts.done+counts.skipped+counts.failed
+ return counts
+}
+
+/** Preserve source order within each branch. Filtering reveals ancestors without changing the user's folds. */
+export function wizardTreeRows<T extends {id:string;parentId?:string}>(list:readonly T[],closed:ReadonlySet<string>,matches?:(item:T)=>boolean,showWholeMatch=false,foldMatches=false){
+ const byId=new Map(list.map(item=>[item.id,item]))
+ const children=new Map<string|undefined,T[]>()
+ for(const item of list){
+  const key=item.parentId&&byId.has(item.parentId)?item.parentId:undefined
+  if(!children.has(key))children.set(key,[])
+  children.get(key)!.push(item)
+ }
+ type Row={node:T;depth:number;leaves:string[];open:boolean;branch:boolean}
+ const rows:Row[]=[]
+ const visit=(node:T,depth:number,parentMatch=false):string[]=>{
+  const direct=parentMatch||!matches||matches(node)
+  const nested=children.get(node.id)??[],start=rows.length
+  const row:Row={node,depth,leaves:[],branch:!!nested.length,open:!!matches&&!foldMatches||!closed.has(node.id)}
+  rows.push(row)
+  row.leaves=nested.length?nested.flatMap(child=>visit(child,depth+1,showWholeMatch&&direct)):direct?[node.id]:[]
+  if(!row.open)rows.length=start+1
+  if(!row.leaves.length&&!direct&&rows.length===start+1)rows.pop()
+  return row.leaves
+ }
+ for(const root of children.get(undefined)??[])visit(root,0)
+ return rows
 }

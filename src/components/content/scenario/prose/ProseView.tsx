@@ -11,6 +11,7 @@ import { Loader2, ScrollText, Sparkles } from "lucide-react"
 import { toast } from "sonner"
 
 import { MarkdownEditor } from "@/components/editor/MarkdownEditor"
+import { panelMarkdownProps } from "../../setting-markdown"
 
 import { apiSend } from "../../api"
 import { Button } from "@/components/ui/button"
@@ -114,8 +115,7 @@ export function ProseView({ novelId, labId, detail }: ProseViewProps) {
             value={prose}
             onChange={setDraft}
             placeholder="样文"
-            className="h-full"
-            live={{ ai: { novelId, kind: "prose" } }}
+            {...panelMarkdownProps(novelId, "prose")}
           />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-[13px] text-muted-foreground">

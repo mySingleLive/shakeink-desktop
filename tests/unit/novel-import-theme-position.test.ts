@@ -141,6 +141,9 @@ test('TP-25: batches that reuse one id give a position context with unique ids, 
   const batches=f.requests.filter(r=>r.kind==='theme'&&!r.themeProfile&&r.phase==='analyze'&&!r.intent);assert.ok(batches.length>=2,'several theme batches')
   const [p]=positions(f);assert.ok(p,'a position request');const ids=p.artifacts.map(a=>a.id);assert.equal(new Set(ids).size,ids.length);assert.ok(ids.includes('theme-1'))
   assert.equal(positions(f).length,1,'adopted on the first attempt')
+  const adopted=(await f.journal()).artifacts.filter(a=>a.kind==='theme'&&a.id!==IMPORT_THEME_PROFILE_ID)
+  assert.equal(adopted.length,batches.length,'every distinct theme survives repeated ids')
+  assert.equal(new Set(adopted.map(a=>a.id)).size,adopted.length)
   assert.ok((await f.journal()).artifacts.some(a=>a.id===IMPORT_THEME_PROFILE_ID&&a.facts.genre==='历史'))
  }finally{await f.dispose()}
 })

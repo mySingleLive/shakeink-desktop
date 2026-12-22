@@ -13,6 +13,30 @@ async function optionsFixture(){
 }
 const options=(r:ImportAiRequest)=>(r.entityTarget as typeof r.entityTarget&{evidenceOptions?:ImportEvidence[]})?.evidenceOptions
 
+test('668 final role moves lengthy details to personality and leaves evidence intact',async()=>{
+ const f=await fixture(undefined,rosterAi()),base=f.handler()
+ const originals=new Map<string,{text:string;evidence:ImportEvidence[]}>()
+ f.setAi(async r=>{
+  if(r.intent!=='entity')return base(r)
+  const out=entityResult(r,()=>({roleType:r.entityTarget!.roleType!})),a=out.artifacts![0]
+  a.text=(!originals.size?'':'## 起点\n\n')+a.name+'在渡口等候船只。旅人托他将信送到对岸，他决定先去港口问清水路。'
+  originals.set(a.id,{text:a.text,evidence:structuredClone(a.evidence)})
+  return out
+ })
+ try{
+  await toImportChar(f);await f.settle()
+  const rows=(await f.journal()).artifacts.filter(a=>a.kind==='character')
+  assert.ok(rows.length>=2);assert.equal(rows.length,originals.size)
+  for(const row of rows){
+   const original=originals.get(row.id)!
+   assert.deepEqual(row.evidence,original.evidence)
+   assert.equal(row.text,row.name+'在渡口等候船只。')
+   assert.ok(row.facts.personality.includes(original.text))
+   assert.match(row.facts.personality,/^## /)
+  }
+ }finally{await f.dispose()}
+})
+
 test('CP-06: role instructions filter only unrelated aliases while units and the trusted full catalog remain intact',async()=>{
  const f=await optionsFixture()
  try{
@@ -52,15 +76,15 @@ for(const permanent of [false,true])test(`CP-08: no-match ${permanent?'remains r
   selected??=r.entityTarget!.id
   return runImportAi(r,new AbortController().signal,{resolve:async()=>model,assert:async()=>{},generate:async(_r,_m,signal,prompt)=>generateImportAiJson(r,{userId:'synthetic-user',resolvedModel:{} as ResolvedModel},signal,prompt,{generateText:async()=>{
    const id=r.entityTarget!.id,n=(counts.get(id)??0)+1;counts.set(id,n)
-   const other=r.entities!.find(e=>e.id!==id)!,raw=entityResult(r,()=>({roleType:r.entityTarget!.roleType!,relationships:JSON.stringify([{target:other.name,description:'合成关系',characterId:other.id}])}))
+   const other=r.entities!.find(e=>e.id!==id)!,raw=entityResult(r,()=>({roleType:r.entityTarget!.roleType!,relationships:JSON.stringify([{target:other.name,description:'合成关系',relation:'同伴',characterId:other.id}])}))
    if(id===selected){if(permanent||n<=2)raw.artifacts![0].evidence[0].quote='完全虚构的合成引用，不在本次来源中';else{raw.artifacts![0].evidence=structuredClone(options(r)!.slice(0,1));raw.artifacts![0].sourceUnitIds=raw.artifacts![0].evidence.map(e=>e.unitId)}}
    return {text:JSON.stringify(raw),promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'}
   }})})
  })
  try{
   await toImportChar(f);const v=await f.settle(),j=await f.journal(),requests=f.requests.filter(r=>r.intent==='entity'&&r.entityTarget!.id===selected)
-  assert.equal(requests.length,2);assert.equal(counts.get(selected!),permanent?4:3)
-  assert.ok(!requests[1].instruction!.includes('完全虚构的合成引用'))
+  assert.equal(requests.length,permanent?4:3);assert.equal(counts.get(selected!),requests.length)
+  for(const next of requests.slice(1))assert.ok(!next.instruction!.includes('完全虚构的合成引用'))
   if(permanent){assert.equal(v.wizard!.step,'import-char');assert.match(v.wizard!.tasks.find(t=>t.candidateId===selected)!.error!,/无法定位/)}
   else{assert.equal(v.wizard!.step,'detect-scene');assert.ok(v.wizard!.tasks.every(t=>t.state==='done'));const a=j.artifacts.find(a=>a.id===selected)!;assert.ok(a.text);assert.equal(JSON.parse(a.facts.relationships).length,1);assert.deepEqual(a.evidence,options(requests[1])!.slice(0,1))}
  }finally{await f.dispose()}

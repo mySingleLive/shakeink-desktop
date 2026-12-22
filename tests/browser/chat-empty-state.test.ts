@@ -29,6 +29,7 @@ import {useChatStore} from './src/stores/chat';import {useDesktopStore} from './
 import {useCardSelection} from './src/components/chat/use-card-selection';
 import {editorToText} from './src/components/chat/composer-editor';
 import {defaultState} from './desktop/core/settings';import {desktopCommandTargets} from './src/lib/desktop/command-runtime';
+import {useNovelImportStore} from './src/lib/desktop/novel-import';
 import {chatSessionKey} from './src/lib/chat-session';
 import {dispatchChatSendMessage} from './src/components/chat/ui-events';
 globalThis.mountChatEmpty=(options={})=>{
@@ -101,7 +102,7 @@ globalThis.mountChatEmpty=(options={})=>{
  document.documentElement.classList.toggle('ink',options.theme==='ink');document.documentElement.classList.toggle('paper',options.theme!=='ink');
  const stopTargets=observeWorkEntryTargets();
  flushSync(()=>root.render(<App/>));let pinnedEditor,pinnedChip;
- return {model,calls,bridgeCalls,unexpected,client,
+ return {model,calls,bridgeCalls,unexpected,client,importState:useNovelImportStore.getState,
   patch:value=>flushSync(()=>useChatStore.setState(value)),state:()=>{const s=useChatStore.getState();return {accountId:s.accountId,draftId:s.draftId,conversationId:s.conversationId,draft:s.draft,draftNovelId:s.draftNovelId,pendingNovelTitle:s.pendingNovelTitle,pendingNovelPosition:s.pendingNovelPosition,novelCreationRequestId:s.novelCreationRequestId,pendingNovelTarget:s.pendingNovelTarget,queuedMessages:s.queuedMessages,queuePaused:s.queuePaused,recoveryStatus:s.recoveryStatus,recoveryNotice:s.recoveryNotice,modelChoice:s.modelChoice,modelChoiceExplicit:s.modelChoiceExplicit,isGenerating:s.isGenerating,pendingQuestion:s.pendingQuestion,draftAction:s.draftAction,selection:useCardSelection.getState().selection}},
   editor:()=>document.querySelector('[data-testid="composer-editor"]'),source:()=>editorToText(document.querySelector('[data-testid="composer-editor"]')),
   pin:()=>{pinnedEditor=document.querySelector('[data-testid="composer-editor"]');pinnedChip=pinnedEditor?.querySelector('.composer-chip')},sameEditor:()=>pinnedEditor===document.querySelector('[data-testid="composer-editor"]'),sameChip:()=>pinnedChip===document.querySelector('[data-testid="composer-editor"]')?.querySelector('.composer-chip'),
@@ -133,7 +134,7 @@ const action = (page: Page, name: string) => welcome(page).getByRole("button", {
 /** docs/625: creation entries open the 创建作品 dialog first; an empty folder and a name lead to the original wizard. */
 async function throughWorkEntry(page: Page, title = "合成作品名") {
   const entry = page.locator(".we-dialog"); await entry.waitFor()
-  await entry.getByRole("button", { name: "打开", exact: true }).click()
+  await entry.getByRole("button", { name: "选择文件夹", exact: true }).click()
   await entry.getByText("~/合成空文件夹").waitFor()
   await entry.getByLabel("作品名称").fill(title)
   await entry.locator(".we-footer").getByRole("button", { name: "创建作品", exact: true }).click()
@@ -845,8 +846,12 @@ test("CES-13 novel picker exposes 打开作品 / 导入作品 that reuse the nat
   await page.getByRole("menuitem", { name: "打开作品" }).click()
   await picker.click()
   await page.getByRole("menuitem", { name: "导入作品" }).click()
-  await page.waitForFunction(() => (window as any).f.bridgeCalls.length >= 2)
-  assert.deepEqual(await page.evaluate(() => (window as any).f.bridgeCalls), [["command", "file.open"], ["novelImport", "choose"]])
+  // The desktop work-entry bridge now opens the same source picker as the sidebar.
+  await page.waitForFunction(() => {
+    const picker = (window as any).f.importState()
+    return picker.open && picker.picking
+  })
+  assert.deepEqual(await page.evaluate(() => (window as any).f.bridgeCalls), [["command", "file.open"]])
   const after = await page.evaluate(() => (window as any).f.state())
   assert.equal(after.draftNovelId, state.draftNovelId, "opening/importing must not change the conversation association")
   assert.equal(after.pendingNovelTitle, state.pendingNovelTitle)
@@ -859,7 +864,7 @@ const CHAT_LINE = (title: string) => `我想创作一部新小说，书名是《
 /** Opens nothing itself: the dialog must already be open. Picks the empty folder, names it and chooses 对话创建. */
 async function chatCreate(page: Page, title = "合成作品名") {
   const entry = page.locator(".we-dialog"); await entry.waitFor()
-  await entry.getByRole("button", { name: "打开", exact: true }).click()
+  await entry.getByRole("button", { name: "选择文件夹", exact: true }).click()
   await entry.getByText("~/合成空文件夹").waitFor()
   await entry.getByLabel("作品名称").fill(title)
   await entry.locator("[data-create-button]").hover()
@@ -924,7 +929,7 @@ for (const blocked of ["creatingNovel", "recovery"] as const) test(`CM-33 the co
   await page.evaluate(() => (window as any).f.patch({ draft: "原有草稿" }))
   await page.evaluate(() => (window as any).f.openEntry("sidebar"))
   const entry = page.locator(".we-dialog"); await entry.waitFor()
-  await entry.getByRole("button", { name: "打开", exact: true }).click(); await entry.getByText("~/合成空文件夹").waitFor()
+  await entry.getByRole("button", { name: "选择文件夹", exact: true }).click(); await entry.getByText("~/合成空文件夹").waitFor()
   await entry.getByLabel("作品名称").fill("合成作品名")
   const before = await page.evaluate(() => (window as any).f.state())
   await page.evaluate(b => (window as any).f.patch(b === "creatingNovel" ? { creatingNovel: true } : { recoveryStatus: "restoring" }), blocked)
@@ -1010,7 +1015,7 @@ test("CM-39a/39b the author moved on or the conversation changed: focus is not t
 const DEFERRED_LINE = "我想创作一部新小说，书名暂不确定，等主题、设定和剧情成形后请帮我起名。请带我一步步完成它。"
 async function deferredEntry(page: Page, how: "chat" | "wizard") {
   const entry = page.locator(".we-dialog"); await entry.waitFor()
-  await entry.getByRole("button", { name: "打开", exact: true }).click(); await entry.getByText("~/合成空文件夹").waitFor()
+  await entry.getByRole("button", { name: "选择文件夹", exact: true }).click(); await entry.getByText("~/合成空文件夹").waitFor()
   await entry.locator(".we-ai-button").hover(); await page.getByRole("menuitem", { name: /暂不起名/ }).click(); await entry.locator(".we-deferred").waitFor()
   if (how === "chat") { await entry.locator("[data-create-button]").hover(); await page.getByRole("menuitem", { name: /对话创建/ }).click() }
   else await entry.locator("[data-create-button]").click()

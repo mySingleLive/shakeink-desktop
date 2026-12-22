@@ -22,6 +22,36 @@ const run = (text: string, r: FormatResult | null) => {
 }
 const sel = (text: string, word: string) => { const from = text.indexOf(word); assert.ok(from >= 0, word); return [from, from + word.length] as const }
 
+test("689 中文句末双星号紧接汉字仍能配对，清除加粗保留原始换行标签", () => {
+  const text = "**甲。**乙<br>**她细心。**听"
+  const tree = parseMarkdown(text)
+  assert.equal(nodes(text).filter(n => n === "StrongEmphasis").length, 2)
+  for (const word of ["甲。", "她细心。", "乙", "听"]) {
+    assert.equal(formatState(tree, text, ...sel(text, word)).bold, word.endsWith("。"), word)
+  }
+  assert.equal(run(text, clearInline(tree, text, 0, text.length)).text, "甲。乙<br>她细心。听")
+  for (const s of ["前**“小心！”**后", "她问。**小心**她说", "她**安静**，听", "**好？**她", "**好。**𠮷", "𠮷**“好”**", "[**话。**她](https://example.invalid)"]) {
+    assert.ok(nodes(s).includes("StrongEmphasis"), s)
+  }
+  for (const s of ["**hello.**world", "未闭合**甲。", "\\*\\*她。**听", "前**==叠==**后", "`**她。**听`"]) {
+    assert.ok(!nodes(s).includes("StrongEmphasis"), s)
+  }
+  assert.deepEqual(nodes("***加斜***").filter(n => n.endsWith("Emphasis")), ["Emphasis", "StrongEmphasis"])
+})
+
+test("689 无属性换行与成对行内标签，独占行不吞后续段落和标题", () => {
+  assert.deepEqual(nodes("甲<br><br/><BR /><Br  >乙"), Array(4).fill("HTMLBreak"))
+  assert.deepEqual(nodes("<br>\n## 标题\n**细心。**她"), [
+    "HTMLBreak", "ATXHeading2", "HeaderMark", "StrongEmphasis", "EmphasisMark", "EmphasisMark",
+  ])
+  const text = "<B>甲</b><StRoNg >乙</STRONG><i>丙</I><U>丁</u><DEL>戊</del><MARK>己</mark>"
+  assert.equal(run(text, clearInline(parseMarkdown(text), text, 0, text.length)).text, "甲乙丙丁戊己")
+  for (const s of ["甲<br onclick='bad()'>乙", "甲<bracket>乙", "<constructor>甲</constructor>", "<b>甲</strong>",
+    "\\<br>", "`<br>`", "~~~html\n<br>**甲。**乙\n~~~", "    甲<br>**甲。**乙", "前<br\n/>后", "甲<strong id='x'>乙</strong>"]) {
+    assert.ok(!nodes(s).some(n => n === "HTMLBreak" || n === "StrongEmphasis"), s)
+  }
+})
+
 test("WU-01: inline syntax nodes", () => {
   assert.deepEqual(nodes("==高亮=="), ["Highlight", "HighlightMark", "HighlightMark"])
   assert.deepEqual(nodes("<u>下划线</u>"), ["Underline", "UnderlineMark", "UnderlineMark"])

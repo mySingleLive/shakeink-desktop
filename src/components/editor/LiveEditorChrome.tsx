@@ -46,8 +46,11 @@ import type { MonacoMarkdownEditorProps } from "./MonacoMarkdownEditor"
 import type { EditorMode } from "./MarkdownEditor"
 
 /** MarkdownEditor `live`: opt-in live preview; `ai` enables the text selection AI (phase 7) for that content kind;
- *  `grow` makes the editor's height follow its content (docs/648: the foreshadow panel's two editors); `min` in px. */
-export interface LiveEditorOptions { ai?: { novelId: string; kind: TextKind }; grow?: { min?: number } }
+ *  `grow` follows the content height, with a minimum in pixels and optional compact field spacing. */
+export interface LiveEditorOptions {
+  ai?: { novelId: string; kind: TextKind }
+  grow?: { min?: number; compact?: boolean }
+}
 
 type Monaco = Parameters<NonNullable<MonacoMarkdownEditorProps["onMountEditor"]>>[0]
 type LiveMode = "edit" | "split" | "preview"
@@ -358,13 +361,13 @@ export function LiveEditorChrome({ value, onChange, readOnly, placeholder, class
   }, rootRef)
 
   return (
-    <div className={cn("md-live-shell", grow && "md-live-auto", className)} style={grow ? { "--md-live-min": `${live.grow?.min ?? 0}px` } as CSSProperties : undefined}>
+    <div className={cn("md-live-shell", grow && "md-live-auto", live.grow?.compact && "md-live-compact", className)} style={grow ? { "--md-live-min": `${live.grow?.min ?? 0}px` } as CSSProperties : undefined}>
       <div ref={rootRef} tabIndex={-1} data-live-editor="" data-live-ai={live.ai?.kind}
         className="desktop-markdown-editor relative flex min-h-0 flex-col overflow-hidden rounded-lg border bg-editor">
         {/* Not "grid min-h-0 flex-1": tests/browser/workspace-surfaces.test.ts keys the classic split grid on that class. */}
         <div className="md-live-grid" data-view={mode}>
           <div className="md-live-cell md-live-code">
-            {mode !== "preview" && <MonacoMarkdownEditor value={value} onChange={onChange} readOnly={readOnly} theme={theme} placeholder={placeholder} onMountEditor={onMountEditor} grow={grow}
+            {mode !== "preview" && <MonacoMarkdownEditor value={value} onChange={onChange} readOnly={readOnly} theme={theme} placeholder={placeholder} onMountEditor={onMountEditor} grow={grow} compact={live.grow?.compact}
               commentsEnabled={hasComments} comments={comments && { showAll: comments.showAll, readOnly, threads: comments.threads, isExpanded: comments.isExpanded,
                 onToggleThread: comments.onToggleThread, onCreateComment: comments.onCreateComment, renderBubble: comments.renderBubble, bridge: comments.bridge }} />}
           </div>

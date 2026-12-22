@@ -37,6 +37,21 @@ export interface LocalResponse { id: string; status: number; headers: Record<str
 export interface StateSnapshot { revision: number; settings: Settings; models: PublicModel[]; onboarding?: import("./onboarding").OnboardingProgress | null }
 export interface Bootstrap extends StateSnapshot { platform: "darwin" | "win32" | "linux"; version: string; dataRoot: string; draftSessionId: string; systemDark: boolean }
 export type DesktopBootstrap=Bootstrap
+export interface PreviewImageRequest {
+  action: "copy" | "save"
+  bytes: Uint8Array
+  mime: string
+  name: string
+  /** Optional correlation ID for a preview copy. Never written to the clipboard. */
+  copyId?: string
+  /** Source pixels after orientation. Only copy may apply a saved crop. */
+  crop?: { left: number; top: number; width: number; height: number }
+}
+export type PreviewImageResult = "copied" | "saved" | "cancelled" | "failed"
+export type ChatClipboard =
+  | { kind: "preview" }
+  | { kind: "text"; text: string }
+  | { kind: "images"; images: { src: string; title: string }[]; skipped: number; full?: boolean }
 export interface AvatarDraft { draftId: string; previewDataUrl: string; width: number; height: number; bytes: number }
 export interface ModelRequiredNotice { type: "model-required"; role: "text" | "review" | "image"; code: "MODEL_NOT_CONFIGURED" | "MODEL_NOT_SELECTED" | "MODEL_NOT_FOUND" | "MODEL_DISABLED" | "MODEL_KEY_MISSING" | "MODEL_KIND_MISMATCH" | "MODEL_UNAVAILABLE" | "AUTHORIZATION_REVOKED"; task?: ModelTask }
 export type SettingsAction = { type: "update"; revision: number; settings: Settings } | { type: "save-profile"; revision: number; sessionId: string; user: Settings["user"]; avatarDraftId?: string } | { type: "save-model"; revision: number; model: ModelDraft } | { type: "remove-model"; revision: number; id: string } | { type: "save-creation-tags"; revision: number; customTags: import("../../src/lib/creation-wizard/custom-tags").CustomTags }
@@ -72,6 +87,10 @@ export interface DesktopBridge extends FileExportBridge,ImportBridge,SourcePicke
   writeClipboardText(text: string): Promise<void>
   /** docs/630 §4.7: plain text plus optional HTML (copied table cells). */
   writeClipboardContent(content: { text: string; html?: string }): Promise<void>
+  previewImageAction(input: PreviewImageRequest): Promise<PreviewImageResult>
+  matchesPreviewClipboard(copyId: string): Promise<boolean>
+  readChatClipboard(copyId: string | undefined, existing: string[]): Promise<ChatClipboard>
+  importChatImage(bytes: Uint8Array): Promise<string>
   /** docs/613: OFL reader font downloads into the data root. install resolves with {id} or {error: code}. */
   readerFonts:{
     list():Promise<string[]>

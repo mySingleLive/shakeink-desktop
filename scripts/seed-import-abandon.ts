@@ -12,6 +12,7 @@ async function main(){
  const root=join(directory,'data'),works=new Workspaces(root,resolve('prisma/migrations'))
  try{await works.initialize()}finally{await works.close()}
  const state=structuredClone(defaultState)
+ if(process.argv[3]==='--ink')state.settings.appearance.theme='ink'
  state.settings.user={penName:'隔离导入作者',email:'',avatarAssetId:null}
  state.onboarding={version:1,completed:true,step:'welcome',textModelId:null,imageModelId:null,receipt:null}
  stateSchema.parse(state);assert.equal(state.models.length,0)

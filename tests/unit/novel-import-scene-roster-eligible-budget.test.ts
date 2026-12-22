@@ -71,8 +71,25 @@ test('EC-budget: complete eligible metadata and actual guard feedback meet exact
   assert.deepEqual(exact.result,sceneRosterGenerationSchema(request()).parse(good()))
   assert.equal(promptOf(exactOptions[target-1]),promptOf(actual));assert.deepEqual(schemaOf(exactOptions[target-1]),schemaOf(actual))
   assert.equal(Buffer.byteLength(promptOf(exactOptions[target-1])+JSON.stringify(schemaOf(exactOptions[target-1])),'utf8')+6000,required)
+  // A later guard failure can add one optional explanatory block. It may
+  // disappear at N-1, but the frozen plan and diagnostic must be identical.
+  const core=promptOf(actual).replace(/\n\n<scene-roster-control-focus>.*?<\/scene-roster-control-focus>$/su,'')
+  const minimum=Buffer.byteLength(core+JSON.stringify(schemaOf(actual)),'utf8')+6000
+  if(target>=3){
+   assert.ok(minimum<required)
+   for(const capacity of [required-1,minimum]){
+    const reduced:Options[]=[],done=await run(sizedRequest(capacity),reduced)
+    assert.equal(reduced.length,target);assert.equal(done.model.doStreamCalls.length,target);assert.equal(done.usageRows.length,target)
+    assert.deepEqual(done.result,exact.result)
+    const option=reduced[target-1]
+    assert.equal(promptOf(option),core)
+    assert.deepEqual(schemaOf(option),schemaOf(actual))
+    assert.deepEqual(completeMaterials(option,request(),bad(),done.failures.at(-1)),originalPlan)
+    diagnostic(core,promptOf(reduced[0]),done.failures.at(-1)!)
+   }
+  }else assert.equal(minimum,required)
   const tooSmallOptions:Options[]=[]
-  await assert.rejects(run(sizedRequest(required-1),tooSmallOptions),/预算/u)
+  await assert.rejects(run(sizedRequest(minimum-1),tooSmallOptions),/预算/u)
   assert.equal(tooSmallOptions.length,target-1,'no complete prepared or frozen form fits N-1, so the next SDK call is refused')
  })
 })

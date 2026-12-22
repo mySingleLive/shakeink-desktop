@@ -84,8 +84,8 @@ export function bundle(name: string, contents: string): Promise<Bundle> {
   worker ??= build({ entryPoints: ["node_modules/monaco-editor/esm/vs/editor/editor.worker.js"], bundle: true, write: false, platform: "browser", format: "esm", minify: true })
     .then(r => r.outputFiles![0].text)
   return Promise.all([
-    build({ stdin: { contents: PRELUDE + contents, resolveDir: process.cwd(), loader: "tsx" }, bundle: true, write: false, platform: "browser", format: "esm", outfile: `${name}.js`,
-      loader: { ".ttf": "dataurl", ".woff": "dataurl", ".woff2": "dataurl" }, define: { "process.env.NODE_ENV": '"development"' }, tsconfig: "tsconfig.json", minify: true }),
+    build({ stdin: { contents: PRELUDE + contents, resolveDir: process.cwd(), loader: "tsx" }, bundle: true, write: false, platform: "browser", format: "esm", outfile: `${name}.js`, external: ["/brand/*"],
+      loader: { ".ttf": "dataurl", ".woff": "dataurl", ".woff2": "dataurl" }, define: { "process.env": "{}", "process.env.NODE_ENV": '"development"' }, tsconfig: "tsconfig.json", minify: true }),
     worker, css,
   ]).then(([main, w, styles]) => ({ script: main.outputFiles!.find(f => f.path.endsWith(".js"))!.text, css: styles + "\n" + (main.outputFiles!.find(f => f.path.endsWith(".css"))?.text ?? ""), worker: w }))
 }

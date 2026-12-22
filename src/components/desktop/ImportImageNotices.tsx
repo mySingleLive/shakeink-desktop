@@ -2,7 +2,7 @@
 import {useEffect,useLayoutEffect,useRef,useState} from "react"
 import {Check,ChevronDown,ImageIcon,Pause} from "lucide-react"
 import {Tooltip,TooltipContent,TooltipTrigger} from "@/components/ui/tooltip"
-import {IMPORT_IMAGE_DOCK,importImageNotice,importImagePillLabel,importImageProgress,resolveDockBottom,type DockObstacle,type DockRect} from "@/lib/desktop/import-image-queue"
+import {IMPORT_IMAGE_DOCK,importImageNotice,importImagePillLabel,importImageProcessed,importImageProgress,resolveDockBottom,type DockObstacle,type DockRect} from "@/lib/desktop/import-image-queue"
 import {collapseImportImageNotice,expandImportImageNotice,removeImportImageNotice,useImportImageNotices,type ImportImageNoticeEntry} from "@/lib/desktop/import-image-notices"
 import "./import-image-notices.css"
 
@@ -152,7 +152,7 @@ function NoticeCard({entry,onAct}:{entry:ImportImageNoticeEntry;onAct:Act}){
   </div>
   {<Tooltip><TooltipTrigger ref={pill} type="button" className="iin-pill" aria-label={label} inert={!collapsed} tabIndex={collapsed?0:-1}
     onClick={()=>{focusNext.current="hide";expandImportImageNotice(novelId)}}>
-   <Ring value={importImageProgress(status)} kind={kind}/><span ref={pillText} className="iin-pill-text">{status.done+status.skipped}/{status.total}</span>
+   <Ring value={importImageProgress(status)} kind={kind}/><span ref={pillText} className="iin-pill-text">{importImageProcessed(status)}/{status.total}</span>
   </TooltipTrigger><TooltipContent side="top" align="end">{label}</TooltipContent></Tooltip>}
  </div>
 }

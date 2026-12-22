@@ -21,14 +21,37 @@ test.before(async()=>{
 test.after(async()=>{await browser?.close()})
 const prose=(name:string)=>`${name}_首句\n\n${name}_末句`
 async function visibleValue(input:Locator,value:string){await input.scrollIntoViewIfNeeded();assert.equal(await input.isVisible(),true);assert.equal(await input.inputValue(),value);if(await input.evaluate(element=>element.tagName==='TEXTAREA'))assert.equal(await input.evaluate(element=>element.scrollHeight<=element.clientHeight),true,'the first and last native textarea lines must both fit visibly')}
-/** 等级体系的两个文本字段是随内容撑开的 Markdown 编辑器（.md-live-grow）：全文可见、无内部滚动条、框高随内容增长。 */
-async function growMarkdown(section:Locator,index:number,name:string){
- const editor=section.locator('.cm-editor.cm-live').nth(index);await editor.scrollIntoViewIfNeeded()
- const content=editor.locator('.cm-content');await content.getByText(name+'_首句',{exact:false}).waitFor();await content.getByText(name+'_末句',{exact:false}).waitFor()
- assert.equal(await content.getAttribute('contenteditable'),'true','the field stays editable')
- const box=await editor.evaluate(element=>{const scroller=element.querySelector('.cm-scroller')!;return {height:element.getBoundingClientRect().height,min:parseFloat(getComputedStyle(element).minHeight),scroll:scroller.scrollHeight,client:scroller.clientHeight}})
- assert.ok(box.scroll<=box.client+1,'the whole Markdown source must stay visible without an inner scrollbar')
- assert.ok(box.height>box.min,'the editor box must grow with its content')
+/** 单途径和多途径的总览都直接使用文风同款编辑器。 */
+async function levelMarkdown(page:Page,section:Locator,prefix:string){
+ for(const [index,field] of ['介绍','规则'].entries()){
+  const shell=section.locator('.md-live-shell').nth(index)
+  await shell.scrollIntoViewIfNeeded()
+  const name=prefix+'_'+field
+  const content=shell.locator('.cm-content')
+  await content.getByText(name+'_首句',{exact:false}).waitFor()
+  await content.getByText(name+'_末句',{exact:false}).waitFor()
+  assert.equal(await content.getAttribute('contenteditable'),'true')
+  assert.equal(await shell.evaluate(el=>getComputedStyle(el).minHeight),'320px')
+  assert.equal(await shell.evaluate(el=>el.matches('.md-live-grow, .md-live-auto')),false)
+  assert.equal(await shell.locator('[data-live-editor]').getAttribute('data-live-ai'),'setting')
+  assert.equal(await shell.locator('.md-live-grid').getAttribute('data-view'),'preview')
+  assert.deepEqual(await shell.locator('.md-mode').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),['代码','分屏','预览'])
+  await realMarkdown(page,shell,name)
+  if(field==='规则'){
+   const long=Array.from({length:40},(_,i)=>'第'+(i+1)+'段规则').join('\n\n')
+   await content.click()
+   await page.keyboard.press('ControlOrMeta+a')
+   await page.locator('.selection-ai-card .selection-ai-fmt').waitFor({state:'visible'})
+   await page.keyboard.insertText(long)
+   await content.getByText('第40段规则',{exact:true}).scrollIntoViewIfNeeded()
+   await shell.getByRole('button',{name:'分屏',exact:true}).click()
+   await page.waitForFunction(text=>window.semanticNative.editorValues()[0]===text,long)
+   await shell.getByRole('button',{name:'预览',exact:true}).click()
+   await content.click()
+   await page.keyboard.press('ControlOrMeta+z')
+   await content.getByText(name+'_末句 EDITED',{exact:false}).waitFor()
+  }
+ }
 }
 async function realMarkdown(page:Page,container:Locator,name:string){
  // docs/630: the live editor opens in 预览; its 代码 view button mounts Monaco (registered in docs/630 test cases §6.3).
@@ -52,14 +75,14 @@ test('NI-SEM-B01: existing setting editors read and edit the nine native importe
   await page.evaluate(source=>{window.semanticNative=window.mountSemanticNative(source)},worker)
   let consumer=page.locator('[data-native-consumer]')
   const levelSystem=consumer.locator('section[aria-label="等级体系"]');await levelSystem.waitFor()
-  await growMarkdown(levelSystem,0,'LEVEL_SYSTEM_介绍');await growMarkdown(levelSystem,1,'LEVEL_SYSTEM_规则')
+  await levelMarkdown(page,levelSystem,'LEVEL_SYSTEM')
   await consumer.getByRole('button',{name:'查看 首等级 详情',exact:true}).waitFor();await consumer.getByRole('button',{name:'查看 末等级 详情',exact:true}).waitFor();await consumer.getByRole('button',{name:'查看 首等级 详情',exact:true}).click()
   await visibleValue(consumer.getByPlaceholder('一两句话概述该等级，也可展开详写'),prose('首等级_介绍'));await visibleValue(consumer.getByPlaceholder('能力描述'),prose('首等级_能力描述'));await consumer.getByRole('button',{name:'查看 子等级 详情',exact:true}).click();await visibleValue(consumer.getByPlaceholder('一两句话概述该等级，也可展开详写'),prose('子等级_介绍'))
   const condition=consumer.getByPlaceholder('晋升到该等级所需的条件、仪式或代价');await visibleValue(condition,prose('子等级_条件'));await condition.fill(prose('子等级_条件')+' EDITED')
-  const level=await page.evaluate(()=>({before:window.semanticNative.initial('LEVEL_SYSTEM'),after:window.semanticNative.value('LEVEL_SYSTEM')}));const expectedLevel=structuredClone(level.before) as any;expectedLevel.levels[0].children[0].condition+=' EDITED';assert.deepEqual(level.after,expectedLevel)
+  const level=await page.evaluate(()=>({before:window.semanticNative.initial('LEVEL_SYSTEM'),after:window.semanticNative.value('LEVEL_SYSTEM')}));const expectedLevel=structuredClone(level.before) as any;expectedLevel.description+=' EDITED';expectedLevel.rules+=' EDITED';expectedLevel.levels[0].children[0].condition+=' EDITED';assert.deepEqual(level.after,expectedLevel)
 
-  await page.evaluate(()=>window.semanticNative.show('LEVEL_SYSTEM',true));consumer=page.locator('[data-native-consumer]');await consumer.getByRole('button',{name:'查看 首途径 详情',exact:true}).waitFor();await consumer.getByRole('button',{name:'查看 末途径 详情',exact:true}).waitFor();await consumer.getByRole('button',{name:'查看 首途径 详情',exact:true}).click();const pathwayDescription=consumer.getByPlaceholder('一两句话概述该途径：象征、权柄、代表人物');await visibleValue(pathwayDescription,prose('首途径_介绍'));await consumer.getByRole('button',{name:'查看 途径首等级 详情',exact:true}).waitFor();await consumer.getByRole('button',{name:'查看 途径末等级 详情',exact:true}).waitFor();await pathwayDescription.fill(prose('首途径_介绍')+' EDITED')
-  const multi=await page.evaluate(()=>({before:window.semanticNative.initial('LEVEL_SYSTEM_MULTI'),after:window.semanticNative.value('LEVEL_SYSTEM_MULTI')}));const expectedMulti=structuredClone(multi.before) as any;expectedMulti.pathways[0].description+=' EDITED';assert.deepEqual(multi.after,expectedMulti)
+  await page.evaluate(()=>window.semanticNative.show('LEVEL_SYSTEM',true));await levelMarkdown(page,levelSystem,'多途径');consumer=page.locator('[data-native-consumer]');await consumer.getByRole('button',{name:'查看 首途径 详情',exact:true}).waitFor();await consumer.getByRole('button',{name:'查看 末途径 详情',exact:true}).waitFor();await consumer.getByRole('button',{name:'查看 首途径 详情',exact:true}).click();const pathwayDescription=consumer.getByPlaceholder('一两句话概述该途径：象征、权柄、代表人物');await visibleValue(pathwayDescription,prose('首途径_介绍'));await consumer.getByRole('button',{name:'查看 途径首等级 详情',exact:true}).waitFor();await consumer.getByRole('button',{name:'查看 途径末等级 详情',exact:true}).waitFor();await pathwayDescription.fill(prose('首途径_介绍')+' EDITED')
+  const multi=await page.evaluate(()=>({before:window.semanticNative.initial('LEVEL_SYSTEM_MULTI'),after:window.semanticNative.value('LEVEL_SYSTEM_MULTI')}));const expectedMulti=structuredClone(multi.before) as any;expectedMulti.description+=' EDITED';expectedMulti.rules+=' EDITED';expectedMulti.pathways[0].description+=' EDITED';assert.deepEqual(multi.after,expectedMulti)
 
   await page.evaluate(()=>window.semanticNative.show('CONCEPT'));consumer=page.locator('[data-native-consumer]');const firstConcept=consumer.getByRole('region',{name:'概念 首概念',exact:true}),lastConcept=consumer.getByRole('region',{name:'概念 末概念',exact:true});await visibleValue(firstConcept.getByPlaceholder('术语'),'首概念');await visibleValue(lastConcept.getByPlaceholder('术语'),'末概念');for(const [region,name]of [[firstConcept,'首概念_解释'],[lastConcept,'末概念_解释']] as const){const preview=region.locator('.cm-content');await preview.getByText(name+'_首句',{exact:false}).waitFor();await preview.getByText(name+'_末句',{exact:false}).waitFor();assert.equal(await preview.isVisible(),true)}await realMarkdown(page,firstConcept,'首概念_解释')
   const concepts=await page.evaluate(()=>({before:window.semanticNative.initial('CONCEPT'),after:window.semanticNative.value('CONCEPT')}));const expectedConcepts=structuredClone(concepts.before) as any;expectedConcepts.concepts[0].explanation+=' EDITED';assert.deepEqual(concepts.after,expectedConcepts)

@@ -26,6 +26,7 @@ async function fixture(kind:'recovery'|'history'|'marker-invalid'){
  if(kind==='marker-invalid'){await mkdir(join(root,'inbox','database'),{recursive:true});await writeFile(join(root,'catalog.json'),'{}');await writeFile(join(root,'shakeink-app.json'),JSON.stringify({schemaVersion:1,app:'ShakeInk',id:randomUUID(),phase:'ready',inboxReady:true}));await new DataRootManager(bootstrap,root).adopt(await directoryIdentity(root));await writeFile(join(root,'shakeink-app.json'),'{损坏标记')}
  await writeFile(join(out,'index.html'),'<p>restricted recovery</p>')
  const trace:string[]=[],handlers=new Map<string,(...args:any[])=>any>(),instances:any[]=[],paths=new Map<string,string>()
+ paths.set('logs',join(base,'logs'))
  const isolated={storagePath:null,setPermissionRequestHandler(){},setPermissionCheckHandler(){},webRequest:{onBeforeRequest(){}},protocol:{handle(){}}}
  const app=Object.assign(new EventEmitter(),{setPath:(key:string,value:string)=>{paths.set(key,value);trace.push(`path:${key}`)},getPath:(key:string)=>paths.get(key),hasSingleInstanceLock:()=>true,whenReady:async()=>{},getAppPath:()=>base,getVersion:()=>'0.1.0',setAboutPanelOptions(){},showAboutPanel(){},relaunch:()=>trace.push('relaunch'),quit:()=>trace.push('quit')})
  class Window extends EventEmitter{

@@ -40,3 +40,27 @@ test('NI-RT02: private runtime diagnostics survive restart without changing cont
  }finally{rpc.resolve({});await f.dispose()}
  const pure=await fixture(()=>{throw Error('source-only cannot call AI')});try{await pure.ready(false);await pure.act('start',{consent:false});await until(()=>pure.controller.active===0);assert.equal(pure.calls.length,0);const s=await pure.saved();assert.equal((s as any).runtimeAiCall,undefined);assert.equal(runtime(s),undefined)}finally{await pure.dispose()}
 })
+
+test('653 payment denial keeps synchronous throws and raw promises distinct and cannot poison a newer epoch',async()=>{
+ const denial=Error('模型接口请求失败（HTTP 402）')
+ for(const mode of ['sync','async','stale']){
+  const pending=deferred<ImportAiResult>()
+  const f=await fixture(()=>{if(mode==='sync')throw denial;return pending.promise})
+  try{
+   await f.ready()
+   const c=f.controller as unknown as {session:ImportSession;dispatchModel(s:ImportSession,e:number,r:ImportAiRequest):Promise<ImportAiResult>;billingFailure?:Error}
+   const run=()=>c.dispatchModel(c.session,c.session.epoch,{} as ImportAiRequest)
+   if(mode==='sync')assert.throws(run,e=>e===denial)
+   else{
+    const raw=run()
+    if(mode==='stale')c.session.epoch++
+    pending.reject(denial)
+    await assert.rejects(raw,e=>e===denial)
+    assert.equal(raw,pending.promise)
+   }
+   assert.equal(c.billingFailure,mode==='stale'?undefined:denial)
+   if(mode!=='stale')assert.throws(run,e=>e===denial)
+   assert.equal(f.calls.length,1)
+  }finally{await f.dispose()}
+ }
+})

@@ -1,3 +1,4 @@
+import { DesktopRecoveryStore, restoreDesktopDraft } from "../../src/lib/desktop/draft-recovery"
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { useChatStore } from "../../src/stores/chat"
@@ -35,4 +36,21 @@ test("SAVE50-S06: actual apiSend staging is captured only after the controller d
  const controller=new AutosaveController<string>(async(value,attempt)=>{const result=await apiSend<{chapter:typeof base}>(url,"PATCH",{content:value,expectedVersion:base.version,operationId:attempt.operationId});assert.equal(result.chapter.version,base.version)},60000),release=f.coordinator.register(controller),written:unknown[]=[]
  f.coordinator.configurePersistence(async snapshot=>{written.push(snapshot)})
  try{controller.schedule("仅本地暂存的作者正文");await f.coordinator.flushAll();assert.equal(http,0);assert.equal(written.length,1);const staged=(written[0] as {sources:{staged:{batches:Record<string,StagedBatch>}}}).sources.staged;const batch=staged.batches["chapter-content:local-chapter"],body=batch.changes[0].request.body as {content:string;expectedVersion:number};assert.equal(batch.phase,"editing");assert.equal(body.content,"仅本地暂存的作者正文");assert.equal(body.expectedVersion,3);assert.equal(base.content,"当前稿");assert.deepEqual(useStagedChangesStore.getState().chips,[]);assert.equal(useStagedChangesStore.getState().takeForSend("local-novel").length,0)}finally{release();controller.dispose();registerStagedInterception(null);globalThis.fetch=originalFetch;f.dispose()}
+})
+
+test("680 桌面草稿 checkpoint 经 active 还原保留当前图文草稿", async () => {
+  const f = fixture(), accountId = "source-test-owner"
+  try {
+    const id = "f84f0273-fee9-42d9-8673-1274ef2bf617"
+    const draftImages = [{title:"测试",novelId:"local-novel",src:`/_desktop/assets/${id}/${id}.png`}]
+    useChatStore.setState({draftImages,pendingNovelTitle:null})
+    new ChatSessionRepository(accountId,f.storage).save({...emptyChatSession(),draftId:"active-draft",novelId:"local-novel",draftImages})
+    f.coordinator.configurePersistence(async () => {})
+    const checkpoint = await f.coordinator.checkpointDrafts()
+    f.map.clear()
+    await restoreDesktopDraft(checkpoint, {accountId,storage:f.storage,restoreSession:true,recovery:new DesktopRecoveryStore()})
+    const entry = new ChatSessionRepository(accountId,f.storage).read().entry
+    assert.equal(entry?.draft,"当前未发送输入")
+    assert.deepEqual(entry?.draftImages,draftImages)
+  } finally { f.dispose() }
 })

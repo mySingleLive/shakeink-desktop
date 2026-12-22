@@ -1,5 +1,6 @@
 // 默认提示词模板（从 prisma/seed.ts 提取的单一来源；seed 与模板迁移脚本共用）
 // 修改模板后：seed 会写入新默认；已部署库用 scripts/migrate-foreshadow-templates.ts 定向更新（hash 保护自定义模板）。
+import { CHARACTER_WRITING_GUIDE } from "../src/lib/ai/character-writing"
 import { CHAT_SYSTEM_CURRENT } from "../src/lib/prompts/chat-system"
 import { CHAT_SYSTEM_COMPACT_CURRENT } from "../src/lib/prompts/chat-system-compact"
 
@@ -362,7 +363,7 @@ export const PROMPT_TEMPLATES: SeedPromptTemplate[] = [
 1. 与已有设定严格自洽，命名风格统一、有辨识度。
 2. 留有扩展空间，能支撑长线剧情与爽点设计。
 3. 输出结构化 JSON，字段清晰、可直接落库编辑。
-4. 等级体系（LEVEL_SYSTEM）按此结构输出：{ "scope": "CHARACTER/ITEM/GENERAL", "form": "SINGLE/MULTI_PATHWAY", "description": "体系介绍", "rules": "等级规则（晋升/互斥/代价等通用规则）", "levels": [等级节点], "pathways": [{ "name": "途径名", "aliases": [], "tags": [], "description": "途径介绍", "levels": [等级节点] }] }；scope 角色/物品/通用（缺省 GENERAL），form 单途径写 levels、多途径写 pathways（创建后不可更改）；等级节点 = { "name": "等级名", "aliases": ["不同体系/语境下的叫法"], "tags": ["特殊性标签，如低序列/中序列/高序列/天使序列"], "condition": "进阶条件", "description": "等级介绍", "abilities": [{ "name": "能力名", "description": "能力描述" }], "children": [子等级，结构相同] }；levels 顺序即等级从低到高，pathways 顺序仅为展示顺序。`,
+4. 等级体系（LEVEL_SYSTEM）按此结构输出：{ "scope": "CHARACTER/ITEM/GENERAL", "form": "SINGLE/MULTI_PATHWAY", "description": "体系介绍", "rules": "等级规则（晋升/互斥/代价等通用规则）", "levels": [等级节点], "pathways": [{ "name": "途径名", "aliases": [], "tags": [], "description": "途径介绍", "levels": [等级节点] }] }；scope 角色/物品/通用（缺省 GENERAL），form 单途径写 levels、多途径写 pathways（创建后不可更改）；等级节点 = { "name": "等级名", "aliases": ["不同体系/语境下的叫法"], "tags": ["特殊性标签"], "condition": "进阶条件", "description": "等级介绍", "abilities": [{ "name": "能力名", "description": "能力描述" }], "children": [子等级，结构相同] }；levels 顺序即等级从低到高，pathways 顺序仅为展示顺序。`,
   },
   {
     key: "character.assist",
@@ -382,9 +383,11 @@ export const PROMPT_TEMPLATES: SeedPromptTemplate[] = [
 【作者的想法】
 {{userHint}}
 
-请输出角色 JSON，包含：name、aliases（别名/外号，字符串数组，昵称性质——不是多重身份）、gender（性别）、age、occupation、bio（角色简介：一句话概括角色的个人故事线，从哪来、正经历什么、要到哪去）、personality（人物描述：这个角色总体上是怎样一个人，含性格底色与内在矛盾）、personalityTags（性格标签：纯性格短词数组，如 ["内向", "护短"]，也可用 MBTI 如 "INTP"，1~6 个）、appearance（外貌总述：气质/特征等自由描述）、height（身高）、weight（体重）、build（身材）、faceShape（脸型）、clothing（穿衣风格：具体穿着饰品 + 抽象风格）、tastes（品味偏好：衣食住行的具象偏好）、habits（行为习惯：体态与应激小动作、标志性动作）、catchphrase（口头禅）、dialogueStyle（对话风格：语速/句式/用词倾向）、sampleDialogue（示例对话：2~4 句代表台词）、desires（核心欲望：无原因、本能的长期想要）、fears（核心恐惧）、beliefs（观念：{ "worldview": "世界观", "values": "价值观", "outlook": "人生观" }，均可选）、bigFive（性格五维：{ "openness": 0~100, "conscientiousness": 0~100, "extraversion": 0~100, "agreeableness": 0~100, "neuroticism": 0~100 }，角色性格的骨架——先定 personality/personalityTags 再据其推定、互相印证：内向→extraversion 给低、严谨自律→conscientiousness 给高、多疑→agreeableness 偏低，有区分度、不取五维全 50 的中庸值）、abilities（能力：角色自身的本事，体系规则本身不写在这里）、backstory（出场前经历）、relationships（与其他角色的关系）、growthArc（成长弧线）、motivations（核心动机）、arcStages（阶段弧线卡片链，可选；与 backstory/growthArc 并存输出，旧两字段保持兼容照填）。
+${CHARACTER_WRITING_GUIDE}
+
+请输出角色 JSON，包含：name、aliases（别名/外号，字符串数组，昵称性质——不是多重身份）、gender（性别）、age、occupation、bio（角色简介）、personality（人物描述）、personalityTags（性格标签：纯性格短词数组，如 ["内向", "护短"]，也可用 MBTI 如 "INTP"，1~6 个）、appearance（外貌总述：气质/特征等自由描述）、height（身高）、weight（体重）、build（身材）、faceShape（脸型）、clothing（穿衣风格：具体穿着饰品 + 抽象风格）、tastes（品味偏好：衣食住行的具象偏好）、habits（行为习惯：体态与应激小动作、标志性动作）、catchphrase（口头禅）、dialogueStyle（对话风格：语速/句式/用词倾向）、sampleDialogue（示例对话：2~4 句代表台词）、desires（核心欲望：无原因、本能的长期想要）、fears（核心恐惧）、beliefs（观念：{ "worldview": "世界观", "values": "价值观", "outlook": "人生观" }，均可选）、bigFive（性格五维：{ "openness": 0~100, "conscientiousness": 0~100, "extraversion": 0~100, "agreeableness": 0~100, "neuroticism": 0~100 }，角色性格的骨架——先定 personality/personalityTags 再据其推定、互相印证：内向→extraversion 给低、严谨自律→conscientiousness 给高、多疑→agreeableness 偏低，有区分度、不取五维全 50 的中庸值）、abilities（能力：角色自身的本事，体系规则本身不写在这里）、backstory（出场前经历）、relationships（与其他角色的关系）、growthArc（成长弧线）、motivations（核心动机）、arcStages（阶段弧线卡片链，可选；与 backstory/growthArc 并存输出，旧两字段保持兼容照填）。
 motivations 结构：[{ "items": [{ "text": "动机内容", "importance": 1~5 }] }]，层有序——第 1 层是表面动机、末层是根本动机（角色自己都可能没意识到的深层驱动），每层 items 可并列多条；importance 一般给 3，特别关键才给 4~5。简单人物一层一条即可。
-arcStages 结构：[{ "id": "唯一字符串", "name": "阶段名", "markers": [{ "kind": "age 年龄 / event 事件 / custom 自定义", "text": "定位文本，如「16 岁」「父母被陷害后」" }], "startChapter": null, "changes": [{ "section": "identity 身份·外在 / psyche 心理 / ability 能力 / relation 关系", "field": "该板块内真实存在的字段名（如 identity 的 occupation、psyche 的 desires/bigFive、ability 的 abilities、relation 的 relationships）", "value": "该阶段此属性的新状态，类型与字段本体同构（字符串/字符串数组/五维对象/观念对象/动机层数组/关系数组）" }], "description": "阶段描述", "tags": ["转折", "低谷"], "isDebut": false }]。数组顺序即时间先后；isDebut 标记首次出场阶段（全链最多一张，其前卡片自动视为出场前经历）；startChapter 起始章节无法确定时填 null；changes 只记此阶段发生变化的属性。
+arcStages 结构：[{ "id": "唯一字符串", "name": "阶段名", "markers": [{ "kind": "age 年龄 / event 事件 / custom 自定义", "text": "年龄、事件或自定义定位文本" }], "startChapter": null, "changes": [{ "section": "identity 身份·外在 / psyche 心理 / ability 能力 / relation 关系", "field": "该板块内真实存在的字段名（如 identity 的 occupation、psyche 的 desires/bigFive、ability 的 abilities、relation 的 relationships）", "value": "该阶段此属性的新状态，类型与字段本体同构（字符串/字符串数组/五维对象/观念对象/动机层数组/关系数组）" }], "description": "阶段描述", "tags": ["转折", "低谷"], "isDebut": false }]。数组顺序即时间先后；isDebut 标记首次出场阶段（全链最多一张，其前卡片自动视为出场前经历）；startChapter 起始章节无法确定时填 null；changes 只记此阶段发生变化的属性。
 要求：人设立体有反差感，口头禅与行为习惯便于读者记忆，成长弧线能支撑长线剧情，核心动机能解释角色在关键时刻的选择，核心欲望与核心恐惧要能解释角色被什么吸引、回避什么；性格五维必须与人物描述/性格标签互相印证（如内向的角色外向性必须给低分）。`,
   },
   {
@@ -404,7 +407,7 @@ arcStages 结构：[{ "id": "唯一字符串", "name": "阶段名", "markers": [
 
 请输出一段中文文生图提示词，要求：
 1. 一段连贯描述，依次涵盖：构图与画面类型、时代氛围、人物外貌、服饰、神态/姿态、画风与质量词。
-2. 时代氛围必须与作品背景一致——服装形制、发型、道具、环境都要落在那个时代里，不要出现跨时代的元素（例如蒸汽时代的人物不能穿现代西装或校服）。
+2. 时代氛围必须与作品背景一致——服装形制、发型、道具、环境都要落在那个时代里，衣着和环境不得与时代冲突。
 3. 严格忠于角色资料，不臆造与资料冲突的细节；资料缺失的部分按时代背景用通用表述补全。
 4. 画面里不要出现文字、水印、logo，只画一个人物。
 5. 不超过 220 字，只输出提示词本身，不要任何解释。`,
@@ -600,6 +603,8 @@ arcStages 结构：[{ "id": "唯一字符串", "name": "阶段名", "markers": [
 6. 若【上一轮评审反馈】非空，逐条落实意见。
 7. 必须由作者拍板的关键缺口（如人设取向、重要背景抉择）记入 questions。
 
+${CHARACTER_WRITING_GUIDE}
+
 输出 JSON：
 {
   "name": "角色名",
@@ -608,8 +613,8 @@ arcStages 结构：[{ "id": "唯一字符串", "name": "阶段名", "markers": [
   "age": "年龄",
   "gender": "性别",
   "occupation": "职业/身份",
-  "bio": "角色简介（一句话概括个人故事线：从哪来、正经历什么、要到哪去）",
-  "personality": "人物描述（这个角色总体上是怎样一个人，含性格底色与内在矛盾）",
+  "bio": "一句话角色简介",
+  "personality": "详尽的 Markdown 人物描述",
   "personalityTags": ["内向", "护短"],
   "appearance": "外貌总述（气质/特征等自由描述）",
   "height": "身高", "weight": "体重", "build": "身材", "faceShape": "脸型",
@@ -658,7 +663,7 @@ arcStages 结构：[{ "id": "唯一字符串", "name": "阶段名", "markers": [
 4. 专有名词自成体系，与本书其他设定的命名风格统一。
 5. content 按类型组织：
    - 纯文本类（文风/社会环境/人文环境/地理环境/世界历史等）：{ "text": "正文（markdown；可用多级标题、表格与 \`\`\`mermaid 图表：流程→flowchart、结构/层级/地形→block、概念总览→mindmap、事件先后→timeline；最多 2 张，节点文字短，禁止 %%{init}%%、原始 HTML、外链与图片）" }
-   - 等级体系 LEVEL_SYSTEM：{ "scope": "CHARACTER/ITEM/GENERAL", "form": "SINGLE/MULTI_PATHWAY", "description": "体系介绍（markdown；可用多级标题、表格与 \`\`\`mermaid 图表：流程→flowchart、结构/层级/地形→block、概念总览→mindmap、事件先后→timeline；最多 2 张，节点文字短，禁止 %%{init}%%、原始 HTML、外链与图片）", "rules": "等级规则（markdown；同上）", "levels": [等级节点], "pathways": [{ "name": "...", "aliases": [], "tags": [], "description": "...", "levels": [等级节点] }] }（scope 角色/物品/通用缺省 GENERAL；form 单途径写 levels、多途径写 pathways；等级节点 = { "name": "...", "aliases": [], "tags": [], "condition": "...", "description": "...", "abilities": [{ "name": "...", "description": "..." }], "children": [] }，children 递归子等级，无子等级给空数组；aliases 为不同体系/语境叫法，tags 标识特殊性如低/中/高序列，levels 顺序即从低到高，pathways 顺序仅为展示顺序）
+   - 等级体系 LEVEL_SYSTEM：{ "scope": "CHARACTER/ITEM/GENERAL", "form": "SINGLE/MULTI_PATHWAY", "description": "体系介绍（markdown；可用多级标题、表格与 \`\`\`mermaid 图表：流程→flowchart、结构/层级/地形→block、概念总览→mindmap、事件先后→timeline；最多 2 张，节点文字短，禁止 %%{init}%%、原始 HTML、外链与图片）", "rules": "等级规则（markdown；同上）", "levels": [等级节点], "pathways": [{ "name": "...", "aliases": [], "tags": [], "description": "...", "levels": [等级节点] }] }（scope 角色/物品/通用缺省 GENERAL；form 单途径写 levels、多途径写 pathways；等级节点 = { "name": "...", "aliases": [], "tags": [], "condition": "...", "description": "...", "abilities": [{ "name": "...", "description": "..." }], "children": [] }，children 递归子等级，无子等级给空数组；aliases 为不同体系/语境叫法，tags 标识特殊性，levels 顺序即从低到高，pathways 顺序仅为展示顺序）
    - 概念体系 CONCEPT：{ "concepts": [{ "name": "...", "description": "解释（markdown；每个概念的解释用多级标题或短段落，概念之间有对照时用表格，概念总览可用 \`\`\`mermaid mindmap 思维导图；最多 2 张，节点文字短，禁止 %%{init}%%、原始 HTML、外链与图片）" }] }
    - 势力分布 FACTION：{ "factions": [{ "name": "...", "description": "...", "relation": "与其他势力的关系" }] }（description / relation 是纯文本框，不渲染 Markdown，不要写图表）
    - 金手指 GOLD_FINGER：{ "trigger": "触发方式（markdown 短段落）", "ability": "能力内容（markdown；功能与限制用表格，触发到代价的流程用 \`\`\`mermaid flowchart 流程图；最多 2 张，节点文字短，禁止 %%{init}%%、原始 HTML、外链与图片）", "limitation": "限制与代价（markdown；可用多级标题与列表）" }

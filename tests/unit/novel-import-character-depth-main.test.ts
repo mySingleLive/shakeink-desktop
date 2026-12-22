@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {fixture,source,model,review,rosterAi,toRoster,entityTarget,SYNTHETIC_BIG_FIVE} from '../helpers/novel-import-wizard-fixture'
-import type {ImportAiRequest,ImportAiResult,ImportUnit} from '../../desktop/shared/novel-import'
+import type {ImportAiRequest,ImportAiResult,ImportSession,ImportUnit} from '../../desktop/shared/novel-import'
 
 // docs/615 cases CD-M*: a synthetic book where the protagonist needs six segments (no real novel text).
 const roles={沈砚:'PROTAGONIST',林舟:'SUPPORTING',顾三:'ANTAGONIST',白鹭:'SUPPORTING',杜衡:'SUPPORTING'} as const
@@ -105,8 +105,8 @@ test('CD-M08/M08b/M12: one failed segment cancels its siblings, sends no merge; 
   await toRoster(f);await f.act('wizard-next');const v=await f.settle()
   const segs=entityRequests(f).filter(r=>nameOf(r)==='沈砚'&&r.entityTarget!.segment)
   assert.ok(!entityRequests(f).some(r=>nameOf(r)==='沈砚'&&r.entityTarget!.drafts),'no merge after a failed segment')
-  const second=segs.filter(r=>r.entityTarget!.segment!.index===1);assert.equal(second.length,2,'the failing segment got its single resend')
-  const others=segs.filter(r=>r.entityTarget!.segment!.index!==1);assert.ok(others.length>=1);for(const r of others)assert.ok(cancelled.includes(r.operationId),'sibling cancelled');assert.ok(others.every(r=>others.filter(x=>x.entityTarget!.segment!.index===r.entityTarget!.segment!.index).length===1),'no sibling resend after the failure')
+  const second=segs.filter(r=>r.entityTarget!.segment!.index===1);assert.equal(second.length,4,'one initial generation and three scheduled retries')
+  const others=segs.filter(r=>r.entityTarget!.segment!.index!==1);assert.ok(others.length>=1);for(const r of others)assert.ok(cancelled.includes(r.operationId),'sibling cancelled');assert.ok(others.every(r=>others.filter(x=>x.entityTarget!.segment!.index===r.entityTarget!.segment!.index).length<=4),'each cancelled sibling starts at most once per scheduled attempt')
   const task=v.wizard!.tasks.find(t=>t.candidateId===v.wizard!.candidates!.character!.find(c=>c.name==='沈砚')!.id)!;assert.equal(task.state,'failed');assert.equal(task.error,'模型未返回该项内容','the task keeps the original segment failure, not a sibling cancellation')
   assert.ok(v.wizard!.tasks.filter(t=>t.id!==task.id&&t.kind==='entity').every(t=>t.state==='done'),'other characters complete')
   // CD-M12
@@ -142,7 +142,10 @@ test('CD-M11/M11b: cut-off output gets one resend; merge resends insist on Big F
   await toRoster(f);await f.act('wizard-next');const v=await f.settle();assert.equal(v.wizard!.step,'detect-scene')
   const bai=entityRequests(f).filter(r=>nameOf(r)==='白鹭');assert.equal(bai.length,2);assert.ok(bai[1].instruction!.includes('完整闭合的合法JSON'));assert.ok(bai[1].instruction!.includes('bigFive不属于可省略字段'))
   const merge=entityRequests(f).filter(r=>nameOf(r)==='沈砚'&&r.entityTarget!.drafts);assert.equal(merge.length,2);assert.ok(merge[1].instruction!.includes('bigFive不属于可省略字段'))
-  const seg=entityRequests(f).find(r=>nameOf(r)==='沈砚'&&r.entityTarget!.segment);assert.ok(seg)
+  const segments=entityRequests(f).filter(r=>nameOf(r)==='沈砚'&&r.entityTarget!.segment)
+  assert.equal(segments.length,6,'merge retry reuses every valid segment')
+  assert.equal(new Set(segments.map(r=>r.entityTarget!.segment!.index)).size,6)
+  assert.doesNotMatch(segments[0].instruction!,/artifact.id必须等于/)
  }finally{await f.dispose()}
 })
 
@@ -170,7 +173,8 @@ test('CD-M08b: a segment whose resend comes after a sibling failed sends nothing
  try{
   await toRoster(f);await f.act('wizard-next');await f.settle()
   const first=entityRequests(f).filter(r=>nameOf(r)==='沈砚'&&r.entityTarget!.segment?.index===0)
-  assert.equal(first.length,1,'no resend after the sibling failed')
+  assert.equal(first.length,4,'each cancelled segment runs once per scheduled attempt, without nested corrections')
+  assert.ok(first.every(r=>cancelled.has(r.operationId)))
   assert.ok(!entityRequests(f).some(r=>nameOf(r)==='沈砚'&&r.entityTarget!.drafts))
  }finally{await f.dispose()}
 })
@@ -189,4 +193,119 @@ test('CD-M10: pausing during segments cancels them; resuming runs every segment 
   assert.equal(again.filter(r=>r.entityTarget!.segment).length,6);assert.equal(again.filter(r=>r.entityTarget!.drafts).length,1)
   assert.equal(v.wizard!.step,'detect-scene')
  }finally{await f.dispose()}
+})
+
+for(const [reason,message] of [
+ ['field','模型返回的角色字段结构无效（信念），请核对后重试'],
+ ['truncation','模型输出未完整结束'],
+ ['JSON','模型未返回可解析的 JSON'],
+])test('651 a correctable segment failure keeps already dispatched siblings and only resends the failed part: '+reason,async()=>{
+ const calls=new Map<number,number>(),cancelled=new Set<string>()
+ const f=await setup(async r=>{
+  const part=r.entityTarget?.segment?.index
+  if(nameOf(r)!=='沈砚'||part===undefined)return profile(r)
+  const n=(calls.get(part)??0)+1;calls.set(part,n)
+  if(n===1){
+   await new Promise(res=>setTimeout(res,part===1?20:70))
+   if(part===1)throw Error(message)
+   if(cancelled.has(r.operationId))throw new DOMException('aborted','AbortError')
+  }
+  return profile(r)
+ })
+ f.options.cancelAi=async id=>{cancelled.add(id)}
+ try{
+  await toRoster(f);await f.act('wizard-next')
+  const v=await f.settle()
+  assert.equal(v.wizard!.step,'detect-scene')
+  assert.equal(cancelled.size,0,'a correctable error did not discard another paid in-flight answer')
+  assert.equal(calls.size,6)
+  for(const [i,n] of calls)assert.equal(n,i===1?2:1)
+  const retry=entityRequests(f).filter(r=>nameOf(r)==='沈砚'&&r.entityTarget?.segment?.index===1)[1]
+  assert.match(retry.instruction!,reason==='field'?/beliefs/:/完整闭合的合法JSON对象/)
+  assert.doesNotMatch(retry.instruction!,/facts各值均为字符串|先转JSON字符串|先编码为JSON字符串/)
+  assert.match(retry.instruction!,/原生JSON/)
+  assert.match(retry.instruction!,/evidence和notes.*字符串数组.*人物：.*心理：.*动机：.*恐惧：.*转折：/)
+  assert.doesNotMatch(retry.instruction!,/facts中的数组|按原生JSON直接写入facts/)
+  assert.equal(entityRequests(f).filter(r=>nameOf(r)==='沈砚'&&!!r.entityTarget?.drafts).length,1)
+ }finally{await f.dispose()}
+})
+
+async function waitUntil(check:()=>boolean){
+ for(let i=0;i<1000&&!check();i++)await new Promise(resolve=>setTimeout(resolve,10))
+ assert.ok(check(),'expected synthetic dispatch barrier')
+}
+
+// Hold the first segment in the real model lookup, before an operation ID has been registered.
+async function holdFirstLookup(f:Awaited<ReturnType<typeof setup>>){
+ const roster=await toRoster(f),list=roster.wizard!.candidates.character!,id=list.find(c=>c.name==='沈砚')!.id
+ await f.act('wizard-select-candidates',{kind:'character',ids:list.filter(c=>c.id!==id).map(c=>c.id),selected:false})
+ const engine=f.controller as unknown as {session:ImportSession;operations:Set<string>;runtime:{pending():unknown[]};skipWaiters:Set<unknown>}
+ const task=()=>engine.session.wizard!.tasks.find(t=>t.candidateId===id)!
+ const models=f.options.models
+ let held=false,release!:()=>void
+ const barrier=new Promise<void>(resolve=>{release=resolve})
+ f.options.models=async()=>{
+  if(!held&&task()?.state==='running'){held=true;await barrier}
+  return models()
+ }
+ const drained=()=>{
+  assert.equal(engine.operations.size,0)
+  assert.equal(engine.runtime.pending().length,0)
+  assert.equal(engine.skipWaiters.size,0)
+ }
+ return {release,held:()=>held,task,drained,epoch:()=>engine.session.epoch}
+}
+
+for(const action of ['skip','pause'])test('651 '+action+' while resolving a model cannot launch a late segment',async()=>{
+ const f=await setup(async r=>profile(r))
+ let release=()=>{}
+ try{
+  const held=await holdFirstLookup(f);release=held.release
+  await f.act('wizard-next')
+  await waitUntil(()=>held.held()&&entityRequests(f).length===5)
+  const epoch=held.epoch()
+  const stop=action==='skip'?f.act('wizard-task',{taskId:held.task().id,op:'skip'}):f.act('pause')
+  await waitUntil(()=>action==='skip'?held.task().state==='skipped':held.epoch()!==epoch)
+  release()
+  await stop
+  const done=await f.settle()
+  assert.equal(entityRequests(f).length,5,'only the five already dispatched siblings reached the provider')
+  if(action==='pause')assert.equal(done.phase,'paused')
+  else{assert.equal(held.task().state,'skipped');assert.equal(done.wizard!.step,'detect-scene')}
+  held.drained()
+ }finally{release();await f.dispose()}
+})
+
+test('651 grace cancels a hanging sibling, and an unadmitted segment keeps its own retry state',async()=>{
+ const calls=new Map<number,number>(),cancelled:string[]=[]
+ let blockedId='',release=()=>{},abort=()=>{},started=0
+ const f=await setup(async r=>{
+  const index=r.entityTarget?.segment?.index
+  if(index===undefined)return profile(r)
+  const n=(calls.get(index)??0)+1;calls.set(index,n)
+  if(index===1&&n===1)throw Error('模型返回的角色字段结构无效（信念），请核对后重试')
+  if(index===2&&n===1){
+   blockedId=r.operationId;started=Date.now()
+   return new Promise((_,reject)=>{abort=()=>reject(new DOMException('aborted','AbortError'))})
+  }
+  return profile(r)
+ })
+ f.options.cancelAi=async id=>{cancelled.push(id);if(id===blockedId)abort()}
+ try{
+  const held=await holdFirstLookup(f);release=held.release
+  await f.act('wizard-next')
+  await waitUntil(()=>held.held()&&!!blockedId&&cancelled.includes(blockedId))
+  assert.ok(Date.now()-started>=300,'allow in-flight drafts to finish before cancelling')
+  release()
+  const done=await f.settle()
+  assert.deepEqual(cancelled,[blockedId],'an unregistered operation must not be sent or cancelled')
+  assert.equal(done.wizard!.step,'detect-scene')
+  assert.equal(held.task().autoRetries,1)
+  assert.equal(calls.size,6)
+  for(const [index,count] of calls)assert.equal(count,index===1||index===2?2:1)
+  const sent=entityRequests(f)
+  assert.equal(sent.filter(r=>!!r.entityTarget?.drafts).length,1)
+  assert.deepEqual(sent.filter(r=>r.instruction?.includes('上一次结果字段结构不合法')).map(r=>r.entityTarget?.segment?.index),[1])
+  held.drained()
+ }finally{release();abort();await f.dispose()}
 })

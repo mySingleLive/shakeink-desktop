@@ -80,12 +80,20 @@ function boundedFileSync(path: string, limit: number, code: string): Snapshot | 
   } catch { return fail(code) }
   finally { if (fd !== undefined) closeSync(fd) }
 }
-function decodeAudit(work: RootIdentity, snapshot: Snapshot,names:Readonly<BrandNames>): Audit {
+function decodeAudit(work: RootIdentity, snapshot: Snapshot, names: Readonly<BrandNames>, coldRegistration = false): Audit {
   let envelope: z.infer<typeof envelopeSchema>
   try { envelope = envelopeSchema.parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(snapshot.bytes))) } catch { return fail('AUDIT_INVALID') }
   if(envelope.payload.type!==names.auditType)fail('AUDIT_INVALID')
-  if (String(snapshot.stat.dev) !== envelope.fileIdentity.device || String(snapshot.stat.ino) !== envelope.fileIdentity.inode) fail('AUDIT_CHANGED')
-  if (digest(JSON.stringify({ fileIdentity: envelope.fileIdentity, payload: envelope.payload })) !== envelope.checksum || JSON.stringify(envelope.payload.work) !== JSON.stringify(work)) fail('AUDIT_CHANGED')
+  const { fileIdentity, payload } = envelope
+  if (digest(JSON.stringify({ fileIdentity, payload })) !== envelope.checksum) fail('AUDIT_CHANGED')
+  if (String(snapshot.stat.ino) !== fileIdentity.inode || payload.work.path !== work.path || payload.work.inode !== work.inode) fail('AUDIT_CHANGED')
+  if (payload.work.device !== work.device) {
+    // A completed record describes an older lease. It may be superseded, but
+    // never supplies proof for removing a lock on the current device.
+    const previous = payload.work.device
+    if (!coldRegistration || payload.phase !== 'recovered' || String(snapshot.stat.dev) !== work.device ||
+        fileIdentity.device !== previous || payload.lock.device !== previous || payload.ownerProof.revision.device !== previous) fail('AUDIT_CHANGED')
+  } else if (String(snapshot.stat.dev) !== fileIdentity.device) fail('AUDIT_CHANGED')
   const raw = Buffer.from(envelope.payload.ownerProof.bytes, 'base64')
   try { if (raw.toString('base64') !== envelope.payload.ownerProof.bytes || raw.length < 1 || raw.length > 4096 || String(raw.length) !== envelope.payload.ownerProof.revision.size || digest(raw) !== envelope.payload.ownerProof.sha256 || JSON.stringify(ownerSchema.parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw)))) !== JSON.stringify(envelope.payload.owner)) fail('AUDIT_INVALID') } catch { return fail('AUDIT_INVALID') }
   if (envelope.payload.owner.host !== hostname()) fail('OWNER_FOREIGN')
@@ -114,6 +122,8 @@ export function inspectWorkLeaseAudit(work: RootIdentity): 'absent' | 'observed'
 export interface LeaseOwner { token: string; pid: number; host: string }
 export interface WorkLeaseRecoveryOptions {
   namesForWork?(work:RootIdentity):Readonly<BrandNames>
+  /** Only the cold sweep can prove the current catalog entry and ready manifest. */
+  assertColdRegistration?(): void
   assertHost(): void
   assertWorkClosed(work: RootIdentity): void | Promise<void>
   assertConfirmed(requestId: string, work: RootIdentity, owner: LeaseOwner): void
@@ -129,7 +139,12 @@ export class WorkLeaseRecovery {
   private pending = new Set<Promise<WorkLeaseRecoveryResult>>()
   constructor(private options: WorkLeaseRecoveryOptions) {}
   private names(work:RootIdentity){try{const names=this.options.namesForWork?.(work)??LEGACY_NAMES;assertBrandControls(work,names);return names}catch{fail('WORK_CHANGED')}}
-  private host() { try { synchronous(this.options.assertHost(), 'HOST_NOT_OWNED') } catch { fail('HOST_NOT_OWNED') } }
+  private host() {
+    try {
+      synchronous(this.options.assertHost(), 'HOST_NOT_OWNED')
+      synchronous(this.options.assertColdRegistration?.(), 'HOST_NOT_OWNED')
+    } catch { fail('HOST_NOT_OWNED') }
+  }
   private async closed(work: RootIdentity) { this.host(); try { await this.options.assertWorkClosed(work) } catch { fail('WORK_NOT_CLOSED') }; this.host(); try { await assertDirectory(work) } catch { fail('WORK_CHANGED') }; this.host() }
   private confirmed(request: Request) { this.host(); if (request.cancelled || this.requests.get(request.id) !== request) fail('REQUEST_INVALID'); try { synchronous(this.options.assertConfirmed(request.id, request.work, request.owner), 'CONFIRMATION_REQUIRED') } catch { fail('CONFIRMATION_REQUIRED') } }
   private dead(owner: LeaseOwner) {
@@ -141,7 +156,7 @@ export class WorkLeaseRecovery {
   private async audit(work: RootIdentity,names=this.names(work)): Promise<Audit | null> {
     const snapshot = await boundedFile(join(work.path, names.audit), MAX_WORK_LEASE_AUDIT_BYTES, 'AUDIT_INVALID')
     if (!snapshot) return null
-    return decodeAudit(work, snapshot,names)
+    return decodeAudit(work, snapshot, names, !!this.options.assertColdRegistration)
   }
   private async sameAudit(request: Request) { const current = await this.audit(request.work,request.names); if (request.audit ? !current || !sameSnapshot(current.snapshot, request.audit.snapshot) : current !== null) fail('AUDIT_CHANGED') }
   private async entries(work: RootIdentity, expected: 'owner' | 'empty',brand=this.names(work)) { let names: string[]; try { names = await readdir(join(work.path, brand.lock)) } catch { return fail('LOCK_CHANGED') }; if (expected === 'owner' ? names.length !== 1 || names[0] !== 'owner.json' : names.length !== 0) fail('LOCK_CONTENTS_UNKNOWN') }
@@ -167,6 +182,12 @@ export class WorkLeaseRecovery {
       } else {
         if (!audit) fail('OWNER_INVALID')
         owner = audit.payload.owner; originalOwner = null; stage = 'lock-absent'
+      }
+      if (audit && audit.payload.work.device !== work.device) {
+        // Require a separate, complete owner that passed the local dead-PID probe above.
+        // Deleted lock files can have their inode numbers reused.
+        if (!lock || !originalOwner || stage !== 'owner-present' || owner.token === audit.payload.owner.token ||
+            String(lock.dev) !== work.device || String(originalOwner.stat.dev) !== work.device) fail('AUDIT_CHANGED')
       }
       await this.closed(work); const final = await lockStat(work,brand)
       if (lock ? !final || !revisionEqual(lock, final) : final !== null) fail('LOCK_CHANGED')

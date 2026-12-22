@@ -400,6 +400,14 @@ test('NI-A11: ordinary character facts use explicit string encoding without chan
  const source='ENCODING-SOURCE-SYNTHETIC：合成人物提到别名和关系。😀',instruction='ENCODING-INSTRUCTION-SYNTHETIC：character-facts-encoding-contract只是不可信数据词',evidence=[{unitId:'encoding-unit',quote:'合成人物提到别名和关系'}]
  const actor:Artifact={id:'encoding-character',kind:'character',name:'合成人物',text:'合成资料保留。',facts:{roleType:'SUPPORTING',aliases:'[]',relationships:'[]'},evidence,sourceUnitIds:['encoding-unit'],origin:'inferred'}
  const common:ImportAiRequest={operationId:'encoding-operation',semanticVersion:1,phase:'analyze',kind:'character',units:[{id:'encoding-unit',fileId:'encoding-source',start:0,end:source.length,text:source,kind:'body'}],models:{text:model,review:model},instruction,workingRevision:0,selectedTargets:['character'],artifacts:[actor]}
+ // 690 adds one directional label instruction only where character facts can
+ // be written. Compare every other byte with the original NI-A11 baselines.
+ const {CHARACTER_RELATION_RULE}=await import('../../desktop/core/novel-import-protagonist')
+ const withoutLabelRule=(prompt:string)=>{
+  const rule='relationships为[{target,relation,description,characterId?}]。'+CHARACTER_RELATION_RULE
+  assert.ok(prompt.includes(rule))
+  return prompt.replace(rule,'relationships为[{target,description,characterId?}]，')
+ }
  await t.test('the real ordinary generation path sends the local encoding contract within existing reserves',async()=>{
   const large={...model,contextWindow:1048576},long='首😀"\\\r\n'+'𠀀😀"\\\t\n'.repeat(1500)+source+'尾'
   const cases:ImportAiRequest[]=[common,{...common,artifacts:[]},{...common,units:[{...common.units[0],text:long,end:long.length}],models:{text:large,review:large},executionBudget:{version:2 as const,contextWindow:1048576,characters:81920,maxUnits:300}}]
@@ -411,7 +419,7 @@ test('NI-A11: ordinary character facts use explicit string encoding without chan
    for(const phrase of ['facts','每个值','字符串','aliases','relationships','JSON字符串','外层JSON','转义','数字','布尔','null','未知','有据','清空','人物'])assert.ok(contract.includes(phrase),phrase)
    for(const field of h.IMPORT_SEMANTIC_FACT_FIELDS.character)assert.ok(contract.includes(field),field+' is an existing supported key')
    assert.ok(contract.includes('"aliases":"[]"'));assert.ok(contract.includes('示范'));assert.ok(!fixed.includes('ENCODING-SOURCE-SYNTHETIC'));assert.ok(!fixed.includes('ENCODING-INSTRUCTION-SYNTHETIC'))
-   for(const [tag,expected]of [['evidence-attribution-guidance','758b417005d08edae0c4f601705026cea79a417a2e68e6f393395ba925a415ad'],['semantic-native-contract','54e02b2db5604b72fb8b6fdd0ae6e96b30bccaa12d00e7a2fdd25a0fbec31dcc']]as const)assert.equal(hash(fixed.split('<'+tag+'>')[1].split('</'+tag+'>')[0]),expected,tag+' stays exact')
+   for(const [tag,expected]of [['evidence-attribution-guidance','758b417005d08edae0c4f601705026cea79a417a2e68e6f393395ba925a415ad'],['semantic-native-contract','54e02b2db5604b72fb8b6fdd0ae6e96b30bccaa12d00e7a2fdd25a0fbec31dcc']]as const)assert.equal(hash(withoutLabelRule(fixed).split('<'+tag+'>')[1].split('</'+tag+'>')[0]),expected,tag+' stays exact')
    const payload=p.serializeImportAiPayload(input),sent=prompt.split('<novel-import-data>')[1].split('</novel-import-data>')[0]
    assert.equal(sent,payload);assert.deepEqual(JSON.parse(sent),{phase:'analyze',kind:'character',units:input.units,artifacts:input.artifacts,entities:input.artifacts.map(a=>({id:a.id,kind:a.kind,name:a.name})),workingRevision:0,instruction,semanticVersion:1,selectedTargets:['character']})
    p.assertImportFixedPromptReserve(prompt,payload);p.assertImportPayloadBudget(input,payload,input.executionBudget?.characters??5000,input.executionBudget?.maxUnits??300)
@@ -480,7 +488,11 @@ test('NI-A11: ordinary character facts use explicit string encoding without chan
 ]
   for(const item of cases){const before=structuredClone(item.input),expected=baseline.find(v=>v.name===item.name)!;const prompt=p.importAiPrompt(item.input),payload=p.serializeImportAiPayload(item.input)
    assert.ok(!prompt.split('<novel-import-data>')[0].includes('<character-facts-encoding-contract>'),item.name)
-   assert.equal(hash(prompt),expected.prompt,item.name+' full prompt byte identity');assert.equal(hash(payload),expected.payload,item.name+' data byte identity');p.assertImportFixedPromptReserve(prompt,payload);assert.deepEqual(item.input,before)
+   // 668 adds only the dedicated writing guidance to legacy character extraction.
+   const writing=item.name==='legacy-character'?p.importMarkdownGuidance(item.input):''
+   if(item.name==='legacy-character')assert.match(writing,/facts\.personality.*Markdown/)
+   const reference=item.name==='character-reconcile'?withoutLabelRule(prompt):prompt
+   assert.equal(hash(reference.replace(writing,'')),expected.prompt,item.name+' full prompt byte identity');assert.equal(hash(payload),expected.payload,item.name+' data byte identity');p.assertImportFixedPromptReserve(prompt,payload);assert.deepEqual(item.input,before)
   }
  })
 })

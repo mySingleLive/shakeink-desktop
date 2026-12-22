@@ -19,10 +19,11 @@ interface ImportUiState {
   decisionDrafts: Record<string, ImportDecisionDraft>
   /** Chosen sources are being read: the wizard opens at once with a waiting state. */
   reading: boolean
+  picking: boolean
   /** docs/625 R2-3: the replace screen was opened by the 创建作品 dialog for this title. */
   entryTitle: string | null
 }
-export const useNovelImportStore = create<ImportUiState>(() => ({ view: null, open: false, screen: 'source', busy: 0, error: null, source: null, previewReturn: 'source', decisionDrafts: {}, reading: false, entryTitle: null }))
+export const useNovelImportStore = create<ImportUiState>(() => ({ view: null, open: false, screen: 'source', busy: 0, error: null, source: null, previewReturn: 'source', decisionDrafts: {}, reading: false, picking: false, entryTitle: null }))
 
 type Mutation = ImportAction extends infer A ? A extends { revision: number } ? Omit<A, 'id' | 'revision'> : never : never
 type Change = Mutation | ((view: ImportView) => Mutation)
@@ -50,7 +51,7 @@ function adopt(response: ImportResponse, show = false) {
     ...(changedPhase ? { screen: phaseScreen(view) } : {}),
     ...(response.source ? { source: response.source } : {}),
     ...(show ? { open: !!view, screen: changedPhase ? phaseScreen(view) : previous.screen, error: null } : {}),
-    ...(!view ? { open: false, source: null } : {}),
+    ...(!view ? { open: previous.picking&&!previous.view, source: null } : {}),
     ...(previous.view?.id !== view?.id ? { decisionDrafts: {} } : {}),
   })
 }
@@ -100,7 +101,7 @@ export function mutateNovelImport(change: Change) {
 export const abandonableImport = (view: ImportView | null) => !!view && !view.publication && !['completed', 'discarded', 'publishing'].includes(view.phase)
 /** docs/560: the author can stop and delete an import at any progress, including after its save started. */
 export const deletableImport = (view: ImportView | null) => !!view && !['completed', 'discarded'].includes(view.phase)
-const startedWizardSteps = ['import-struct','import-body','import-char','import-scene','import-item','import-world','worldline','narrative','outline','foreshadow','verify'] as const
+const startedWizardSteps = ['import-struct','import-body','import-char','import-scene','import-item','import-world','import-theme','import-style','import-goldenFinger','import-thrill','import-tear','worldline','narrative','outline','foreshadow','verify'] as const
 export function needsNovelImportCloseConfirmation(view: ImportView | null) {
   if (!view || !abandonableImport(view)) return false
   if (['recognizing', 'running', 'paused', 'conflicts'].includes(view.phase) || view.steps.length > 0) return true
@@ -154,7 +155,26 @@ export async function requestNovelImport(mode?: 'files' | 'folder') {
   // Ask before replacing an unfinished import; a started save reopens instead.
   if (abandonableImport(view)) { const state = useNovelImportStore.getState(); if (state.screen !== 'replace') replaceReturn = state.screen; useNovelImportStore.setState({ open: true, screen: 'replace', error: null }); return null }
   if (view && view.phase !== 'completed') { reopenNovelImport(); return null }
+  if(!mode&&window.desktop?.workEntry){
+    useNovelImportStore.setState({picking:true,open:true,error:null})
+    return null
+  }
   return chooseSources(mode, false, true)
+}
+
+/** The native chooser and file drops share the same verified workEntry grant. */
+export async function readWizardSources(source:string,title:string,append:boolean) {
+  const bridge=window.desktop
+  if(choosing){await bridge?.workEntry({type:'drop',id:source});return null}
+  const result=call({type:'choose',entry:source,title,...(append?{append:true}:{})},false)
+  choosing=result
+  try {return await result}
+  finally {
+    choosing=null
+    useNovelImportStore.setState({reading:false})
+    // No-op after consumption. Also release a rejected append (e.g. session changed).
+    void bridge?.workEntry({type:'drop',id:source}).catch(()=>undefined)
+  }
 }
 /** Stop and delete the unfinished import. The dialog closes even when files had to be kept. */
 export async function abandonNovelImport() {
@@ -176,7 +196,7 @@ export async function replaceNovelImport(mode?: 'files' | 'folder') {
   pendingEntry = null
   if (!await abandonNovelImport()) { if (entry) { pendingEntry = entry; dropPendingEntry() } return null }
   useNovelImportStore.setState({ entryTitle: null })
-  return entry ? chooseEntry(entry) : chooseSources(mode, false, true)
+  return entry ? chooseEntry(entry) : requestNovelImport(mode)
 }
 export async function appendNovelImport(mode?: 'files' | 'folder') {
   return chooseSources(mode, true, false)
@@ -276,7 +296,7 @@ export function setNovelImportScreen(screen: ImportScreen) { useNovelImportStore
 export function setImportDecisionDraft(key: string, change: Partial<ImportDecisionDraft>) {
   useNovelImportStore.setState(state => ({ decisionDrafts: { ...state.decisionDrafts, [key]: { ...emptyImportDecision, ...state.decisionDrafts[key], ...change } } }))
 }
-export function hideNovelImport() { dropPendingEntry(); useNovelImportStore.setState({ open: false }) }
+export function hideNovelImport() { dropPendingEntry(); useNovelImportStore.setState({ open: false, picking:false }) }
 export function reopenNovelImport() {
   const view = useNovelImportStore.getState().view
   if (view) useNovelImportStore.setState({ open: true, error: null })

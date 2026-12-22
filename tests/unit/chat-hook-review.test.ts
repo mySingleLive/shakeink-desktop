@@ -2,6 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { transformSync } from "esbuild"
+import { chatImagesForNovel, chatImagesFromParts, chatImageParts, chatImageKey, chatImagesSchema } from "../../src/lib/chat-images"
 import { ChatExecutionController } from "../../src/lib/chat-stream"
 import { STALE_INTERACTION_CODES } from "../../src/lib/chat-protocol"
 import { chatTaskOverrides, newChatChoices, restoreChatChoices } from "../../src/lib/desktop/chat-defaults"
@@ -101,7 +102,8 @@ function controlledHook(options: ControlledHookOptions = {}) {
     useRef: (initial: unknown) => ({ current: initial }),
   }
   const output = { exports: {} as { useAgentChat(id: string): {
-    send(text: string, novel: string | null, recovery?: unknown, approval?: unknown, storySelection?: unknown): Promise<boolean>
+    send(text: string, novel: string | null, recovery?: unknown, approval?: unknown, storySelection?: unknown, staged?: "composer"): Promise<boolean>
+    reconcilePending(): Promise<void>
     retryTurn(id: string): Promise<void>
     resetConversation(novel: string | null, draft?: string, action?: unknown, pending?: unknown): void
     loadConversation(id: string, options?: unknown): Promise<boolean>
@@ -124,6 +126,7 @@ function controlledHook(options: ControlledHookOptions = {}) {
     if (name === "@desktop/core/settings") return { defaultState }
     if (name === "@desktop/shared/task-defaults") return { taskDefaultsSchema }
     if (name === "@/lib/desktop/chat-defaults") return { chatTaskOverrides, newChatChoices, restoreChatChoices }
+    if (name === "@/lib/chat-images") return { chatImagesForNovel, chatImagesFromParts, chatImageKey, chatImagesSchema }
     if (name === "@/lib/chat-session") return { ChatSessionRepository: MockSessionRepository, emptyChatSession: {}, browserSessionStorage: () => null }
     if (name === "@/lib/chat-stream") return { ChatExecutionController, startChatStream: (id: string) => ({ message: { id, role: "assistant", toolCalls: [] }, status: "running", writeStarted: false }), finalizeAttempt: (s: any, status: string) => ({ ...s, status }), reduceChatStream: (s: unknown) => s }
     if (name === "@/lib/chat-parts") return { FramePublisher: SilentPublisher, parseChatParts: () => [] }
@@ -727,4 +730,104 @@ test("WD-K13 请求在途 owner 已变时即使响应含非空 turnState 也不�
   assert.equal(calls.length, 1)
   assert.ok(f.toastCalls.some(t => t.text.includes("会话已切换")))
   assert.equal(f.storeSetCalls.length, 0)
+}))
+
+test("680 图片引用由显式发送消费，旁路不携带，拒绝保留，受理后清除且历史可复看", async () => withFetch(async () => {
+  const id = "e4068d3f-0dc1-4de9-ae1a-c32f832c81a4"
+  const images = [{ title:"头像", src:`/_desktop/assets/${id}/${id}.png`, novelId:"novel-a" }]
+  const requests: Array<{images?:unknown}> = []
+  let accepted = false
+  globalThis.fetch = async (url, init) => {
+    if (String(url) !== "/api/chat") return Response.json({
+      conversation: { id:"conversation-a", novelId:"novel-a" },
+      messages: [{ ...messageRecord("u", "USER", "图片", "2026-01-02T03:04:05.000Z"), parts:chatImageParts(images) }],
+    })
+    requests.push(JSON.parse(String(init?.body)))
+    if (!accepted) return Response.json({ error: "图片已过期" },{ status:422 })
+    return Response.json(turn())
+  }
+  const f = controlledHook({ state:{ draftImages:images } })
+  assert.equal(await f.hook.send("其他消息", "novel-a"), false)
+  assert.equal(requests[0].images,undefined)
+  assert.deepEqual(f.state.draftImages,images)
+  const submit = () => f.hook.send("看图", "novel-a", undefined, undefined, undefined, "composer")
+  assert.equal(await submit(),false)
+  assert.deepEqual(requests[1].images,images)
+  assert.deepEqual(f.state.draftImages,images)
+  assert.equal(f.state.pendingRequest,null)
+  accepted = true
+  assert.equal(await submit(),true)
+  assert.deepEqual(f.state.draftImages,[])
+  await f.hook.loadConversation("conversation-a")
+  assert.deepEqual(f.slot(2).read()[0].images,images)
+}))
+
+test("680 历史图片引用损坏只显示本条失效，切换后不会遗留旧消息", async () => withFetch(async () => {
+  globalThis.fetch = async () => Response.json({
+    conversation: { id:"conversation-b", novelId:"novel-a" },
+    messages: [{...messageRecord("new-user","USER","新会话","2026-01-02T03:04:05.000Z"), parts:[{type:"image-reference",image:{src:"file:///tmp/bad.png"}}]}],
+  })
+  const f = controlledHook({messages:[{id:"old-user",role:"user",content:"之前的会话"}]})
+  assert.equal(await f.hook.loadConversation("conversation-b"),true)
+  assert.equal(f.slot(2).read()[0].id,"new-user")
+  assert.equal(f.slot(2).read()[0].invalidImages,true)
+}))
+
+test("680 编辑图文消息待核对时按原始请求重放，保留未提交的图片草稿", async () => withFetch(async () => {
+  const id = "e4068d3f-0dc1-4de9-ae1a-c32f832c81a4"
+  const first = { title:"第一张", src:`/_desktop/assets/${id}/${id}.png`, novelId:"novel-a" }
+  const second = { ...first, title:"第二张", src:first.src.replace(".png",".jpg") }
+  const request = {clientRequestId:"pending-original",message:"修改正文",images:[first], novelId:"novel-a",conversationId:"conversation-a"}
+  const body = JSON.stringify(request)
+  let replayed = ""
+  globalThis.fetch = async (_,init) => { replayed = String(init?.body); return Response.json(turn()) }
+  const f = controlledHook({state:{ pendingRequest:{clientRequestId:request.clientRequestId,body}, draftImages:[second,first] }})
+  await f.hook.reconcilePending()
+  assert.equal(replayed,body)
+  assert.deepEqual(f.state.draftImages,[second])
+}))
+
+test("684 未关联对话纯图没有作品字段，恢复确认保留正确会话和原请求", async () => withFetch(async () => {
+  const image = { title:"剪贴板", src:"/_desktop/chat-images/e4068d3f-0dc1-4de9-ae1a-c32f832c81a4.png", novelId:null, kind:"image" }
+  const requests:string[] = []
+  globalThis.fetch = async (_url,init) => {
+    requests.push(String(init?.body))
+    return requests.length === 1 ? Response.json({error:"待核对"},{status:500}) : Response.json(turn())
+  }
+  const f = controlledHook({state:{draftImages:[image],draftNovelId:null}})
+  assert.equal(await f.hook.send("", null, undefined, undefined, undefined, "composer"),false)
+  const initial = JSON.parse(requests[0])
+  assert.equal(initial.message,"图片")
+  assert.equal(Object.hasOwn(initial,"novelId"),false)
+  assert.deepEqual(initial.images,[image])
+  assert.deepEqual(f.state.draftImages,[image])
+  f.state.draftNovelId = "novel-b"
+  await f.hook.reconcilePending()
+  assert.equal(requests.length,1)
+  f.state.draftNovelId = null
+  f.state.conversationId = "conversation-b"
+  await f.hook.reconcilePending()
+  assert.equal(requests.length,1)
+  f.state.conversationId = "conversation-a"
+  await f.hook.reconcilePending()
+  assert.equal(requests[1],requests[0])
+  assert.equal(f.state.draftNovelId,null)
+  assert.deepEqual(f.state.draftImages,[])
+}))
+
+test("684 直接再次发送相同外部图不得复用属于其他会话或作品的待核对请求", async () => withFetch(async () => {
+  const images = [{ title:"截图", src:"/_desktop/chat-images/e4068d3f-0dc1-4de9-ae1a-c32f832c81a4.png", novelId:null, kind:"image" }]
+  let calls = 0
+  globalThis.fetch = async () => { calls++; return Response.json(turn()) }
+  for (const original of [
+    {conversationId:"conversation-b",novelId:"novel-a"},
+    {conversationId:"conversation-a"},
+  ]) {
+    const clientRequestId = "pending-external"
+    const body = JSON.stringify({clientRequestId,message:"图片",images,...original})
+    const f = controlledHook({state:{draftImages:images,pendingRequest:{clientRequestId,body}}})
+    assert.equal(await f.hook.send("", "novel-a", undefined, undefined, undefined, "composer"),false)
+    assert.equal(calls,0)
+    assert.deepEqual(f.state.draftImages,images)
+  }
 }))

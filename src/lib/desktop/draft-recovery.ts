@@ -7,6 +7,7 @@ import { workspaceLayoutSchema, workspaceTabSchema, type WorkspaceDraft } from "
 import { useStagedChangesStore, type StagedBatch, type StagedChip } from "../../stores/staged-changes"
 import { useSceneUiStore, type SceneDraft } from "../../stores/scene-ui"
 import { stagedChangeSchema, matchStagedPattern } from "../staged-save"
+import { relationshipCommits } from "./relationship-recovery"
 import { chatSessionEntrySchema, chatSessionSnapshotSchema, chatSessionKey, type ChatSessionEntry } from "../chat-session"
 import type { Tab } from "../../stores/tabs"
 import { commentDraftSchema, commentDraftStoreFor } from "../comment-drafts"
@@ -105,6 +106,8 @@ export async function restoreDesktopDraft(snapshot: DraftSnapshot | null, option
       const parsed = z.object({ batches: record, chips: z.array(z.unknown()) }).strict().safeParse(raw)
       if (!parsed.success) { keep(source, "source", raw, "INVALID_DATA"); continue }
       const batches: Record<string, StagedBatch> = {}, chips: StagedChip[] = []
+      const committed = relationshipCommits(options.accountId)
+      const reconciled = new Set<unknown>()
       for (const [key, value] of Object.entries(parsed.data.batches)) {
         const batch = batchSchema.safeParse(value)
         if (!batch.success || batch.data.batchKey !== key) { keep(source, key, value, "INVALID_DATA"); continue }
@@ -122,9 +125,20 @@ export async function restoreDesktopDraft(snapshot: DraftSnapshot | null, option
         let available = true
         for (const change of batch.data.changes) if (!await verify(change.op === "create" ? { novelId: change.novelId, kind: "NOVEL" } : { novelId: change.novelId, kind: change.targetKind, id: change.targetId })) available = false
         if (!available) { keep(source, key, value, "TARGET_UNAVAILABLE"); continue }
+        const remaining = batch.data.changes.filter(change => !committed(key, change))
+        if (remaining.length !== batch.data.changes.length) {
+          result.requiresCheckpoint = true
+          if (chip?.success) reconciled.add(matching[0])
+          if (!remaining.length) continue
+          batch.data.changes = remaining
+          if (chip?.success) {
+            chip.data.items = remaining.flatMap(change => change.items)
+            chip.data.count = chip.data.items.length
+          }
+        }
         batches[key] = batch.data; if (chip?.success) chips.push(chip.data)
       }
-      for (const chip of parsed.data.chips) if (!chips.some(existing => JSON.stringify(existing) === JSON.stringify(chip))) keep(source, `chip:${JSON.stringify(chip)}`, chip, "INVALID_DATA")
+      for (const chip of parsed.data.chips) if (!reconciled.has(chip) && !chips.some(existing => JSON.stringify(existing) === JSON.stringify(chip))) keep(source, `chip:${JSON.stringify(chip)}`, chip, "INVALID_DATA")
       commits.push(() => {
         const state = useStagedChangesStore.getState(), accepted: Record<string, StagedBatch> = {}
         for (const [key, batch] of Object.entries(batches)) if (state.batches[key] && JSON.stringify(state.batches[key]) !== JSON.stringify(batch)) keep(source, key, batch, "CURRENT_DRAFT_CONFLICT"); else accepted[key] = batch

@@ -40,7 +40,7 @@ test('CP-10c: the production generation/controller chain accepts omitted mechani
   const raw=entityResult(r,()=>({roleType:r.entityTarget!.roleType!,abilities:'合成能力完整保留',backstory:'合成背景完整保留'}));expected.set(r.entityTarget!.id,structuredClone(raw.artifacts![0].facts));delete (raw.artifacts![0] as Partial<ImportArtifact>).sourceUnitIds
   return runImportAi(r,new AbortController().signal,{resolve:async()=>model,assert:async()=>{},generate:async(_r,_m,signal,prompt)=>generateImportAiJson(r,{userId:'synthetic-user',resolvedModel:{} as ResolvedModel},signal,prompt,{generateText:async()=>{calls.set(r.entityTarget!.id,(calls.get(r.entityTarget!.id)??0)+1);return {text:JSON.stringify(raw),promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'}}})})
  })
- try{await toImportChar(f);const v=await f.settle(),j=await f.journal();assert.equal(v.wizard!.step,'detect-scene');assert.ok(v.wizard!.tasks.every(t=>t.state==='done'));for(const a of j.artifacts){assert.deepEqual(a.facts,expected.get(a.id));assert.ok(a.sourceUnitIds.length);assert.ok(a.evidence.every(e=>a.sourceUnitIds.includes(e.unitId)));assert.equal(calls.get(a.id),1)}}finally{await f.dispose()}
+ try{await toImportChar(f);const v=await f.settle(),j=await f.journal();assert.equal(v.wizard!.step,'detect-scene');assert.ok(v.wizard!.tasks.every(t=>t.state==='done'));for(const a of j.artifacts){const {personality,...rest}=a.facts;assert.match(personality,/^## 身份与经历/u);assert.ok(personality.includes(a.text));assert.deepEqual(rest,expected.get(a.id));assert.ok(a.sourceUnitIds.length);assert.ok(a.evidence.every(e=>a.sourceUnitIds.includes(e.unitId)));assert.equal(calls.get(a.id),1)}}finally{await f.dispose()}
  const phase=importAiPrompt(input).split('<phase-output-contract>')[1].split('</phase-output-contract>')[0];assert.ok(phase.includes('sourceUnitIds由应用'));assert.ok(!/sourceUnitIds[,}]/u.test(phase))
 })
 
@@ -80,5 +80,5 @@ test('CP-11c: the real generation and controller chain uses explicit citation in
    return {text:JSON.stringify(wire),promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'}
   }})})
  })
- try{await toImportChar(f);const v=await f.settle(),j=await f.journal();assert.equal(v.wizard!.step,'detect-scene');assert.ok(v.wizard!.tasks.every(t=>t.state==='done'));for(const a of j.artifacts){const e=expected.get(a.id)!;assert.deepEqual(a.facts,e.facts);assert.equal(a.text,e.text);assert.deepEqual(a.evidence,e.evidence);assert.ok(a.sourceUnitIds.includes(a.evidence[0].unitId));assert.equal(counts.get(a.id),1)}}finally{await f.dispose()}
+ try{await toImportChar(f);const v=await f.settle(),j=await f.journal();assert.equal(v.wizard!.step,'detect-scene');assert.ok(v.wizard!.tasks.every(t=>t.state==='done'));for(const a of j.artifacts){const e=expected.get(a.id)!;const {personality,...rest}=a.facts;assert.match(personality,/^## 身份与经历/u);assert.ok(personality.includes(a.text));assert.deepEqual(rest,e.facts);assert.equal(a.text,e.text);assert.deepEqual(a.evidence,e.evidence);assert.ok(a.sourceUnitIds.includes(a.evidence[0].unitId));assert.equal(counts.get(a.id),1)}}finally{await f.dispose()}
 })

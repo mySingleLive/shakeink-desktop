@@ -12,9 +12,10 @@
 
 import { useEffect, useMemo } from "react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
-import { PenLine, SendHorizontal, Undo2, X } from "lucide-react"
+import { ChevronRight, LoaderCircle, MessageSquare, PenLine, SendHorizontal, Undo2, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import {
@@ -25,7 +26,8 @@ import {
   type StagedBatch,
 } from "@/stores/staged-changes"
 import { buildTabId, useTabsStore, type Tab } from "@/stores/tabs"
-import { snapshotFromQueryEntries, type matchStagedPattern } from "@/lib/staged-save"
+import { hasRelationshipChange, snapshotFromQueryEntries, type matchStagedPattern } from "@/lib/staged-save"
+import { useChatStore } from "@/stores/chat"
 
 /* ---------------- 拦截上下文（dashboard 内注册一次） ---------------- */
 
@@ -156,9 +158,39 @@ function ChangeListCard({ batch, footer }: { batch: StagedBatch; footer?: React.
 
 /* ---------------- 包裹层 ---------------- */
 
+function RelationshipSummary({ batch }: { batch: StagedBatch }) {
+  const items = batch.changes.flatMap(change => change.items.filter(i => i.field === "relationships"))
+  const first = items[0]
+  const preview = first?.after === "无记录" ? first.before : first?.after
+  return (
+    <Dialog>
+      <DialogTrigger className="flex min-w-0 items-center gap-1 text-xs hover:text-primary" data-testid="staged-relationship-summary">
+        {batch.phase === "editing" ? "手动修改" : "已加入对话"}
+        <ChevronRight className="size-3 shrink-0 text-primary" />
+        <span className="ml-1 min-w-0 truncate text-muted-foreground">{preview?.split(" — ")[0] || first?.summary}</span>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogTitle>手动修改详情</DialogTitle>
+        <DialogDescription>{batch.label} · {items.length} 处关系修改尚未发送</DialogDescription>
+        <ul className="max-h-[50vh] divide-y overflow-auto text-sm">
+          {items.map(item => (
+            <li key={item.key} className="grid gap-2 py-3 break-words">
+              <strong>{item.summary}</strong>
+              <div className="text-muted-foreground">修改前　{item.before || "无记录"}</div>
+              <div>修改后　{item.after || "无记录"}</div>
+            </li>
+          ))}
+        </ul>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function StagedSaveSurface({ tab, children }: { tab: Tab; children: React.ReactNode }) {
   const batch = useStagedChangesStore(s => s.batches[tab.id])
+  const delivery = useStagedChangesStore(s => s.deliveries[tab.id])
   const confirm = useStagedChangesStore(s => s.confirm)
+  const editAgain = useStagedChangesStore(s => s.editAgain)
   const revert = useStagedChangesStore(s => s.revert)
   const requestStagedSend = useStagedChangesStore(s => s.requestStagedSend)
   const count = stagedBatchCount(batch)
@@ -167,12 +199,31 @@ export function StagedSaveSurface({ tab, children }: { tab: Tab; children: React
 
   const bar = useMemo(() => {
     if (!batch || count === 0) return null
+    const relation = hasRelationshipChange(batch)
+    const sending = delivery?.state === "sending"
+    const attach = () => {
+      confirm(tab.id)
+      if (!relation) return
+      const chat = useChatStore.getState()
+      chat.requestChatFocus()
+      // Never replace a conversation that has unsent work or an active turn.
+      if (chat.draftNovelId === tab.novelId || chat.recoveryStatus !== "ready" || chat.pendingNovelTitle ||
+          chat.creatingNovel || chat.isGenerating || chat.pendingQuestion || chat.pendingPlan || chat.suspendedExecution ||
+          chat.pendingRequest || chat.queuedMessages.length || chat.draftAction || chat.requestedConversationId ||
+          chat.newConversationRequested || chat.draft.trim()) return
+      if (!chat.conversationId) {
+        useChatStore.setState({ draftNovelId: tab.novelId })
+      } else {
+        chat.requestNewConversation({ novelId: tab.novelId, draft: "" })
+      }
+    }
     return (
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-primary/10 px-3 py-1.5">
         <Tooltip>
           <TooltipTrigger
             data-testid="staged-exit-button"
             aria-label="退出修改模式"
+            disabled={sending}
             onClick={() => revert(tab.id)}
             className="flex size-6 items-center justify-center rounded-inner text-muted-foreground transition-colors hover:bg-primary/15 hover:text-foreground"
           >
@@ -180,12 +231,27 @@ export function StagedSaveSurface({ tab, children }: { tab: Tab; children: React
           </TooltipTrigger>
           <TooltipContent side="bottom">退出修改模式</TooltipContent>
         </Tooltip>
-        <div className="group relative">
+        {relation && (
+          <div role="status" className="flex min-w-0 flex-1 items-center gap-2 text-xs">
+            {sending ? <LoaderCircle className="size-4 shrink-0 animate-spin text-primary motion-reduce:animate-none" />
+              : phase === "editing" ? <PenLine className="size-4 shrink-0 text-primary" />
+              : <MessageSquare className="size-4 shrink-0 text-primary" />}
+            {delivery ? (
+              <span title={delivery.message} className={cn("truncate", !sending && "text-destructive")}>
+                {delivery.message}
+              </span>
+            ) : <RelationshipSummary batch={batch} />}
+          </div>
+        )}
+        {relation && phase === "chipped" && !sending && (
+          <Button size="sm" variant="ghost" onClick={() => editAgain(tab.id)}>返回编辑</Button>
+        )}
+        {!sending && <div className="group relative">
           {phase === "editing" ? (
             <Button
               size="sm"
               data-testid="staged-edit-button"
-              onClick={() => confirm(tab.id)}
+              onClick={attach}
             >
               <PenLine />
               修改
@@ -200,10 +266,11 @@ export function StagedSaveSurface({ tab, children }: { tab: Tab; children: React
               onClick={() => requestStagedSend(tab.id, tab.novelId)}
             >
               <SendHorizontal />
-              发送
+              {delivery?.state === "retry" ? "重新发送" : "发送"}
+              {relation && <span className="rounded-full bg-white/40 px-1.5 text-[11px]">{count}</span>}
             </Button>
           )}
-          <ChangeListCard
+          {!relation && <ChangeListCard
             batch={batch}
             footer={
               phase === "editing" ? (
@@ -222,11 +289,11 @@ export function StagedSaveSurface({ tab, children }: { tab: Tab; children: React
                 </Button>
               )
             }
-          />
-        </div>
+          />}
+        </div>}
       </div>
     )
-  }, [batch, count, phase, confirm, revert, requestStagedSend, tab.id, tab.novelId])
+  }, [batch, delivery, count, phase, confirm, editAgain, revert, requestStagedSend, tab.id, tab.novelId])
 
   return (
     <div className="flex h-full flex-col">

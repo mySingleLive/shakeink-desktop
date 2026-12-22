@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN" class="ink">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <title>同步关系 · 交互设计稿 v2</title>
+  <link rel="stylesheet" href="../assets/web-tokens.css">
+  <link rel="stylesheet" href="picker.css">
+  <link rel="stylesheet" href="preview.css">
+</head>
+<body>
+  <header class="review">
+    <div class="brand"><img src="../assets/seal-mark-paper.svg" alt=""><b>同步关系</b><span>设计稿 v2</span></div>
+    <nav aria-label="预览步骤">
+      <button data-step="graph">图谱</button>
+      <button data-step="confirm">确认框</button>
+      <button data-step="picker">模型菜单</button>
+      <button data-step="syncing">同步中</button>
+      <button data-step="result">同步结果</button>
+      <button data-step="changes">查看变更</button>
+    </nav>
+    <div class="tools">
+      <button data-step="compare" title="对照聊天输入框的模型菜单"><i data-lucide="columns-2"></i>聊天对照</button>
+      <select id="scene" aria-label="切换演示场景">
+        <option value="normal">缺少名称</option>
+        <option value="named">名称齐全</option>
+        <option value="blank">暂无连线</option>
+        <option value="empty">无可用模型</option>
+        <option value="unchanged">关系未变化</option>
+        <option value="failed">部分失败</option>
+      </select>
+      <button id="theme" title="切换宣纸或玄墨主题" aria-label="切换主题"><i data-lucide="sun"></i></button>
+      <button id="reset" title="重置示例" aria-label="重置示例"><i data-lucide="rotate-ccw"></i></button>
+    </div>
+  </header>
+  <main id="work">
+    <section class="canvas" aria-label="人物关系图谱">
+      <div class="bar">
+        <div class="inline count"><i data-lucide="users-round"></i><span id="people"></span></div>
+        <div class="inline progress" role="status" id="progress"></div>
+        <div class="inline"><button id="sync" class="link"><i data-lucide="sparkles"></i>同步关系</button></div>
+      </div>
+      <div class="plot">
+        <div id="map"></div>
+        <div id="noEdges" hidden><i data-lucide="network"></i><b>还没有人物关系</b>
+          <button class="link" data-do="ask"><i data-lucide="sparkles"></i>同步关系</button>
+        </div>
+      </div>
+      <footer class="bar">
+        <div class="legend inline"><span class="out">本方发出</span><span class="in">对方发出</span><span class="both">双向关系</span></div>
+        <div class="zoom inline"><button data-do="minus" aria-label="缩小"><i data-lucide="minus"></i></button><button id="scale" data-do="fit" aria-label="重置缩放">100%</button><button data-do="plus" aria-label="放大"><i data-lucide="plus"></i></button><button data-do="fit" aria-label="适应画布"><i data-lucide="scan"></i></button></div>
+      </footer>
+    </section>
+    <div class="veil" id="veil" hidden>
+      <article class="surface" id="dialog" role="dialog" aria-labelledby="title" aria-modal="true">
+        <div class="heading"><h1 id="title"><i data-lucide="sparkles"></i>同步人物关系？</h1><button data-do="dismiss" class="x" aria-label="关闭"><i data-lucide="x"></i></button></div>
+        <div class="summary inline"><div id="self"></div><div><b>沈听澜</b><p id="stats"></p></div></div>
+        <p class="scope">AI 将根据人物资料、双方记录和相关正文，核对沈听澜与本作其余 12 位人物的关系。</p>
+        <p class="scope">有明确依据时，AI 会补齐缺失的名称、更新双方的关系介绍和称谓，并为新发现的关系连线。改动可逐条撤销。</p>
+        <div class="field"><span>同步模型<small>仅本次使用</small></span><div class="chooser" id="choice"></div></div>
+        <p id="modelHint" class="hint" hidden>请通过「管理模型」添加或启用文本模型。</p>
+        <p class="notice"><i data-lucide="info"></i>同步会消耗所选模型的 Token</p>
+        <div class="actions"><button class="secondary" data-do="dismiss">暂不同步</button><button class="primary" id="start" disabled>开始同步</button></div>
+      </article>
+      <article class="surface changes" id="changes" role="dialog" aria-labelledby="changesTitle" aria-modal="true" hidden></article>
+      <article class="surface" id="details" role="dialog" aria-labelledby="detailsTitle" aria-modal="true" hidden></article>
+    </div>
+    <section id="compare" hidden>
+      <div class="compareHead"><h1>模型选择器对照</h1>
+        <p>两处共用聊天窗口的模型菜单和同一份演示列表。选择同步模型不会改变聊天选择。</p>
+      </div>
+      <div class="panes">
+        <section>
+          <h2>AI 聊天输入框</h2>
+          <div class="chatbox"><p>接下来，想写点什么？</p>
+            <div class="chatrow"><div class="inline"><i data-lucide="plus"></i><i data-lucide="shield"></i>标准模式<i data-lucide="chevron-down"></i></div><div class="chooser" id="chatChoice"></div><span class="send"><i data-lucide="arrow-up"></i></span></div>
+          </div>
+        </section>
+        <section>
+          <h2>同步关系对话框</h2>
+          <div class="chatbox">
+            <div class="field"><span>同步模型</span><div class="chooser" id="syncChoice"></div></div>
+            <p class="notice"><i data-lucide="info"></i>同步会消耗所选模型的 Token</p>
+          </div>
+        </section>
+      </div>
+      <div class="compareFoot"><button class="secondary" data-step="confirm"><i data-lucide="arrow-left"></i>返回确认框</button><button id="sideBySide"><i data-lucide="columns-2"></i>并排展开菜单</button></div>
+    </section>
+    <div role="status" id="toast" hidden></div>
+  </main>
+  <div class="stamp">仅供审阅　·　演示数据，不调用 AI，不修改作品</div>
+  <script src="../assets/lucide.js"></script>
+  <script src="picker.js"></script>
+  <script src="preview.js"></script>
+</body>
+</html>

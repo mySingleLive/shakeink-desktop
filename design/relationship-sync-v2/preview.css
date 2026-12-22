@@ -1,0 +1,210 @@
+:root {
+  --ui: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-ui: var(--ui);
+  --song: "Songti SC","STSong","Noto Serif SC",serif;
+  --faint: color-mix(in srgb,var(--muted-foreground) 85%,var(--foreground));
+  --soft: color-mix(in srgb,var(--foreground) 85%,var(--popover));
+  --line: color-mix(in srgb,var(--foreground) 12%, transparent);
+  --thin: color-mix(in srgb,var(--foreground) 8%, transparent);
+  --wash: color-mix(in srgb,var(--primary) 8%, var(--popover));
+  --out:#386d63; --in:#8d5237; --both:#655c8c;
+  --desk: #e4dbc9; --veil: rgb(54 39 17 / .25);
+  --z-menu: 310; --z-submenu: 315;
+}
+:root.ink {
+  --desk:#0b0908; --veil: rgb(5 3 2 / .50);
+  --out:#91c8ba; --in:#dea77f; --both:#b9b0dc;
+  color-scheme:dark;
+}
+* {box-sizing:border-box}
+body {margin:0; display:flex; flex-direction:column; height:100dvh; background:var(--desk); color:var(--foreground); font:14px/1.55 var(--ui); -webkit-font-smoothing:antialiased}
+[hidden] {display:none!important}
+h1,h2,h3,p {margin:0}
+b,strong {font-weight:600}
+.review, .review nav, .brand, .tools, .inline, .bar, .heading, .actions, .field, h1, .notice, .chatrow {display:flex; align-items:center; gap:8px}
+.inline {gap:6px; min-width:0}
+.review {position:relative; z-index:100; background:#262524; color:#eae8e5; border-bottom:1px solid #ffffff12; padding:10px 18px; justify-content:space-between; flex-wrap:wrap; font-size:12px; color-scheme:dark}
+.brand img {width:23px;height:23px}
+.brand b {font-size:14px}
+.brand span {color:#aaa7a4}
+.review nav, .tools {gap:4px}
+.review nav {background:#191817; border-radius:9px; padding:3px}
+:where(.review, #work) button:not([data-slot]), .review select {
+  display:inline-flex; gap:6px; border:none; align-items:center; justify-content:center; font:inherit;
+  line-height:1.4; cursor:pointer; color:inherit; background:transparent; border-radius:6px;
+  transition:background .15s,color .15s; padding:6px 9px; white-space:nowrap;
+}
+:where(.review,#work) button:not([data-slot]):disabled {opacity:.48; cursor:default}
+:where(.review,#work) button:not([data-slot]):focus-visible {outline:2px solid var(--ring); outline-offset:2px}
+.review button:not([data-slot]) {color:#c8c6c3}
+.review button:not([data-slot]):hover {background:#ffffff0e; color:white}
+.review button:not([data-slot])[aria-current=true] {color:white; background:#454240; box-shadow:0 1px 3px #0004}
+.review select {border:1px solid #ffffff20; color:#e1dfdd; padding:5px 8px}
+.review svg, #work :not(.chooser) > svg.lucide:not([data-provider-logo]) {width:15px; height:15px; flex:none; stroke-width:1.8}
+.tools #theme, .tools #reset {padding:7px}
+#work {flex:1; position:relative; min-height:0; display:flex; padding:14px 16px 0}
+.stamp {font-size:11px; color:var(--faint); text-align:center; line-height:27px}
+.canvas {display:flex; flex-direction:column; background:var(--card); flex:1; border:1px solid var(--line); border-radius:13px; overflow:hidden; min-width:0}
+.bar {justify-content:space-between; flex-wrap:wrap; font-size:12px; padding:8px 16px; color:var(--faint); min-height:48px; font-variant-numeric:tabular-nums}
+.bar:first-child {border-bottom:1px solid var(--thin)}
+.bar button:not([data-slot]):enabled:hover, .surface button:not([data-slot],.primary):enabled:hover {background:var(--hover-wash); color:var(--foreground)}
+.bar .link:not([data-slot]), #noEdges .link:not([data-slot]), .surface .link:not([data-slot]) {color:var(--primary); font-weight:550}
+.bar #sync {font-size:13px; background:var(--active-wash); padding:7px 11px}
+.bar #sync:hover:enabled {background:color-mix(in srgb,var(--primary) 15%,transparent); color:var(--primary)}
+.progress {justify-content:center;flex-wrap:wrap}
+.progress .meter {width:78px;height:4px;background:var(--line);border-radius:3px;overflow:hidden}
+.progress .meter i {display:block;background:var(--primary);height:100%}
+.progress .tick {color:var(--out);display:inline-flex;align-items:center}
+footer.bar {border-top:1px solid var(--thin)}
+.legend {gap:18px}
+.out {--tone:var(--out)}.in {--tone:var(--in)}.both {--tone:var(--both)}
+.legend span:before {content:""; display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:var(--tone)}
+.zoom {border:1px solid var(--line); border-radius:7px; gap:0}
+.zoom button:not([data-slot]) {padding:6px 8px}
+.plot {position:relative; display:grid; place-items:center; flex:1; min-height:0; overflow:hidden; background-image:radial-gradient(circle,var(--thin) .85px,transparent 1px);background-size:19px 19px}
+#map {width:min(100%,1400px); height:100%; position:relative; transition:transform .2s ease; container-type:size}
+.wires {position:absolute; inset:0; width:100%; height:100%; overflow:visible; stroke:color-mix(in srgb,var(--muted-foreground) 50%,transparent); stroke-width:1.45}
+.wires .on {stroke:var(--primary);stroke-dasharray:7 5;animation:flow 1.6s linear infinite}
+.wires .added {stroke:var(--out)}
+@keyframes flow {to{stroke-dashoffset:-24}}
+.node,.stack {position:absolute; transform:translate(-50%,-50%)}
+.node {text-align:center; width:max-content; display:grid; place-items:center;}
+.face {display:block; position:relative; border-radius:50%; flex:none; width:40px; aspect-ratio:1; background:url("../character-panel/cast.png") no-repeat var(--x) var(--y)/458% auto var(--muted); box-shadow:0 0 0 1px var(--line)}
+.face.center {background-size:352% auto; background-position:8.4% 3%}
+.node .face {width:clamp(36px,min(8cqw,10.6cqh),76px); outline:1px solid var(--line);outline-offset:3px;box-shadow:0 0 0 4px var(--card)}
+.node .face.center {width:clamp(54px,min(12cqw,15cqh),110px);outline:3px double var(--primary);outline-offset:3px;box-shadow:0 0 0 7px var(--card)}
+#map .node {padding:0}
+.node b {position:absolute; width:max-content; top:calc(100% + 9px); padding:0 4px; background:var(--card);font-size:clamp(13px,min(2.3cqw,2.9cqh),17px);border-radius:4px}
+.node.top b {top:auto; bottom:calc(100% + 9px)}
+.node.self b {font:700 clamp(17px,min(3cqw,3.8cqh),23px)/1.4 var(--song); top:calc(100% + 12px)}
+.node:hover b {color:var(--primary)}
+.node:hover .face {outline-color:var(--primary)}
+.stack {overflow:hidden; border:1px solid var(--line); border-radius:7px; background:var(--card); min-width:56px; font-size:clamp(11px,min(1.9cqw,2.4cqh),14px)}
+#map .stack button {display:flex; width:100%; color:var(--tone); background:color-mix(in srgb,var(--tone) 8%,var(--card)); border-radius:0; padding:5px 9px; gap:6px; font-weight:550}
+#map .stack button + button {border-top:1px solid var(--line)}
+#map .stack button:hover {background:color-mix(in srgb,var(--tone) 16%,var(--card))}
+#map .stack button span {flex:1}
+#map .stack button svg {width:1.05em; height:1.05em}
+#map .stack button.active {background:color-mix(in srgb,var(--tone) 16%,var(--card))}
+#map .new, #map .new .face {outline:1px solid var(--out); outline-offset:2px}
+#noEdges {display:flex; flex-direction:column; align-items:center; gap:10px; color:var(--faint)}
+#work #noEdges svg:first-child:not(button svg) {width:32px; height:32px}
+#noEdges button {font-size:13px}
+.spin {animation:spin 1s linear infinite}
+@keyframes spin {to{transform:rotate(360deg)}}
+.veil {position:absolute; inset:0; display:flex; align-items:center; justify-content:center; z-index:30; background:var(--veil); backdrop-filter:blur(2.4px); padding:12px}
+.surface {width:min(462px,100%); background:var(--popover); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow-2),0 18px 75px rgb(20 11 5 / .16); padding:22px 24px 23px; max-height:100%; overflow:auto; overscroll-behavior:contain}
+.heading {justify-content:space-between}
+h1 {font:600 19px/1.5 var(--ui); gap:10px}
+#work h1 svg.lucide {width:21px; height:21px; color:var(--primary)}
+.surface .x:not([data-slot]) {padding:6px; color:var(--muted-foreground); margin-right:-5px}
+#work .x svg.lucide {width:17px; height:17px}
+.summary {margin:19px 0 14px; gap:13px}
+#self .face {width:44px;outline:1px solid var(--line); outline-offset:2px}
+.summary b {font:700 17px/1.5 var(--song)}
+.summary p {color:var(--faint); font-size:13px; margin-top:1px}
+#stats strong {font-weight:500; color:var(--primary)}
+.scope {color:var(--soft); line-height:1.78; text-wrap:pretty}
+.scope+.scope {margin-top:5px}
+.field {justify-content:space-between; border-top:1px solid var(--line); margin-top:17px; padding-top:12px; font-size:13px; font-weight:500}
+.chooser {min-width:0; display:flex; align-items:center; justify-content:flex-end; font-weight:400}
+.field>span {white-space:nowrap}
+.field small {margin-left:8px;font-size:12px;color:var(--faint);font-weight:400}
+.hint {color:var(--primary); margin-top:6px; font-size:12px}
+.notice {font-size:13px; color:var(--gold); background:color-mix(in srgb,var(--gold) 11%,transparent); padding:10px 12px; border-radius:7px; margin-top:12px; gap:9px}
+.actions {justify-content:flex-end; margin-top:22px; flex-wrap:wrap}
+.actions button:not([data-slot]), .compareFoot button:not([data-slot]) {font-size:14px; font-weight:500; height:35px; padding-inline:14px; border:1px solid var(--line); border-radius:8px}
+.actions .primary:not([data-slot]) {background:var(--primary); color:var(--primary-foreground); border-color:transparent}
+.actions .primary:not([data-slot]):hover:enabled {background:var(--primary-hover)}
+#toast {position:absolute; max-width:92%; left:50%; transform:translateX(-50%); bottom:24px; color:var(--foreground); padding:10px 16px; font-size:13px; background:var(--popover); z-index:60; border:1px solid var(--line); box-shadow:var(--shadow-2); border-radius:8px}
+.changes {width:min(644px,100%); display:flex; flex-direction:column; padding:0}
+.changes .heading {padding:20px 22px 0}
+.changes>p {font-size:13px; margin:6px 22px 16px; color:var(--faint)}
+.diffs {min-height:0; overflow:auto; overscroll-behavior:contain; border-block:1px solid var(--line); padding:0 22px}
+.diff {padding:13px 0; display:flex; gap:12px; align-items:flex-start}
+.diff + .diff {border-top:1px solid var(--thin)}
+.diff .face {width:36px;margin-top:3px}
+.diff .copy {flex:1;min-width:0}
+.diff .line {display:flex; flex-wrap:wrap; gap:5px 10px; align-items:center}
+.right {margin-left:auto}
+.kind {font-size:11px; line-height:1.7; color:var(--tone,var(--out)); padding:0 6px; background:color-mix(in srgb,currentColor 9%,transparent); border-radius:4px}
+.diff p {margin-top:4px; font-size:13px; line-height:1.6; color:var(--soft)}
+.diff .desc {font-size:12px; color:var(--faint); margin-top:4px}
+.diff .label {color:var(--tone);font-weight:550}
+.diff .dim, .muted {color:var(--faint)}
+.diff.was .copy {opacity:.55}
+.diff.was .label {text-decoration:line-through}
+.diff .old {font-size:13px;color:var(--faint); display:inline-flex; align-items:center; gap:5px}
+.diff .undo:not([data-slot]) {font-size:12px; color:var(--faint); padding:5px 8px}
+.diff .old svg {height:13px}
+.diff .summary {margin:0}
+.changes .actions {margin:16px 22px 18px}
+.changes .actions span {font-size:13px; color:var(--faint)}
+.changes .actions .link {border:none; padding-inline:0; font-size:13px}
+#details .heading {margin-bottom:16px}
+#details .diff {padding-block:12px}
+#compare {display:flex; flex-direction:column; align-items:center; justify-content:center; gap:28px; padding:24px; background:var(--card); flex:1; border:1px solid var(--line);border-radius:14px; overflow:auto}
+.compareHead p {color:var(--faint); font-size:14px; margin-top:8px; text-wrap:balance}
+.compareHead {text-align:center}
+.compareHead h1 {justify-content:center; font-size:22px}
+.panes {width:min(100%,940px); display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px}
+.panes h2 {color:var(--faint); font:500 13px var(--ui); margin:0 0 12px 3px}
+.chatbox {background:var(--popover); border:1px solid var(--line); border-radius:16px; padding:15px 16px; display:flex; flex-direction:column; min-height:130px; justify-content:space-between}
+.chatbox>p:first-child {color:var(--faint);font-size:14px;padding:2px}
+.chatbox .field {margin:0;border:none;padding:0}
+.chatbox .chatrow {font-size:12px;color:var(--faint)}
+.chatrow .chooser {margin-left:auto}
+.chatrow .send {display:grid; place-items:center; border-radius:50%; width:28px; height:28px; background:var(--muted); color:var(--faint)}
+.chatrow .inline svg:first-child {margin-right:9px}
+.compareFoot {display:flex;gap:10px}
+.compareFoot #sideBySide {color:var(--primary);border-color:transparent;background:var(--active-wash)}
+@media(min-width:940px) and (min-height:740px) {
+ .panes {padding-top:215px}
+ .panes section:nth-child(2) {margin-top:70px}
+}
+@media(max-width:939px),(max-height:739px) {
+ #sideBySide {display:none}
+}
+@media (max-width:1110px) {
+ .review nav {order:3; justify-content:center; width:100%}
+ .review {padding:8px 10px; gap:7px}
+}
+@media (max-width:780px) {
+ .panes {grid-template-columns:minmax(0,1fr); max-width:470px}
+ #compare {justify-content:safe center; gap:16px; padding:16px}
+ #work {padding:7px 7px 0}
+ .bar {padding:6px 10px}
+ footer.bar {min-height:42px}
+ .review nav {overflow-x:auto; justify-content:safe center}
+ .brand span {display:none}
+ .bar .progress:not(:empty) {order:3; flex-basis:100%; gap:5px}
+ .surface {padding:18px}
+ .changes {padding:0}
+ .diffs {padding-inline:16px}
+ .diff .face {display:none}
+ .diff {gap:5px}
+ .legend {gap:8px}
+ .legend span:before {margin-right:3px}
+ .zoom button:not([data-slot]) {padding-inline:4px}
+ #map .stack button {padding:4px 6px;gap:4px}
+ .notice {font-size:12px}
+}
+@media(max-width:530px) {
+ .field small {display:none}
+ .review nav button:not([data-slot]){padding:5px 6px}
+ .review .brand {display:none}
+ .tools {width:100%; justify-content:space-between}
+ footer.bar {justify-content:center}
+ .changes .actions {margin:12px;gap:4px}
+ .changes .actions button:not([data-slot]) {padding-inline:7px}
+ .chatrow .inline {font-size:0; gap:0}
+ .chatrow .inline svg:not(:first-child) {display:none}
+ .field {flex-wrap:wrap}
+ .scope {font-size:13px}
+ .node b {font-size:12px}
+ #work .count {font-size:12px}
+}
+@media(prefers-reduced-motion:reduce) {
+ .spin,.wires .on {animation:none}
+ #map {transition:none}
+}

@@ -13,7 +13,7 @@
  *   `replacementUndo` / `undoTakeover` (src/lib/selection-ai.ts).
  * - Marks (processing range, flash) are painted in the live preview by `live/ai-marks.ts`.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react"
 import { createPortal } from "react-dom"
 import { Text, Transaction } from "@codemirror/state"
 import type { EditorView } from "@codemirror/view"
@@ -62,19 +62,19 @@ export function LiveSelectionAi({ ai, view, monaco, mode, readOnly, value, root,
   /** The source of the editor the author edits: the live preview, or Monaco in the code and split views. */
   const editableText = () => modeRef.current === "preview" ? view.state.sliceDoc() : monacoRef.current?.getModel()?.getValue() ?? view.state.sliceDoc()
 
-  /**
-   * docs/648: in a content-sized editor (grow) nothing scrolls inside the editor, so the visible area is the panel
-   * column that scrolls it — the first overflow-y auto/scroll ancestor with room to scroll (the one LiveEditorChrome's
-   * revealSlot scrolls). The selection card, the request box and the table cards measure against that area.
-   */
-  const column = () => {
-    if (!grow) return null
-    for (let e = root()?.parentElement ?? null; e; e = e.parentElement) {
+  // A standard field can also grow taller than the form it sits in. In that case the outer
+  // scroll column determines which lines and controls are visible.
+  const column = useCallback(() => {
+    const editor = root()
+    if (!editor) return null
+    for (let e = editor.parentElement; e; e = e.parentElement) {
       const y = getComputedStyle(e).overflowY
-      if ((y === "auto" || y === "scroll") && e.scrollHeight > e.clientHeight) return e
+      if ((y === "auto" || y === "scroll") && e.scrollHeight > e.clientHeight) {
+        return grow || editor.offsetHeight > e.clientHeight ? e : null
+      }
     }
     return null
-  }
+  }, [root, grow])
   const viewportOf = (box: DOMRect) => {
     const c = column()
     if (!c) return box
@@ -152,20 +152,25 @@ export function LiveSelectionAi({ ai, view, monaco, mode, readOnly, value, root,
       mode: modeRef.current,
     }
   }
-  /* Review S1: the panel's place follows the editor's height while it is open (a resize across 300 px re-renders it
-     into the editor or the outside slot), not only the height it had when it opened. */
-  const [, setSmall] = useState<boolean | null>(null)
+  // Reposition the panel when the editor or the form resizes while an action is running.
+  const [, setOutside] = useState<boolean | null>(null)
   useEffect(() => {
     const r = root()
     if (!r || typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver(() => setSmall(r.offsetHeight < 300))
+    const observer = new ResizeObserver(() => setOutside(r.offsetHeight < 300 || !!column()))
     observer.observe(r)
+    for (let el = r.parentElement; el; el = el.parentElement) {
+      if (["auto", "scroll"].includes(getComputedStyle(el).overflowY)) observer.observe(el)
+    }
     return () => observer.disconnect()
-  }, [root])
+  }, [root, column])
   const layer = useSelectionAiLayer(host, {
     root, bridge,
-    // v18: inside the editor, 16 px above its bottom edge; editors under 300 px get it below them.
-    panelHost: () => { if (grow) return outside(); const r = root(); return r && r.offsetHeight < 300 ? outside() : r },
+    panelHost: () => {
+      const r = root()
+      if (grow || column() || (r && r.offsetHeight < 300)) return outside()
+      return r
+    },
   })
   const actions = layer.selectionActions
   const actionsRef = useRef(actions); actionsRef.current = actions

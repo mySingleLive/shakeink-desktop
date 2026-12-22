@@ -15,7 +15,8 @@ function Host(){const [stages,setStages]=useState([{id:'s1',name:'阶段',marker
 return <ArcStageEditor novelId='n1' stage={stages[0]} stages={stages} selfId='c1' selfName='克莱恩' allCharacters={[]} onChange={s=>setStages(s)} onBlurSave={()=>{}} onBack={()=>{}}/>}
 flushSync(()=>root.render(<QueryClientProvider client={qc}><Host/></QueryClientProvider>));};
 globalThis.dispose=()=>flushSync(()=>root.unmount());
-` }, bundle: true, write: false, platform: "browser", format: "iife", tsconfig: "tsconfig.json" })
+` }, bundle: true, write: false, platform: "browser", format: "esm", outfile: "arc-stage-chapter-picker.js", tsconfig: "tsconfig.json",
+  minify: true, loader: { ".ttf": "dataurl", ".woff": "dataurl", ".woff2": "dataurl" } })
 let browser: Browser
 test.before(async () => { browser = await chromium.launch({ headless: true, ...(process.env.SHAKEINK_TEST_CHROMIUM ? { executablePath: process.env.SHAKEINK_TEST_CHROMIUM } : {}) }) })
 test.after(async () => { await browser?.close() })
@@ -25,7 +26,10 @@ async function open(start: unknown) {
   await page.route("**/*", route => route.abort())
   await page.setContent('<base href="https://fixture.invalid/"><div id="app"></div>')
   await page.evaluate("globalThis.__name = target => target")
-  await page.addScriptTag({ content: (await bundle).outputFiles[0].text })
+  const files = (await bundle).outputFiles
+  await page.addStyleTag({ content: files.find(f => f.path.endsWith(".css"))!.text })
+  await page.addScriptTag({ content: files.find(f => f.path.endsWith(".js"))!.text, type: "module" })
+  await page.waitForFunction(() => !!(window as any).mount)
   await page.evaluate(s => (window as any).mount(s), start)
   return page
 }

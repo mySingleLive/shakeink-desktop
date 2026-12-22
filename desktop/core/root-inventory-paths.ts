@@ -11,6 +11,8 @@ export function novelImportOwnedFile(path:string){const match=/^novel-imports\/(
 const fixedRoot=new Set([...BRAND_NAMES.map(names=>names.appMarker),"catalog.json","state.json","model-catalogs.json","drafts.json","backup-plan.json","restore-draft-barrier.json","application-restore-drafts.json"])
 const recovery=new RegExp(`^\\.(?:xuanxiang|shakeink)-root-recovery-${uuid}\\.json$`,"i")
 const avatar=new RegExp(`^assets/global/${uuid}\\.png$`,"i")
+const chatAttachment = /^inbox\/assets\/[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(png|jpg|webp|gif)$/
+export function chatAttachmentOwnedFile(path:string){return chatAttachment.test(path)}
 const upgradeSnapshot=new RegExp(`^inbox/snapshots/before-upgrade-\\d{13}-${uuid}\\.tar\\.gz(?:\\.json)?$`,"i")
 const pgFixed=new Set(["PG_VERSION","pg_hba.conf","pg_ident.conf","postgresql.conf","postgresql.auto.conf","global/pg_control","global/pg_filenode.map","global/pg_internal.init","pg_logical/replorigin_checkpoint"])
 const pgDirs=new Set(["base","global","pg_commit_ts","pg_dynshmem","pg_logical","pg_logical/mappings","pg_logical/snapshots","pg_multixact","pg_multixact/members","pg_multixact/offsets","pg_notify","pg_replslot","pg_serial","pg_snapshots","pg_stat","pg_stat_tmp","pg_subtrans","pg_tblspc","pg_twophase","pg_wal","pg_wal/archive_status","pg_wal/summaries","pg_xact"])
@@ -30,10 +32,10 @@ function sessionFile(p:string){
  return /^Code Cache\/electron-preload\/[0-9A-F]{64}-[0-9A-F]{64}\.cache$/.test(p)||/^GPUPersistentCache\/GPUCache\/[A-Z0-9]{32}\/(?:cache\.db(?:-wal|-shm|-journal)?|cache\.journal)$/.test(p)
 }
 // docs/613: downloaded reader fonts belong to the configured data root and move with it.
-export function ownedRootFile(path:string){return readerFontOwnedFile(path)||novelImportOwnedFile(path)||fixedRoot.has(path)||recovery.test(path)||avatar.test(path)||upgradeSnapshot.test(path)||path.startsWith("inbox/database/")&&postgresFile(path.slice(15))||path.startsWith("session/")&&sessionFile(path.slice(8))}
+export function ownedRootFile(path:string){return chatAttachmentOwnedFile(path)||readerFontOwnedFile(path)||novelImportOwnedFile(path)||fixedRoot.has(path)||recovery.test(path)||avatar.test(path)||upgradeSnapshot.test(path)||path.startsWith("inbox/database/")&&postgresFile(path.slice(15))||path.startsWith("session/")&&sessionFile(path.slice(8))}
 export function ownedRootDirectory(path:string){
  if(novelImportOwnedDirectory(path)||readerFontOwnedDirectory(path))return true
- if(["assets","assets/global","inbox","inbox/database","inbox/snapshots","session"].includes(path))return true
+ if(["assets","assets/global","inbox","inbox/assets","inbox/database","inbox/snapshots","session"].includes(path))return true
  if(path.startsWith("inbox/database/")){const p=path.slice(15);return pgDirs.has(p)||/^base\/\d+$/.test(p)}
  if(!path.startsWith("session/"))return false
  const p=path.slice(8)

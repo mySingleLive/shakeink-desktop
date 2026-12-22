@@ -13,6 +13,9 @@ import {importPlanHash,importHash,sourceImportArtifacts} from '../../desktop/cor
 import {importNativeMappings} from '../../desktop/core/novel-import-semantic-state'
 import {createImportBudgetPolicy} from '../../desktop/core/novel-import-budget-policy'
 import {normalizeContent} from '../../src/components/content/setting-content'
+import {entriesFor,groupsFor} from '../../src/components/content/character-relations/model'
+import {syncTargets} from '../../src/components/content/character-relations/sync-plan'
+import type {CharacterRecord} from '../../src/components/content/types'
 import {pdfInspectionLedgerHash} from '../../desktop/core/novel-import-pdf'
 import {SOURCE_TEXT_POLICY,sourceTextHash,sourceTextProofHash} from '../../desktop/core/novel-import-pdf-source-text'
 import type {ImportArtifact,ImportPublishInput,ImportSession,ImportTarget} from '../../desktop/shared/novel-import'
@@ -33,6 +36,92 @@ async function input(materials:Material[]=[],legacy=false):Promise<ImportPublish
  return {session:s,selection:{path:target,device:String(identity.dev),inode:String(identity.ino)},importHash:importPlanHash(s)}
 }
 
+test('690: count all 111 directions for 92 peers across graph pages after publishing',{timeout:120000},async()=>{
+ const peers=Array.from({length:92},(_,i)=>material('peer-'+i,'character',{
+  roleType:'SUPPORTING',relationships:JSON.stringify([{target:'书院先生',characterId:'lead',relation:'学生',description:'向先生求学。'}])
+ },'向先生求学。','学员'+i))
+ const lead=material('lead','character',{
+  roleType:'PROTAGONIST',relationships:JSON.stringify(peers.slice(0,19).map(p=>({
+   target:p.name,characterId:p.id,relation:'老师',description:'为学员授课。'
+  })))
+ },'为学员授课。','书院先生')
+ const receipt=await publishNovelImport(works,await input([lead,...peers]))
+ await works.run(receipt.workId,async()=>{
+  const records=await prisma.character.findMany({where:{novelId:receipt.novelId}}) as unknown as CharacterRecord[]
+  const owner=records.find(r=>r.name===lead.name)!
+  const check=(people:CharacterRecord[])=>{
+   const groups=groupsFor(owner.id,people,{})
+   assert.equal(groups.length,92)
+   assert.equal(groups.flatMap(g=>g.rows).length,111)
+   return syncTargets(owner,people,groups)
+  }
+  const old=records.map(r=>({...r,extra:{importArtifactId:r.id}}))
+  assert.equal(check(old).missing,111)
+  const {jobs,missing,skipped}=check(records)
+  assert.equal(missing,0)
+  assert.deepEqual(skipped,[])
+  const directions=jobs.flatMap(job=>job.peer.sets)
+  assert.equal(directions.filter(d=>d.in?.name==='学生').length,92)
+  assert.equal(directions.filter(d=>d.out?.name==='老师').length,19)
+ })
+})
+
+test('690: relationship labels survive publication, database reopen and replay without leaking into native rows',{timeout:120000},async()=>{
+ const description='甲拜乙为师，两人结伴巡防。'
+ const target={target:'合成乙',characterId:'peer',description}
+ const free={target:'渡口老人',description:'甲曾在渡口救过老人。'}
+ const unknown={target:'过路人',description:'**未知** 两人擦肩而过。'}
+ const a=material('lead','character',{roleType:'PROTAGONIST',relationships:JSON.stringify([
+  {...target,description:description+'（可靠性：客观事实）',relation:'徒弟'},
+  {...free,relation:'恩人'},
+  {...target,relation:'队友'},
+  {...unknown,relation:''},
+ ])},description+free.description+unknown.description,'合成甲')
+ a.origin='inferred'
+ const reverse={target:a.name,characterId:a.id,description:'乙收甲为徒。'}
+ const b=material('peer','character',{relationships:JSON.stringify([{...reverse,relation:'师父'}])},reverse.description,target.target)
+ b.origin='source' // Missing role exercises preservation of the source-copy warning alongside the labels.
+ const value=await input([a,b]),original=structuredClone(value.session.artifacts)
+ const receipt=await publishNovelImport(works,value)
+ const inspect=()=>works.run(receipt.workId,async()=>{
+  const novelId=receipt.novelId
+  const people=await prisma.character.findMany({where:{novelId},orderBy:{name:'asc'}})
+  assert.equal(people.length,2)
+  const owner=people.find(c=>c.name===a.name)!,peer=people.find(c=>c.name===b.name)!
+  assert.notEqual(owner.id,a.id);assert.notEqual(peer.id,b.id)
+  const linked={...target,characterId:peer.id}
+  assert.deepEqual(owner.relationships,[linked,free,linked,unknown])
+  assert.deepEqual(peer.relationships,[{...reverse,characterId:owner.id}])
+  const records=people as unknown as CharacterRecord[]
+  const leadEntries=entriesFor(records.find(c=>c.id===owner.id)!,{})
+  const peerEntries=entriesFor(records.find(c=>c.id===peer.id)!,{})
+  assert.deepEqual(leadEntries.map(e=>e.name),['徒弟','恩人','队友',''])
+  assert.deepEqual(peerEntries.map(e=>e.name),['师父'])
+  assert.notEqual(leadEntries[0].key,leadEntries[2].key)
+  for(const [person,artifact,entries] of [[owner,a,leadEntries],[peer,b,peerEntries]] as const){
+   const extra=person.extra as Record<string,unknown>
+   assert.equal(extra.importArtifactId,artifact.id)
+   assert.deepEqual(extra.importRelationshipLabels,Object.fromEntries(entries.map(e=>[e.key.slice(person.id.length+1),e.name])))
+  }
+  assert.deepEqual((peer.extra as Record<string,unknown>).importMapping,{version:1,mode:'source-copy',unconfirmed:['roleType'],artifactId:b.id})
+  const labels=(id:string,other:string)=>groupsFor(id,records,{}).find(g=>g.person?.id===other)!.rows.map(r=>[r.dir,r.label])
+  assert.deepEqual(labels(owner.id,peer.id),[['out','徒弟'],['out','队友'],['in','师父']])
+  assert.deepEqual(labels(peer.id,owner.id),[['out','师父'],['in','徒弟'],['in','队友']])
+  const versions=await prisma.contentVersion.findMany({where:{targetType:'NOVEL_IMPORT',targetId:novelId}})
+  assert.equal(versions.length,1)
+  const snapshot=versions[0].snapshot as unknown as {materials:ImportArtifact[]}
+  for(const item of original)assert.deepEqual(snapshot.materials.find(m=>m.id===item.id),{...item,characters:item.text.length})
+  assert.equal(await prisma.contentMutation.count({where:{novelId,targetType:'NOVEL_IMPORT'}}),1)
+  return {people,snapshot}
+ })
+ await works.close()
+ const reopened=await inspect()
+ await works.close()
+ assert.deepEqual(await publishNovelImport(works,value),receipt)
+ assert.deepEqual(await inspect(),reopened)
+ assert.deepEqual(value.session.artifacts,original)
+})
+
 test('NI-SEM-P01: native publication populates characters places worlds and nine editable setting types',{timeout:120000},async()=>{
  const profile={roleType:'PROTAGONIST',aliases:'["合成别称"]',age:'',gender:'',occupation:'有据职业',personality:'性格首末',appearance:'外貌首末',clothing:'衣着首末',catchphrase:'口头禅首末',growthArc:'成长首末',relationships:'[{"target":"合成角色乙","description":"有据关系","characterId":"character-b"}]'},a=material('character-a','character',profile,'角色甲完整简介😀尾','合成角色甲'),b=material('character-b','character',{roleType:'SUPPORTING',aliases:'[]',relationships:'[]'},'角色乙完整简介','合成角色乙')
  const node={name:'合成等级',aliases:['合成等级别名'],tags:[],condition:'有据条件',description:'等级首末',abilities:[{name:'有据能力',description:'能力首末'}],children:[]},contents:Record<string,unknown>={LEVEL_SYSTEM:{scope:'GENERAL',form:'SINGLE',description:'介绍首末',rules:'规则首末',levels:[node],pathways:[]},CONCEPT:{concepts:[{term:'合成概念',explanation:'解释首末'}]},FACTION:{factions:[{id:'faction-a',name:'合成势力',description:'势力首末',relations:'关系首末'}]}}
@@ -48,7 +137,7 @@ test('NI-SEM-P01: native publication populates characters places worlds and nine
  })
  const collisionA=material('char-a','character',{roleType:'PROTAGONIST',aliases:'[]',relationships:'[{"target":"合成乙","description":"指向乙ID","characterId":"char-b"}]'},'甲的完整简介','char-b'),collisionB=material('char-b','character',{roleType:'SUPPORTING',aliases:'[]',relationships:'[]'},'乙的完整简介','合成乙'),colliding=await input([collisionA,collisionB]),collidingReceipt=await publishNovelImport(works,colliding);await works.run(collidingReceipt.workId,async()=>{const rows=await prisma.character.findMany({where:{novelId:collidingReceipt.novelId}}),a=rows.find(c=>c.name==='char-b')!,b=rows.find(c=>c.name==='合成乙')!;assert.deepEqual(a.relationships,[{target:'合成乙',description:'指向乙ID',characterId:b.id}]);assert.deepEqual(b.relationships,[]);assert.equal(a.bio,collisionA.text);assert.equal(b.bio,collisionB.text)})
  const rawPerson=material('raw-character','character',{},'角色原资料\r\n合成未知角色：十二岁起工作，当前年龄未知。😀尾','合成未知角色');rawPerson.origin='source';const rawWorld=material('raw-world','world',{},'未分型世界原资料\n完整末句。','未分型世界资料');rawWorld.origin='source';const rawEvent=material('raw-event','worldline',{},'完整转述原资料；后来状态未知。','未分型原事件'),rawTelling=material('raw-telling','narrative',{},'原始披露资料，未给可靠性。','未分型原叙事');rawEvent.origin='source';rawTelling.origin='source';const copied=await input([rawPerson,rawWorld,rawEvent,rawTelling]),copyReceipt=await publishNovelImport(works,copied)
- await works.run(copyReceipt.workId,async()=>{const c=await prisma.character.findFirstOrThrow({where:{novelId:copyReceipt.novelId}});assert.equal(c.roleType,'SUPPORTING');assert.equal(c.age,'');assert.equal(c.bio,rawPerson.text);assert.deepEqual((c.extra as any).importMapping,{version:1,mode:'source-copy',unconfirmed:['roleType'],artifactId:rawPerson.id});assert.equal(await prisma.world.count({where:{novelId:copyReceipt.novelId}}),0);assert.equal(await prisma.setting.count({where:{novelId:copyReceipt.novelId}}),0);const snapshot=(await prisma.contentVersion.findFirstOrThrow({where:{targetType:'NOVEL_IMPORT',targetId:copyReceipt.novelId}})).snapshot as any;assert.ok(snapshot.mappingWarnings.some((w:any)=>w.artifactId===rawPerson.id&&w.fields.includes('roleType')));assert.ok(snapshot.mappingWarnings.some((w:any)=>w.artifactId===rawWorld.id));for(const raw of [rawEvent,rawTelling])assert.ok(snapshot.mappingWarnings.some((w:any)=>w.artifactId===raw.id&&w.fields.includes('reliability')));const plan=(await prisma.planningDocument.findUniqueOrThrow({where:{novelId:copyReceipt.novelId}})).data as any;assert.deepEqual(plan.events,[]);assert.deepEqual(plan.cards,[],'unknown source timelines do not become objective native facts');assert.equal(snapshot.summary.inferred,0);const record=(await readNovelImportRecord(copyReceipt.novelId)).record as any;assert.ok(record.materials.some((m:any)=>m.kind==='character'&&m.name.includes('角色类型未确认')));for(const raw of [rawPerson,rawWorld,rawEvent,rawTelling]){const m=record.materials.find((m:any)=>m.kind===raw.kind&&m.characters===raw.text.length);assert.ok(m);assert.equal((await readNovelImportRecord(copyReceipt.novelId,{material:m.id})).page!.text,raw.text)}assert.equal(snapshot.materials.find((m:any)=>m.kind==='character').name.includes('未确认'),false,'labels are a read projection, never a raw name mutation')})
+ await works.run(copyReceipt.workId,async()=>{const c=await prisma.character.findFirstOrThrow({where:{novelId:copyReceipt.novelId}});assert.equal(c.roleType,'SUPPORTING');assert.equal(c.age,'');assert.equal(c.bio,'合成未知角色：十二岁起工作，当前年龄未知。');assert.ok(c.personality.includes(rawPerson.text));assert.match(c.personality,/^## /);assert.deepEqual((c.extra as any).importMapping,{version:1,mode:'source-copy',unconfirmed:['roleType'],artifactId:rawPerson.id});assert.equal(await prisma.world.count({where:{novelId:copyReceipt.novelId}}),0);assert.equal(await prisma.setting.count({where:{novelId:copyReceipt.novelId}}),0);const snapshot=(await prisma.contentVersion.findFirstOrThrow({where:{targetType:'NOVEL_IMPORT',targetId:copyReceipt.novelId}})).snapshot as any;assert.ok(snapshot.mappingWarnings.some((w:any)=>w.artifactId===rawPerson.id&&w.fields.includes('roleType')));assert.ok(snapshot.mappingWarnings.some((w:any)=>w.artifactId===rawWorld.id));for(const raw of [rawEvent,rawTelling])assert.ok(snapshot.mappingWarnings.some((w:any)=>w.artifactId===raw.id&&w.fields.includes('reliability')));const plan=(await prisma.planningDocument.findUniqueOrThrow({where:{novelId:copyReceipt.novelId}})).data as any;assert.deepEqual(plan.events,[]);assert.deepEqual(plan.cards,[],'unknown source timelines do not become objective native facts');assert.equal(snapshot.summary.inferred,0);const record=(await readNovelImportRecord(copyReceipt.novelId)).record as any;assert.ok(record.materials.some((m:any)=>m.kind==='character'&&m.name.includes('角色类型未确认')));for(const raw of [rawPerson,rawWorld,rawEvent,rawTelling]){const m=record.materials.find((m:any)=>m.kind===raw.kind&&m.characters===raw.text.length);assert.ok(m);assert.equal((await readNovelImportRecord(copyReceipt.novelId,{material:m.id})).page!.text,raw.text)}assert.equal(snapshot.materials.find((m:any)=>m.kind==='character').name.includes('未确认'),false,'labels are a read projection, never a raw name mutation')})
  const changed=await input([{...rawPerson,text:'角色\n合成未知角色：\n职业：早期原职业\n完整尾句。'}]),original=sourceImportArtifacts(changed.session).find(a=>a.kind==='character')!,final={...structuredClone(original),facts:{...original.facts,occupation:'作者确认的职业范围'},evidence:[...original.evidence,{unitId:original.evidence[0].unitId,quote:'完整尾句'}]};changed.session.artifacts=[final];changed.session.decisions=[{conflictId:'author-field-choice',choice:'merge',explanation:'只更新职业与证据；原介绍逐字保留',hash:'synthetic-author-choice'}];changed.importHash=importPlanHash(changed.session);const changedReceipt=await publishNovelImport(works,changed);await works.run(changedReceipt.workId,async()=>{const snapshot=(await prisma.contentVersion.findFirstOrThrow({where:{targetType:'NOVEL_IMPORT',targetId:changedReceipt.novelId}})).snapshot as any,raw=snapshot.materials.find((m:any)=>m.id==='original-'+final.id),updated=snapshot.materials.find((m:any)=>m.id===final.id);assert.ok(raw&&updated,'same text with changed facts/evidence retains original and final materials');assert.equal(raw.text,updated.text);assert.equal(raw.facts.occupation,'早期原职业');assert.equal(updated.facts.occupation,'作者确认的职业范围');assert.deepEqual(updated.evidence,final.evidence);assert.equal((await readNovelImportRecord(changedReceipt.novelId,{material:final.id})).page!.text,original.text);assert.equal((await prisma.character.findFirstOrThrow({where:{novelId:changedReceipt.novelId}})).occupation,'作者确认的职业范围')})
  const rawGate=structuredClone(rawPerson) as any;rawGate.evidence=[{unitId:'synthetic-unit',quote:'完整原资料'}];rawGate.sourceUnitIds=['synthetic-unit'];for(const patch of [{facts:'x'},{facts:[]},{facts:new Date(0)},{id:''},{kind:'unknown'},{name:'\ud800'},{sourceUnitIds:[null]},{evidence:[{unitId:'synthetic-unit',quote:'\ud800'}]}])assert.throws(()=>importNativeMappings([{...rawGate,...patch}]),/资料|结构|字符/)
  const warningOrder=await input([{...rawPerson,facts:{traits:'保留未映射原字段'}}]),warningReceipt=await publishNovelImport(works,warningOrder);await works.run(warningReceipt.workId,async()=>{const record=(await readNovelImportRecord(warningReceipt.novelId)).record!;assert.ok(record.materials.some(m=>m.id===rawPerson.id&&m.name.includes('角色类型未确认')),'a preceding mapping warning cannot hide the required role warning')})

@@ -1,4 +1,5 @@
 import {z} from 'zod'
+import {isRelationshipLabel} from '../../src/lib/relationship-label'
 import {WORLDLINE_CATEGORY_VALUES,WORLDLINE_IMPORTANCE_VALUES} from './novel-import-worldline-facts'
 import {positionError} from '../../src/lib/creation-wizard/position'
 import {normalizeContent,type SettingContent,type LevelNode,type LevelPathway} from '../../src/components/content/setting-content'
@@ -11,13 +12,14 @@ export type {SceneMentionRecord,SceneIdentityDecision,SceneIdentityRequestContex
 /** Pure contracts only. They validate structure and provenance links, not whether
  * a literary interpretation is supported; that still needs source review. */
 export const IMPORT_WORLD_SETTING_TYPES=['LEVEL_SYSTEM','POWER_SYSTEM','CONCEPT','FACTION','MAP','SOCIETY','CULTURE','GEOGRAPHY','WORLD_HISTORY'] as const
+export const WORLD_TEXT_SETTING_TYPES:ReadonlySet<string>=new Set(['POWER_SYSTEM','MAP','SOCIETY','CULTURE','GEOGRAPHY','WORLD_HISTORY'])
 export type ImportWorldSettingType=typeof IMPORT_WORLD_SETTING_TYPES[number]
 export const IMPORT_RELIABILITIES=['客观事实','角色有限事实','人物推测','可能不可靠'] as const
 export type ImportReliability=typeof IMPORT_RELIABILITIES[number]
 export type ImportSemanticMode='strict'|'source-copy'
 export interface ImportKnowledge {reliability?:ImportReliability;attribution?:string;temporalScope?:string}
 export interface ImportMappingWarning {artifactId:string;fields:string[];reason:string}
-export interface ImportRelationship {target:string;description:string;characterId?:string}
+export type ImportRelationship=z.infer<typeof relationshipSchema>
 export interface ImportNarrativeReference extends ImportKnowledge {eventId:string;kind?:'happen'|'mention'|'recall';reliability:ImportReliability;character?:string}
 export interface ImportSourceMapping {version:1;mode:'source-copy';unconfirmed:string[];artifactId:string}
 export type ImportNativeProjection=
@@ -130,7 +132,8 @@ export function assertImportMissingProjection(entry:ImportMissingTarget,artifact
 }
 const string=z.string().refine(value=>value.isWellFormed(),'字符无效')
 const nonempty=string.refine(value=>value.trim().length>0,'内容不能为空')
-const relationshipSchema=z.object({target:nonempty,description:string,characterId:nonempty.optional()}).strict()
+const relationshipSchema=z.object({target:nonempty,description:string,characterId:nonempty.optional(),relation:string.trim().optional()}).strict()
+export const importRelationships=z.array(relationshipSchema).refine(rows=>rows.every(r=>!r.relation||isRelationshipLabel(r.relation,'',r.target)))
 const referenceSchema=z.object({eventId:nonempty,kind:z.enum(['happen','mention','recall']).optional(),reliability:z.enum(IMPORT_RELIABILITIES),character:nonempty.optional(),attribution:string.optional(),temporalScope:string.optional()}).strict()
 const abilitySchema=z.object({name:string,description:string}).strict()
 const levelSchema:z.ZodType<LevelNode>=z.lazy(()=>z.object({name:string,aliases:z.array(string),tags:z.array(string),condition:string,description:string,abilities:z.array(abilitySchema),children:z.array(levelSchema)}).strict())
@@ -243,7 +246,9 @@ function validateImportSemanticArtifactV1(a:ImportArtifact,mode:ImportSemanticMo
   const unknownRole=!has(f,'roleType')
   if(unknownRole&&mode==='source-copy'){roleType='SUPPORTING';warn(['roleType'],'导入时角色类型未确认；配角仅为存储兼容位')}
   else if(!['PROTAGONIST','SUPPORTING','ANTAGONIST'].includes(roleType))return fail('角色类型缺失或无效，不能默认配角')
-  result.native={kind:'character',roleType,aliases:f.aliases===undefined?[]:json(z.array(string),f.aliases,'角色别名'),age:f.age??'',gender:f.gender??'',occupation:f.occupation??'',bio:a.text,personality:f.personality??'',appearance:f.appearance??'',clothing:f.clothing??'',catchphrase:f.catchphrase??'',growthArc:f.growthArc??'',relationships:f.relationships===undefined?[]:json(z.array(relationshipSchema),f.relationships,'角色关系'),extra:{importArtifactId:a.id,...(unknownRole?{importMapping:{version:1,mode:'source-copy',unconfirmed:['roleType'],artifactId:a.id} as ImportSourceMapping}:{})}}
+  const relationships=f.relationships===undefined?[]:json(importRelationships,f.relationships,'角色关系')
+  if(relationships.some(r=>r.relation===a.name.trim()))return fail('角色关系名称不能使用角色姓名')
+  result.native={kind:'character',roleType,aliases:f.aliases===undefined?[]:json(z.array(string),f.aliases,'角色别名'),age:f.age??'',gender:f.gender??'',occupation:f.occupation??'',bio:a.text,personality:f.personality??'',appearance:f.appearance??'',clothing:f.clothing??'',catchphrase:f.catchphrase??'',growthArc:f.growthArc??'',relationships,extra:{importArtifactId:a.id,...(unknownRole?{importMapping:{version:1,mode:'source-copy',unconfirmed:['roleType'],artifactId:a.id} as ImportSourceMapping}:{})}}
  }else if(a.kind==='scene'){
   if(f.entityType!=='PLACE'){if(mode==='source-copy'){warn(['entityType'],'导入时地点结构映射未确认');return result}return fail('地点必须明确PLACE类型，事件不能存为地点')}
   if(has(f,'parentId')&&!f.parentId.trim())return fail('地点父引用无效')
@@ -329,6 +334,14 @@ const annotationLabel=IMPORT_KNOWLEDGE_LABELS.join('|')
 const annotationHead=new RegExp(`^[ \\t]*(?:${annotationLabel})[ \\t]*[：:]`,'u')
 export const IMPORT_KNOWLEDGE_ANNOTATION=new RegExp(`[（(][ \\t]*(?:${annotationLabel})[ \\t]*[：:]`,'u')
 const ANNOTATION_MAX=2000
+/** Only for generated prose. Literal tags in quoted, embedded or source text are preserved. */
+export function unwrapImportMarkdown(text:string):string{
+ const open='<import-markdown>',close='</import-markdown>',outer=text.trim()
+ if(!outer.startsWith(open)||!outer.endsWith(close))return text
+ const body=outer.slice(open.length,-close.length)
+ return body.trim()&&!body.includes(open)&&!body.includes(close)?body:text
+}
+
 /** One linear pass (docs/544 H1). A block is removed only when it opens with a fixed label, closes on the same line
  * within ANNOTATION_MAX characters with balanced brackets, and every ；/; separated part is "label：value". Anything
  * else (unclosed, ordinary bracketed prose) is kept verbatim (docs/544 M1). A line left blank by removal is dropped. */

@@ -1,5 +1,6 @@
 import { ReaderFontStore, ReaderFontError, electronFontRequest } from "./reader-fonts"
 import "./console-write-guard"
+import { configureChromiumCache } from "./chromium-cache"
 import {NovelImportSourcePicker} from "./novel-import-source-picker"
 import {sourcePickerActionSchema} from "../shared/novel-import-source-picker"
 import { app, BaseWindow, BrowserWindow, ImageView, clipboard, dialog, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, protocol, safeStorage, screen, session, shell, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from "electron"
@@ -30,13 +31,15 @@ import { RpcPeer } from "../service/rpc"
 import { requestSchema, type LocalResponse, type DesktopEvent, type SettingsAction } from "../shared/ipc"
 import commands from "../shared/commands.json"
 import { desktopMenu, electronAccelerator } from "../shared/command-registry"
-import {localImageRequest} from "../shared/local-images"
+import {localImageRequest, MAX_CHAT_IMAGE_BYTES} from "../shared/local-images"
+import {readChatClipboard} from "./chat-image-import"
 import {guardProtocolHandler} from "./protocol-guard"
 import {createWindowDiagnostics} from "./window-diagnostics"
 import {createLoadRecovery} from "./window-load-recovery"
 import {attachWindowLoadRecovery,askLoadFailure,createTestFailureHooks} from "./window-load-wiring"
 import {ConfigurationFiles} from "./configuration-files"
 import {FileExports} from "./file-export"
+import { PreviewImageActions } from "./preview-image"
 import {fileExportFailureMessages} from "../shared/file-export"
 import {guardFileExportTarget} from "./file-export-target"
 import {trustedCommandCatalogs} from "./trusted-command-catalogs"
@@ -83,6 +86,7 @@ import {workManifestSchema} from '../shared/workspace'
 import {promptReplySchema} from '../shared/prompt'
 
 app.enableSandbox()
+configureChromiumCache(app.commandLine, process.platform)
 protocol.registerSchemesAsPrivileged([{ scheme: "shakeink", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }])
 // Keep the instance-lock directory stable even when the data root changes.
 const isolatedRoot = process.env.SHAKEINK_TEST_ROOT ? resolve(process.env.SHAKEINK_TEST_ROOT) : null
@@ -134,6 +138,7 @@ let onboardingService: OnboardingService
 let repository: ModelRepository
 let configurationFiles:ConfigurationFiles
 let fileExports:FileExports
+const previewImages = new PreviewImageActions()
 let novelImport:NovelImportController
 let novelImportOwner:{window:BrowserWindow;session:NonNullable<typeof draftSession>}|null=null
 let novelImportRepairing=false
@@ -175,7 +180,7 @@ const workEntry=new WorkEntryController({
     const current=window;if(!current)throw Error("应用窗口不可用")
     const settings=await repository.read()
     const filters=[{name:"作品文件",extensions:[...IMPORT_FORMATS]}]
-    if(process.platform==="darwin"){
+    if(process.platform==="darwin"&&kind==="any"){
       const result=await dialog.showOpenDialog(current,{title:"选择文件夹或作品文件",defaultPath:settings.settings.general.defaultParent||homedir(),properties:["openFile","openDirectory","multiSelections"],filters})
       return result.canceled||!result.filePaths.length?null:result.filePaths
     }
@@ -462,7 +467,9 @@ async function launch() {
   fileExports=new FileExports({assertOwner:owner=>{
     if(!window||window.isDestroyed()||!draftSession?.ready||draftSession.owner!==window.webContents.id||closingFlow||businessGate.closed||owner!==`${window.webContents.id}:${draftSession.id}`)throw Error("导出所属窗口已变化")
   },chooseSave:async(_owner,input)=>{
-    const selected=await dialog.showSaveDialog(window!,{title:input.format==="templates"?"导出模板":"导出稿件",defaultPath:input.filename,filters:[{name:input.format==="templates"?"玄印写作模板":input.extension.toUpperCase(),extensions:[input.extension]}]})
+    const title = input.format === "image" ? "图片另存为" : input.format === "templates" ? "导出模板" : "导出稿件"
+    const extensions = input.extension === "jpg" ? ["jpg", "jpeg"] : [input.extension]
+    const selected=await dialog.showSaveDialog(window!,{title,defaultPath:input.filename,filters:[{name:input.format==="templates"?"玄印写作模板":input.extension.toUpperCase(),extensions}]})
     return selected.canceled?null:selected.filePath??null
   },guardTarget:async target=>guardFileExportTarget(target,{dataRoots:[dataRoot,bootstrapPath],workRoots:await service.call<string[]>("protected-directories")})})
   recoveryExports=makeRecoveryExports()
@@ -701,6 +708,65 @@ function registerIpc() {
     trusted(event)
     if(!draftSession?.ready||draftSession.owner!==event.sender.id||closingFlow)throw Error("导出所属窗口不可用")
     return fileExports.save(`${event.sender.id}:${draftSession.id}`,input)
+  })
+  const previewHost = (event: IpcMainInvokeEvent) => {
+    trusted(event)
+    const current = draftSession
+    if (!current?.ready || current.owner !== event.sender.id) return null
+    const sessionId = current.id
+    const assertActive = (requireFocus = true) => {
+      trusted(event)
+      if ((requireFocus && !window?.isFocused()) || current !== draftSession || !current.ready || current.id !== sessionId ||
+          current.owner !== event.sender.id || closingFlow || businessGate.closed) throw Error("图片所属窗口不可用")
+    }
+    return {
+      owner: `${event.sender.id}:${sessionId}`,
+      files: fileExports,
+      assertActive,
+      writePng: (png: Blob) => clipboard.write([new ClipboardItem({ "image/png": png })]),
+      readPng: async () => {
+        const items = await clipboard.read()
+        assertActive()
+        return items.find(item => item.types.includes("image/png"))?.getType("image/png")
+      },
+    }
+  }
+  businessHandle("desktop:preview-image", async (event, input) => {
+    const host = previewHost(event)
+    return host ? previewImages.run(input, host) : "failed"
+  })
+  businessHandle("desktop:preview-clipboard-matches", async (event, copyId) => {
+    const host = previewHost(event)
+    return host ? previewImages.matches(copyId, host) : false
+  })
+  const saveChatImage = async (bytes: unknown, check: () => void) => {
+    check()
+    if (!(bytes instanceof Uint8Array) || !bytes.byteLength || bytes.byteLength > MAX_CHAT_IMAGE_BYTES)
+      throw Error("图片大小不符合要求")
+    const src = await service.call<string>("import-chat-image", bytes).catch(() => { throw Error("图片格式或内容无效") })
+    check()
+    if (localImageRequest(src)?.kind !== "chat") throw Error("无法读取图片")
+    return src
+  }
+  businessHandle("desktop:chat-image-import", async (event, bytes) => {
+    const host = previewHost(event)
+    if (!host) throw Error("请等待对话就绪")
+    // A Finder drop can arrive before the window gains focus. This path
+    // accepts bytes from File objects only and never reads the clipboard.
+    return saveChatImage(bytes, () => host.assertActive(false))
+  })
+  businessHandle("desktop:chat-clipboard", async (event, input) => {
+    const host = previewHost(event)
+    if (!host) throw Error("请等待对话就绪")
+    host.assertActive()
+    const {copyId, existing} = z.strictObject({
+      copyId: z.uuid().optional(), existing: z.array(z.string().max(1000)).max(8),
+    }).parse(input)
+    return readChatClipboard(await clipboard.read(), {
+      assertActive: host.assertActive,
+      matches: png => previewImages.matches(copyId, { ...host, readPng: async () => png }),
+      save: bytes => saveChatImage(bytes, host.assertActive),
+    }, existing)
   })
   ipcMain.handle("desktop:file-export-cancel",async(event,input)=>{
     trusted(event)

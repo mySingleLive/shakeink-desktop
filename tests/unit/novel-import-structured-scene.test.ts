@@ -96,12 +96,12 @@ for(const permanent of [false,true])test('SO-07: structured scene '+(permanent?'
  const f=await legacySceneFixture(undefined,rosterAi(),{models:{text:pub,review:{...pub,id:'00000000-0000-4000-8000-000000000002'}}}),base=f.handler(),generations=new Map<string,number>(),requests=new Map<string,number>();let target:string|undefined
  f.setAi(async r=>{if(r.intent!=='entity')return base(r);const id=r.entityTarget!.id;target??=id;requests.set(id,(requests.get(id)??0)+1)
   return imports.runImportAi(r,new AbortController().signal,{resolve:async()=>pub,assert:async()=>{},generate:async(_r,_m,signal,prompt)=>imports.generateImportAiJson(r,{userId:LOCAL_AUTHOR_ID,resolvedModel:resolved(mock()),structuredScene:true} as Parameters<typeof imports.generateImportAiJson>[1],signal,prompt,{generateText:async opts=>{
-   const count=(generations.get(id)??0)+1;generations.set(id,count);assert.ok(opts.jsonOutputSchema);const prompt='prompt' in opts?opts.prompt:'';if(prompt.includes('上一次输出未通过结构校验'))assert.ok(!prompt.slice(prompt.indexOf('上一次输出未通过结构校验')).includes('SYNTHETIC-PRIVATE'))
+   const count=(generations.get(id)??0)+1;generations.set(id,count);assert.ok(opts.jsonOutputSchema);const prompt='prompt' in opts?opts.prompt:'';assert.ok(!prompt.includes('SYNTHETIC-PRIVATE'))
    const value={...dto,facts:{...facts,reliability:'客观事实',attribution:''},references:{characterIndex:-1,sceneIndex:-1,itemIndex:-1},primaryEvidence:{optionIndex:0},additionalEvidence:[]};if(id===target&&(permanent||count<=2))Object.assign(value,{'SYNTHETIC-PRIVATE-KEY':'SYNTHETIC-PRIVATE-VALUE'})
    return {text:JSON.stringify(value),promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'}
   }})})
  })
- try{await toImportScene(f);const view=await f.settle(),s=await f.journal();assert.ok(target);assert.equal(requests.get(target),2);assert.equal(generations.get(target),permanent?4:3)
+ try{await toImportScene(f);const view=await f.settle(),s=await f.journal();assert.ok(target);assert.equal(requests.get(target),permanent?4:3);assert.equal(generations.get(target),permanent?4:3)
   if(permanent){assert.equal(view.wizard!.tasks.find(t=>t.candidateId===target)!.state,'failed');assert.ok(!s.artifacts.some(a=>a.id===target))}else{assert.equal(view.wizard!.step,'verify');assert.ok(view.wizard!.tasks.every(t=>t.state==='done'))}
  }finally{await f.dispose()}
 })
@@ -154,4 +154,21 @@ test('OC-04: complete large synthetic wire is preserved, while parsable length-f
   for(const call of model.doStreamCalls){assert.equal(call.maxOutputTokens,32768);assert.equal(call.responseFormat?.type,'json')}
   assert.deepEqual(input,before);assert.deepEqual(large,wireBefore)
  })
+})
+test('651 native scene facts use one closed object, with conditional attribution checked locally',()=>{
+ const c=contract(),shape=c.jsonSchema.properties!.facts as JSONSchema7
+ assert.equal(shape.type,'object')
+ assert.equal(shape.anyOf,undefined)
+ assert.deepEqual(shape.required,Object.keys(facts))
+ assert.equal(shape.additionalProperties,false)
+ for(const reliability of ['角色有限事实','人物推测','可能不可靠']){
+  assert.equal(c.wireSchema.safeParse({...dto,facts:{...facts,reliability,attribution:' '}}).success,false)
+  assert.equal(c.wireSchema.safeParse({...dto,facts:{...facts,reliability}}).success,true)
+ }
+ assert.equal(c.wireSchema.safeParse({...dto,facts:{anyOf:[facts]}}).success,false)
+})
+test('651 native instructions spell out the four values and forbid guesses outside typed reference indexes',()=>{
+ const c=contract()
+ assert.match(c.prompt,/客观事实、角色有限事实、人物推测、可能不可靠/)
+ assert.match(c.prompt,/未列出.*-1/)
 })

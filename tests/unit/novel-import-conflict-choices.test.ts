@@ -223,10 +223,26 @@ test('CC-28 (R4): a decided relationships value cut by structure fixes gets no l
   assert.equal(v.wizard!.stepError,undefined,v.wizard!.stepError);await saveAndRead(f)
  }finally{await f.dispose()}
 })
-test('CC-29 (R8): a body-body conflict the review can fix is repaired automatically, not shown',async()=>{
+test('CC-29 (R8): a body-body objection with direct support for the original is resolved without overwriting it',async()=>{
  const f=await legacySceneFixture(filesF(),rosterAi());const base=fullAi(f);let first=true
- f.setAi(async r=>{if(!isReview(r))return base(r);if(first){const out=reply(r,()=>({type:'body-body'}));if(out.conflicts!.length){first=false;return out}}return {conflicts:[]}})
- try{const v=await toVerify(f);assert.equal(v.conflictDetail,undefined);assert.equal(v.wizard!.verify!.fixed.length,1);assert.equal(consistency(v).ok,true)}finally{await f.dispose()}
+ f.setAi(async r=>{
+  if(!isReview(r)){
+   const result=await base(r)
+   for(const a of result.artifacts??[])if(a.kind==='character')a.text=a.name+'拾起青铜钥匙。'
+   return result
+  }
+  if(r.instruction?.startsWith('[fact-review-v1]')){
+   const quote=r.artifacts[0].name+'在北城南巷拾起青铜钥匙。'
+   return {factReview:{verdict:'supported',reason:'原资料中钥匙材质有据。',evidence:[{unitId:r.units.find(u=>u.text.includes(quote))!.id,quote}]}}
+  }
+  if(first){
+   const value=r.artifacts.find(a=>a.kind==='character')?.text.replace('青铜','木制')??''
+   const out=reply(r,()=>({type:'body-body',candidate:{value,text:value}}))
+   if(out.conflicts!.length){first=false;return out}
+  }
+  return {conflicts:[]}
+ })
+ try{const v=await toVerify(f);assert.equal(v.conflictDetail,undefined);assert.equal(v.wizard!.verify!.fixed.length,0);assert.equal((await f.journal()).conflicts[0].resolution,'auto-verified');assert.equal(consistency(v).ok,true)}finally{await f.dispose()}
 })
 test('CC-31 negative: resolved conflict, unavailable choice, invalid merge and annotation stripping',async()=>{
  const f=await conflictFixture(()=>({}))
@@ -275,5 +291,49 @@ test('WT-40b (docs/571): a step-21 conflict on a placed event time stays for the
   if(!j.artifacts.some(a=>a.kind==='worldline'&&a.facts.timeValue!==undefined))return void assert.fail('fixture has no placed event')
   assert.equal(pending.length,1,JSON.stringify({c:j.conflicts.map(c=>[c.status,c.field,c.kind]),reviews:f.requests.filter(isReview).map(r=>r.artifacts.filter(a=>a.kind==='worldline').length)}));assert.ok(!(v.wizard!.verify?.fixed??[]).some(x=>x.field==='timeValue'),'not auto-fixed')
   const e=j.artifacts.find(a=>a.id===pending[0].source.artifactId)!;assert.notEqual(e.facts.timeValue,'999','the placed time is unchanged')
+ }finally{await f.dispose()}
+})
+
+test('655 an unknown inherited key cannot create a lock or corrupt an author decision',async()=>{
+ const f=await conflictFixture(()=>({field:'constructor'}))
+ try{
+  const v=await toVerify(f)
+  assert.equal(v.conflictDetail?.current,'')
+  assert.equal(typeof v.conflictDetail?.fieldLabel,'string')
+  assert.deepEqual(v.conflictDetail?.choices.filter(o=>o.available).map(o=>o.choice),['source'])
+  await decide(f,{choice:'source'})
+  const j=await f.journal()
+  assert.equal(j.decisions.length,1)
+  assert.ok(!j.semanticState!.locks.some(l=>l.field==='constructor'))
+  await f.act('wizard-verify-repair');await f.settle()
+  assert.equal((await f.journal()).decisions.length,1)
+ }finally{await f.dispose()}
+})
+
+test('655 the explicit attribution path shows the stored value and preserving it locks only the protected fact',async()=>{
+ const f=await legacySceneFixture(filesF(),rosterAi()),base=fullAi(f)
+ let fired=false
+ f.setAi(async r=>{
+  if(!isReview(r)){
+   const out=await base(r)
+   for(const a of out.artifacts??[])if(a.kind==='character')a.facts.attribution='旅人'
+   return out
+  }
+  if(fired)return {conflicts:[]}
+  const out=reply(r,()=>({field:'facts.attribution'}))
+  if(out.conflicts?.length)fired=true
+  return out
+ })
+ try{
+  const v=await toVerify(f),j=await f.journal()
+  assert.equal(v.conflictDetail?.current,'旅人')
+  assert.equal(v.conflictDetail?.fieldLabel,'信息来源')
+  assert.equal(j.conflicts[0].field,'attribution')
+  assert.equal(j.decisions.length,0)
+  await f.act('resolve',{conflictId:v.conflictDetail!.conflictId,choice:'source'})
+  await f.act('wizard-verify-repair');await f.settle()
+  const locks=(await f.journal()).semanticState!.locks
+  assert.ok(locks.some(l=>l.field==='attribution'&&l.value==='旅人'))
+  assert.ok(!locks.some(l=>l.field.includes('.')))
  }finally{await f.dispose()}
 })

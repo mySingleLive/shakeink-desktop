@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { browserTextHash } from "@/lib/text-baseline"
+import { readCommentError, readCommentThreads } from "./comment-reads"
 import { commentEditors, type CommentSaveCoordinator } from "./comment-save-coordinator"
 import type { TextBaseline, TextReceipt } from "@/lib/services/target-text"
 
@@ -20,19 +21,9 @@ import type {
  * API 契约见 types.ts;失败提示统一走 sonner,同时错误继续上抛给调用方。
  */
 
-/** 错误文案读取:422 锚点定位失败等响应体用 message 字段,其余多为 error,两者都认 */
-async function readError(res: Response, fallback: string): Promise<string> {
-  try {
-    const data = (await res.json()) as { error?: string; message?: string }
-    return data.message ?? data.error ?? fallback
-  } catch {
-    return fallback
-  }
-}
-
 async function apiGet<T>(url: string, fallback: string): Promise<T> {
   const res = await fetch(url)
-  if (!res.ok) throw Object.assign(new Error(await readError(res, fallback)), { status: res.status })
+  if (!res.ok) throw Object.assign(new Error(await readCommentError(res, fallback)), { status: res.status })
   return (await res.json()) as T
 }
 
@@ -48,7 +39,7 @@ async function apiSend<T>(
       ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
       : {}),
   })
-  if (!res.ok) throw Object.assign(new Error(await readError(res, fallback)), { status: res.status })
+  if (!res.ok) throw Object.assign(new Error(await readCommentError(res, fallback)), { status: res.status })
   // DELETE 等可能无响应体,容忍空 body
   const text = await res.text()
   return (text ? (JSON.parse(text) as T) : (undefined as T))
@@ -65,11 +56,7 @@ export function useTextComments(novelId: string | undefined, target: CommentsTar
   const query = useQuery({
     queryKey,
     enabled: ready,
-    queryFn: () =>
-      apiGet<{ threads: TextCommentThread[] }>(
-        `/api/novels/${novelId}/comments?targetType=${targetType}&targetId=${encodeURIComponent(targetId ?? "")}`,
-        "加载评论失败"
-      ),
+    queryFn: ({ signal }) => readCommentThreads(novelId!, targetType!, targetId!, signal),
     select: (data) => data.threads,
   })
 

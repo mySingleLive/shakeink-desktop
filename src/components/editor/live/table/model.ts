@@ -273,6 +273,7 @@ function nodeHtml(doc: string, n: SyntaxNode): string {
   switch (n.name) {
     case "Escape": return esc(src.slice(1))
     case "Entity": return src
+    case "HTMLBreak": return "<br>"
     case "InlineCode": {
       if (marks.length < 2) return esc(src)
       let code = body().replace(/\\\|/g, "|") // inside a table `\|` is a pipe, also in code (GFM)
@@ -292,11 +293,10 @@ function nodeHtml(doc: string, n: SyntaxNode): string {
       return url && safeHref(href) ? `<a href="${esc(href)}">${esc(href)}</a>` : esc(src)
     }
   }
-  const tag = FORMAT_TAG[n.name]
+  const tag = Object.hasOwn(FORMAT_TAG, n.name) && FORMAT_TAG[n.name]
   if (tag && marks.length >= 2) {
-    // The HTML fallback forms (`<b>`, `<s>`, …) keep their own tag name.
-    const open = /^<([a-z]+)>$/.exec(doc.slice(marks[0].from, marks[0].to))?.[1] ?? tag
-    return `<${open}>${inlineHtml(doc, n, marks[0].to, marks[marks.length - 1].from)}</${open}>`
+    // Only fixed tags enter the DOM or clipboard. The source keeps its spelling.
+    return `<${tag}>${inlineHtml(doc, n, marks[0].to, marks[marks.length - 1].from)}</${tag}>`
   }
   return n.firstChild ? inlineHtml(doc, n, n.from, n.to) : esc(src)
 }
@@ -325,7 +325,7 @@ export type RunKind = "text" | "code" | "math"
 export interface CellRun { text: string; starts: number[]; ends: number[]; kind: RunKind; span?: number }
 /** A rendered format, code, math or link: source [from, to), its content [cf, ct) (marks and the link address outside). */
 export interface CellSpan { from: number; to: number; cf: number; ct: number; code?: boolean }
-export interface CellMap { md: string; runs: CellRun[]; spans: CellSpan[] }
+export interface CellMap { md: string; runs: CellRun[]; spans: CellSpan[]; breaks: [number, number][] }
 
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " }
 /** Entity → text (the widget passes the DOM's own decoder; this covers numeric and the common named entities). */
@@ -333,12 +333,12 @@ export function decodeEntity(src: string): string {
   const num = /^&#(x[\da-f]+|\d+);$/i.exec(src)
   if (num) { const n = /^x/i.test(num[1]) ? parseInt(num[1].slice(1), 16) : +num[1]; try { return String.fromCodePoint(n) } catch { return src } }
   const name = /^&(\w+);$/.exec(src)?.[1]
-  return name && name in NAMED ? NAMED[name] : src
+  return name && Object.hasOwn(NAMED, name) ? NAMED[name] : src
 }
 
 /** The source map of a cell, from the same parse (and the same choices) as `cellHtml`. */
 export function cellMap(md: string, decode: (entity: string) => string = decodeEntity): CellMap {
-  const runs: CellRun[] = [], spans: CellSpan[] = []
+  const runs: CellRun[] = [], spans: CellSpan[] = [], breaks: [number, number][] = []
   let cur: CellRun | null = null, base = CELL_AT
   const flush = () => { if (cur?.text) runs.push(cur); cur = null }
   /** Rendered `text` from doc[from, to): one character per source character, or one piece. */
@@ -353,7 +353,7 @@ export function cellMap(md: string, decode: (entity: string) => string = decodeE
   if (!c) {
     base = 0
     for (let i = 0; i < md.length; i++) { const crlf = md[i] === "\r" && md[i + 1] === "\n"; put(/[\r\n]/.test(md[i]) ? " " : md[i], i, i + (crlf ? 2 : 1)); if (crlf) i++ }
-    flush(); return { md, runs, spans }
+    flush(); return { md, runs, spans, breaks }
   }
   const doc = c.doc
   const span = (s: CellSpan) => { spans.push({ from: s.from - base, to: s.to - base, cf: s.cf - base, ct: s.ct - base, code: s.code }); return spans.length - 1 }
@@ -370,6 +370,8 @@ export function cellMap(md: string, decode: (entity: string) => string = decodeE
     switch (n.name) {
       case "Escape": put(src.slice(1), n.from, n.to); return
       case "Entity": put(decode(src), n.from, n.to); return
+      // <br> separates DOM text nodes but contributes no text to Range.toString().
+      case "HTMLBreak": flush(); breaks.push([n.from - base, n.to - base]); return
       case "InlineCode": {
         if (marks.length < 2) { put(src, n.from, n.to); return }
         let a = marks[0].to, b = marks[marks.length - 1].from
@@ -400,7 +402,7 @@ export function cellMap(md: string, decode: (entity: string) => string = decodeE
         flush(); span({ from: n.from, to: n.to, cf: url.from, ct: url.to }); put(href, url.from, url.to); flush(); return
       }
     }
-    if (FORMAT_TAG[n.name] && marks.length >= 2) {
+    if (Object.hasOwn(FORMAT_TAG, n.name) && marks.length >= 2) {
       const a = marks[0].to, b = marks[marks.length - 1].from
       flush(); span({ from: n.from, to: n.to, cf: a, ct: b }); inline(n, a, b); flush(); return
     }
@@ -408,7 +410,7 @@ export function cellMap(md: string, decode: (entity: string) => string = decodeE
   }
   if (c.cell) inline(c.cell, c.cell.from, c.cell.to)
   flush()
-  return { md, runs, spans }
+  return { md, runs, spans, breaks }
 }
 
 /** Cell-source offset of a DOM boundary at character `index` of run `run` (a selection start or end). */
@@ -477,7 +479,7 @@ export interface CellAdded { at: number; text: string; kind: RunKind }
  * whose content is gone is removed with its marks; typed Markdown characters are escaped when they would otherwise
  * change the rendering (pipes always); a backtick typed into code re-fences the code span.
  */
-export function cellTyped(map: CellMap, now: string[], added: CellAdded[] = []): string {
+export function cellTyped(map: CellMap, now: string[], added: CellAdded[] = [], removedBreaks: number[] = []): string {
   const nb = (s: string) => s.replace(/ /g, " ")
   const changes: Change[] = []
   const push = (from: number, to: number, text: string, kind: RunKind) => {
@@ -496,6 +498,10 @@ export function cellTyped(map: CellMap, now: string[], added: CellAdded[] = []):
     push(from, d.from < d.to ? run.ends[d.to - 1] : from, d.insert, run.kind)
   })
   for (const a of added) if (a.text) push(a.at, a.at, nb(a.text), a.kind)
+  for (const i of removedBreaks) {
+    const [from, to] = map.breaks[i]
+    push(from, to, "", "text")
+  }
   if (!changes.length) return map.md
   changes.sort((a, b) => a.from - b.from || a.to - b.to)
   const variant = (pick: "raw" | "esc") => {

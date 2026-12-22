@@ -1,7 +1,10 @@
+import { RELATIONSHIP_NAMING } from "../relationship-rules"
 import { taskDefaults } from "@desktop/service/task-defaults"
 import { createSceneSchema, sceneFieldsSchema } from "@/lib/scene-schema"
 import { sceneForest } from "@/lib/scene-tree"
 import { renderSceneContext } from "@/lib/scene-context"
+import { CHARACTER_BIO_GUIDE, CHARACTER_DESCRIPTION_GUIDE } from "./character-writing"
+import { generatedCharacterFields } from "./character-writing-schema"
 import { createPlanningTools } from "./planning-tools"
 import { planningSchema } from "@/lib/planning/domain"
 import { tool, type ToolSet } from "ai"
@@ -103,7 +106,7 @@ const ATTRIBUTE_VALUE_TYPES = z.enum(AttributeValueType)
 const ARC_STAGES_TOOL_DESCRIBE =
   "阶段弧线卡片链：数组顺序 = 时间先后（≤50 张）；空数组时弧线回退 backstory/growthArc 两文本字段。" +
   "每张卡 { id（唯一字符串）, name 阶段名（≤50 字）, markers 阶段定位 [{ kind: age 年龄 / event 事件 / custom 自定义, text ≤50 字 }]（≤6 条）, " +
-  "startChapter 起始章节快照 { chapterId, volumeId, label（如「第 1 卷 风起青萍 · 第 3 章 退婚」）} 或 null（不确定时传 null）, " +
+  "startChapter 起始章节快照 { chapterId, volumeId, label（按卷序、卷名、章序与章名标识）} 或 null（不确定时传 null）, " +
   "changes 属性变化 [{ section: identity 身份·外在 / psyche 心理 / ability 能力 / relation 关系, field 字段 key, value 该阶段此属性的新状态 }]（≤12 条）——" +
   "field 必须取自该板块词表：identity = name/aliases/age/gender/occupation/bio/personality/appearance/height/weight/build/faceShape/clothing/tastes/habits/catchphrase/dialogueStyle/sampleDialogue；" +
   "psyche = personalityTags/motivations/desires/fears/beliefs/bigFive；ability = abilities/attributes；relation = relationships。" +
@@ -715,7 +718,7 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
 
     createWorld: tool({
       description:
-        "创建一个世界（一本小说可含多个世界，支持树形嵌套，如大千世界下套小千世界）。创建后可用 updateWorld 补充世界观介绍，用 upsertSetting 为其添加等级/力量体系/地图等设定。",
+        "创建一个世界（一本小说可含多个世界，支持树形嵌套）。创建后可用 updateWorld 补充世界观介绍，用 upsertSetting 为其添加等级/力量体系/地图等设定。",
       inputSchema: z.object({
         name: worldNameSchema.describe("世界名称"),
         parentName: worldNameSchema.optional().describe("兼容父世界名称；有多个匹配时必须使用 parentId"),
@@ -786,7 +789,7 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
     upsertSetting: tool({
       description: `创建或更新一条设定（按 作用域+类型+名称 覆盖）。世界级类型必须用 world 指定所属世界；世界地图（MAP）可再传 parentMap 创建/更新子地图（上级地图还不存在时会自动建一个同名占位地图，之后再 upsert 它本身即可补全内容）。content 为 JSON 对象，结构按类型固定：
 - POWER_SYSTEM/MAP/SOCIETY/CULTURE/GEOGRAPHY/WORLD_HISTORY（纯文本）：{ "text": "正文（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）" }
-- LEVEL_SYSTEM：{ "scope": "CHARACTER/ITEM/GENERAL", "form": "SINGLE/MULTI_PATHWAY", "description": "体系介绍（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）", "rules": "等级规则（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）", "levels": [LevelNode], "pathways": [{ "name": "途径名", "aliases": ["别名"], "tags": ["标签"], "description": "途径介绍", "levels": [LevelNode] }] }。LevelNode = { "name": "等级名", "aliases": ["别名"], "tags": ["标签"], "condition": "进阶条件", "description": "描述", "abilities": [{ "name": "能力名", "description": "能力描述" }], "children": [LevelNode] }。scope 为体系使用对象：CHARACTER 角色 / ITEM 物品 / GENERAL 通用（角色物品均可，缺省按 GENERAL）；form 为组织形态：SINGLE 单途径（一条等级阶梯，读写 levels）、MULTI_PATHWAY 多途径（多条并行途径，各自一套 levels，读写 pathways，如《诡秘之主》22 条神之途径）；创建后 form 不可更改。description 概述体系本身，rules 写晋升/互斥/代价等通用规则（如「途径之间不可交互晋升」），均可为空字符串。levels 数组顺序即等级从低到高的次序；children 可无限嵌套子等级（如 炼气 → 炼气一层）；pathways 数组顺序仅为展示顺序（途径无高低之分）。aliases 承载同一名称在不同体系/语境下的叫法；tags 标识特殊性（如 低序列/中序列/高序列/天使序列）；均可为空数组。
+- LEVEL_SYSTEM：{ "scope": "CHARACTER/ITEM/GENERAL", "form": "SINGLE/MULTI_PATHWAY", "description": "体系介绍（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）", "rules": "等级规则（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）", "levels": [LevelNode], "pathways": [{ "name": "途径名", "aliases": ["别名"], "tags": ["标签"], "description": "途径介绍", "levels": [LevelNode] }] }。LevelNode = { "name": "等级名", "aliases": ["别名"], "tags": ["标签"], "condition": "进阶条件", "description": "描述", "abilities": [{ "name": "能力名", "description": "能力描述" }], "children": [LevelNode] }。scope 为体系使用对象：CHARACTER 角色 / ITEM 物品 / GENERAL 通用（角色物品均可，缺省按 GENERAL）；form 为组织形态：SINGLE 单途径（一条等级阶梯，读写 levels）、MULTI_PATHWAY 多途径（多条并行途径，各自一套 levels，读写 pathways）；创建后 form 不可更改。description 概述体系本身，rules 写晋升/互斥/代价等通用规则，均可为空字符串。levels 数组顺序即等级从低到高的次序；children 可无限嵌套子等级；pathways 数组顺序仅为展示顺序（途径无高低之分）。aliases 承载同一名称在不同体系/语境下的叫法；tags 标识特殊性；均可为空数组。
 - CONCEPT：{ "concepts": [{ "term": "术语", "explanation": "解释（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）" }] }
 - GOLD_FINGER：{ "trigger": "触发条件（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）", "ability": "能力（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）", "limitation": "限制（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）" }
 - STYLE：{ "style": "文风描述（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）", "referenceCases": "参考案例（markdown，可用多级标题、表格与 \`\`\`mermaid 图表）", "dialogueMark": "对话符号（DOUBLE_QUOTE=“xxx” / SQUARE_BRACKET=[xxx] / CORNER_BRACKET=「xxx」 / DOUBLE_CORNER_BRACKET=『xxx』）", "innerDialogueMark": "心理对话符号（NONE=无符号 / PARENTHESES=(xxx) / LENTICULAR_BRACKET=【xxx】）" }（省略两个符号字段时分别默认为 DOUBLE_QUOTE 与 NONE）
@@ -863,18 +866,11 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
         aliases: z
           .array(z.string())
           .default([])
-          .describe("别名/外号：昵称性质的别称，如「老陈」「沉默的大多数」。注意：同一个人物的不同身份（本名/化名/马甲/代号）不是别名，要建成多个角色"),
+          .describe("别名/外号：昵称性质的别称。注意：同一个人物的不同身份（本名/化名/马甲/代号）不是别名，要建成多个角色"),
         age: z.string().default("").describe("年龄"),
         gender: z.string().default("").describe("性别"),
         occupation: z.string().default("").describe("职业/身份"),
-        bio: z
-          .string()
-          .default("")
-          .describe("角色简介：一句话概括角色的个人故事线（从哪来、正经历什么、要到哪去），如「退役刑警转行私家侦探，追查悬案时被卷入更大的阴谋」"),
-        personality: z
-          .string()
-          .default("")
-          .describe("人物描述：这个角色总体上是怎样一个人（性格底色、行事风格、内在矛盾等）"),
+        ...generatedCharacterFields,
         personalityTags: z
           .array(z.string())
           .default([])
@@ -925,7 +921,7 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
         relationships: z
           .array(z.object({ target: z.string(), description: z.string() }))
           .default([])
-          .describe("人物关系：[{ target: 对象角色名, description: 关系描述 }]"),
+          .describe("关系描述以 **关系名** 加空格开头，写明双方具体互动。" + RELATIONSHIP_NAMING),
         growthArc: z.string().default("").describe("成长弧线：角色在全书中的成长与变化（起点 → 转折 → 终点）"),
         motivations: z
           .array(
@@ -988,8 +984,8 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
         age: z.string().optional(),
         gender: z.string().optional(),
         occupation: z.string().optional(),
-        bio: z.string().optional().describe("角色简介：一句话概括角色的个人故事线"),
-        personality: z.string().optional().describe("人物描述：这个角色总体上是怎样一个人"),
+        bio: generatedCharacterFields.bio.optional().describe(CHARACTER_BIO_GUIDE),
+        personality: generatedCharacterFields.personality.optional().describe(CHARACTER_DESCRIPTION_GUIDE),
         personalityTags: z
           .array(z.string())
           .optional()
@@ -1033,7 +1029,7 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
         backstory: z.string().optional().describe("出场前经历"),
         relationships: z
           .array(z.object({ target: z.string(), description: z.string() }))
-          .optional(),
+          .optional().describe("已有独立关系保留，关系描述以 **关系名** 加空格开头。" + RELATIONSHIP_NAMING),
         growthArc: z.string().optional().describe("成长弧线"),
         motivations: z
           .array(
@@ -1124,7 +1120,7 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
         "为角色生成头像（正方形面部特写）或立绘（竖版全身像）并保存为该角色的当前图像。" +
         "kind 传 both 时一次生成头像与立绘两张。characterId 从 createCharacter 的返回值或 getCharacter 获得。" +
         "每张图要花作者的钱且耗时约 20 秒，必须在作者明确表示要生成之后才调用，不要主动替作者决定。" +
-        "promptHint 可补充画面细节（如「站在煤气路灯下」），构图、时代氛围与画风由平台按小说主题自动补齐。",
+        "promptHint 可补充画面细节，构图、时代氛围与画风由平台按小说主题自动补齐。",
       inputSchema: z.object({
         characterId: z.string().describe("角色 id"),
         kind: z
@@ -1318,7 +1314,7 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
     }),
 
     upsertAttribute: tool({
-      description: `创建或更新自定义属性定义（按名称覆盖；可挂载到角色/物品/场景，如「品阶」「灵力上限」）。
+      description: `创建或更新自定义属性定义（按名称覆盖；可挂载到角色/物品/场景）。
 - targets：CHARACTER 角色 / ITEM 物品 / SCENE 场景，可多选
 - valueType：TEXT 文本 / NUMBER 数字 / SELECT 下拉选项（SELECT 时必须传 options）`,
       inputSchema: z.object({
@@ -2309,9 +2305,9 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
 
     createForeshadowCharacter: tool({
       description:
-        "登记一个伏笔角色：身份未明、不宜立刻建成正式角色的存在（如「灰雾之上的老者」「神秘女声」），小说级全局实体，可在叙事线与正文中引用；之后揭示身份时再转正。不要替他在角色列表里编造正式身份。",
+        "登记一个伏笔角色，用于身份未明、不宜立刻建成正式角色的人物。该记录是小说级全局实体，可在叙事线与正文中引用；之后揭示身份时再转正。不要替他在角色列表里编造正式身份。",
       inputSchema: z.object({
-        name: z.string().describe("称呼，如「老者」"),
+        name: z.string().describe("文中称呼"),
         note: z.string().optional().describe("备注：伏笔线索、身份猜测等"),
       }),
       execute: async ({ name, note }) => {
@@ -2376,7 +2372,7 @@ export function createAgentTools(ctx: AgentToolContext): ToolSet {
 
     createForeshadow: tool({
       description:
-        "登记一条伏笔：值得在未来兑现的情节线索（谜题/承诺/隐患/信物/预言等）。title 要短（如「皮影投影的来历」）；content 写谜面、真相与兑现计划；expectation 写预期回收位置（如「第二卷结尾」），plannedChapter 可给全书线性章序号用于逾期提醒。身份未明的角色不要走这里，用 createForeshadowCharacter 登记伏笔角色。",
+        "登记一条伏笔：值得在未来兑现的情节线索（谜题/承诺/隐患/信物/预言等）。title 要短；content 写谜面、真相与兑现计划；expectation 写预期回收位置，plannedChapter 可给全书线性章序号用于逾期提醒。身份未明的角色不要走这里，用 createForeshadowCharacter 登记伏笔角色。",
       inputSchema: z.object({
         title: z.string().describe("伏笔标题（短）"),
         content: z.string().optional().describe("伏笔内容：谜面/真相/兑现计划（Markdown，可用多级标题、表格与 ```mermaid 图表）"),

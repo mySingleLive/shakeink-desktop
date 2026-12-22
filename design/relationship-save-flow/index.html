@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN" class="ink">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; base-uri 'none'">
+  <title>关系同步与手动修改 · 交互设计稿</title>
+  <link rel="stylesheet" href="../assets/web-tokens.css">
+  <link rel="stylesheet" href="../relationship-sync-v2/picker.css">
+  <link rel="stylesheet" href="../relationship-canvas/preview.css">
+  <link rel="stylesheet" href="flow.css">
+</head>
+<body>
+  <header id="review" aria-label="设计稿预览选项">
+    <div class="brand"><img src="../assets/seal-mark-paper.svg" alt=""><strong>人物关系</strong><span>交互稿</span></div>
+    <nav class="seg" aria-label="场景预览">
+      <button data-scene="saved">同步完成</button>
+      <button data-scene="reopen">再次打开</button>
+      <button data-scene="changed">关系有变化</button>
+      <button data-scene="manual">手动修改</button>
+      <button data-scene="ready">待发送</button>
+      <button data-scene="done">AI 处理完成</button>
+    </nav>
+    <div class="options">
+      <select id="extra" aria-label="更多场景">
+        <option value="">更多场景</option>
+        <option value="edit">编辑关系</option>
+        <option value="syncing">正在同步</option>
+        <option value="partial">部分同步失败</option>
+        <option value="mixed">同步遇到手动修改</option>
+        <option value="declined">已暂不同步</option>
+        <option value="busy">AI 处理中</option>
+        <option value="error">发送失败</option>
+        <option value="noModel">未选聊天模型</option>
+      </select>
+      <button id="reopen" title="保留当前数据，重新打开图谱"><i data-lucide="rotate-cw"></i>重开图谱</button>
+      <button id="theme" aria-label="切换主题" title="切换主题"></button>
+      <button id="help" aria-label="操作说明" title="操作说明"><i data-lucide="circle-help"></i></button>
+    </div>
+  </header>
+  <main id="frame">
+    <section id="app" data-layout="focus" data-os="mac" aria-label="桌面工作台预览">
+      <header id="titlebar">
+        <div id="system" aria-label="系统窗控示意"></div>
+        <div class="leftCap"><button data-act="restore" title="恢复工作台" aria-label="恢复工作台"><i data-lucide="panel-left"></i></button></div>
+        <div class="chatCap"><i data-lucide="message-square"></i>渡口来信的线索</div>
+        <nav id="tabs" aria-label="已打开的面板"></nav>
+        <div id="captionEnd"><button id="tabList" title="所有标签页" aria-label="所有标签页"><i data-lucide="chevron-down"></i></button>
+          <button data-act="restore" title="切换工作台布局" aria-label="切换工作台布局"><i data-lucide="panel-right"></i></button>
+          <i class="winMenu" data-lucide="menu"></i>
+        </div>
+      </header>
+      <aside id="side">
+        <div class="logo"><img src="../assets/seal-mark-paper.svg" alt="">玄印写作</div>
+        <div class="newChat"><i data-lucide="message-circle-plus"></i>新建对话</div>
+        <div class="categories"><span>作品</span><span>设定</span><b>角色</b><span>正文</span><span>对话</span></div>
+        <div class="roster">
+          <div><i data-lucide="chevron-down"></i><i data-lucide="folder-open"></i><b>潮生渡</b></div>
+          <div class="branch"><i data-lucide="chevron-down"></i><i data-lucide="user-round"></i>主角（1）</div>
+          <div id="protagonist"></div>
+          <div class="branch"><i data-lucide="chevron-down"></i><i data-lucide="users-round"></i>配角</div>
+          <div id="list"></div>
+        </div>
+        <div class="account"><span>作</span>本地作者<i data-lucide="sun"></i><i data-lucide="settings"></i></div>
+      </aside>
+      <section id="chat">
+        <div class="thread" id="thread"></div>
+        <div class="composer" id="composer"></div>
+      </section>
+      <section id="content">
+        <div id="staged" hidden></div>
+        <header id="identity">
+          <div class="bio"><span id="portrait"></span><h1>沈听澜</h1><span class="role">主角</span><small>角色资料 · v12</small>
+            <button class="ai"><i data-lucide="sparkles"></i>AI 生成草稿</button><i data-lucide="ellipsis"></i></div>
+          <div class="profileTabs"><span><i data-lucide="contact-round"></i>身份 · 外在</span><span><i data-lucide="brain"></i>心理</span><span><i data-lucide="swords"></i>能力</span><span><i data-lucide="route"></i>弧线</span><b><i data-lucide="network"></i>人物关系</b></div>
+        </header>
+        <section id="body">
+          <div id="viewBar">
+            <div class="seg"><button data-view="graph" aria-pressed="true"><i data-lucide="network"></i>关系图谱</button><button data-view="list"><i data-lucide="list"></i>关系列表</button></div>
+            <div class="viewTools"><button data-act="search" class="searchBox"><i data-lucide="search"></i>搜索人物、关系或介绍</button>
+              <button data-act="filter" class="outline" aria-label="筛选关系"><i data-lucide="sliders-horizontal"></i></button>
+              <button data-act="add" class="mainAction"><i data-lucide="plus"></i>添加关系</button>
+            </div>
+          </div>
+          <section id="canvas">
+            <header id="graphBar">
+              <div class="cluster">
+                <div id="population"><i data-lucide="users-round"></i><span></span></div>
+                <div id="pager">
+                  <button id="prev" aria-label="上一页"><i data-lucide="chevron-left"></i></button>
+                  <span aria-live="polite"></span>
+                  <button id="next" aria-label="下一页"><i data-lucide="chevron-right"></i></button>
+                </div>
+              </div>
+              <div id="progress" role="status"></div>
+              <div id="tools">
+                <div class="seg modes"><button data-mode="all"><i data-lucide="orbit"></i>全景</button><button data-mode="group"><i data-lucide="group"></i>分组</button></div>
+                <div id="quick">
+                  <button data-act="search" aria-label="搜索人物、关系或介绍" title="搜索人物、关系或介绍"><i data-lucide="search"></i></button>
+                  <button data-act="filter" aria-label="筛选关系" title="筛选关系"><i data-lucide="sliders-horizontal"></i></button>
+                  <button data-act="add" aria-label="添加关系" title="添加关系"><i data-lucide="plus"></i></button>
+                </div>
+                <button id="expand"></button>
+              </div>
+            </header>
+            <div id="plot" tabindex="0" aria-label="关系画布，可拖动平移，滚轮缩放">
+              <div id="world"></div>
+              <div id="empty" hidden>未找到匹配的人物或关系<button data-act="clear">清空筛选</button></div>
+            </div>
+            <footer id="footer">
+              <div id="legend"><span class="out">本方发出</span><span class="in">对方发出</span><span class="both">双向关系</span></div>
+              <div id="selected"></div>
+              <div id="zoom"><button data-act="minus" aria-label="缩小"><i data-lucide="minus"></i></button><button data-act="fit" title="还原缩放" id="percent">100%</button><button data-act="plus" aria-label="放大"><i data-lucide="plus"></i></button><button data-act="fit" aria-label="适应画布"><i data-lucide="scan"></i></button></div>
+            </footer>
+          </section>
+          <section id="listView" hidden></section>
+        </section>
+        <section id="other" hidden></section>
+      </section>
+      <div id="toast" hidden role="status"></div>
+      <section id="popover" hidden></section>
+    </section>
+  </main>
+  <div id="veil" hidden><article id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></article></div>
+  <script src="../assets/lucide.js"></script>
+  <script src="../relationship-canvas/layout.js"></script>
+  <script src="../relationship-sync-v2/picker.js"></script>
+  <script src="canvas.js"></script>
+  <script src="flow.js"></script>
+</body>
+</html>

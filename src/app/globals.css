@@ -1,6 +1,9 @@
 @import "tailwindcss" source(none);
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "../components/content/character-profile.css";
+@import "../components/content/character-relations/relations.css";
+@import "../components/content/character-relations/graph.css";
 
 /* 候选类名只从应用源码与设计稿扫描：构建产物（.next/可靠性 dist）与排障脚本
    里的字节序列会被 oxide 误当任意值候选（曾因此生成非法 CSS 导致整站 500），

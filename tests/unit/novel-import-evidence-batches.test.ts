@@ -115,7 +115,7 @@ test('LOTM-L-ID04: controller keeps the committed leaf and original prose unchan
 
 test('LOTM-E07: explicit read-only usage and retry policy propagate without changing ordinary calls',async()=>{
  const usage={checkQuota:async()=>({tokenQuota:1,tokenUsed:0,remaining:1}),recordUsage:async()=>0},options={usage,maxNetworkRetries:0,role:'review' as const};let received:unknown
- await Reflect.apply(runImportAi,undefined,[{...baseRequest,models:{text:model,review:{...model,id:'review'}}},new AbortController().signal,{resolve:async(role:string,id:string)=>{assert.equal(role,'review');assert.equal(id,'review');return{...model,id:'review'}},assert:async()=>{},generate:async(_request,_model,_signal,_prompt,actual:unknown)=>{received=actual;return{artifacts:[artifact(baseRequest.units[0])]}}},options]);assert.equal(received,options)
+ await Reflect.apply(runImportAi,undefined,[{...baseRequest,models:{text:model,review:{...model,id:'review'}}},new AbortController().signal,{resolve:async(role:string,id:string)=>{assert.equal(role,'review');assert.equal(id,'review');return{...model,id:'review'}},assert:async()=>{},generate:async(_request:unknown,_model:unknown,_signal:unknown,_prompt:unknown,actual:unknown)=>{received=actual;return{artifacts:[artifact(baseRequest.units[0])]}}},options]);assert.equal(received,options)
  await generateImportAiJson(baseRequest,{userId:'synthetic',resolvedModel:{} as ResolvedModel,...options},new AbortController().signal,'仅合成只读测试',{generateText:async actual=>{assert.equal(actual.usage,usage);assert.equal(actual.maxNetworkRetries,0);assert.equal(actual.role,'review');return{text:JSON.stringify({artifacts:[artifact(baseRequest.units[0])]}),promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'}}})
 })
 

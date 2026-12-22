@@ -5,7 +5,7 @@
  * Subscript / Superscript / Emoji (bundled in lang-markdown's `markdownLanguage`) are deliberately not enabled:
  * `~x~` would otherwise parse as subscript, unlike the existing preview.
  */
-import { GFM, parser as commonmarkParser, type DelimiterType, type InlineContext, type MarkdownConfig } from "@lezer/markdown"
+import { GFM, InlineContext, parser as commonmarkParser, type DelimiterType, type MarkdownConfig } from "@lezer/markdown"
 import type { Tree } from "@lezer/common"
 
 const HighlightDelim: DelimiterType = { resolve: "Highlight", mark: "HighlightMark" }
@@ -15,7 +15,7 @@ const SingleTildeDelim: DelimiterType = { resolve: "Strikethrough", mark: "Strik
  * them where CommonMark flanking rules would break `**`/`*`/`~~` next to CJK text and punctuation (e.g. `前**~~叠~~**后`
  * is not bold). Each tag has its own delimiter type, so `<strong>` never pairs with `**`.
  */
-const TAGS: Record<string, DelimiterType> = {}
+const TAGS: Record<string, DelimiterType> = Object.create(null)
 for (const [tags, resolve, mark] of [
   [["u"], "Underline", "UnderlineMark"], [["strong", "b"], "StrongEmphasis", "EmphasisMark"], [["em", "i"], "Emphasis", "EmphasisMark"],
   [["del", "s"], "Strikethrough", "StrikethroughMark"], [["mark"], "Highlight", "HighlightMark"],
@@ -23,10 +23,44 @@ for (const [tags, resolve, mark] of [
 
 const space = (s: string) => s === "" || /\s/.test(s)
 const punct = (s: string) => /[\p{P}\p{S}]/u.test(s)
+const chinesePunctuation = /[，。！？、；：“”‘’（）《》〈〉【】「」『』…—]/
+const breakTag = /^<br[ \t]*\/?>/i
 
 export const inlineFormats: MarkdownConfig = {
-  defineNodes: ["Highlight", "HighlightMark", "Underline", "UnderlineMark", "InlineMath", "InlineMathMark"],
+  defineNodes: ["Highlight", "HighlightMark", "Underline", "UnderlineMark", "InlineMath", "InlineMathMark", "HTMLBreak"],
+  parseBlock: [{
+    // An isolated <br> would otherwise turn all following lines up to the next blank into raw HTML.
+    name: "BreakLine",
+    before: "HTMLBlock",
+    parse(cx, line) {
+      if (line.next !== 60) return false
+      const text = line.text.slice(line.pos).trimEnd()
+      if (breakTag.exec(text)?.[0] !== text) return false
+      const from = cx.lineStart + line.pos
+      cx.nextLine()
+      cx.addElement(cx.elt("Paragraph", from, from + text.length, [cx.elt("HTMLBreak", from, from + text.length)]))
+      return true
+    },
+  }],
   parseInline: [
+    {
+      name: "ChineseStrong",
+      before: "Emphasis",
+      parse(cx, next, pos) {
+        if (next !== 42 || cx.char(pos + 1) !== 42 || cx.char(pos - 1) === 42 || cx.char(pos + 2) === 42) return -1
+        // Treat Chinese punctuation beside Han text like an intra-word boundary. In “甲。**乙” the
+        // stars can close the previous sentence or begin the next one. Lezer resolves the actual pair.
+        // A Han character can occupy two UTF-16 code units.
+        const afterPunctuation = chinesePunctuation.test(cx.slice(pos - 1, pos)) &&
+          /^\p{Script=Han}/u.test(cx.slice(pos + 2, pos + 4))
+        const beforePunctuation = chinesePunctuation.test(cx.slice(pos + 2, pos + 3)) &&
+          /\p{Script=Han}$/u.test(cx.slice(Math.max(cx.offset, pos - 2), pos))
+        if (afterPunctuation || beforePunctuation) {
+          return cx.addDelimiter(InlineContext.emphasisAsterisk, pos, pos + 2, true, true)
+        }
+        return -1
+      },
+    },
     {
       name: "Highlight",
       parse(cx: InlineContext, next: number, pos: number) {
@@ -40,8 +74,11 @@ export const inlineFormats: MarkdownConfig = {
       before: "HTMLTag",
       parse(cx: InlineContext, next: number, pos: number) {
         if (next !== 60 /* < */) return -1
-        const m = /^<(\/?)([a-z]+)>/.exec(cx.slice(pos, Math.min(cx.end, pos + 10)))
-        const type = m && TAGS[m[2]]
+        const text = cx.slice(pos, pos + 32)
+        const br = breakTag.exec(text)
+        if (br) return cx.addElement(cx.elt("HTMLBreak", pos, pos + br[0].length))
+        const m = /^<(\/?)([a-z]+)[ \t]*>/i.exec(text)
+        const type = m && TAGS[m[2].toLowerCase()]
         if (!m || !type) return -1
         return cx.addDelimiter(type, pos, pos + m[0].length, !m[1], !!m[1])
       },

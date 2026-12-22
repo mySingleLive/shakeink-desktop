@@ -63,7 +63,7 @@ export function ArcMarkerInput({
     <div
       role="group"
       aria-label="阶段定位"
-      className="flex cursor-text flex-wrap items-center gap-1.5 rounded-lg border border-input bg-transparent px-2.5 py-1.5 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30"
+      className="flex min-w-0 cursor-text flex-wrap items-center gap-1.5 rounded-lg border border-input bg-transparent px-2.5 py-1.5 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30"
       onClick={(e) => {
         if ((e.target as HTMLElement).closest("button,[role=combobox]")) return
         inputRef.current?.focus()
@@ -72,7 +72,7 @@ export function ArcMarkerInput({
       {value.map((m, i) => (
         <span
           key={`${m.kind}:${m.text}:${i}`}
-          className="inline-flex items-center gap-1 rounded-full border border-[color-mix(in_srgb,var(--gold)_30%,transparent)] bg-[color-mix(in_srgb,var(--gold)_10%,transparent)] pr-1 pl-2.5 text-xs leading-[22px] font-medium whitespace-nowrap text-gold"
+          className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-[color-mix(in_srgb,var(--gold)_30%,transparent)] bg-[color-mix(in_srgb,var(--gold)_10%,transparent)] pr-1 pl-2.5 text-xs leading-[22px] font-medium wrap-anywhere text-gold"
         >
           {markerKindLabel(m.kind) && (
             <span className="text-[11px] font-normal opacity-70">{markerKindLabel(m.kind)}</span>
@@ -88,7 +88,7 @@ export function ArcMarkerInput({
           </button>
         </span>
       ))}
-      <span className="inline-flex min-w-44 flex-1 items-center gap-1.5">
+      <span className="inline-flex min-w-0 flex-[1_1_11rem] items-center gap-1.5">
         <Select items={MARKER_KINDS} value={kind} onValueChange={(v) => setKind(v as ArcStageMarkerKind)}>
           <SelectTrigger
             size="sm"
@@ -109,7 +109,9 @@ export function ArcMarkerInput({
           ref={inputRef}
           value={text}
           onChange={(e) => setText(e.target.value)}
+          maxLength={ARC_STAGE_MARKER_TEXT_MAX}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
             if (e.key === "Enter" || e.key === "," || e.key === "，") {
               e.preventDefault()
               add()
@@ -118,10 +120,10 @@ export function ArcMarkerInput({
             }
           }}
           placeholder={
-            value.length === 0 ? "输入条件，回车添加；如：16 岁 / 练气一层 / 父母被陷害后" : ""
+            value.length === 0 ? "输入后回车添加" : ""
           }
           aria-label="添加定位条件"
-          className="min-w-24 flex-1 bg-transparent px-1 py-0.5 text-sm outline-none placeholder:text-muted-foreground"
+          className="min-w-0 flex-1 bg-transparent px-1 py-0.5 text-sm outline-none placeholder:text-muted-foreground"
         />
       </span>
     </div>

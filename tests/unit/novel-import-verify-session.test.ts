@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {importAiPrompt} from '../../desktop/core/novel-import-ai-payload'
 import {test} from 'node:test'
 import {filesF,fullAi,legacySceneFixture,rosterAi,sleep,toVerify,injectJournalEdit,type Ai} from '../helpers/novel-import-wizard-fixture'
 import type {ImportAiRequest,ImportAiResult} from '../../desktop/shared/novel-import'
@@ -58,24 +59,41 @@ test('VS-14/VS-30/VS-31/VS-40: a packet failing 3 times is recorded; [修复] re
 })
 test('VS-20: a setting that contradicts the body is fixed to the body, recorded, and the work saves',async()=>{
  let first=true
- const f=await verifyFixture(async r=>{if(first){const c=contradiction(r,'沈砚是渡口的旅人。');if(c){first=false;return c}}return {conflicts:[]}})
+ const f=await legacySceneFixture(filesF(),rosterAi()),base=fullAi(f)
+ f.setAi(async r=>{
+  if(!isReview(r)){
+   const result=await base(r)
+   for(const a of result.artifacts??[])if(a.kind==='character'&&a.name==='沈砚')a.text='沈砚拾起木制钥匙。'
+   return result
+  }
+  const quote='沈砚在北城南巷拾起青铜钥匙。',u=r.units.find(u=>u.text.includes(quote))
+  if(!u)return {conflicts:[]}
+  const evidence=[{unitId:u.id,quote}],reason='正文写明是青铜。'
+  if(r.instruction?.startsWith('[fact-review-v1]')){
+   if(r.artifacts[0].text.includes('青铜'))return {factReview:{verdict:'confirmed',reason,evidence}}
+   const edits=['text','personality'].map(field=>({field,before:'木制',after:'青铜'}))
+   return {factReview:{verdict:'correct',reason,evidence,edits}}
+  }
+  if(first){const c=contradiction(r,'沈砚拾起青铜钥匙。');if(c){first=false;c.conflicts![0].evidence=evidence;return c}}
+  return {conflicts:[]}
+ })
  try{
   const v=await toVerify(f),j=await f.journal(),fixed=j.conflicts.find(c=>c.resolution==='auto-body')
-  assert.ok(fixed,'conflict auto-resolved');assert.equal(j.artifacts.find(a=>a.id===fixed!.source.artifactId)!.text,'沈砚是渡口的旅人。')
-  assert.equal(v.wizard!.verify!.fixed.length,1);assert.ok(v.wizard!.checks!.every(c=>c.ok),JSON.stringify(v.wizard!.checks))
+  assert.ok(fixed,'conflict auto-resolved');assert.equal(j.artifacts.find(a=>a.id===fixed!.source.artifactId)!.text,'沈砚拾起青铜钥匙。')
+  assert.equal(v.wizard!.verify!.fixed.length,2);assert.ok(v.wizard!.checks!.every(c=>c.ok),JSON.stringify(v.wizard!.checks))
   assert.ok(j.decisions.some(d=>d.conflictId===fixed!.id))
   await f.act('wizard-next');const done=await f.settle();assert.equal(done.phase,'completed',done.error)
-  assert.ok(f.published!.artifacts.some(a=>a.text==='沈砚是渡口的旅人。'),'the fixed text is published')
+  assert.ok(f.published!.artifacts.some(a=>a.text==='沈砚拾起青铜钥匙。'&&a.facts.personality.includes('青铜')),'the fixed text is published')
  }finally{await f.dispose()}
 })
 test('VS-21/VS-40: a repair that keeps failing stays pending after 3 attempts; [修复] grants 3 more; saving keeps the import',async()=>{
  let reviews=0,targeted=0
- const f=await verifyFixture(async r=>{reviews++;const one=r.artifacts.length===1;if(one)targeted++;return contradiction(r)??{conflicts:[]}})
+ const f=await verifyFixture(async r=>{reviews++;if(r.instruction?.startsWith('[fact-review-v1]')){targeted++;throw Error('Server Error')}return contradiction(r)??{conflicts:[]}})
  try{
   let v=await toVerify(f);const c=v.wizard!.checks!.find(c=>c.key==='consistency')!
   assert.equal(c.ok,false);assert.match(c.detail,/矛盾待处理/)
   const j=await f.journal(),pending=j.conflicts.filter(c=>c.status==='pending');assert.ok(pending.length>0)
-  assert.ok(v.wizard!.verify!.repairs.every(r=>r.attempts===3),JSON.stringify(v.wizard!.verify!.repairs))
+  assert.equal(targeted,3);assert.ok(v.wizard!.verify!.repairs.every(r=>r.attempts===3),JSON.stringify(v.wizard!.verify!.repairs))
   const before=targeted;await f.act('wizard-verify-repair');v=await f.settle();assert.ok(targeted-before>=3,'a manual repair tries again')
   const texts=new Map((await f.journal()).artifacts.map(a=>[a.id,a.text]))
   await f.act('wizard-next');const done=await f.settle();assert.equal(done.phase,'completed',done.error)
@@ -100,17 +118,17 @@ test('VS-33: the repair action is refused outside step 21',async()=>{
  const f=await verifyFixture(async()=>({conflicts:[]}))
  try{await f.act('choose',{mode:'files'});await assert.rejects(f.act('wizard-verify-repair'),/没有可修复/)}finally{await f.dispose()}
 })
-test('VS-12: long text is sent truncated with its range and long facts are not sent',async()=>{
+test('VS-12/668: send full editable character descriptions, keep the existing limit for other facts',async()=>{
  const seen:ImportAiRequest[]=[]
  const f=await verifyFixture(async r=>{seen.push(r);return {conflicts:[]}})
  try{
   await toVerify(f)
-  const c=await injectJournalEdit(f,j=>{const a=j.artifacts.find(a=>a.kind==='character')!;a.text='长'.repeat(2500);a.facts.backstory='背'.repeat(1600)})
+  const c=await injectJournalEdit(f,j=>{const a=j.artifacts.find(a=>a.kind==='character')!;a.text='长'.repeat(2500);a.facts.backstory='背'.repeat(1600);a.facts.personality='详'.repeat(1998)+'🧭'})
   seen.length=0;const v0=(await c.act({type:'current'})).view!;const j=await f.journal()
   const a=j.artifacts.find(a=>a.kind==='character'&&a.text.length===2500)!;await injectJournalEdit(f,x=>{x.coverage.review=[]})
   await c.act({type:'resume',id:v0.id,revision:(await c.act({type:'current'})).view!.revision,consent:true});await f.settle()
   const sent=seen.flatMap(r=>r.artifacts.map((x,i)=>({x,p:r.reviewProjection![i]}))).find(e=>e.x.id===a.id)
-  assert.ok(sent,'the long artifact was reviewed');assert.equal(sent!.x.text.length,2000);assert.deepEqual(sent!.p.textRange,{start:0,end:2000});assert.equal(sent!.p.fullTextLength,2500);assert.equal(sent!.x.facts.backstory,undefined)
+  assert.ok(sent,'the long artifact was reviewed');assert.equal(sent!.x.text.length,2000);assert.deepEqual(sent!.p.textRange,{start:0,end:2000});assert.equal(sent!.p.fullTextLength,2500);assert.equal(sent!.x.facts.backstory,undefined);assert.equal(sent!.x.facts.personality,a.facts.personality)
  }finally{await f.dispose()}
 })
 test('VS-15: an authorization failure stops the review at once without retries',async()=>{
@@ -127,3 +145,122 @@ test('VS-32: the repair action is refused while the review runs',async()=>{
   await assert.rejects(f.act('wizard-verify-repair'));const t=setInterval(()=>release?.(),5);await done;clearInterval(t)
  }finally{await f.dispose()}
 })
+
+test('652 invalid plain-text replacements for structured growth stages remain actionable without three identical local attempts',async()=>{
+ const f=await verifyFixture(async r=>{
+  const result=contradiction(r,'这里只是一段合成文字')
+  if(!result)return {conflicts:[]}
+  const c=result.conflicts![0],a=r.artifacts.find(x=>x.id===c.source.artifactId)!
+  c.field='arcStages';c.source.value=a.facts.arcStages??''
+  return result
+ })
+ try{
+  const first=await toVerify(f),draft=await f.journal()
+  assert.ok(draft.conflicts.some(c=>c.field==='arcStages'&&c.status==='pending'))
+  assert.deepEqual(first.wizard!.verify!.repairs,[])
+  assert.equal(first.wizard!.verify!.repairable,false)
+  await f.act('wizard-verify-repair')
+  assert.deepEqual((await f.settle()).wizard!.verify!.repairs,[])
+ }finally{await f.dispose()}
+})
+
+const longOutline=['## 起点', '清晨，旅人走到渡口。'.repeat(110),'| 人物 | 地点 |','| --- | --- |','| 旅人 | 渡口 |','~~~mermaid','flowchart LR',' A --> B','~~~','## 结尾','乘船离开。'].join('\n')
+for(const mode of ['confirmed','no-reason','different-object','wrong-target','empty','unrelated','duplicate','dropped','wrong-field','wrong-source','wrong-quote','disjoint','diagram','failed-check','competing']){
+ test('654 only a verified local correction survives a short review suggestion: '+mode,async()=>{
+  const f=await legacySceneFixture(filesF(),rosterAi()),base=fullAi(f)
+  const original=(mode==='different-object'?'旅人拾起木制戒指。\n':'旅人拾起木制钥匙。\n')+(mode==='wrong-target'?'木制码头就在眼前。\n':'')+longOutline,corrected=mode==='wrong-target'?original.replace('木制码头','青铜码头'):original.replace('木制','青铜')
+  let id=''
+  const seen:ImportAiRequest[]=[]
+  f.setAi(async r=>{
+   if(!isReview(r)){
+    const out=await base(r)
+    for(const a of out.artifacts??[])if(a.kind==='outline')a.text=original
+    return out
+   }
+   const a=r.artifacts.find(x=>x.kind==='outline'&&x.evidence.length&&(!id||x.id===id))
+   const u=a&&r.units.find(x=>a.evidence.some(e=>e.unitId===x.id)&&x.text.includes('青铜钥匙'))
+   if(!a||!u)return {conflicts:[]}
+   const first=!id
+   id=a.id
+   if(!first){
+    seen.push(r)
+    if(mode==='empty'||(seen.length===2&&mode!=='failed-check'))return {conflicts:[]}
+   }
+   const value=first?(mode==='different-object'?'旅人拾起青铜钥匙。':'应为青铜钥匙。'):mode==='diagram'?corrected.replace('A --> B','C --> B'):mode==='unrelated'?original.replace('乘船','骑马'):corrected
+   const source=!first&&mode==='wrong-source'?'错误版本':a.text
+   const c={id:'short',type:'setting-body' as const,kind:a.kind,entity:a.name,field:!first&&mode==='wrong-field'?'chapterIndex':'text',
+    source:{text:source,value:source,artifactId:a.id},candidate:{text:value,value},
+    evidence:[{unitId:u.id,quote:!first&&mode==='wrong-quote'?'伪造引文':first&&mode==='disjoint'?'北城南巷':'拾起青铜钥匙'}],
+    ...(mode==='no-reason'?{}:{reason:'原文明确记载了钥匙材质。'}),status:'pending' as const,hash:'short'}
+   return {conflicts:first&&mode==='competing'||!first&&mode==='duplicate'?[c,{...c,id:'second',hash:'second'}]:[c],
+    ...(!first&&mode==='dropped'?{reviewRepairs:{droppedConflicts:1}}:{})}
+  })
+  try{
+   const view=await toVerify(f),j=await f.journal(),ok=mode==='confirmed'||mode==='no-reason'
+   assert.ok(id)
+   assert.equal(seen.length,mode==='competing'?0:ok||mode==='failed-check'?2:1)
+   if(seen.length){
+    assert.equal(seen[0].artifacts[0].text,original)
+    const fixed=importAiPrompt(seen[0]).split('<novel-import-data>')[0]
+    assert.match(fixed,/只替换一个错误词语/);assert.ok(!fixed.includes('青铜钥匙'))
+    assert.equal(seen[0].reviewProjection?.[0]?.fullTextLength,original.length)
+   }
+   if(seen.length===2)assert.equal(seen[1].artifacts[0].text,corrected)
+   assert.equal(j.artifacts.find(a=>a.id===id)!.text,ok?corrected:original)
+   assert.equal(j.conflicts[0]?.status,ok?'resolved':'pending')
+   assert.equal(j.decisions.length,Number(ok));assert.equal(view.wizard!.verify!.fixed.length,Number(ok))
+   assert.equal(view.wizard!.verify!.repairable,false)
+   if(ok)assert.equal(j.conflicts[0].candidate.value,corrected)
+   if(mode==='empty'){
+    await f.act('wizard-verify-repair');await f.settle()
+    assert.equal(seen.length,1)
+   }
+  }finally{await f.dispose()}
+ })
+}
+for(const [label,proposal] of Object.entries({
+ partial:'改为傍晚。',unchanged:longOutline,annotated:longOutline+'（可靠性：事实）',empty:'（可靠性：事实）',
+ prefix:longOutline.slice(0,longOutline.indexOf('| 人物')),
+ suffix:longOutline.slice(20),diagramRemoved:longOutline.replace(/~~~mermaid[\s\S]*?~~~/u,''),
+ endingRemoved:longOutline.replace('清晨','傍晚').split('## 结尾')[0],
+ brokenFence:longOutline.replace('清晨','傍晚').replace('\n~~~\n','\n'),
+ tableRemoved:longOutline.replace(/^\|.*$/gmu,''),
+ complete:longOutline.replace('清晨','傍晚'),
+})){
+ test('653 review protects whole outline fields and counts only a real change: '+label,async()=>{
+  const f=await legacySceneFixture(filesF(),rosterAi()),base=fullAi(f)
+  const update=label==='complete'
+  let id='',targeted=0
+  f.setAi(async r=>{
+   if(!isReview(r)){
+    const out=await base(r)
+    for(const a of out.artifacts??[])if(a.kind==='outline')a.text=longOutline
+    return out
+   }
+   if(id){if(r.artifacts.length===1&&r.artifacts[0].id===id)targeted++;return {conflicts:[]}}
+   const a=r.artifacts.find(x=>x.kind==='outline'&&x.evidence.length)
+   if(!a)return {conflicts:[]}
+   id=a.id
+   return {conflicts:[{id:'test',type:'setting-body',kind:a.kind,entity:a.name,field:'text',
+    source:{text:a.text,value:a.text,artifactId:a.id},candidate:{text:proposal,value:proposal},evidence:a.evidence,status:'pending',hash:'test'}]}
+  })
+  try{
+   const view=await toVerify(f),j=await f.journal(),control=j.artifacts.find(a=>a.id===id)
+   assert.ok(control);assert.ok(longOutline.length>1000&&longOutline.length<=2000)
+   assert.equal(control.text,update?proposal:longOutline)
+   if(label==='unchanged'){
+    assert.equal(j.conflicts.length,0)
+    assert.equal(view.wizard!.verify!.droppedConflicts,1)
+   }else assert.equal(j.conflicts[0]?.status,update?'resolved':'pending')
+   assert.equal(targeted,Number(update))
+   assert.equal(view.wizard!.verify!.fixed.length,Number(update));assert.equal(j.decisions.length,Number(update))
+   assert.deepEqual(view.wizard!.verify!.repairs,[])
+   await f.act('wizard-verify-repair');await f.settle()
+   const again=await f.journal()
+   assert.deepEqual(again.artifacts.find(a=>a.id===id),control)
+   assert.equal(again.decisions.length,Number(update));assert.equal(targeted,Number(update))
+   await f.act('wizard-next');assert.equal((await f.settle()).phase,'completed')
+   assert.equal(f.published!.artifacts.find(a=>a.id===id)!.text,control.text)
+  }finally{await f.dispose()}
+ })
+}

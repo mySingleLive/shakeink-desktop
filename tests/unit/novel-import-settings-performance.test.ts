@@ -134,7 +134,7 @@ async function until(check:()=>boolean|Promise<boolean>,ms=8000){const end=Date.
 const repairs={droppedEvidence:2,droppedArtifacts:1,clearedReliability:0}
 
 test('SP-17: with no world entry the settings batches use all 31 lanes',async()=>{
- const x=await settingsFixture([...SETTINGS],64),{f}=x,p=gated(f)
+ const x=await settingsFixture([...SETTINGS],200),{f}=x,p=gated(f)
  try{
   await toStep16(x);await until(()=>p.pending.size>=31);await sleep(30)
   assert.equal(p.settingsRunning,31,'31 batches in flight');assert.ok(p.peak<=31)
@@ -143,14 +143,13 @@ test('SP-17: with no world entry the settings batches use all 31 lanes',async()=
  }finally{p.releaseAll();await f.dispose()}
 })
 
-test('SP-18: with world entries the batches hold at most 16; once the last entry returns, waiting batches start',async()=>{
- const x=await settingsFixture(['world',...SETTINGS],40),{f}=x,p=gated(f)
+test('SP-18: each world or settings step can fill the lanes independently',async()=>{
+ const x=await settingsFixture(['world',...SETTINGS],100),{f}=x,p=gated(f)
  try{
   await toStep16(x);await until(()=>p.pending.size>=31);await sleep(30)
-  assert.ok(p.settingsRunning<=16,'batches '+p.settingsRunning);assert.ok(p.peak<=31)
-  const entities=()=>[...p.pending.values()].filter(e=>e.r.intent==='entity');assert.ok(entities().length>=31-16,'entities get the rest: '+entities().length)
-  // Release world entries wave by wave until every entry request has returned (results may still be buffered
-  // before their commit; the cap lifts on return). Batches stay gated meanwhile.
+  assert.equal(p.settingsRunning,0,'theme waits for world');assert.ok(p.peak<=31)
+  const entities=()=>[...p.pending.values()].filter(e=>e.r.intent==='entity');assert.equal(entities().length,31,'world uses the full budget')
+  // Release world entries wave by wave. Keep the following setting batches gated.
   const sent=()=>f.requests.filter(r=>r.intent==='entity').length,total=(await f.view()).wizard!.tasks.filter(t=>t.kind==='entity').length
   for(let i=0;i<400&&(sent()<total||entities().length);i++){for(const e of entities())e.resolve();await sleep(10)}
   assert.equal(sent(),total,'every world entry was sent');assert.equal(entities().length,0,'and returned')
@@ -164,13 +163,15 @@ test('SP-11/SP-12: one dropped record per adopted kind; failure, notFound and re
  try{
   await toStep16(x);let v=await f.settle(),j=await f.journal()
   const task=(k:string)=>j.wizard!.tasks.find(t=>t.settingsKind===k)!
-  assert.equal(task('theme').state,'failed');assert.equal(task('style').state,'done')
+  assert.equal(task('theme').state,'failed');assert.equal(v.wizard!.stepState['import-style'],'pending')
+  assert.equal(j.wizard!.dropped.filter(d=>d.kind==='settings').length,0)
+  failTheme=false;await f.act('wizard-task',{op:'retry-failed'});v=await f.settle();j=await f.journal()
+  assert.equal(task('theme').state,'done');assert.equal(task('style').state,'done')
   const records=j.wizard!.dropped.filter(d=>d.kind==='settings'&&d.label!=='主题定位'/* docs/542 position note */)
-  assert.deepEqual(records.map(d=>d.label).sort(),['爽点/泪点','金手指'].sort(),'failed theme and notFound style leave no record')
+  assert.deepEqual(records.map(d=>d.label).sort(),['主题','爽点/泪点','金手指'].sort(),'only adopted kinds leave records')
   const golden=records.find(d=>d.label==='金手指')!,batches=f.requests.filter(r=>r.kind==='goldenFinger').length
   assert.equal(golden.reason,`丢弃 ${2*batches} 条无法定位的原文引文，丢弃 ${batches} 项不合规条目`)
   assert.equal(records.find(d=>d.label==='爽点/泪点')!.reason,`${f.requests.filter(r=>r.kind==='trope').length} 项取消可靠性标注`)
-  failTheme=false;await f.act('wizard-task',{taskId:task('theme').id,op:'retry'});v=await f.settle();j=await f.journal()
   assert.equal(j.wizard!.dropped.filter(d=>d.kind==='settings'&&d.label!=='主题定位'/* docs/542 position note */&&d.label==='主题').length,1,'a successful retry adds exactly one record')
   void v
  }finally{await f.dispose()}
@@ -190,20 +191,17 @@ test('SP-14/SP-15: a batch failing after its correction is rerun once on its lan
  }
 })
 
-test('SP-16: after a global stop a failing batch is not rerun and nothing more is sent',async()=>{
- // A world entry's worker error stops the step (stop(): halt set) while a theme batch is still out; that batch then
- // fails with a rerunnable model-output error. halted() must keep it from being sent again.
- const x=await settingsFixture(['world','theme'],4),{f}=x,base=f.handler();let releaseTheme:(()=>void)|undefined,themeSends=0
+test('SP-16: an aborted world import sends no later setting batches',async()=>{
+ const x=await settingsFixture(['world','theme'],4),{f}=x,base=f.handler()
  f.setAi(async r=>{
-  if(r.intent==='entity'){await new Promise<void>(go=>setTimeout(go,30));throw new DOMException('合成全局停止','AbortError')}
-  if(r.kind==='theme'&&r.phase==='analyze'&&!r.intent){themeSends++;if(themeSends===1){await new Promise<void>(go=>{releaseTheme=go});throw Error('模型证据无法定位（no-match）')}return {artifacts:[settingArtifact(r)]}}
-  return base(r)})
- f.options.cancelAi=async()=>{}
+  if(r.intent==='entity')throw new DOMException('合成全局停止','AbortError')
+  return base(r)
+ })
  try{
-  await toStep16(x);await until(()=>!!releaseTheme);await until(async()=>f.controller.active===0||(await f.view()).phase!=='running',3000)
-  const before=themeSends;releaseTheme!();await f.settle();await sleep(50)
-  assert.equal(themeSends,before,'no rerun or new batch after the stop')
- }finally{releaseTheme?.();await f.dispose()}
+  await toStep16(x);await f.settle()
+  assert.ok(f.requests.some(r=>r.intent==='entity'))
+  assert.equal(f.requests.filter(isSettings).length,0)
+ }finally{await f.dispose()}
 })
 
 test('SP-10: the controller refuses repair counts on any other request',async()=>{
@@ -219,13 +217,13 @@ test('SP-13: a journal with a settings dropped record saves and reloads; old jou
  assert.throws(()=>validateImportWizardState({wizardVersion:1,wizard:{...emptyWizardState(),dropped:[{kind:'other',label:'主题',reason:'x'}]}}))
 })
 
-test('SP-12b: retryKind(world) and an author skip leave no settings record',async()=>{
+test('SP-12b: retryKind(world) preserves adopted settings while a skipped setting leaves no record',async()=>{
  const x=await settingsFixture(['world','theme'],4),{f}=x
  gated(f,r=>({artifacts:[settingArtifact(r)],settingsRepairs:repairs})).releaseAll()
  try{
   await toStep16(x);await f.settle();let j=await f.journal();assert.equal(j.wizard!.dropped.filter(d=>d.kind==='settings'&&d.label!=='主题定位'/* docs/542 position note */).length,1)
   const c=f.controller as unknown as {session:import('../../desktop/shared/novel-import').ImportSession;retryKind:(s:unknown,k:string)=>void}
-  c.session.wizard!.step='verify';c.retryKind(c.session,'world');assert.equal(c.session.wizard!.dropped.filter(d=>d.kind==='settings'&&d.label!=='主题定位'/* docs/542 position note */).length,0)
+  c.session.wizard!.step='verify';c.retryKind(c.session,'world');assert.equal(c.session.wizard!.dropped.filter(d=>d.kind==='settings'&&d.label!=='主题定位'/* docs/542 position note */).length,1)
  }finally{await f.dispose()}
  const y=await settingsFixture(['theme'],4),g=y.f,p=gated(g,r=>({artifacts:[settingArtifact(r)],settingsRepairs:repairs}))
  try{

@@ -246,7 +246,11 @@ test('NI-S11: bounded fact review packs retain every deterministic task and chec
 })
 
 const largeModel={...model,contextWindow:1048576},largeReview={...largeModel,id:'review'}
-async function settleLarge(controller:NovelImportController){for(let i=0;i<3000&&controller.active;i++)await new Promise(resolve=>setTimeout(resolve,10));assert.equal(controller.active,0,'large synthetic jobs drained');return (await controller.act({type:'current'})).view!}
+async function settleLarge(controller:NovelImportController){
+ // Parallel tests of the complete book can spend more than 50 s writing checkpoints.
+ const deadline=Date.now()+120_000
+ while(controller.active&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,10))
+ assert.equal(controller.active,0,'large synthetic jobs drained');return (await controller.act({type:'current'})).view!}
 const persisted=(root:string,id:string)=>readFile(join(root,'novel-imports',id,'session.json'),'utf8').then(text=>JSON.parse(text) as ImportSession)
 function legacyHashes(s:ImportSession){return {scope:importHash({...(s.chapterVersion===2?{chapterVersion:2}:{}),...(s.semanticVersion===1?{semanticVersion:1}:{}),purpose:'analyze',files:s.files.map(f=>({id:f.id,hash:f.hash,included:f.included,text:importHash(f.text)})),units:s.units.map(u=>({id:u.id,kind:u.kind,start:u.start,end:u.end})),selected:s.selected,targets:s.targets,infer:s.infer,workingProse:s.workingProse,workingRevision:s.workingRevision,chapters:s.chapters.map(({id,title,start,end})=>({id,title,start,end}))}),plan:importHash({...(s.chapterVersion===2?{chapterVersion:2}:{}),...(s.semanticVersion===1?{semanticVersion:1,semanticAudit:importSemanticAudit(s)}:{}),id:s.id,title:s.title,files:s.files.filter(f=>f.included).map(f=>({id:f.id,name:f.name,hash:f.hash,textHash:importHash(f.text)})),units:s.units,selected:s.selected,targets:s.targets,infer:s.infer,originalProse:s.originalProse,workingProse:s.workingProse,workingRevision:s.workingRevision,chapters:s.chapters,artifacts:s.artifacts,conflicts:s.conflicts,decisions:s.decisions})}}
 

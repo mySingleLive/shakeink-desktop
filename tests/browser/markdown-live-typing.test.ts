@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { bundle, clickAt, HARNESS, scenario, useBrowser, type Ctx } from "../helpers/markdown-live-fixture"
+import { bundle, clickAt, HARNESS, scenario, useBrowser as registerBrowser, type Ctx } from "../helpers/markdown-live-fixture"
 
 // docs/630 test cases §3.2 (WB-20–WB-32, WB-34; phase 2). Real MarkdownEditor (live) in Chromium; text arrives through
 // CDP Input.insertText / key events (WB-00 probe), never view.dispatch. Browser-simulation evidence only.
@@ -9,7 +9,7 @@ import {renderMarkdown} from './src/lib/markdown';
 import {DIAGRAM_TEMPLATES} from './src/components/editor/live/diagram-text';
 f.renderMarkdown=renderMarkdown;f.templates=DIAGRAM_TEMPLATES;
 `)
-useBrowser()
+registerBrowser()
 
 const harness = (p: Record<string, unknown>) => `window.f.harness(${JSON.stringify(p)})`
 const doc = (ctx: Ctx) => ctx.ev<string>("f.view().state.sliceDoc()")
@@ -148,19 +148,127 @@ test("WB-28: --- 光标在行内为文字并标注「分隔线」，离行后为
   assert.equal(await ctx.ev("document.querySelector('.cm-content').textContent.includes('---')"), false)
 }))
 
-test("WB-29: 行左标注距正文 8 px（宣纸 H2 20 px），完整显示在留白内", () => scenario(built, { mount: harness({ value: "## 二\n### 三\n\n" }) }, async ctx => {
-  const check = async (pos: number | (() => Promise<void>), n: number, margin: string, label: string) => {
-    if (typeof pos === "number") await clickAt(ctx.page, pos, 0, "right"); else await pos()
-    const r = await ctx.ev<{ label: string | null; margin: string; right: string; left: number; content: number }>(`(()=>{const v=f.view(),l=v.state.doc.line(${n}),d=v.domAtPos(l.from).node,e=(d.nodeType===1?d:d.parentElement).closest('.cm-line'),s=getComputedStyle(e,'::before');
-     const m=document.createElement('span');m.style.cssText='position:absolute;visibility:hidden;white-space:nowrap;font-weight:'+s.fontWeight+';font-size:'+s.fontSize+';font-family:'+s.fontFamily+';letter-spacing:'+s.letterSpacing;m.textContent=s.content.replace(/^"|"$/g,'');document.body.append(m);const w=m.getBoundingClientRect().width;m.remove();
-     const box=e.getBoundingClientRect();return {label:e.getAttribute('data-md-label'),margin:s.marginRight,right:s.right,left:box.left-parseFloat(s.marginRight)-w,content:document.querySelector('.cm-scroller').getBoundingClientRect().left}})()`)
-    assert.equal(r.label, label); assert.equal(r.margin, margin, label)
-    assert.ok(r.left >= r.content, `${label} fits in the side padding (${r.left} ≥ ${r.content})`)
-  }
-  await check(4, 1, "20px", "H2")
-  await check(10, 2, "8px", "H3")
-  await check(async () => { await clickAt(ctx.page, 11); await ctx.type("---") }, 3, "8px", "分隔线")
+async function measureLabel(ctx: Ctx, label: string) {
+  const box = await ctx.page.locator(".cm-line[data-md-label]").evaluate(line => {
+    const mark = getComputedStyle(line, "::before")
+    const rect = line.getBoundingClientRect()
+    // Preserve fractional pixels when the workspace splitter leaves a non-integer line width.
+    const paddingRightEdge = rect.right - parseFloat(getComputedStyle(line).borderRightWidth)
+    const right = paddingRightEdge - parseFloat(mark.right) - parseFloat(mark.marginRight)
+    const scroller = line.closest(".cm-scroller")!
+    const viewport = scroller.getBoundingClientRect().left
+    return {
+      text: mark.content, margin: parseFloat(mark.marginRight), border: line.clientLeft,
+      visible: mark.visibility === "visible" && Number(mark.opacity) > 0 && parseFloat(mark.width) > 0,
+      inset: right - parseFloat(mark.width) - viewport, gap: rect.left - right,
+      overflow: scroller.scrollWidth - scroller.clientWidth,
+    }
+  })
+  assert.equal(box.text, JSON.stringify(label))
+  assert.ok(box.visible, label)
+  return box
+}
+
+async function checkLabel(ctx: Ctx, label: string, margin: number) {
+  const box = await measureLabel(ctx, label)
+  assert.ok(box.inset >= 0, `${label} left edge is ${box.inset}px inside the scroller`)
+  assert.ok(box.gap > 0, `${label} clears the line border`)
+  assert.equal(box.margin, margin, label)
+  return box.border
+}
+
+test("WB-29: 宽栏行左标注距正文 8 px（宣纸 H2 20 px），完整显示在留白内", () => scenario(built, { mount: harness({ value: "## 二\n### 三\n\n" }) }, async ctx => {
+  await clickAt(ctx.page, 4, 0, "right")
+  await checkLabel(ctx, "H2", 20)
+  await clickAt(ctx.page, 10, 0, "right")
+  await checkLabel(ctx, "H3", 8)
+  await clickAt(ctx.page, 11); await ctx.type("---")
+  await checkLabel(ctx, "分隔线", 8)
 }))
+
+for (const className of ["h-full", "md-live-grow"]) {
+  test(`WB-29 / 683: ${className} 调整栏宽时 H2 标注完整可见，聚焦不移动标题`, () =>
+    scenario(built, { mount: harness({ value: "## 二级标题\n正文", width: 328, className }) }, async ctx => {
+      const compact = className === "md-live-grow"
+      const editor = ctx.page.locator("[data-live-editor]")
+      const heading = ctx.page.locator(".cm-md-h2")
+      const start = await heading.evaluate(el => el.getBoundingClientRect().left)
+      await clickAt(ctx.page, 4)
+      assert.equal(await heading.evaluate(el => el.getBoundingClientRect().left), start)
+      for (const theme of compact ? ["paper"] : ["paper", "ink"]) {
+        await ctx.ev(`f.setTheme('${theme}')`)
+        for (const width of [326, 519, 520, 800, 326]) {
+          await editor.evaluate((el, width) => {
+            const panel = document.getElementById("panel")!
+            panel.style.width = panel.clientWidth + width - el.clientWidth + "px"
+          }, width)
+          await ctx.frames()
+          assert.equal(await editor.evaluate(el => el.clientWidth), width)
+          const wide = !compact && width >= 520
+          const padding = compact ? "10px" : wide ? "44px" : "22px"
+          assert.equal(await ctx.page.locator(".cm-content").evaluate(el => getComputedStyle(el).paddingLeft), padding)
+          const border = await checkLabel(ctx, "H2", theme === "paper" && wide ? 20 : 8)
+          assert.equal(border, theme === "paper" ? 3 : 0)
+        }
+      }
+    }))
+}
+
+for (const theme of ["paper", "ink"]) for (const className of ["h-full", "md-live-auto", "md-live-grow"]) {
+  test(`WB-29 / 685: ${theme} ${className} 全部行标在窄栏完整可见`, async () => {
+    const headings = Array.from({ length: 6 }, (_, i) => "#".repeat(i + 1) + " 标题")
+    const value = ["正文", ...headings, "~~~js", "const n = 1", "~~~", "", ""].join("\n")
+    await scenario(built, { mount: harness({ value, width: 328, height: 760, className }) }, async ctx => {
+      await ctx.ev(`f.setTheme('${theme}')`); await ctx.frames()
+      const panel = ctx.page.locator("#panel")
+      const resize = async (width: number) => {
+        await panel.evaluate((el, w) => { el.style.width = w + "px" }, width)
+        await ctx.frames()
+      }
+      const clipped: string[] = []
+      const check = async (label: string, width: number) => {
+        const { inset, gap, overflow } = await measureLabel(ctx, label)
+        if (inset < 0) clipped.push(`${label} (${width}px): ${inset.toFixed(2)}px`)
+        assert.ok(gap > 0, label)
+        assert.equal(overflow, 0, label)
+        if (label === "图表") {
+          const starts = await ctx.page.locator(".cm-md-mermaid-fence, .cm-md-mermaid-src").evaluateAll(lines =>
+            lines.map(el => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft)))
+          assert.equal(starts.length, 4)
+          assert.ok(starts.every(x => Math.abs(x - starts[0]) < 0.5), `图表围栏与源码对齐 ${starts}`)
+        }
+      }
+      const left = (selector: string) => ctx.page.locator(selector).first().evaluate(el => el.getBoundingClientRect().left)
+      const body = await left(".cm-md-p")
+      assert.equal(await left(".cm-md-codeblock"), body)
+      for (let i = 1; i <= 6; i++) {
+        const heading = ctx.page.locator(".cm-md-h" + i)
+        const before = await heading.boundingBox()
+        await heading.click(); await ctx.frames()
+        await check("H" + i, 328)
+        const after = await heading.boundingBox()
+        assert.equal(after!.x, before!.x, "heading stays in place on focus")
+        if (theme === "paper" && i === 1) {
+          const frame = (await ctx.page.locator(".cm-scroller").boundingBox())!
+          assert.equal(after!.x + after!.width / 2, frame.x + frame.width / 2)
+        }
+      }
+      await clickAt(ctx.page, value.length)
+      for (const [label, text] of [
+        ["分隔线", "---"], ["标题 1", "\n\n一级\n==="], ["标题 2", "\n\n二级\n---"],
+        ["图表", "\n\n~~~mermaid\nflowchart LR\nA --> B\n~~~"],
+      ]) {
+        await ctx.insert(text); await ctx.frames()
+        await check(label, 328)
+        await resize(800); await check(label, 800)
+        await resize(328); await check(label, 328)
+      }
+      assert.equal(await left(".cm-md-mermaid-fence:not([data-md-label])"), body)
+      assert.equal(await left(".cm-md-p"), body)
+      assert.deepEqual(clipped, [])
+    })
+  })
+}
 
 test("WB-30: 拖选期间文字不回流、标记不出现；松开后选区内无标记", () => scenario(built, { mount: harness({ value: "**甲**乙丙丁戊己庚辛\n\n---\n\n第二段**粗**文字\n\n## 标题" }) }, async ctx => {
   const snapshot = () => ctx.ev<{ text: string; heights: number[] }>("({text:document.querySelector('.cm-content').textContent,heights:[...document.querySelectorAll('.cm-line,.cm-md-hr')].map(e=>Math.round(e.getBoundingClientRect().height))})")

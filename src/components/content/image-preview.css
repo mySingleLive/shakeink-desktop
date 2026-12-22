@@ -1,0 +1,106 @@
+.character-placeholder,.character-stamp[data-empty] {
+  --sky:#efe4c9; --moon:#d99564; --rim:#a86d42; --hair:#344240; --face:#5b6762;
+  --haze:#f8dbb7; --lake:#d7cab0; --hill:#6f827b; --near:#304443; --swift:#714739; --sun:#ef824f;
+  --seal-sky:#f7e6c8; --seal-mid:#f3dfbf; --seal-sun:#e97c48; --seal-type:#71331c;
+  --chip:#fff6e7cf; --chip-text:#97301f;
+}
+.ink :is(.character-placeholder,.character-stamp[data-empty]) {
+  --sky:#25201e; --moon:#c4926c; --rim:#cfa77e; --hair:#211c1a; --face:#302928;
+  --haze:#cc9270; --lake:#a68b75; --hill:#413739; --near:#171617; --swift:#ddbb94; --sun:#ffbe8a;
+  --seal-sky:#32211f; --seal-mid:#684234; --seal-sun:#ffb479; --seal-type:#fff0d4;
+  --chip:#211713c9; --chip-text:#f8c5a8;
+}
+.character-placeholder { display:block; position:absolute; inset:0; overflow:hidden }
+.character-placeholder > svg { display:block; width:100%; height:100% }
+.character-portrait .character-placeholder,.character-image-preview[data-kind=portrait] .character-placeholder {
+  background:radial-gradient(ellipse 65% 90% at 56% 40%,color-mix(in srgb,var(--moon) 18%,var(--sky)),var(--sky) 69%,var(--card));
+}
+
+.desktop-dialog-overlay:has(~ .image-viewer) {
+  background:rgb(0 0 0 / .5);
+  backdrop-filter:blur(4px);
+  -webkit-backdrop-filter:blur(4px);
+}
+.image-viewer.desktop-dialog-surface {
+  --edge:min(calc(100vw - 24px),62.7dvh,720px);
+  --ratio:2/3;
+  display:flex; flex-direction:column; gap:0; overflow:hidden; padding:0;
+  width:var(--edge); width:round(down,var(--edge),4px); max-width:none;
+  height:auto; aspect-ratio:var(--ratio); container:viewer / inline-size;
+  border:1px solid var(--input); border-radius:16px; overscroll-behavior:contain; user-select:none;
+}
+.image-viewer[data-kind=avatar] { --edge:min(calc(100vw - 24px),59.5dvh,656px); --ratio:1 }
+.image-viewer:is([data-kind=image],[data-kind=cover]) {
+  --ratio:var(--source-ratio);
+  width:min(calc(100vw - 24px),max(480px,calc((86dvh - 110px)*var(--ratio) + 32px)),1160px);
+  height:min(90dvh,max(300px,calc((100vw - 48px)/var(--ratio) + 110px)),960px);
+  aspect-ratio:auto;
+}
+.image-viewer :is(header,footer,.viewer-tip,.viewer-tools,[role=group],button) { display:flex; align-items:center; flex:none }
+.image-viewer header { height:52px; padding-inline:18px 12px; border-bottom:1px solid var(--border); gap:10px }
+.image-viewer header h2 { font:700 18px/1.5 var(--font-serif,serif) }
+.image-viewer header button { padding:7px; color:var(--muted-foreground); border-radius:6px; margin-left:-6px }
+.image-viewer header button:hover,.image-viewer header button[aria-expanded=true] { color:var(--foreground); background:var(--muted) }
+.image-viewer header button svg { width:18px; height:18px }
+.viewer-hint { flex:none; font-size:11px; color:var(--muted-foreground); padding:3px 7px; background:var(--muted); border-radius:5px }
+.viewer-tip { color:var(--muted-foreground); white-space:pre; font-size:12px }
+.viewer-tip svg { margin-right:6px; width:14px; height:14px }
+.viewer-stage {
+  flex:1; min-height:0; position:relative; overflow:hidden; container-type:size; display:grid; place-items:center;
+  background:var(--background); overscroll-behavior:contain;
+}
+.character-image-preview {
+  height:min(100cqh,calc(100cqw / (var(--ratio)))); aspect-ratio:var(--ratio);
+  position:relative; cursor:default; display:grid; place-items:center;
+}
+.character-image-preview[role=button] { touch-action:none; cursor:zoom-in }
+.character-image-preview:focus-visible { outline:2px solid var(--primary); outline-offset:-2px }
+.character-image-preview[data-zoomed] { cursor:zoom-out }
+.viewer-stage:has([data-dragging]),.character-image-preview[data-dragging] { cursor:grabbing }
+.viewer-layer { position:absolute; inset:0; overflow:hidden; transform-origin:center }
+.viewer-layer img { cursor:inherit }
+.character-image-preview[data-kind=avatar] .character-placeholder { inset:8%; border-radius:50% }
+.viewer-stage:has(.character-placeholder) { background:var(--card) }
+.character-image-preview[data-kind=portrait] .character-placeholder { mask-image:linear-gradient(to right,transparent,#000 6% 94%,transparent) }
+.character-image-preview:is([data-kind=image],[data-kind=cover]) .character-placeholder {
+  display:grid; place-items:center; color:var(--muted-foreground);
+}
+.image-viewer footer { height:58px; padding-inline:16px; border-top:1px solid var(--border); justify-content:flex-end; gap:8px }
+.image-viewer footer > button { height:33px; padding:6px 12px; font-size:13px; border-radius:6px }
+.viewer-tools { margin-right:auto; gap:8px }
+.viewer-tools [role=group],.viewer-tools > button {
+  border:1px solid var(--input); border-radius:8px; padding:2px; background:var(--card); gap:2px;
+}
+.viewer-tools button { justify-content:center; height:27px; width:30px; border-radius:5px; font-size:13px; font-weight:500 }
+.viewer-tools button:has(output) { width:54px; font-variant-numeric:tabular-nums }
+.viewer-tools svg { width:16px; height:16px }
+.viewer-tools > button { width:33px; height:33px; border-radius:8px }
+.viewer-tools button:enabled:hover { color:var(--primary); background:color-mix(in srgb,var(--primary) 12%,transparent) }
+.viewer-tools button:disabled { opacity:.35; cursor:default }
+.viewer-feedback {
+  position:absolute; bottom:75px; left:50%; translate:-50% 0; width:max-content; max-width:90%;
+  padding:8px 14px; border-radius:9px; border:1px solid var(--input); background:var(--popover);
+  box-shadow:0 3px 12px #0003; font-size:13px; pointer-events:none;
+}
+.ui-menu.image-viewer-menu { width:min(206px,calc(100vw - 16px)); max-height:calc(100dvh - 16px); overflow-y:auto }
+@container viewer (max-width:425px) {
+  .image-viewer header { height:44px; padding-inline:12px 7px; gap:6px }
+  .image-viewer header h2 { font-size:16px }
+  .viewer-tip { font-size:11px }
+  .viewer-tip span { display:none }
+  .image-viewer footer { height:50px; padding-inline:10px; gap:6px }
+  .image-viewer footer > button { font-size:12px; padding:6px 8px; gap:4px }
+  .viewer-tools { gap:5px }
+  .viewer-tools button { width:23px; height:24px }
+  .viewer-tools button:has(output) { width:44px }
+  .viewer-tools > button { height:30px; width:30px }
+}
+@container viewer (max-width:340px) {
+  .image-viewer footer > button svg { display:none }
+  .image-viewer footer { padding-inline:7px; gap:4px }
+  .image-viewer footer > button { padding-inline:6px }
+}
+@container viewer (max-width:290px) {
+  .viewer-tools > button,.viewer-tip svg { display:none }
+  .image-viewer footer > button { font-size:11px; padding-inline:4px }
+}

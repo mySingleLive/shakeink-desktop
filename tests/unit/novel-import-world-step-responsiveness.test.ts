@@ -25,8 +25,8 @@ async function toDetectWorld(){
 test('WR-01: setting batch planning builds the entity catalogue once per planned request, not once per unit',async()=>{
  const f=await toDetectWorld(),proto=NovelImportController.prototype as unknown as {entityCatalog:(...args:unknown[])=>unknown}
  const original=proto.entityCatalog;let builds=0
- // Only builds made while step 16 runs count; later steps (review, verify) build their own catalogues.
- proto.entityCatalog=function(this:{session?:{wizard?:{step:string}}},...args:unknown[]){if(this.session?.wizard?.step==='import-world')builds++;return original.apply(this,args)}
+ // Only builds made during world and settings imports count; later steps (review, verify) build their own catalogues.
+ proto.entityCatalog=function(this:{session?:{wizard?:{step:string}}},...args:unknown[]){if(this.session?.wizard?.step.startsWith('import-'))builds++;return original.apply(this,args)}
  try{
   const sent:ImportAiRequest[]=[],base=f.handler();f.setAi(async r=>{sent.push(r);return base(r)})
   await f.act('wizard-next');const v=await f.settle()
@@ -51,13 +51,13 @@ test('WR-03: the main process event loop is never blocked for long while step 16
  }finally{clearInterval(timer);await f.dispose()}
 })
 
-test('WR-02: world entries are sent while setting batches are still being planned',async()=>{
+test('WR-02: all world entries precede the first creative setting batch',async()=>{
  const f=await toDetectWorld()
  try{
   const order:string[]=[],base=f.handler();f.setAi(async r=>{order.push(r.intent==='entity'?'entity':r.executionLane==='wizard-settings-v1'?'settings':'other');return base(r)})
   await f.act('wizard-next');await f.settle()
-  const firstEntity=order.indexOf('entity'),firstSettings=order.indexOf('settings')
-  assert.ok(firstEntity>=0&&firstSettings>=0)
-  assert.ok(firstEntity<firstSettings,'planning yields to the event loop, so a world entry starts before the first setting batch')
+  const lastEntity=order.lastIndexOf('entity'),firstSettings=order.indexOf('settings')
+  assert.ok(lastEntity>=0&&firstSettings>=0)
+  assert.ok(lastEntity<firstSettings,'no setting batch competes with world import')
  }finally{await f.dispose()}
 })

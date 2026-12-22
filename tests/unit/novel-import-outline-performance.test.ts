@@ -104,7 +104,16 @@ test('OP-04/OP-12b/OP-10: outlines run in parallel on the lane, one per chapter,
   assert.equal(v.wizard!.stepState.outline,'done',v.wizard!.stepError);assert.ok(p.peak>1)
   assertComplete(j);assertWholeTargets(j,f.requests)
   for(const a of chapterOutlines(j)){const i=Number(a.facts.chapterIndex),c=j.chapters[i];assert.equal(a.id,'ol-'+importHash(['outline',c.id]).slice(0,16));assert.equal(a.name,c.title+'（第'+(i+1)+'章细纲）')}
-  const kinds=f.requests.filter(r=>r.phase==='analyze'&&!r.intent).map(r=>r.kind);assert.ok(kinds.lastIndexOf('narrative')<kinds.indexOf('outline'))
+  const calls=f.requests.filter(r=>r.phase==='analyze'&&!r.intent)
+  const first=calls.findIndex(isOutline),last=calls.findLastIndex(isOutline)
+  assert.ok(first>0&&calls.slice(0,first).some(r=>r.kind==='narrative'&&!outlineTargets(r)))
+  for(const [index,r]of calls.entries()){
+   if(r.kind!=='narrative')continue
+   const targets=outlineTargets(r)
+   if(!targets){assert.ok(index<first,'the entire main narrative pass precedes outlines');continue}
+   assert.ok(index>last&&targets.length>0&&targets.every(i=>Number.isInteger(i)&&i>=0&&i<CHAPTERS))
+   assert.match(r.instruction!,/只补目标章/)
+  }
   assert.deepEqual([...j.coverage.outline].sort(),j.workingUnits!.map(u=>u.id).sort())
   const verify=await toStep(f,'verify');assert.equal(verify.wizard!.checks?.find(c=>c.key==='outlines')?.detail,'64 / 64 章')
   assert.ok(verify.wizard!.checks?.find(c=>c.key==='outlines')?.ok)
@@ -155,6 +164,30 @@ test('OP-06: an incomplete batch is refused whole and redone; the step still end
  try{
   await toOutline(f);const v=await toStep(f,'verify').catch(async()=>f.settle()),j=await f.journal()
   assert.equal(v.wizard!.stepState.outline,'done',v.wizard!.stepError);assert.equal(failures.size,4);assertComplete(j);assertWholeTargets(j,f.requests)
+ }finally{await f.dispose()}
+})
+
+test('OP-06c: a shared unit with evidence only in the next chapter is retried, mixed evidence is valid',async()=>{
+ let attempts=0
+ const f=await outlineFixture(base=>{const inner=linesAi(base);return async r=>{
+  const out=await inner(r)
+  if(!isOutline(r)||!outlineTargets(r)?.includes(0))return out
+  const chapter=r.chapters![0],next=r.chapters![1]
+  const u=r.units.find(u=>u.start<chapter.end&&u.end>next.start+3)!
+  const quote=u.text.slice(next.start-u.start,Math.min(next.start-u.start+10,u.text.length))
+  assert.ok(quote.trim()&&!u.text.slice(0,chapter.end-u.start).includes(quote))
+  const a=out.artifacts!.find(a=>a.facts.chapterIndex==='0')!
+  attempts++
+  if(attempts>1)assert.match(r.instruction!,/引文未通过定位校验/)
+  a.evidence=[{unitId:u.id,quote},...(attempts===1?[]:a.evidence)]
+  a.sourceUnitIds=[...new Set(a.evidence.map(e=>e.unitId))]
+  return out
+ }})
+ try{
+  await toOutline(f);await toStep(f,'verify');const j=await f.journal()
+  assert.equal(attempts,2)
+  assertComplete(j)
+  assert.equal(chapterOutlines(j).find(a=>a.facts.chapterIndex==='0')!.evidence.length,2)
  }finally{await f.dispose()}
 })
 

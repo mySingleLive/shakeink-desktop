@@ -5,7 +5,8 @@ import {tmpdir} from 'node:os'
 import {existsSync} from 'node:fs'
 import {join} from 'node:path'
 import {NovelImportController} from '../../desktop/main/novel-import'
-import {importStructureCandidateMetadata} from '../../desktop/core/novel-import-structure'
+import {importStructureCandidateMetadata,verifiedImportStructureVolumeCuts} from '../../desktop/core/novel-import-structure'
+import {importSessionChapters} from '../../desktop/core/novel-import'
 import type {ImportAiRequest,ImportAiResult,ImportFile,ImportFormat,ImportModel,ImportSession} from '../../desktop/shared/novel-import'
 
 const model:ImportModel={id:'structure-text',name:'受控结构模型',modelId:'synthetic',endpoint:'https://structure.invalid/v1',authRevision:1,contextWindow:16000}
@@ -22,6 +23,18 @@ async function fixture(text:string,handler:(r:ImportAiRequest)=>Promise<ImportAi
  return{requests,act,saved,drain,reopen,app,current:async()=>(await controller.act({type:'current'})).view,setCancel(fn:()=>void){cancel=fn},setAuthRevision(authRevision:number){options.models=async()=>({text:{...model,authRevision},review:{...model,id:'review',authRevision}})},async dispose(){await controller.close();await rm(root,{recursive:true,force:true})}}
 }
 function allCuts(r:ImportAiRequest):ImportAiResult{return{chapterCuts:r.units.map(unit=>{const meta=importStructureCandidateMetadata(unit);return{start:unit.start,title:meta.chapterTitle??meta.title,candidateId:unit.id}}),ignoredStarts:[]}}
+
+test('696-STR03: the saved model decision replays the original numbered heading without changing prose',async()=>{
+ const text='第十章 旅程\n路途遥远。\n\n未署名的小节\n\n一直到天亮。'
+ const f=await fixture(text,async r=>r.intent==='structure'?{chapterCuts:[{start:0,title:'旅程'}],ignoredStarts:r.units.filter(u=>u.start!==0).map(u=>u.start)}:{classifications:r.units.map(unit=>({unitId:unit.id,kind:'body'}))})
+ try{
+  await f.act('choose',{mode:'files'});await f.act('classify',{mode:'ai',consent:true})
+  const s=await f.drain();assert.equal(s.phase,'select',s.error);assert.ok(f.requests.some(r=>r.intent==='structure'))
+  assert.equal(s.chapters[0].title,'第十章 旅程');assert.equal(s.chapters[0].content,text)
+  const saved=await f.saved();assert.ok(verifiedImportStructureVolumeCuts(saved,saved.chapters,text))
+  assert.deepEqual(importSessionChapters(saved,text),s.chapters)
+ }finally{await f.dispose()}
+})
 
 test('LOTM-L-STR06: explicit local structure is confirmed with zero AI and no outline artifacts',async()=>{
  const text='# 第一部 起源\n\n## 第一章 开始\n\n甲。\n\n## 第二章 继续\n\n乙。',f=await fixture(text,async()=>{throw Error('明确结构不应调用模型')},'正文.md','md')

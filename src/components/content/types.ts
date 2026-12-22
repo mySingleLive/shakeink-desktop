@@ -202,6 +202,7 @@ export interface CharacterRecord {
   /** 阶段卡片链 Json（ArcStage[]；规整用 @/lib/arc-stage 的 normalizeArcStages） */
   arcStages: unknown
   relationships: unknown
+  extra?: unknown
   avatarUrl: string | null
   portraitUrl: string | null
   avatarCrop: unknown

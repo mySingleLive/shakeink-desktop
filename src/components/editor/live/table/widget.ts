@@ -104,7 +104,7 @@ function textNodes(el: HTMLElement): Text[] {
 }
 /** A cell's Markdown (`md`, untrimmed while typing), its map and the DOM text nodes of each run (a comment mark
  * splits a run into several nodes). */
-interface CellBind { md: string; map: CellMap; nodes: Text[][] }
+interface CellBind { md: string; map: CellMap; nodes: Text[][]; breaks: HTMLBRElement[] }
 const binds = new WeakMap<HTMLElement, CellBind>()
 /** Pairs the cell's text nodes with the map of `md`; false when the DOM does not show exactly that text. */
 function bindCell(el: HTMLElement, md: string): boolean {
@@ -118,7 +118,10 @@ function bindCell(el: HTMLElement, md: string): boolean {
     groups.push(group)
   }
   if (k !== nodes.length) return false
-  binds.set(el, { md, map, nodes: groups }); return true
+  // Empty contenteditables can have a browser-created placeholder <br>.
+  const breaks = map.breaks.length ? [...el.querySelectorAll("br")] : []
+  if (breaks.length !== map.breaks.length) return false
+  binds.set(el, { md, map, nodes: groups, breaks }); return true
 }
 /** Comment anchors over a cell, as rendered-text ranges (`cellStart`: the cell content's CodeMirror position). */
 function cellAnchors(view: EditorView, el: HTMLElement, cellStart: number) {
@@ -165,9 +168,12 @@ function paintCell(view: EditorView, el: HTMLElement, cellStart: number | null):
   return true
 }
 function renderCell(el: HTMLElement, md: string) { el.innerHTML = cellHtml(md); delete el.dataset.anchors; bindCell(el, md) }
+function cellPrefix(el: HTMLElement, node: Node, offset: number) {
+  const r = document.createRange(); r.selectNodeContents(el); r.setEnd(node, offset); return r
+}
 /** Rendered-text offset of a DOM boundary inside a cell. */
 function textIndex(el: HTMLElement, node: Node, offset: number) {
-  const r = document.createRange(); r.selectNodeContents(el); r.setEnd(node, offset); return r.toString().length
+  return cellPrefix(el, node, offset).toString().length
 }
 /** Cell-source offset of rendered-text offset `index` (a selection start or end). */
 function mdOffset(el: HTMLElement, index: number, side: "start" | "end") {
@@ -181,6 +187,25 @@ function mdOffset(el: HTMLElement, index: number, side: "start" | "end") {
   }
   return runOffset(map, map.runs.length - 1, map.runs[map.runs.length - 1].text.length, side)
 }
+/** Text offsets alone cannot distinguish either side of a <br>. Keep the
+ * source boundary between the last break in the DOM prefix and the next. */
+function mdBoundary(el: HTMLElement, node: Node, offset: number, side: "start" | "end") {
+  const binding = binds.get(el)
+  if (!binding || !el.contains(node)) return side === "start" ? 0 : binding?.md.length ?? 0
+  const prefix = cellPrefix(el, node, offset)
+  let at = mdOffset(el, prefix.toString().length, side)
+  for (const [i, br] of binding.breaks.entries()) {
+    if (!el.contains(br)) continue
+    const [from, to] = binding.map.breaks[i]
+    if (prefix.comparePoint(br, 0) > 0) return Math.min(at, from)
+    at = Math.max(at, to)
+  }
+  return at
+}
+const mdRange = (el: HTMLElement, r: Range) => ({
+  a: mdBoundary(el, r.startContainer, r.startOffset, "start"),
+  b: mdBoundary(el, r.endContainer, r.endOffset, "end"),
+})
 /** Caret at rendered-text offset `index` of a cell (the end of the earlier node at a boundary). */
 function placeCaret(el: HTMLElement, index: number) {
   let left = index
@@ -206,6 +231,15 @@ function typedMarkdown(el: HTMLElement): string | null {
   const added: CellAdded[] = []
   nodes.forEach((n, i) => {
     if (runOf.has(n)) return
+    // A new text node on a previously empty line belongs on its own side
+    // of the break, even when a text run exists on the preceding line.
+    const before = n.previousSibling instanceof HTMLBRElement ? b.breaks.indexOf(n.previousSibling) : -1
+    const after = n.nextSibling instanceof HTMLBRElement ? b.breaks.indexOf(n.nextSibling) : -1
+    if (before >= 0 || after >= 0) {
+      const at = before >= 0 ? b.map.breaks[before][1] : b.map.breaks[after][0]
+      added.push({ at, text: n.data, kind: kindOf(n) })
+      return
+    }
     let prev: Text | undefined, next: Text | undefined
     for (let j = i - 1; j >= 0 && !prev; j--) if (runOf.has(nodes[j])) prev = nodes[j]
     for (let j = i + 1; j < nodes.length && !next; j++) if (runOf.has(nodes[j])) next = nodes[j]
@@ -213,15 +247,15 @@ function typedMarkdown(el: HTMLElement): string | null {
       : next ? runEdge(b.map, runOf.get(next)!, "before", formatParent(next) !== formatParent(n)) : b.map.md.length
     added.push({ at, text: n.data, kind: kindOf(n) })
   })
-  return cellTyped(b.map, now, added)
+  const removed = b.breaks.flatMap((br, i) => el.contains(br) ? [] : [i])
+  return cellTyped(b.map, now, added, removed)
 }
 /** Source of the selected part of one cell (formats around a fragment included). */
 function cellRangeSource(el: HTMLElement, r: Range) {
   const map = binds.get(el)?.map
   if (!map) return el.textContent ?? ""
-  const a = el.contains(r.startContainer) ? textIndex(el, r.startContainer, r.startOffset) : 0
-  const b = el.contains(r.endContainer) ? textIndex(el, r.endContainer, r.endOffset) : el.textContent?.length ?? 0
-  return cellSlice(map, mdOffset(el, a, "start"), mdOffset(el, b, "end"))
+  const { a, b } = mdRange(el, r)
+  return cellSlice(map, a, b)
 }
 
 /* ---------- the text API (desktop command target, text context adapter) ---------- */
@@ -824,7 +858,8 @@ function buildTable(initial: TableWidget, view: EditorView): HTMLElement {
    * lines (`<br>`, block elements). They are joined with a space, the caret kept at the same text position. */
   const flattenLines = (el: HTMLElement) => {
     const caret = caretIndex(el)
-    for (const br of [...el.querySelectorAll("br")]) br.replaceWith(" ")
+    const original = binds.get(el)?.breaks
+    for (const br of [...el.querySelectorAll("br")]) if (!original?.includes(br)) br.replaceWith(" ")
     for (const block of [...el.querySelectorAll("div, p")].reverse()) { block.before(block.previousSibling ? " " : ""); block.replaceWith(...block.childNodes) }
     el.normalize()
     const raw = el.textContent ?? ""
@@ -958,8 +993,6 @@ function buildTable(initial: TableWidget, view: EditorView): HTMLElement {
     const r = s.getRangeAt(0), a = cellOf(r.startContainer), b = cellOf(r.endContainer)
     return a && a === b ? { el: a, range: r.cloneRange() } : null
   }
-  /** Cell-source offsets of a DOM range inside its cell. */
-  const mdRange = (el: HTMLElement, r: Range) => ({ a: mdOffset(el, textIndex(el, r.startContainer, r.startOffset), "start"), b: mdOffset(el, textIndex(el, r.endContainer, r.endOffset), "end") })
   const cellTextTarget = (sel = textSel ?? selectedInCell()): TableAiTarget | null => {
     if (!sel) return null
     const w = widget(), span = cellRange(w.source, +sel.el.dataset.row!, +sel.el.dataset.col!)
@@ -1074,7 +1107,11 @@ function buildTable(initial: TableWidget, view: EditorView): HTMLElement {
     selectAll() {
       if (range) { setRange(wholeRange()); return }
       const el = cellOf(document.activeElement) ?? cells[0][0]
-      const s = getSelection(), full = !el.textContent || (!!s && !s.isCollapsed && s.toString() === el.textContent)
+      const s = getSelection(), breaks = binds.get(el)?.breaks ?? []
+      // Selection.toString() adds visual newlines at <br>. Range and textContent both use DOM text.
+      const selected = s?.rangeCount && !s.isCollapsed ? s.getRangeAt(0) : null
+      const full = (!el.textContent && !breaks.length) || (selected && el.contains(selected.commonAncestorContainer) &&
+        selected.toString() === el.textContent && breaks.every(br => selected.intersectsNode(br)))
       if (full) { if (document.activeElement !== el) el.focus({ preventScroll: true }); setRange(wholeRange()); return }
       if (document.activeElement !== el) el.focus({ preventScroll: true })
       const r = document.createRange(); r.selectNodeContents(el); s?.removeAllRanges(); s?.addRange(r)
@@ -1196,7 +1233,7 @@ function buildReadOnly(wrap: HTMLElement, cells: HTMLElement[][], widget: () => 
   /** The cell and cell-source offset of a selection boundary; outside the cells it snaps to the nearest cell edge. */
   const boundary = (node: Node, at: number, side: "start" | "end"): { el: HTMLElement; md: number } | null => {
     const el = cellOf(node)
-    if (el) return { el, md: mdOffset(el, textIndex(el, node, at), side) }
+    if (el) return { el, md: mdBoundary(el, node, at, side) }
     const point = document.createRange(); point.setStart(node, at)
     const list = side === "start" ? cells.flat() : cells.flat().reverse()
     for (const c of list) {

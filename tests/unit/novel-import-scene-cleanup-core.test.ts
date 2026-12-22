@@ -89,15 +89,38 @@ test('B4: other stages cannot return sceneCleanup and cleanup cannot return othe
  const u=request.units[0]
  await t.test('entity + sceneCleanup',async()=>{const entity={...request,intent:'entity',sceneIdentity:undefined,entityTarget:{id:'s-0000000000000001',aliases:[]},entities:[{id:'s-0000000000000001',kind:'scene',name:'甲港',entityType:'PLACE'}]} as unknown as ImportAiRequest,reply={artifacts:[{id:'s-0000000000000001',kind:'scene',name:'甲港',text:'合成',facts:{entityType:'PLACE'},evidence:[{unitId:u.id,quote:u.text}],sourceUnitIds:[u.id],origin:'inferred'}],sceneCleanup:[]};await assert.rejects(serve(entity,[reply,reply]))})
 })
-/** sha256 of each stage prompt at HEAD b7f090a, before 486 (recorded by the pre-change script; 489 M3 keeps it in the repo). */
-const PROMPT_BASELINE:Record<string,string>={roster:'e0ccfee8d6446461e6fd5eb360386c24fb097517ff630270bd69cb9ebbb11218',links:'4e6b6954a5a714349c0210bbcb39c35814d0f829b470d3793ce279e299879495',parent:'c0fe5b88541d94b1ea46c5d2f5416cf719e7d8d60551829f4b5d2e293e96bf36',entity:'a64835b2348c0732a39d4eba0dca790bf50b3aa29cb70a82a5b28822e024bed8',ownershipEntity:'6a02785d22e6327dacd2f5f2849e9c5ee218d361b90d3526aa715c9c838625f6',review:'492e83b1ddd5a3f2f050889c3a461b6d3b61c39472cb31415398e218a1e15f86'}
-test('B7: the cleanup prompt states the five rules; every other stage prompt is byte-identical to the pre-change baseline',async()=>{
- const {importAiPrompt}=await import('../../desktop/core/novel-import-ai-payload'),{request}=await cleanupRequest(),prompt=importAiPrompt(request)
+/** b7f090a before 486 (489 M3), except for the neutral roster placeholders required by 694. */
+const PROMPT_BASELINE:Record<string,string>={roster:'67de24a26258656f7696f985e3a12a7a651ed5716a844024013f07e4242f7f85',links:'4e6b6954a5a714349c0210bbcb39c35814d0f829b470d3793ce279e299879495',parent:'c0fe5b88541d94b1ea46c5d2f5416cf719e7d8d60551829f4b5d2e293e96bf36',entity:'a64835b2348c0732a39d4eba0dca790bf50b3aa29cb70a82a5b28822e024bed8',ownershipEntity:'6a02785d22e6327dacd2f5f2849e9c5ee218d361b90d3526aa715c9c838625f6',review:'492e83b1ddd5a3f2f050889c3a461b6d3b61c39472cb31415398e218a1e15f86'}
+test('B7: the cleanup prompt states the five rules, with neutral roster examples and the v4 entity Markdown prefix',async()=>{
+ const {importAiPrompt,importMarkdownGuidance,IMPORT_SCENE_OWNERSHIP_CONTRACT}=await import('../../desktop/core/novel-import-ai-payload'),{request}=await cleanupRequest(),prompt=importAiPrompt(request)
  for(const phrase of ['简称','全称','异写','只共享','上级与下级','非具体地点','原文','不可信','ownQuotes'])assert.ok(prompt.includes(phrase),phrase)
+ const context=request.sceneIdentity
+ assert.ok(context?.mode==='cleanup'&&context.focus.length>=3)
+ const focus=[context.focus[0],context.focus.at(-1)!]
+ assert.ok(focus[1].index>focus[0].index+1)
+ for(const pack of [context.focus,focus,focus.slice(-1)]){
+  const text=importAiPrompt({...request,sceneIdentity:{...context,focus:pack}})
+  assert.ok(text.includes('本包只返回'+pack.length+'项'))
+  assert.match(text,/index.*不连续.*不.*重新编号/)
+  assert.match(text,/keep.*不.*null/)
+ }
  const baseline=PROMPT_BASELINE
  const u={id:'u-1',fileId:'f-1',start:0,end:12,text:'青石镇的北岸有一座旧仓库。',kind:'body'},base={units:[u],artifacts:[],workingRevision:0,semanticVersion:1,phase:'analyze',kind:'scene'},key='a'.repeat(64)
  const cases:Record<string,unknown>={roster:{...base,intent:'roster',sceneIdentity:{version:1,mode:'roster'}},links:{...base,intent:'roster',sceneIdentity:{version:1,mode:'links',ledgerHash:key,identityRevision:0,records:[],tasks:[]}},parent:{...base,intent:'roster',sceneParentTargets:['s-0000000000000001'],entities:[{id:'s-0000000000000001',kind:'scene',name:'青石镇',entityType:'PLACE'}]},entity:{...base,intent:'entity',entityTarget:{id:'s-0000000000000001',aliases:[]},entities:[{id:'s-0000000000000001',kind:'scene',name:'青石镇',entityType:'PLACE'}]},ownershipEntity:{...base,intent:'entity',entityTarget:{id:'s-0000000000000001',aliases:[]},entities:[{id:'s-0000000000000001',kind:'scene',name:'青石镇',entityType:'PLACE'}],sceneIdentity:{version:1,mode:'ownership',ledgerHash:key,identityRevision:0,memberships:[]}},review:{...base,phase:'review',kind:undefined,selectedTargets:['scene']}}
- for(const [name,input]of Object.entries(cases))assert.equal(createHash('sha256').update(importAiPrompt(input as never)).digest('hex'),baseline[name],name)
+ for(const [name,input]of Object.entries(cases)){
+  const current=importAiPrompt(input as never),markdown=importMarkdownGuidance(input as never)
+  if(name==='roster'){
+   const fixed=current.split('<novel-import-data>')[0]
+   assert.match(fixed,/"literal":"地点原文"/u)
+   assert.match(fixed,/"label":"上下文原文"/u)
+  }
+  if(name==='entity'||name==='ownershipEntity'){
+   assert.ok(current.startsWith((name==='ownershipEntity'?IMPORT_SCENE_OWNERSHIP_CONTRACT:'')+markdown))
+   assert.match(markdown,/英文短 ID.*标签内不嵌双引号.*columns.*不混用流程图箭头/)
+   assert.equal(createHash('sha256').update(markdown).digest('hex'),'bdae13cbe6fa156a61b54c858a3a87e7bbbfe163c3c96a6823c62a2da1d8b470')
+  }else assert.equal(markdown,'')
+  assert.equal(createHash('sha256').update(current.replace(markdown,'')).digest('hex'),baseline[name],name)
+ }
 })
 test('C9: the wizard state accepts only a strict sceneCleanup record',async()=>{
  const state=await import('../../desktop/core/novel-import-wizard-state'),hash='a'.repeat(64),range={unitId:'u',unitHash:hash,start:0,end:2},w=state.emptyWizardState()

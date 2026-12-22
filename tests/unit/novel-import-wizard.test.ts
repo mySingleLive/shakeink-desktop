@@ -34,14 +34,15 @@ const step=(id:string)=>WIZARD_STEPS.indexOf(id as typeof WIZARD_STEPS[number])+
 const numbers=(ids:Iterable<string>)=>[...ids].map(step).sort((a,b)=>a-b)
 const allFound:ImportKind[]=['body','outline','character','world','scene','item']
 test('NIW-U05: skipped steps follow content selection and model availability',()=>{
- assert.equal(WIZARD_STEPS.length,22)
+ assert.equal(WIZARD_STEPS.length,27)
+ assert.deepEqual(WIZARD_STEPS.slice(16,21),['import-theme','import-style','import-goldenFinger','import-thrill','import-tear'])
  const range=(a:number,b:number)=>Array.from({length:b-a+1},(_,i)=>a+i)
  assert.deepEqual(numbers(wizardSkippedSteps({selected:allFound,targets:[...IMPORT_TARGETS],infer:true,textModel:true})),[])
- assert.deepEqual(numbers(wizardSkippedSteps({selected:['body'],targets:[...IMPORT_TARGETS],infer:false,textModel:true})),range(9,20))
- assert.deepEqual(numbers(wizardSkippedSteps({selected:['character','world','scene','item'],targets:[...IMPORT_TARGETS],infer:true,textModel:true})),[5,6,7,8,17,18,19,20])
- // Without a model the source outline is still copied at step 19.
- assert.deepEqual(numbers(wizardSkippedSteps({selected:allFound,targets:[...IMPORT_TARGETS],infer:true,textModel:false})),[17,18,20])
- assert.deepEqual(numbers(wizardSkippedSteps({selected:['body','theme'],targets:[],infer:false,textModel:true})),[9,10,11,12,13,14,15,17,18,19,20])
+ assert.deepEqual(numbers(wizardSkippedSteps({selected:['body'],targets:[...IMPORT_TARGETS],infer:false,textModel:true})),range(9,25))
+ assert.deepEqual(numbers(wizardSkippedSteps({selected:['character','world','scene','item'],targets:[...IMPORT_TARGETS],infer:true,textModel:true})),[5,6,7,8,...range(17,25)])
+ // Without a model the source outline is still copied at step 24.
+ assert.deepEqual(numbers(wizardSkippedSteps({selected:allFound,targets:[...IMPORT_TARGETS],infer:true,textModel:false})),[...range(17,23),25])
+ assert.deepEqual(numbers(wizardSkippedSteps({selected:['body','theme'],targets:[],infer:false,textModel:true})),[...range(9,16),...range(18,25)])
  assert.deepEqual(numbers(wizardSkippedSteps({selected:allFound.filter(k=>k!=='character'),targets:IMPORT_TARGETS.filter((k):k is ImportTarget=>k!=='character'),infer:true,textModel:true})),[9,10])
 })
 

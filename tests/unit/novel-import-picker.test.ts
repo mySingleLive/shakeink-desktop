@@ -37,17 +37,17 @@ test('UP-03: actual filesystem types drive selection; cancellation, append and t
  }finally{await rm(base,{recursive:true,force:true})}
 })
 
-test('UP-05: one full sidebar button and default native command; mac menu deduplicates with legacy command retained',async()=>{
+test('UP-05: native command and legacy alias use the same import entry without duplicating the menu or sidebar (docs/646)',async()=>{
  const source=await readFile('src/components/layout/SidebarTree.tsx','utf8'),file=ts.createSourceFile('sidebar.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX)
  const found:ts.Node[]=[];const visit=(node:ts.Node)=>{found.push(node);ts.forEachChild(node,visit)};visit(file)
  assert.ok(!source.includes('更多导入方式'))
  assert.ok(!source.includes('NovelImportTaskButton'),'导入作品下方不显示导入任务记录')
  const buttons=found.filter((node):node is ts.JsxElement=>ts.isJsxElement(node)&&node.openingElement.tagName.getText(file)==='button'&&node.getText(file).includes('<NavigationLabel>导入作品</NavigationLabel>'))
- assert.equal(buttons.length,1)
- const click=buttons[0].openingElement.attributes.properties.find(p=>ts.isJsxAttribute(p)&&p.name.getText(file)==='onClick')!
- assert.match(click.getText(file),/requestNovelImport\(\)/)
- const command=found.find(node=>ts.isPropertyAssignment(node)&&node.name.getText(file)==="'file.import'")!
- assert.match(command.getText(file),/requestNovelImport\(\)/)
+ assert.equal(buttons.length,0,'docs/646 的侧栏顶部只保留新建对话')
+ for(const id of ['file.import','file.import-folder']){
+  const command=found.find(node=>ts.isPropertyAssignment(node)&&ts.isStringLiteral(node.name)&&node.name.text===id)
+  assert.ok(command,id);assert.match(command.getText(file),/requestNovelImport\(\)/)
+ }
  const ids=(platform:'darwin'|'win32')=>desktopMenu(platform,{}).find(group=>group.id==='file')!.items.filter(item=>item.id.startsWith('file.import')).map(item=>item.id)
  assert.deepEqual(ids('darwin'),['file.import']);assert.deepEqual(ids('win32'),['file.import']);assert.equal(platformCommands('darwin').find(command=>command.id==='file.import-folder')!.label,'导入作品')
  const html=await readFile('design/novel-import/flow.html','utf8');assert.ok(!html.includes('data-action="import-menu"'));assert.ok(!html.includes('data-action="choose-folder"'))

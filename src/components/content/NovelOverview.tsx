@@ -12,6 +12,7 @@ import { buildTabId, useTabsStore, type Tab } from "@/stores/tabs"
 import type { NovelStage } from "@/generated/prisma/enums"
 
 import { NOVEL_STAGES, SETTING_TYPE_LABELS } from "./labels"
+import { ImagePreviewTrigger } from "./ImagePreviewTrigger"
 import type { ContentPanelProps } from "./registry"
 import type { NovelDetail, WorldRecord } from "./types"
 import {NovelImportRecord} from '@/components/desktop/NovelImportRecord'
@@ -154,12 +155,14 @@ export function NovelOverview({ novelId }: ContentPanelProps) {
             <div className="flex items-center gap-3">
               <div className="flex size-11 items-center justify-center overflow-hidden rounded-xl bg-primary/10 text-primary">
                 {novel.coverUrl ? (
-                  /* eslint-disable-next-line @next/next/no-img-element -- 本地封面缩略图 */
-                  <img
-                    src={novel.coverUrl}
-                    alt={novel.title}
-                    className="h-full w-full object-cover"
-                  />
+                  <ImagePreviewTrigger novelId={novelId} src={novel.coverUrl} kind="cover" title={`《${novel.title}》封面`}>
+                    {/* eslint-disable-next-line @next/next/no-img-element -- 本地封面缩略图 */}
+                    <img
+                      src={novel.coverUrl}
+                      alt={novel.title}
+                      className="h-full w-full object-cover"
+                    />
+                  </ImagePreviewTrigger>
                 ) : (
                   <BookOpen className="size-5" />
                 )}

@@ -14,7 +14,7 @@ test('CP-14a: selected role IDs survive overlapping aliases with all facts and r
   return runImportAi(r,new AbortController().signal,{resolve:async()=>model,assert:async()=>{},generate:async()=>structuredClone(raw)})
  })
  try{await toImportChar(f);const v=await f.settle(),s=await f.journal();assert.equal(v.wizard!.step,'detect-scene');const list=s.wizard!.candidates.character!;assert.equal(list.length,3);assert.ok(s.wizard!.tasks.every(t=>t.state==='done'));assert.deepEqual(s.artifacts.map(a=>a.id).sort(),list.map(c=>c.id).sort());assert.deepEqual(s.wizard!.dropped,[]);assert.deepEqual(s.wizard!.skipped,[])
-  for(const a of s.artifacts){const original=expected.get(a.id)!;assert.deepEqual(a.facts,original.facts);assert.equal(a.text,original.text);assert.deepEqual(a.evidence,original.evidence)}
+  for(const a of s.artifacts){const original=expected.get(a.id)!;const {personality,...rest}=a.facts;assert.match(personality,/^## 身份与经历/u);assert.ok(personality.includes(a.text));assert.deepEqual(rest,original.facts);assert.equal(a.text,original.text);assert.deepEqual(a.evidence,original.evidence)}
   const [a,b]=[...expected.values()];assert.equal(mergeImportArtifacts([a],[b],1).artifacts.length,1,'ordinary alias reconciliation is unchanged')
  }finally{await f.dispose()}
 })

@@ -1,9 +1,9 @@
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { assertCurrentApplicationMarker, assertRootAuthorityDirectory, assertRootAuthorityFile, readRootAuthority } from '../core/root-authority'
+import { assertCurrentApplicationMarker, assertRootAuthorityDirectory, assertRootAuthorityFile, observeRootAuthority, readRootAuthority, type RootAuthorityFile } from '../core/root-authority'
 import { applicationNames, readWorkBrand } from '../core/brand-names'
-import { directoryIdentity, readMetadata } from '../core/root-ownership'
+import { directoryIdentity } from '../core/root-ownership'
 import { WorkLeaseRecovery, WorkLeaseRecoveryError, type WorkLeaseRecoveryPreview } from '../core/work-lease-recovery'
 import { catalogSchema } from '../service/workspaces'
 import type { RootIdentity } from '../core/data-root'
@@ -73,11 +73,18 @@ export async function recoverWorkLeasesAutomatically(options: WorkLeaseStartupOp
     assertRootAuthorityFile(dataRoot, applicationNames(dataRoot).appMarker, marker)
   }
   let rows: { id: string; path: string; identity: { device: string; inode: string }; novelId: string }[]
-  try { bound(); rows = envelope.parse(await readMetadata(join(dataRoot.path, 'catalog.json'), 4 * 1024 * 1024)).value }
+  let catalog: RootAuthorityFile
+  try {
+    bound()
+    const snapshot = observeRootAuthority(dataRoot, 'catalog.json', 4 * 1024 * 1024)
+    if (!snapshot) throw Error('CATALOG_MISSING')
+    catalog = snapshot.proof
+    rows = envelope.parse(JSON.parse(snapshot.text)).value
+  }
   catch { return { ...report, reason: 'no-catalog' } }
   for (const row of rows) {
     if (now() >= deadline) { report.skipped.push({ workId: row.id, reason: 'budget-exhausted' }); continue }
-    let work: RootIdentity, names: Readonly<BrandNames>
+    let work: RootIdentity, names: Readonly<BrandNames>, assertColdRegistration: () => void
     try { bound() } catch { return { ...report, reason: 'host-lost' } }
     try {
       try { work = await directoryIdentity(row.path) }
@@ -86,36 +93,47 @@ export async function recoverWorkLeasesAutomatically(options: WorkLeaseStartupOp
       const brand = await readWorkBrand(work)
       names = brand.names
       if (brand.value.id !== row.id || brand.value.novelId !== row.novelId || brand.value.phase !== 'ready') { report.skipped.push({ workId: row.id, reason: 'manifest-mismatch' }); continue }
+      assertColdRegistration = () => {
+        assertRootAuthorityFile(dataRoot, 'catalog.json', catalog)
+        brand.assertCurrent()
+      }
     } catch { report.skipped.push({ workId: row.id, reason: 'brand-unreadable' }); continue }
     try { await lstat(join(work.path, names.lock)) }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') { report.skipped.push({ workId: row.id, reason: 'no-lock' }); continue } }
     let outcome: WorkLeaseSkipReason | 'recovered' = 'recovery-failed'
-    for (let attempt = 1; attempt <= attempts; attempt++) {
-      let recovery: WorkLeaseRecovery | undefined, approved: WorkLeaseRecoveryPreview | null = null
-      try {
+    let approved: WorkLeaseRecoveryPreview | undefined
+    const recovery = new WorkLeaseRecovery({
+      namesForWork: () => names,
+      assertHost: bound,
+      assertColdRegistration,
+      // Nothing is open at cold start; the host proof above is the closed-work evidence.
+      assertWorkClosed: () => undefined,
+      assertConfirmed: (id, target, owner) => {
         bound()
-        recovery = new WorkLeaseRecovery({
-          namesForWork: () => names,
-          assertHost: bound,
-          // Nothing is open at cold start; the host proof above is the closed-work evidence.
-          assertWorkClosed: () => undefined,
-          assertConfirmed: (id, target, owner) => {
-            bound()
-            if (!approved || approved.requestId !== id || JSON.stringify(target) !== JSON.stringify(approved.work) || JSON.stringify(owner) !== JSON.stringify(approved.owner)) throw Error('CONFIRMATION_REQUIRED')
-          },
-          ...(options.probePid ? { probePid: options.probePid } : {}),
-        })
-        const preview = await recovery.prepare(work)
-        approved = preview
-        outcome = (await recovery.recover(preview.requestId)).status === 'recovered' ? 'recovered' : 'recovery-failed'
-      } catch (error) {
-        if (error instanceof WorkLeaseRecoveryError && error.code === 'HOST_NOT_OWNED') return { ...report, reason: 'host-lost' }
-        outcome = error instanceof WorkLeaseRecoveryError ? skipReasons[error.code] ?? 'recovery-failed' : 'recovery-failed'
-      } finally {
-        if (recovery) { await recovery.flush().catch(() => undefined); if (approved) recovery.cancel(approved.requestId) }
+        if (!approved || approved.requestId !== id || JSON.stringify(target) !== JSON.stringify(approved.work) || JSON.stringify(owner) !== JSON.stringify(approved.owner)) throw Error('CONFIRMATION_REQUIRED')
+      },
+      ...(options.probePid ? { probePid: options.probePid } : {}),
+    })
+    try {
+      // An I/O retry must keep the original proof. A new preview could approve
+      // an owner or an audit that was replaced during the previous attempt.
+      approved = await recovery.prepare(work)
+      for (let attempt = 1; attempt <= attempts; attempt++) {
+        try {
+          const result = await recovery.recover(approved.requestId)
+          if (result.status === 'recovered') { outcome = 'recovered'; break }
+        } catch (error) {
+          if (attempt === attempts || !(error instanceof WorkLeaseRecoveryError) ||
+              !['AUDIT_DURABILITY_UNCONFIRMED', 'AUDIT_WRITE_FAILED', 'RECOVERY_IO_FAILED'].includes(error.code)) throw error
+        }
+        if (attempt < attempts) await wait(attempt)
       }
-      if (outcome === 'recovered') break
-      if (attempt < attempts) await wait(attempt)
+    } catch (error) {
+      if (error instanceof WorkLeaseRecoveryError && error.code === 'HOST_NOT_OWNED') return { ...report, reason: 'host-lost' }
+      outcome = error instanceof WorkLeaseRecoveryError ? skipReasons[error.code] ?? 'recovery-failed' : 'recovery-failed'
+    } finally {
+      await recovery.flush()
+      if (approved) recovery.cancel(approved.requestId)
     }
     if (outcome === 'recovered') report.recovered.push(row.id)
     else report.skipped.push({ workId: row.id, reason: outcome })

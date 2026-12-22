@@ -7,9 +7,15 @@ import {validateDraftSnapshot} from "./draft-journal"
 import {z} from "zod"
 import { templateDocumentSchema } from "../shared/template-library"
 import { syncOwnedDirectory } from "../core/directory-sync"
+interface PreviewImageFile {
+  filename: string
+  extension: "png" | "jpg" | "webp" | "gif"
+  bytes: Uint8Array
+}
+type ExportRequest = FileExportRequest | (PreviewImageFile & { id: string; format: "image" })
 export interface FileExportOptions {
   assertOwner(owner: string): void
-  chooseSave(owner: string, input: { filename: string; format: FileExportFormat; extension: string }): Promise<string | null>
+  chooseSave(owner: string, input: { filename: string; format: FileExportFormat | "image"; extension: string }): Promise<string | null>
   guardTarget(canonicalTarget: string): Promise<void>
   beforeRename?(): Promise<void>
   beforeDirectorySync?(): Promise<void>
@@ -17,7 +23,7 @@ export interface FileExportOptions {
 }
 class ExportError extends Error { constructor(readonly code: FileExportFailure) { super(code) } }
 class ExportCancelled extends Error {}
-interface Operation { owner: string; id: string; cancelled: boolean; stopped: PromiseWithResolvers<void> }
+interface Operation { owner: string; id: string; cancelled: boolean; stopped: PromiseWithResolvers<void>; assertActive?: () => void }
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
 const sameIdentity = (a: BigIntStats, b: BigIntStats) => a.dev === b.dev && a.ino === b.ino
 const sameRevision = (a: BigIntStats, b: BigIntStats) => sameIdentity(a, b) && a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs
@@ -54,20 +60,27 @@ export class FileExports {
   constructor(private options: FileExportOptions) {}
   private active(operation: Operation) {
     if (operation.cancelled || this.operations.get(operation.owner) !== operation) throw new ExportCancelled()
-    try { this.options.assertOwner(operation.owner) } catch { this.cancel(operation.owner, operation.id); throw new ExportCancelled() }
+    try { this.options.assertOwner(operation.owner); operation.assertActive?.() } catch { this.cancel(operation.owner, operation.id); throw new ExportCancelled() }
   }
   save(owner: string, input: unknown): Promise<FileExportResult> {
     const parsed = fileExportRequestSchema.safeParse(input)
     if (!parsed.success) return Promise.resolve({ id: null, status: "failed", code: "EXPORT_INPUT_INVALID" })
-    const id = parsed.data.id
+    return this.enqueue(owner, parsed.data)
+  }
+  // Main-only. The document IPC schema never accepts images or file paths.
+  savePreviewImage(owner: string, image: PreviewImageFile, assertActive: () => void) {
+    return this.enqueue(owner, { ...image, format: "image", id: randomUUID() }, assertActive)
+  }
+  private enqueue(owner: string, input: ExportRequest, assertActive?: () => void): Promise<FileExportResult> {
+    const id = input.id
     try { this.options.assertOwner(owner) } catch { return Promise.resolve({ id, status: "cancelled" }) }
     if (this.operations.has(owner) || this.pending.size >= 8) return Promise.resolve({ id, status: "failed", code: "EXPORT_BUSY" })
     let recent = this.recent.get(owner); if (!recent) this.recent.set(owner, recent = new Set())
     if (recent.has(id)) return Promise.resolve({ id, status: "failed", code: "EXPORT_REPLAY" })
-    const request = { ...parsed.data, bytes: Uint8Array.from(parsed.data.bytes) }
-    try { validateContent(request) } catch { return Promise.resolve({ id, status: "failed", code: "EXPORT_INPUT_INVALID" }) }
+    const request = { ...input, bytes: Uint8Array.from(input.bytes) }
+    try { if (request.format !== "image") validateContent(request) } catch { return Promise.resolve({ id, status: "failed", code: "EXPORT_INPUT_INVALID" }) }
     recent.add(id); if (recent.size > 128) recent.delete(recent.values().next().value!)
-    const operation: Operation = { owner, id, cancelled: false, stopped: Promise.withResolvers<void>() }
+    const operation: Operation = { owner, id, cancelled: false, stopped: Promise.withResolvers<void>(), assertActive }
     this.operations.set(owner, operation)
     const flight = Promise.resolve().then(() => this.run(operation, request))
     this.pending.add(flight); void flight.finally(() => this.pending.delete(flight)).catch(() => {})
@@ -77,13 +90,16 @@ export class FileExports {
   cancelWindow(prefix: string) { for (const owner of this.operations.keys()) if (owner.startsWith(prefix)) this.cancel(owner); for (const owner of this.recent.keys()) if (owner.startsWith(prefix)) this.recent.delete(owner) }
   async flush() { for (;;) { const pending = [...this.pending]; if (!pending.length) return; await Promise.allSettled(pending) } }
   private async protect(path: string) { try { await this.options.guardTarget(path) } catch { throw new ExportError("EXPORT_TARGET_PROTECTED") } }
-  private async run(operation: Operation, request: FileExportRequest): Promise<FileExportResult> {
+  private async run(operation: Operation, request: ExportRequest): Promise<FileExportResult> {
     let temporary: string | undefined, owned: BigIntStats | undefined, ownedDirectory: { path: string; info: BigIntStats } | undefined, committed = false
     try {
       this.active(operation)
-      const selected = await Promise.race([this.options.chooseSave(operation.owner, { filename: request.filename, format: request.format, extension: exportExtensions[request.format] }), operation.stopped.promise.then(() => { throw new ExportCancelled() })])
+      const extension = request.format === "image" ? request.extension : exportExtensions[request.format]
+      const selected = await Promise.race([this.options.chooseSave(operation.owner, { filename: request.filename, format: request.format, extension }), operation.stopped.promise.then(() => { throw new ExportCancelled() })])
       this.active(operation); if (!selected) return { id: request.id, status: "cancelled" }
-      if (!isAbsolute(selected) || selected.length > 4096 || /[\x00-\x1f]/.test(selected) || !basename(selected).endsWith(`.${exportExtensions[request.format]}`)) invalid()
+      if (!isAbsolute(selected) || selected.length > 4096 || /[\x00-\x1f]/.test(selected)) invalid()
+      const filename = request.format === "image" ? basename(selected).toLowerCase() : basename(selected)
+      if (!filename.endsWith(`.${extension}`) && !(extension === "jpg" && filename.endsWith(".jpeg"))) invalid()
       const parent = dirname(selected), info = await lstat(parent, { bigint: true }), canonical = await realpath(parent)
       if (!info.isDirectory() || info.isSymbolicLink()) invalid()
       const path = join(canonical, basename(selected)), before = await selectedFile(path)

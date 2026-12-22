@@ -1,15 +1,9 @@
 "use client"
 
-/**
- * 阶段编辑视图（面板内 drill-down，不开新 tab）：返回 + 面包屑（弧线 / 阶段名）、
- * 阶段名称、阶段定位（气泡输入）、起始章节（卷→章两级 Select，可清除，失效给快照兜底）、
- * 属性变化（四板块分组）、阶段描述（自适应）、标签、出场 checkbox（排他）、危险区删除。
- * 所有编辑经 onChange 回写 form.arcStages，由面板统一走防抖/立即自动保存；
- * 出场勾选为全链排他（勾选时清掉其他卡片的 isDebut）。
- */
 import { useState } from "react"
-import { ArrowLeft, Trash2 } from "lucide-react"
+import { ChevronUp, Trash2 } from "lucide-react"
 
+import { MarkdownEditor } from "@/components/editor/MarkdownEditor"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -20,7 +14,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Textarea } from "@/components/ui/textarea"
 import {
   ARC_STAGE_CHAPTER_LABEL_MAX,
   ARC_STAGE_DESCRIPTION_MAX,
@@ -32,10 +25,12 @@ import {
 } from "@/lib/arc-stage"
 
 import { BubbleInput } from "../BubbleInput"
+import { CharacterField } from "../CharacterField"
+import { compactSettingMarkdownProps } from "../setting-markdown"
 import type { CharacterRecord } from "../types"
 import { ArcChangeEditor } from "./arc-change-editor"
 import { resolveStageChapter, useOutlineVolumes } from "./arc-chain"
-import { ArcMarkerInput } from "./arc-marker-input"
+import { ArcMarkerInput, markerKindLabel } from "./arc-marker-input"
 
 /**
  * 起始章节选择器：卷 → 章两级联动（数据来自大纲缓存）。
@@ -83,7 +78,7 @@ function ChapterPicker({
   }
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
         <Select
           value={currentVolume?.id ?? null}
@@ -92,7 +87,7 @@ function ChapterPicker({
             if (v) setPendingVolumeId(v)
           }}
         >
-          <SelectTrigger className="w-44" aria-label="选择卷">
+          <SelectTrigger className="w-36 min-w-0 flex-1 max-w-full" aria-label="选择卷">
             <SelectValue placeholder="选择卷…">
               {(id: string | null) => {
                 const v = volumes.find((x) => x.id === id)
@@ -115,7 +110,7 @@ function ChapterPicker({
             if (v) pickChapter(v)
           }}
         >
-          <SelectTrigger className="w-56" aria-label="选择章">
+          <SelectTrigger className="w-36 min-w-0 flex-1 max-w-full" aria-label="选择章">
             <SelectValue placeholder={currentVolume ? "选择章…" : "先选卷"}>
               {(id: string | null) => {
                 const c = currentVolume?.chapters.find((x) => x.id === id)
@@ -166,6 +161,9 @@ export function ArcStageEditor({
   onChange,
   onBlurSave,
   onBack,
+  onRemove,
+  draft,
+  readOnly = false,
 }: {
   novelId: string
   stage: ArcStage
@@ -177,6 +175,9 @@ export function ArcStageEditor({
   onChange: (stages: ArcStage[], immediate?: boolean) => void
   onBlurSave: () => void
   onBack: () => void
+  onRemove?: () => void
+  draft?: boolean
+  readOnly?: boolean
 }) {
   const patchStage = (patch: Partial<ArcStage>, immediate = false) =>
     onChange(
@@ -191,147 +192,87 @@ export function ArcStageEditor({
       true
     )
 
-  const removeStage = () => {
-    if (!window.confirm(`删除阶段「${stage.name}」？此操作不可撤销。`)) return
-    onChange(
-      stages.filter((s) => s.id !== stage.id),
-      true
-    )
-    onBack()
-  }
-
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex min-w-0 items-center gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={onBack}>
-          <ArrowLeft />
-          返回
-        </Button>
-        <nav
-          aria-label="阶段路径"
-          className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
-        >
-          <button
-            type="button"
-            className="shrink-0 hover:text-foreground hover:underline"
-            onClick={onBack}
-          >
-            弧线
-          </button>
-          <span className="opacity-50">/</span>
-          <span className="truncate font-medium text-foreground">
-            {stage.name || "未命名阶段"}
-          </span>
-        </nav>
+    <div className="@container mt-3 grid min-w-0 gap-4 border-t pt-4">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-x-5 gap-y-3 @lg:grid-cols-2">
+        <div className="grid min-w-0 grid-cols-1 gap-1.5">
+          <Label className="text-xs text-muted-foreground">阶段名称</Label>
+          {readOnly ? <span className="text-sm wrap-anywhere">{stage.name || "未命名阶段"}</span> :
+            <Input
+              value={stage.name}
+              autoFocus={draft}
+              aria-label="阶段名称"
+              maxLength={ARC_STAGE_NAME_MAX}
+              onChange={(e) => patchStage({ name: e.target.value })}
+              onBlur={onBlurSave}
+              placeholder="输入阶段名称"
+            />}
+        </div>
+        <div className="grid min-w-0 grid-cols-1 gap-1.5">
+          <Label className="text-xs text-muted-foreground">阶段定位</Label>
+          {readOnly ? <span className="text-sm wrap-anywhere">{stage.markers.map(m => `${markerKindLabel(m.kind)}${m.text}`).join("、") || "未填写"}</span> :
+            <ArcMarkerInput value={stage.markers} onChange={(markers) => patchStage({ markers }, true)} />}
+        </div>
+        <div className="grid min-w-0 grid-cols-1 gap-1.5">
+          <Label className="text-xs text-muted-foreground">起始章节</Label>
+          {readOnly ? <span className="text-sm wrap-anywhere">{stage.startChapter?.label || "未指定"}</span> :
+            <ChapterPicker novelId={novelId} value={stage.startChapter} onChange={(startChapter) => patchStage({ startChapter }, true)} />}
+        </div>
+        <div className="grid min-w-0 grid-cols-1 gap-1.5">
+          <Label className="text-xs text-muted-foreground">标签</Label>
+          {readOnly ? <span className="text-sm wrap-anywhere">{stage.tags.join("、") || "未填写"}</span> :
+            <BubbleInput
+              value={stage.tags}
+              onChange={(tags) => patchStage({ tags }, true)}
+              onBlur={onBlurSave}
+              max={ARC_STAGE_TAGS_MAX}
+              itemMaxLength={ARC_STAGE_TAG_MAX}
+              placeholder="输入后回车添加"
+              ariaLabel="标签"
+            />}
+        </div>
       </div>
-
-      <div className="grid gap-1.5">
-        <Label>阶段名称</Label>
-        <Input
-          value={stage.name}
-          maxLength={ARC_STAGE_NAME_MAX}
-          onChange={(e) => patchStage({ name: e.target.value })}
-          onBlur={onBlurSave}
-          placeholder="如：废柴少年、面板觉醒"
-          className="font-semibold"
-        />
-      </div>
-
-      <div className="grid gap-1.5">
-        <Label>阶段定位</Label>
-        <ArcMarkerInput
-          value={stage.markers}
-          onChange={(markers) => patchStage({ markers }, true)}
-        />
-        <p className="text-xs text-muted-foreground">
-          一个条件一枚气泡，可多条组合（如「16 岁 ＋ 练气一层 ＋ 父母被陷害后」），需与其他阶段有足够区分度；类别可选
-          年龄 / 事件 / 自定义（自定义不显示前缀），回车/逗号添加，× 或退格删除。
-        </p>
-      </div>
-
-      <div className="grid gap-1.5">
-        <Label>起始章节（可选）</Label>
-        <ChapterPicker
-          novelId={novelId}
-          value={stage.startChapter}
-          onChange={(startChapter) => patchStage({ startChapter }, true)}
-        />
-        <p className="text-xs text-muted-foreground">
-          角色从哪一卷哪一章开始进入此阶段；不选表示未指定。
-        </p>
-      </div>
-
-      <div className="grid gap-1.5">
-        <Label>属性变化</Label>
-        <ArcChangeEditor
-          novelId={novelId}
-          changes={stage.changes}
-          onChanges={(changes, immediate) => patchStage({ changes }, immediate)}
-          selfId={selfId}
-          selfName={selfName}
-          allCharacters={allCharacters}
-          onBlurSave={onBlurSave}
-        />
-        <p className="text-xs text-muted-foreground">
-          按角色资料的板块分组，只记录此阶段发生变化的属性；每组只能选本板块中存在的属性，值即此阶段该属性的新状态。
-        </p>
-      </div>
-
-      <div className="grid gap-1.5">
-        <Label>阶段描述</Label>
-        <Textarea
-          value={stage.description}
-          maxLength={ARC_STAGE_DESCRIPTION_MAX}
-          onChange={(e) => patchStage({ description: e.target.value })}
-          onBlur={onBlurSave}
-          rows={3}
-          className="resize-none"
-          placeholder="角色在此阶段的主要特征变化……"
-        />
-      </div>
-
-      <div className="grid gap-1.5">
-        <Label>标签</Label>
-        <BubbleInput
-          value={stage.tags}
-          onChange={(tags) => patchStage({ tags }, true)}
-          onBlur={onBlurSave}
-          max={ARC_STAGE_TAGS_MAX}
-          itemMaxLength={ARC_STAGE_TAG_MAX}
-          placeholder="回车添加，如：转折 / 低谷 / 高光"
-          ariaLabel="标签"
-        />
-      </div>
-
-      <div className="grid gap-1.5">
-        <Label>出场</Label>
-        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-muted/45 px-3 py-2.5 dark:bg-accent/60">
-          <input
-            type="checkbox"
-            checked={stage.isDebut}
-            onChange={(e) => setDebut(e.target.checked)}
-            className="mt-0.5 grid size-[17px] shrink-0 cursor-pointer appearance-none place-content-center rounded-[5px] border-[1.5px] border-input bg-transparent checked:border-primary checked:bg-primary checked:before:text-xs checked:before:leading-none checked:before:text-primary-foreground checked:before:content-['✓']"
-          />
-          <span>
-            <span className="block text-[13.5px] font-medium">此阶段为首次出场</span>
-            <span className="mt-0.5 block text-xs text-muted-foreground">
-              勾选后，此阶段之前的卡片自动视为出场前经历；全链最多一张出场卡。
-            </span>
-          </span>
+      {!readOnly && (
+        <label className="flex cursor-pointer flex-wrap items-center gap-2 text-xs">
+          <input type="checkbox" className="size-4 accent-primary" checked={stage.isDebut} onChange={e => setDebut(e.target.checked)} />
+          设为首次出场
+          <span className="text-muted-foreground">全弧线仅一个</span>
         </label>
-      </div>
-
-      <div className="flex justify-end border-t border-border pt-3">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="text-destructive hover:text-destructive"
-          onClick={removeStage}
+      )}
+      <div className="min-w-0 border-t pt-4">
+        <CharacterField
+          value={stage.description}
+          label="阶段描述"
+          max={ARC_STAGE_DESCRIPTION_MAX}
+          onBlurSave={onBlurSave}
+          readOnly={readOnly}
         >
-          <Trash2 />
-          删除该阶段
-        </Button>
+          <MarkdownEditor
+            {...compactSettingMarkdownProps(novelId)}
+            value={stage.description}
+            readOnly={readOnly}
+            onChange={description => patchStage({ description })}
+            placeholder="记录此时的处境和变化…"
+          />
+        </CharacterField>
+      </div>
+      <ArcChangeEditor
+        novelId={novelId}
+        changes={stage.changes}
+        onChanges={(changes, immediate) => patchStage({ changes }, immediate)}
+        selfId={selfId}
+        selfName={selfName}
+        allCharacters={allCharacters}
+        onBlurSave={onBlurSave}
+        readOnly={readOnly}
+      />
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+        {!readOnly && onRemove && (
+          <Button type="button" size="sm" variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={onRemove}>
+            <Trash2 />{draft ? "放弃草稿" : "删除阶段"}
+          </Button>
+        )}
+        <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={onBack}><ChevronUp />收起</Button>
       </div>
     </div>
   )

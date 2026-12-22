@@ -32,6 +32,7 @@ import type { CharacterImageKind } from "@/stores/tabs"
 import { apiGet, apiSend, readError } from "./api"
 import { CroppedImage } from "./CroppedImage"
 import { ImageCropEditor } from "./ImageCropEditor"
+import { ImagePreviewTrigger } from "./ImagePreviewTrigger"
 import { buildImagePrompt } from "./image-prompt"
 import type { ContentPanelProps } from "./registry"
 import {
@@ -333,7 +334,16 @@ function ImageWorkspace({
               )}
             >
               {url ? (
-                <CroppedImage src={url} crop={crop} alt={`${character.name}${kindLabel}`} />
+                <ImagePreviewTrigger
+                  novelId={novelId}
+                  src={url}
+                  kind={kind}
+                  name={character.name}
+                  title={`${character.name} · ${kindLabel}`}
+                  crop={crop}
+                >
+                  <CroppedImage src={url} crop={crop} alt={`${character.name}${kindLabel}`} />
+                </ImagePreviewTrigger>
               ) : (
                 <span className="flex h-full w-full items-center justify-center text-muted-foreground/50">
                   <UserRound className="size-8" />

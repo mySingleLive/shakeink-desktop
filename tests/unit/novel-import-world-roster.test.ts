@@ -22,7 +22,7 @@ test('WR-P01: the world roster contract defines a world and its hierarchy',()=>{
  for(const kind of ['国家','组织','势力','纪元','概念','人物','地点'])assert.ok(c.includes(kind),kind)
 })
 test('WR-P02: character and scene roster prompts keep the b26975f baseline; world and item moved',()=>{
- const baseline={character:'6ffb4c39c663af39b401d6c9265e372a0f8baf24995ca0eb88c6b4a9850894f7',scene:'14c60245232033c0c696c5364bf55638176dcfad4c3b3441661f1e6970c832aa',world:'40874cb4e655f1540076fed82ff6ccc69b5b099fb67f0d98fa8ded83c258e724',item:'5b85aa0fb6e7e13e4262f41c76d3e185c02be1e98dedf56809d782c5d1789fc5'}
+ const baseline={character:'6ffb4c39c663af39b401d6c9265e372a0f8baf24995ca0eb88c6b4a9850894f7',scene:'14c60245232033c0c696c5364bf55638176dcfad4c3b3441661f1e6970c832aa',world:'3a14664390278832d056e6ed697b5e3c0927f9817f5c8592b5f0613d28d02e7d',item:'5b85aa0fb6e7e13e4262f41c76d3e185c02be1e98dedf56809d782c5d1789fc5'}
  for(const [kind,hash] of Object.entries(baseline))assert.equal(sha(importAiPrompt(request('roster',kind as ImportAiRequest['kind']))),hash,kind)
  assert.notEqual(baseline.world,'c677627093af52e8245a3c4810c4e316a5afc8a7f1872db8127c5325563c7377')
 })
@@ -233,4 +233,166 @@ test('WR-M07: a malformed world reply is re-sent; every unit ends covered and th
   const covered=new Set((await f.journal()).coverage['roster:world']),sent=f.requests.filter(r=>r.intent==='roster'&&r.kind==='world')
   assert.ok(sent.length>=2,'re-sent');assert.ok(sent.every(r=>r.units.every(u=>covered.has(u.id))))
  }finally{await f.dispose()}
+})
+
+test('660 densely populated worlds remain a single vote and can be checkpointed',async()=>{
+ for(const n of [51,64,128,129,140]){
+  const settings=Array.from({length:n},()=>({name:'甲会',settingType:'FACTION' as const}))
+  const world={name:'主世界',aliases:[],settings}
+  const state=emptyWizardState();state.rosterStash={world:[world]}
+  const validate=()=>validateImportWizardState({wizardVersion:1,wizard:state})
+  if(n>128){
+   await assert.rejects(run({roster:[{name:'乙界',settings:[]},world]}));assert.throws(validate)
+  }else{
+   const out=await run({roster:[world]})
+   assert.equal(out.roster!.length,1);assert.equal(out.roster![0].settings!.length,n)
+   assert.doesNotThrow(validate)
+  }
+ }
+ assert.match(contract(importAiPrompt(request('roster','world'))),/每个设定只写.*settingType.*name.*不要凑数/)
+})
+test('660 malformed child settings cannot discard valid siblings, create foreign owners or bypass evidence',async()=>{
+ const valid={name:'甲会',settingType:'FACTION'}
+ const world={name:'主世界',aliases:[],settings:[valid,{...valid,settingType:'INVALID'},{...valid,worldId:'other'},{...valid,name:'没有原文'}]}
+ const result=await run({roster:[world]})
+ assert.deepEqual(result.roster,[{name:world.name,aliases:[],settings:[valid],evidence:{unitId:'u1',quote:'甲会'}}])
+ assert.equal(result.rosterRepairs?.droppedInvalid,3)
+ for(const wrong of [{...world,parent:5},{...world,extra:1},{...world,settings:world.settings.slice(1)}]){
+  assert.deepEqual((await run({roster:[wrong]})).roster,[])
+ }
+})
+
+test('660 a located sibling or parent does not authorize absent or cross-unit setting names',async()=>{
+ const valid={name:'甲会',settingType:'FACTION'}
+ const settings=[valid,{...valid,name:'原文之外'},{...valid,name:'城。乙界'}]
+ const result=await run({roster:[{name:'乙界',aliases:[],settings}]})
+ assert.deepEqual(result.roster![0].settings,[valid])
+ assert.deepEqual(result.rosterRepairs,{droppedInvalid:0,droppedUnlocatable:2})
+})
+
+import {importBudgetProfile} from '../../desktop/core/novel-import-budget-policy'
+const proofText='渡口镇的行船人每年都在北岸组织夜航会，灯火照亮河面。'
+const evidence665={slot:0,name:'夜航会',unitId:'u1',quote:'每年都在北岸组织夜航会，灯火照亮河面'}
+async function roster665(names:string[],matches:unknown[],options:{scheduled?:boolean,broken?:boolean,abort?:boolean,raw?:string}={}){
+ const r=request('roster','world',[{...units[0],text:proofText,end:proofText.length},units[1]])
+ if(options.scheduled!==false)r.executionBudget={version:2,...importBudgetProfile(model.contextWindow,2)}
+ const controller=new AbortController()
+ const prompts:string[]=[]
+ const result=await runImportAi(r,controller.signal,{resolve:async()=>model,assert:async()=>{},generate:async(input,_m,signal,prompt)=>
+  generateImportAiJson(input,{userId:'synthetic',resolvedModel:{} as ResolvedModel},signal,prompt,{generateText:async opts=>{
+   prompts.push('prompt' in opts?opts.prompt:'')
+   const roster=[{name:'主世界',aliases:[],settings:[...names.map(name=>({settingType:'SOCIETY',name})),...(options.broken?[{name:'错',settingType:'OTHER'}]:[])]}]
+   if(options.abort&&prompts.length===2)controller.abort()
+   return {text:prompts.length===1?JSON.stringify({roster}):options.raw??JSON.stringify({matches}),finishReason:'stop',cost:0,promptTokens:0,completionTokens:0}
+  }})})
+ return {result,calls:prompts.length,names:result.roster?.[0]?.settings?.map(x=>x.name)}
+}
+test('665 locate literal spelling before the unnamed parent and before discarding mixed siblings',async()=>{
+ for(const broken of [false,true]){
+  const {result,names,calls}=await roster665(['“夜航会”','渡 口 镇'],[],{broken})
+  assert.deepEqual(names,['夜航会','渡口镇'])
+  assert.equal(calls,1)
+  assert.deepEqual(result.roster?.[0].evidence,{unitId:'u1',quote:'夜航会'})
+  assert.equal(result.rosterRepairs?.droppedInvalid??0,Number(broken))
+ }
+})
+test('665 one bounded original-packet check can rescue a missing child, never replace its siblings',async()=>{
+ const input=['渡口镇','夜航会制度']
+ const out=await roster665(input,[evidence665])
+ assert.equal(out.calls,2)
+ assert.deepEqual(out.names,['渡口镇','夜航会'])
+ assert.equal(out.result.rosterRepairs,undefined)
+ assert.deepEqual((await roster665(['夜航会制度'],[evidence665])).names,['夜航会'])
+ for(const matches of [[],[evidence665,evidence665],[{...evidence665,slot:3}],[{...evidence665,worldId:'foreign'}],[{...evidence665,name:'北岸'}],[{...evidence665,unitId:'u2'}],[{...evidence665,quote:'夜航会'}],[{...evidence665,quote:'渡口镇的行船人每年都在北岸'}]]){
+  const res=await roster665(input,matches)
+  assert.deepEqual(res.names,['渡口镇']);assert.equal(res.calls,2);assert.equal(res.result.rosterRepairs?.droppedUnlocatable,1)
+ }
+ const bad=await roster665(input,[],{raw:'{"matches":[]'})
+ assert.equal(bad.calls,2);assert.deepEqual(bad.names,['渡口镇'])
+ assert.equal((await roster665(input,[evidence665],{scheduled:false})).calls,1)
+ await assert.rejects(roster665(input,[evidence665],{abort:true}),{name:'AbortError'})
+})
+
+import {worldMentionPlan} from '../../desktop/service/novel-import-world-mentions'
+test('665 recovery cannot borrow the literal evidence of another world or sibling',()=>{
+ const row=(name:string,names:string[])=>({name,aliases:[],evidence:{unitId:'u1',quote:'夜航会'},settings:names.map(name=>({name,settingType:'SOCIETY' as const}))})
+ for(const rows of [[row('夜航会',['夜航会制度'])],[row('夜航会',['“夜航会”'])],[row('甲界',['夜航会']),row('乙界',['**夜航会**'])],[row('甲界',['“夜航会”','夜航会'])],[row('甲界',['“夜航会”','《夜航会》'])],[row('甲界',['夜航会制度']),row('乙界',['渡口镇'])]]){
+  const before=structuredClone(rows)
+  worldMentionPlan(rows,[{...units[0],text:proofText}])?.apply([evidence665])
+  assert.deepEqual(rows,before)
+ }
+})
+test('665 no supplementary call for an impossible name, ambiguous layout or occupied spelling',async()=>{
+ const collision=await roster665(['渡口镇','夜航会组织','夜航会制度'],[evidence665])
+ assert.equal(collision.calls,1)
+ assert.deepEqual(collision.names,['渡口镇'])
+ assert.equal(collision.result.rosterRepairs?.droppedUnlocatable,2)
+ for(const name of ['夜航船只','渡口镇制度','原文之外']){
+  const out=await roster665(['渡口镇',name],[])
+  assert.equal(out.calls,1,name)
+  assert.deepEqual(out.names,['渡口镇'])
+  assert.equal(out.result.rosterRepairs?.droppedUnlocatable,1)
+ }
+ const ambiguous={name:'主世界',aliases:[],evidence:{unitId:'u1',quote:'渡口镇'},settings:[{name:'“夜航会”',settingType:'SOCIETY' as const}]}
+ assert.equal(worldMentionPlan([ambiguous],[{...units[0],text:proofText+'夜 航会也被提及。'}]),undefined)
+ assert.equal(ambiguous.settings[0].name,'“夜航会”')
+})
+
+test('666 name recovery handles paired decoration, middle dots and an explicit category prefix only',async()=>{
+ const scheduled=request('roster','world')
+ scheduled.executionBudget={version:2,...importBudgetProfile(model.contextWindow,2)}
+ assert.match(contract(importAiPrompt(scheduled)),/每个设定只写两个字段.*"settingType".*"name":"原文名称"/u)
+ assert.doesNotMatch(importAiPrompt(scheduled),/snippet/u)
+ const corrected=await roster665(['【夜航会】','渡口镇'],[])
+ assert.deepEqual(corrected.names,['夜航会','渡口镇'])
+ assert.equal(corrected.calls,1)
+ const fix=await roster665(['渡口镇','社会制度：夜航会'],[evidence665])
+ assert.deepEqual(fix.names,['渡口镇','夜航会'])
+ assert.equal(fix.calls,2)
+ for(const label of ['制度：夜航会组织','地图：夜航会','西部夜航会','社会制度：北岸','夜航组织','夜·航制度','【夜航会》']){
+  const out=await roster665(['渡口镇',label],[evidence665])
+  assert.equal(out.calls,1,label)
+  assert.equal(out.result.rosterRepairs?.droppedUnlocatable,1,label)
+ }
+ const row=(name:string)=>({name:'主世界',aliases:[],evidence:{unitId:'u1',quote:'渡口镇'},settings:[{name,settingType:'SOCIETY' as const}]})
+ for(const [source,expected]of [['渡口镇德•里克协会','德•里克协会'],['德•里克协会和德・里克协会','德·里克协会']]){
+  const x=row('德·里克协会')
+  worldMentionPlan([x],[{...units[0],text:source}])
+  assert.equal(x.settings[0].name,expected)
+ }
+ const collision=await roster665(['渡口镇','社会制度：夜航会','夜航会制度'],[evidence665])
+ assert.equal(collision.calls,1);assert.deepEqual(collision.names,['渡口镇'])
+ assert.equal(worldMentionPlan([row('𠮷田制度')],[{...units[0],text:'渡口镇这里也有𠮷田。'}]),undefined)
+})
+test('666 a third roster field is invalid and cannot prove a missing name',async()=>{
+ const r=request('roster','world',[{...units[0],text:proofText,end:proofText.length}])
+ r.executionBudget={version:2,...importBudgetProfile(model.contextWindow,2)}
+ const run=async (scheduled:boolean,fields:Record<string,unknown>)=>{
+  const obj={roster:[{name:'主世界',aliases:[],settings:[{settingType:'MAP',name:'渡口镇'},{settingType:'SOCIETY',name:'夜航会',...fields}]}]}
+  return runImportAi(scheduled?r:{...r,executionBudget:undefined},new AbortController().signal,{resolve:async()=>model,assert:async()=>{},generate:async(input,_m,signal,prompt)=>
+   generateImportAiJson(input,{userId:'synthetic',resolvedModel:{} as ResolvedModel},signal,prompt,{generateText:async()=>({text:JSON.stringify(obj),finishReason:'stop',cost:0,promptTokens:0,completionTokens:0})})})
+ }
+ for(const snippet of ['每年都在北岸组织夜航会','伪造提示不写入记录']){
+  const result=await run(true,{snippet})
+  assert.deepEqual(result.roster![0].settings!.map(c=>c.name),['渡口镇'])
+  assert.equal(result.rosterRepairs?.droppedInvalid,1)
+  assert.ok(!JSON.stringify(result).includes('snippet')&&!JSON.stringify(result).includes(snippet))
+ }
+ for(const input of [{snippet:[]},{snippet:'甲'.repeat(141)},{snippet:'引文',outside:'x'},{name:'孤城',snippet:'引文中出现孤城'}])
+  assert.deepEqual((await run(true,input)).roster![0].settings!.map(c=>c.name),['渡口镇'])
+ assert.deepEqual((await run(false,{snippet:proofText})).roster![0].settings!.map(c=>c.name),['渡口镇'])
+})
+test('666 literal alphanumeric labels require both a matching wrapper and an intact code',()=>{
+ const copy=(name:string,source:string)=>{
+  const child={settingType:'CONCEPT' as const,name}
+  const x={name:'主世界',aliases:[],evidence:{unitId:'u1',quote:'起点'},settings:[child]}
+  assert.equal(worldMentionPlan([x],[{...units[0],text:'起点位于'+source+'之外。'}]),undefined)
+  return child.name
+ }
+ for(const name of ['北港02','A-01','K9','西岸 A1']){
+  assert.equal(copy('【'+name+'】',name),name)
+  assert.equal(copy('“'+name+'》',name),'“'+name+'》')
+ }
+ for(const raw of ['XA1','A10','Ａ１','a1','A01','A-1','A1-2','A1·B2','B2・A1','B2•A1'])assert.equal(copy('“A1”',raw),'“A1”')
+ for(const name of ['123','A'])assert.equal(copy('“'+name+'”',name),'“'+name+'”')
 })

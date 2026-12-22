@@ -5,7 +5,6 @@ import {QueryClient,QueryClientProvider} from '@tanstack/react-query'
 import {ThemeProvider} from 'next-themes'
 import {SettingContentEditor} from '../../src/components/content/SettingContentEditor'
 import type {SettingContent,LevelNode,LevelSystemContent} from '../../src/components/content/setting-content'
-import type {SettingType} from '../../src/generated/prisma/enums'
 import {monaco} from '../../src/components/editor/monaco-setup'
 
 // Synthetic native shapes test existing consumers, not the import/publisher path.
@@ -41,13 +40,35 @@ window.mountSemanticNative=(workerSource:string)=>{
  // Production monaco-setup injects the installed Monaco into the real React
  // adapter. Only its worker URL is adapted to this closed, in-memory document.
  self.MonacoEnvironment={getWorker(){const worker=new Worker(workerUrl);worker.addEventListener('error',event=>workerErrors.push(event.message||event.type));worker.addEventListener('message',()=>workerMessages++);workers.push(worker);return worker}}
- window.fetch=async input=>{unexpected.push(String(input));throw Error('No API is authorized in the native consumer fixture')}
+ window.fetch=async(input,init)=>{
+  // The shared selection toolbar reads the available models. Keep the test offline with no model configured.
+  if(input==='/api/models'&&(init?.method??'GET')==='GET')return Response.json({defaultModelId:null,models:[]})
+  unexpected.push(String(input));throw Error('Unexpected API in the native consumer fixture')
+ }
  const values=structuredClone(initial),client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}}),root=createRoot(document.getElementById('app')!)
  let show:(key:CaseKey)=>void=()=>{throw Error('Native consumer not mounted')}
  function App(){
   const [key,setKey]=useState<CaseKey>('LEVEL_SYSTEM'),[contents,setContents]=useState(values)
   show=setKey
-  return <ThemeProvider attribute="class" themes={['paper','ink']} enableSystem={false} forcedTheme="paper"><QueryClientProvider client={client}><main style={{width:980,minHeight:800,padding:24}}><h1>合成 native 消费契约 · {key}</h1><div data-native-consumer={key} style={{height:760}}><SettingContentEditor key={key} settingType={(key==='LEVEL_SYSTEM_MULTI'?'LEVEL_SYSTEM':key) as SettingType} value={contents[key]} onChange={value=>{values[key]=structuredClone(value);changes.push({key,value:structuredClone(value)});setContents(previous=>({...previous,[key]:value}))}} settingId="synthetic-setting" settingName="合成设定"/></div></main></QueryClientProvider></ThemeProvider>
+  const settingType=key==='LEVEL_SYSTEM_MULTI'?'LEVEL_SYSTEM':key
+  return <ThemeProvider attribute="class" themes={['paper','ink']} enableSystem={false} forcedTheme="paper">
+   <QueryClientProvider client={client}>
+    <main style={{width:980,minHeight:800,padding:24}}>
+     <h1>合成 native 消费契约 · {key}</h1>
+     <div data-native-consumer={key} style={{height:760}}>
+      <SettingContentEditor key={key} settingType={settingType} value={contents[key]}
+       onChange={value=>{
+        values[key]=structuredClone(value)
+        changes.push({key,value:structuredClone(value)})
+        setContents(previous=>({...previous,[key]:value}))
+       }}
+       commentsTarget={settingType==='LEVEL_SYSTEM' ? {novelId:'synthetic-novel',targetType:'SETTING',targetId:'synthetic-setting'} : undefined}
+       settingId="synthetic-setting" settingName="合成设定"
+      />
+     </div>
+    </main>
+   </QueryClientProvider>
+  </ThemeProvider>
  }
  flushSync(()=>root.render(<App/>))
  return {show:(type,multi=false)=>flushSync(()=>show(multi?'LEVEL_SYSTEM_MULTI':type)),initial:key=>structuredClone(initial[key]),value:key=>structuredClone(values[key]),changes:()=>structuredClone(changes),focusEditorEnd:()=>{const editors=monaco.editor.getEditors().filter(editor=>editor.getDomNode()?.isConnected);if(editors.length!==1)throw Error(`Expected one mounted real Monaco, found ${editors.length}`);const editor=editors[0],model=editor.getModel();if(!model)throw Error('Real Monaco model unavailable');editor.setPosition(model.getPositionAt(model.getValueLength()));editor.focus()},editorValues:()=>monaco.editor.getEditors().filter(editor=>editor.getDomNode()?.isConnected).map(editor=>editor.getValue()),workers:()=>workers.length,workerDiagnostics:()=>({errors:[...workerErrors],messages:workerMessages}),unexpected:()=>[...unexpected],unmount:()=>{flushSync(()=>root.unmount());client.clear();workers.forEach(worker=>worker.terminate());URL.revokeObjectURL(workerUrl)}}
