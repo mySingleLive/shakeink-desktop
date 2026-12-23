@@ -15,7 +15,8 @@ env:
   TARGET: ${{ inputs.target }}
 jobs:
   package:
-    runs-on: ${{ inputs.vm }}
+    # Macs already have a notarized image. Reserve the native guest for actual validation.
+    runs-on: ${{ startsWith(inputs.target, 'mac-') && 'ubuntu-22.04' || inputs.vm }}
     timeout-minutes: 35
     outputs:
       sha256: ${{ steps.collect.outputs.sha256 }}
@@ -37,7 +38,7 @@ jobs:
         with:
           node-version: 24.18.0
       - name: Build on the target OS
-        if: runner.os != 'macOS' && !contains(github.event.head_commit.message, '[signed-mac]')
+        if: ${{ !startsWith(inputs.target, 'mac-') && !contains(github.event.head_commit.message, '[signed-mac]') }}
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=6144
@@ -49,7 +50,7 @@ jobs:
           npm run package
       - name: Restore original Windows or Linux package
         id: restore
-        if: runner.os != 'macOS' && contains(github.event.head_commit.message, '[signed-mac]')
+        if: ${{ !startsWith(inputs.target, 'mac-') && contains(github.event.head_commit.message, '[signed-mac]') }}
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: package-${{ inputs.target }}
@@ -57,7 +58,7 @@ jobs:
           github-token: ${{ github.token }}
           run-id: '51210669631'
       - name: Reassemble the locally signed and notarized disk image
-        if: runner.os == 'macOS'
+        if: startsWith(inputs.target, 'mac-')
         shell: bash
         run: |
           set -euo pipefail

@@ -33,7 +33,7 @@ test('R03 only the dedicated branch can dispatch the standard VM workflow', () =
   assert.deepEqual(worker.permissions, {contents:'read', actions:'read'})
   assert.deepEqual(Object.keys(worker.on), ['workflow_call'])
   assert.equal(worker.jobs.check.needs, 'package')
-  assert.equal(worker.jobs.check['runs-on'], worker.jobs.package['runs-on'])
+  assert.equal(worker.jobs.check['runs-on'], '${{ inputs.vm }}')
   assert.match(jobText,/needs\.package\.outputs\.sha256/)
   assert.match(jobText,/node node_modules\/electron\/install.js/)
   assert.match(jobText,/npm run package\b/)
@@ -46,6 +46,22 @@ test('R03 only the dedicated branch can dispatch the standard VM workflow', () =
 })
 
 const worker = require('js-yaml').load(read('.github/workflows/release-020-target.yml'))
+test('R03 reassembly uses Linux for byte transfer only and never consumes a second Mac runner', () => {
+  const mac = "startsWith(inputs.target, 'mac-')"
+  const {package:transfer, check} = worker.jobs
+  assert.equal(transfer['runs-on'], "${{ " + mac + " && 'ubuntu-22.04' || inputs.vm }}")
+  const build = transfer.steps.find((s:any) => s.run?.includes('npm run package'))
+  const restore = transfer.steps.find((s:any) => s.id === 'restore')
+  const assemble = transfer.steps.find((s:any) => s.name?.startsWith('Reassemble'))
+  assert.equal(assemble.if, mac)
+  for (const step of [build,restore]) assert.ok(step.if.startsWith('${{ !' + mac + ' && '))
+  assert.doesNotMatch(JSON.stringify(transfer),/hdiutil|stapler|release-vm-smoke/)
+  assert.equal(check['runs-on'], '${{ inputs.vm }}')
+  const launch = check.steps.find((s:any) => s.run?.includes('hdiutil attach'))
+  assert.equal(launch.if, "runner.os == 'macOS'")
+  assert.match(launch.run,/node driver\/release-vm-smoke/)
+})
+
 test('R03 an ARM-only retry retains the signed Mac workflow and leaves other targets idle', () => {
   const {jobs} = require('js-yaml').load(read('.github/workflows/release-020.yml'))
   const signed = "contains(github.event.head_commit.message, '[signed-mac]')"
