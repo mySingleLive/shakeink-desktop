@@ -322,14 +322,25 @@ async function repairNovelImportTarget(session:ImportSession){
     const confirmation=await appPrompts.ask({tone:'warning',title:'修复导入保存目录的异常退出锁',message:'移除已退出进程留下的锁并恢复原导入？',detail:`原保存目录：${preview.work.path}\n原进程：${preview.owner.pid}\n原设备：${preview.owner.host}\n已确认本机原进程退出。仅修复这次核对的锁，继续使用原请求与内容。`,buttons:[{value:'cancel',label:'取消',variant:'outline'},{value:'repair',label:'修复并继续',variant:'destructive'}],defaultValue:'cancel',cancelValue:'cancel'})
     assertCurrent();if(confirmation!=='repair'){recovery.cancel(preview.requestId);throw Error('已取消导入目录锁修复')}
     approved=preview
-    const result=await recovery.recover(preview.requestId);await recovery.flush();assertCurrent()
+    const result=await recovery.recover(preview.requestId);await recovery.flush();recovery=undefined;assertCurrent()
     if(result.status!=='recovered')throw Error('导入目录锁恢复尚待收尾，请重新核对后重试')
     serviceUsable=false;await modelService.close();service.dispose();await worker.terminate();assertCurrent()
-    const startup=createOrdinaryServiceWorker(),status=waitRootStartup(startup)
-    if(status.status!=='ready'||status.root!==root)throw Error('本地服务重建失败，请重新启动后恢复导入')
-    await service.call('ready');workerClosed=false;serviceUsable=true;novelImportServiceLost=false;assertCurrent()
+    const replacement=createOrdinaryServiceWorker()
+    novelImportServiceLost=false
+    try{
+      const status=await replacement.wait()
+      replacement.assertLive();assertCurrent()
+      if(status.status!=='ready'||status.root!==root)throw Error('本地服务重建失败，请重新启动后恢复导入')
+      await service.call('ready')
+      replacement.assertLive();assertCurrent()
+      ordinaryWorkerReady=true;workerClosed=false;serviceUsable=true
+    }catch(error){
+      novelImportServiceLost=true
+      await replacement.stop()
+      throw error
+    }
   }finally{
-    await recovery?.flush()
+    if(recovery)await recovery.flush()
     if(novelImportServiceLost||ordinaryWorkerExited||worker.threadId===-1)serviceUsable=false
     novelImportRepairing=false
     // The source journal remains owned by this main process; no import request is rerun here.
@@ -419,8 +430,17 @@ function createOrdinaryServiceWorker(){
     if (method === "model.cancel") return modelService.cancel(value)
     throw new Error("未知主进程服务命令")
   })
+  const currentWorker=worker, currentService=service
+  const ended=Promise.withResolvers<void>()
+  let lost=false,opened=false
+  const assertLive=()=>{
+    if(lost||worker!==currentWorker||service!==currentService||ordinaryWorkerExited||currentWorker.threadId===-1)throw Error("WORKER_DISCONNECTED")
+  }
   const disconnected = () => {
-    if(worker!==currentWorker)return
+    if(lost)return
+    lost=true
+    ended.resolve()
+    if(worker!==currentWorker||service!==currentService)return
     novelImport?.cancelPdfWork?.()
     if(novelImportRepairing){novelImportServiceLost=true;service.dispose();return}
     applicationMetadata.revoke()
@@ -433,24 +453,64 @@ function createOrdinaryServiceWorker(){
     const responses = [...responseOwners.values()]; responseOwners.clear()
     void Promise.allSettled(responses.map(response => response.cancel()))
   }
-  const currentWorker=worker
-  worker.on("error", disconnected); worker.on("exit", () => {if(worker===currentWorker){ordinaryWorkerExited=true;conversationDirectories.workerStopped();disconnected()}})
   ordinaryWorkerExited=false
-  return startup
+  ordinaryWorkerReady=false
+  worker.on("error", disconnected)
+  worker.on("exit", () => {
+    if(worker===currentWorker){ordinaryWorkerExited=true;conversationDirectories.workerStopped()}
+    disconnected()
+  })
+  return {
+    async wait(){
+      const status=await Promise.race([waitRootStartup(startup),ended.promise])
+      if(!status)throw Error("WORKER_DISCONNECTED")
+      opened=status.status==="ready"
+      return status
+    },
+    assertLive,
+    async stop(){
+      // A ready worker can hold database leases even if its owner or root changed.
+      if(opened&&!lost&&currentWorker.threadId!==-1){
+        let timer:ReturnType<typeof setTimeout>|undefined
+        try{
+          await Promise.race([currentService.call("close").catch(()=>undefined),new Promise(resolve=>{timer=setTimeout(resolve,3000)})])
+        }finally{clearTimeout(timer)}
+      }
+      if(currentWorker.threadId!==-1)await currentWorker.terminate()
+    },
+  }
 }
 async function launch() {
   const assertLock=()=>{if(!app.hasSingleInstanceLock())throw Error("LOCK_REQUIRED")}
   assertNoLegacyBackupRecovery(bootstrapPath,assertLock)
   if(startupSelectionError||!startupPaths)throw startupSelectionError??Error("BRAND_STARTUP_INVALID")
   dataRoot = startupPaths.defaultRoot
-  // The synchronous worker barrier validates and owns the root before Electron
-  // creates caches or any UI. Legacy recovery controls are inspected above.
-  const startup=createOrdinaryServiceWorker(),rootStartup=waitRootStartup(startup)
-  if(rootStartup.status!=="ready"){failedRootCode=rootStartup.code;throw new Error(rootStartup.code)}
-  dataRoot=rootStartup.root
-  ordinaryWorkerReady=true
-  app.setPath("sessionData", prepareSessionDirectory(dataRoot))
-  await service.call("ready")
+  const starting=createOrdinaryServiceWorker()
+  // Let the worker finish opening its leases before honoring an early quit.
+  let quitRequested=false
+  const deferQuit=(event:Electron.Event)=>{event.preventDefault();quitRequested=true}
+  app.on("before-quit",deferQuit)
+  try{
+    const rootStartup=await starting.wait()
+    starting.assertLive()
+    ordinaryWorkerReady=rootStartup.status==="ready"
+    assertLock()
+    if(rootStartup.status!=="ready"){
+      if(!quitRequested){failedRootCode=rootStartup.code;throw new Error(rootStartup.code)}
+    }else if(!quitRequested){
+      // Validate the session directory before the first use of defaultSession.
+      dataRoot=rootStartup.root
+      app.setPath("sessionData", prepareSessionDirectory(dataRoot))
+      await service.call("ready")
+      starting.assertLive();assertLock()
+    }
+  }catch(error){
+    if(!quitRequested)throw error
+  }finally{
+    try{if(quitRequested)await starting.stop()}
+    finally{app.removeListener("before-quit",deferQuit)}
+  }
+  if(quitRequested){app.exit(0);return}
   await app.whenReady()
   let vault: ModelRepository
   const gateway = new ModelGateway({ keyFor: (id, revision) => vault.keyFor(id, revision), fetch: globalThis.fetch })

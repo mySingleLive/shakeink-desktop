@@ -52,10 +52,11 @@ export function readRootStartup(buffer: SharedArrayBuffer): RootStartupResult | 
   if (!validResult(value, status)) throw new RootStartupError("ROOT_STARTUP_ENVELOPE_INVALID")
   return value
 }
-/** Call before main's first await; never during interactive window work. */
-export function waitRootStartup(buffer: SharedArrayBuffer, timeoutMs = 45_000): RootStartupResult {
+/** Keep Electron's main loop available for child-process handshakes during database startup. */
+export async function waitRootStartup(buffer: SharedArrayBuffer, timeoutMs = 45_000): Promise<RootStartupResult> {
   if (!Number.isFinite(timeoutMs) || timeoutMs < 0 || timeoutMs > 120_000) throw new RootStartupError("ROOT_STARTUP_ENVELOPE_INVALID")
   const words = header(buffer)
-  if (Atomics.wait(words, 0, 0, timeoutMs) === "timed-out") return { version: 1, status: "failed", code: "ROOT_STARTUP_TIMEOUT" }
+  const outcome = await Atomics.waitAsync(words, 0, 0, timeoutMs).value
+  if (outcome === "timed-out") return { version: 1, status: "failed", code: "ROOT_STARTUP_TIMEOUT" }
   return readRootStartup(buffer) ?? { version: 1, status: "failed", code: "ROOT_STARTUP_ENVELOPE_INVALID" }
 }

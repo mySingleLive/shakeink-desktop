@@ -15,6 +15,7 @@ env:
   TARGET: ${{ inputs.target }}
 jobs:
   package:
+    if: ${{ !contains(github.event.head_commit.message, '[linux-only]') || inputs.target == 'linux-x64' }}
     # Macs already have a notarized image. Reserve the native guest for actual validation.
     runs-on: ${{ startsWith(inputs.target, 'mac-') && 'ubuntu-22.04' || inputs.vm }}
     timeout-minutes: 35

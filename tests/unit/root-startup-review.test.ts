@@ -25,10 +25,10 @@ function prefix(){
  return launch.body.statements.slice(0,boundary).map(node=>node.getText(source)).join("\n")
 }
 function mainHarness(root:string,bootstrap:string,outcome:{status:"ready";root:string}|{status:"failed";code:string}){
- const trace:unknown[]=[],app={isPackaged:true,hasSingleInstanceLock:()=>true,getAppPath:()=>process.cwd(),setPath(kind:string,path:string){trace.push({kind,path})}}
+ const trace:unknown[]=[],app={on(){},removeListener(){},isPackaged:true,hasSingleInstanceLock:()=>true,getAppPath:()=>process.cwd(),setPath(kind:string,path:string){trace.push({kind,path})}}
  const bindings={Worker:class{constructor(_path:unknown,options:unknown){trace.push({worker:options})}on(){}},RpcPeer:class{async call(method:string){trace.push(method);return true}},app,join,resolve,homedir:()=>"/default/author",mkdirSync:fs.mkdirSync,realpathSync:fs.realpathSync,lstatSync:fs.lstatSync,prepareSessionDirectory,assertNoLegacyBackupRecovery,applicationMetadata:{revoke(){}},conversationDirectories:{revokeAll(){},workerStopped(){}},responseOwners:new Map(),send(){},createRootStartupBuffer,waitRootStartup:()=>outcome,bootstrapPath:bootstrap,startupPaths:{bootstrap,defaultRoot:root,encryptionFamily:"legacy"},startupSelectionError:null,__dirname:"/bundle/main"}
  const source=syntax(),creation=source.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text==="createOrdinaryServiceWorker");assert.ok(creation)
- const code=transformSync(`let dataRoot,worker,service,modelService;let failedRootBeforeSession=false,ordinaryWorkerExited=false;${creation.getText(source)};async function launch(){${prefix()};return dataRoot};return launch`,{loader:"ts"}).code
+ const code=transformSync(`let dataRoot,worker,service,modelService;let failedRootCode=null,ordinaryWorkerReady=false,ordinaryWorkerExited=false;${creation.getText(source)};async function launch(){${prefix()};return dataRoot};return launch`,{loader:"ts"}).code
  const start=new Function("bindings",`with(bindings){${code}}`)(bindings) as ()=>Promise<string>
  return{trace,start}
 }
@@ -68,8 +68,8 @@ test("RS67-05 missing authoritative pointer while historic journal exists blocks
  const f=await fixture();let opens=0
  try{await rm(join(f.bootstrap,"data-root.json"));await writeFile(join(f.bootstrap,"root-migration.json"),JSON.stringify({journal:{phase:"rolled-back"},sha256:"bad"}));await assert.rejects(startOwnedRoot({root:join(f.base,"fallback"),bootstrap:f.bootstrap},async()=>{opens++;return"engine"}),error=>error instanceof RootStartupError&&error.code==="JOURNAL_INVALID");assert.equal(opens,0);assert.equal(fs.existsSync(join(f.base,"fallback")),false)}finally{await f.cleanup()}
 })
-test("RS67-06 published payload and safe error code remain exact through independent root barrier reads",()=>{
- const buffer=createRootStartupBuffer(),root="/作品根/作者";publishRootStartup(buffer,{version:1,status:"ready",root});const bytes=new Uint8Array(buffer).slice();assert.deepEqual(waitRootStartup(buffer,0),{version:1,status:"ready",root});assert.deepEqual(new Uint8Array(buffer),bytes);const invalid=createRootStartupBuffer();assert.throws(()=>publishRootStartup(invalid,{version:1,status:"failed",code:"sk-private-cause"} as any),error=>error instanceof RootStartupError&&error.code==="ROOT_STARTUP_ENVELOPE_INVALID")
+test("RS67-06 published payload and safe error code remain exact through independent root barrier reads",async()=>{
+ const buffer=createRootStartupBuffer(),root="/作品根/作者";publishRootStartup(buffer,{version:1,status:"ready",root});const bytes=new Uint8Array(buffer).slice();assert.deepEqual(await waitRootStartup(buffer,0),{version:1,status:"ready",root});assert.deepEqual(new Uint8Array(buffer),bytes);const invalid=createRootStartupBuffer();assert.throws(()=>publishRootStartup(invalid,{version:1,status:"failed",code:"sk-private-cause"} as any),error=>error instanceof RootStartupError&&error.code==="ROOT_STARTUP_ENVELOPE_INVALID")
 })
 test("RS67-07 actual synchronous session helper never recreates a vanished root or accepts a noncanonical root alias",async()=>{
  const f=await fixture();try{const absent=join(f.base,"vanished");assert.throws(()=>prepareSessionDirectory(absent),/SESSION_DIRECTORY_UNSAFE/);assert.equal(fs.existsSync(absent),false);const alias=join(f.base,"alias");await symlink(f.root,alias);assert.throws(()=>prepareSessionDirectory(alias),/SESSION_DIRECTORY_UNSAFE/);assert.equal(fs.existsSync(join(f.root,"session")),false);assert.equal(prepareSessionDirectory(f.root),join(f.root,"session"));assert.equal(fs.lstatSync(join(f.root,"session")).isDirectory(),true)}finally{await f.cleanup()}

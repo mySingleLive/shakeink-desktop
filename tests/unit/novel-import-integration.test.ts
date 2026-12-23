@@ -137,6 +137,71 @@ test('NI-L03: actual worker counts import AI jobs, cancels only matching operati
  }
 })
 
+function repairRig(){
+ const maintenance:string[]=[],proof={path:'/isolated/original-target',device:'2',inode:'3'},ownerWindow={isDestroyed:()=>false},ownerSession={},preview={requestId:randomUUID(),work:proof,owner:{pid:321,host:'synthetic-host'}},maintenanceDeps:any={novelImport:{cancelPdfWork(){maintenance.push('pdf-cancel')}},novelImportSourcePicker:{cancel(){}},assertNovelImportOwner(){},novelImportRepairing:false,novelImportServiceLost:false,ordinaryWorkerExited:false,ordinaryWorkerReady:true,closingFlow:null,migrationHandoff:null,workLease:null,novelImportOwner:{window:ownerWindow,session:ownerSession},window:ownerWindow,draftSession:ownerSession,dataRoot:'/isolated/root',quitting:false,app:{hasSingleInstanceLock:()=>true},chooseNovelTarget:async()=>{maintenance.push('native-choice');return proof},service:{call:async(method:string)=>{maintenance.push(method);return method==='task-status'?{active:0}:method==='novel-import-lease-target'?proof:true},dispose:()=>maintenance.push('dispose')},modelService:{activeCount:0,close:async()=>{maintenance.push('models-close')},resume:()=>maintenance.push('models-resume')},modelConfiguration:{activeCount:0},responseOwners:new Map(),businessGate:{close:async()=>{maintenance.push('gate-close')},reopen:()=>maintenance.push('gate-open')},importPlanHash:()=> 'hash',workNames(){},appPrompts:{ask:async(options:any)=>{assert.ok(options.detail.includes(proof.path));assert.equal(options.cancelValue,'cancel');maintenance.push('confirm');return 'repair'}},dialog:{showMessageBox:async()=>assert.fail('import lock repair must not open a native message box')},WorkLeaseRecovery:class{constructor(private options:any){}async prepare(target:unknown){assert.deepEqual(target,proof);this.options.assertWorkClosed();maintenance.push('prepare');return preview}async recover(id:string){this.options.assertConfirmed(id,preview.work,preview.owner);maintenance.push('recover');return{status:'recovered'}}async flush(){maintenance.push('flush')}},worker:{threadId:1,terminate:async()=>{maintenance.push('terminate')}},createOrdinaryServiceWorker:()=>{maintenance.push('new-worker');return{wait:async()=>({version:1,status:'ready',root:'/isolated/root'}),assertLive(){},stop:async()=>{maintenance.push('stop-replacement')}}},waitRootStartup:()=>({status:'ready',root:'/isolated/root'}),novelImportCloseIntent:null,businessClosed:false,send(){},beginClose(){}}
+ return{maintenance,proof,maintenanceDeps,ownerWindow}
+}
+
+for(const scenario of ['success','wrong-root','timeout','owner-wait','lock-wait','worker-wait','owner-ready','lock-ready','worker-ready','rpc-error'] as const){
+ test(`NI-L04: import repair waits for a live replacement and keeps the gate closed on failure (${scenario})`,{timeout:5000},async()=>{
+  const {maintenance:events,proof,maintenanceDeps:deps,ownerWindow}=repairRig()
+  const startup=Promise.withResolvers<import('../../desktop/shared/root-startup').RootStartupResult>()
+  const ready=Promise.withResolvers<void>(),stopped=Promise.withResolvers<void>()
+  let owner=true,lock=true,live=true,settled=false
+  ownerWindow.isDestroyed=()=>!owner
+  deps.app.hasSingleInstanceLock=()=>lock
+  deps.createOrdinaryServiceWorker=()=>{
+   events.push('new-worker')
+   return {
+    wait(){events.push('wait');return startup.promise},
+    assertLive(){events.push('assert-live');if(!live)throw Error('replacement disconnected')},
+    async stop(){events.push('stop-replacement');await stopped.promise;events.push('stopped')},
+   }
+  }
+  const call=deps.service.call
+  deps.service.call=async(method:string,...args:unknown[])=>{
+   if(method!=='ready')return call(method,...args)
+   events.push('ready');await ready.promise;events.push('ready-returned')
+  }
+  deps.novelImport.reopenPdfWork=()=>events.push('pdf-resume')
+  deps.send=(event:{type:string})=>events.push(event.type)
+  const repair=evaluate(named('repairNovelImportTarget'),deps) as (session:unknown)=>Promise<void>
+  const outcome=repair({title:'合成作品',target:proof,publication:{hash:'hash'}}).then(()=>{settled=true;return null},error=>{settled=true;return error})
+  const closed=()=>{for(const event of ['gate-open','models-resume','pdf-resume'])assert.ok(!events.includes(event),event)}
+  await turn()
+  assert.ok(events.includes('gate-close'))
+  assert.ok(events.includes('wait'),'the replacement startup promise must be awaited')
+  assert.ok(!events.includes('ready'));assert.ok(!settled);closed()
+  if(scenario==='owner-wait')owner=false
+  if(scenario==='lock-wait')lock=false
+  if(scenario==='worker-wait')live=false
+  startup.resolve(scenario==='timeout'?{version:1,status:'failed',code:'ROOT_STARTUP_TIMEOUT'}:{version:1,status:'ready',root:scenario==='wrong-root'?'/isolated/other':deps.dataRoot})
+  await turn()
+  if(scenario==='success'||scenario.endsWith('-ready')||scenario==='rpc-error'){
+   assert.ok(events.includes('ready'));assert.ok(!settled);closed()
+   assert.ok(events.slice(events.indexOf('wait')+1,events.indexOf('ready')).includes('assert-live'))
+   if(scenario==='owner-ready')owner=false
+   if(scenario==='lock-ready')lock=false
+   if(scenario==='worker-ready')live=false
+   if(scenario==='rpc-error')ready.reject(Error('ready failed'));else ready.resolve()
+   await turn()
+  }else assert.ok(!events.includes('ready'))
+  if(scenario==='success'){
+   assert.equal(await outcome,null)
+   assert.ok(events.lastIndexOf('assert-live')>events.indexOf('ready-returned'))
+   assert.ok(events.indexOf('gate-open')>events.indexOf('ready-returned'))
+   assert.ok(!events.includes('stop-replacement'));assert.ok(!events.includes('service-disconnected'))
+  }else{
+   assert.equal(events.filter(e=>e==='stop-replacement').length,1)
+   assert.ok(!settled,'repair must await replacement.stop()');closed()
+   stopped.resolve()
+   const failure=await outcome
+   assert.ok(failure instanceof Error&&!(failure instanceof ReferenceError)&&!(failure instanceof TypeError),String(failure))
+   assert.ok(events.includes('stopped'));assert.ok(events.includes('service-disconnected'));closed()
+  }
+ })
+}
+
 test('NI-L04: publication stays active until definite receipt; main stops/checkpoints before gate drain and DB close',async()=>{
  const r=workerRig(),input={session:{id:randomUUID()}};const publishing=r.run('novel-import-publish',input);await turn();assert.equal((await r.run('task-status')).active,1)
  const stopping=r.run('stop-tasks');await turn();assert.ok(!r.calls.includes('close'));await assert.rejects(r.run('novel-import-ai',{operationId:randomUUID()}),/停止/);r.publish.resolve({requestId:input.session.id});await publishing;await stopping;await r.run('close');assert.equal(r.calls.at(-1),'close')
@@ -147,10 +212,14 @@ test('NI-L04: publication stays active until definite receipt; main stops/checkp
  const stopped=Promise.withResolvers<void>(),stopEvents:string[]=[]
  const stop=evaluate(closeOption('stopTasks'),{window:null,novelImportSourcePicker:{cancel(){}},novelImport:{pauseAll:async()=>{stopEvents.push('pause');await stopped.promise;stopEvents.push('saved')}},modelService:{close:async()=>{stopEvents.push('model-close')}},service:{call:async()=>{stopEvents.push('worker-stop')}}})();await turn();assert.deepEqual(stopEvents,['pause']);stopped.resolve();await stop;assert.deepEqual(stopEvents,['pause','saved','model-close','worker-stop'])
  const disconnected=(nodes(main,n=>ts.isVariableDeclaration(n)&&n.name.getText(main)==='disconnected')[0] as ts.VariableDeclaration).initializer!.getText(main),disconnectedEvents:string[]=[],workerIdentity={}
- evaluate(disconnected,{novelImportSourcePicker:{cancel(){}},worker:workerIdentity,currentWorker:workerIdentity,novelImportRepairing:false,applicationMetadata:{revoke(){}},conversationDirectories:{revokeAll(){}},service:{dispose:()=>disconnectedEvents.push('rpc-disposed')},novelImport:{close:async()=>{disconnectedEvents.push('import-checkpoint')}},modelService:{close:async()=>{}},send(){},responseOwners:new Map()})();await turn();assert.deepEqual(disconnectedEvents,['rpc-disposed','import-checkpoint'])
+ const rpc={dispose:()=>disconnectedEvents.push('rpc-disposed')},ended=Promise.withResolvers<void>()
+ const disconnectDeps={lost:false,ended,novelImportSourcePicker:{cancel(){}},worker:workerIdentity,currentWorker:workerIdentity,novelImportRepairing:false,applicationMetadata:{revoke(){}},conversationDirectories:{revokeAll(){}},service:rpc,currentService:rpc,novelImport:{close:async()=>{disconnectedEvents.push('import-checkpoint')}},modelService:{close:async()=>{}},send(){},responseOwners:new Map()}
+ evaluate(disconnected,{...disconnectDeps,currentService:{},ended:Promise.withResolvers<void>()})();await turn();assert.equal(disconnectedEvents.length,0)
+ const disconnect=evaluate(disconnected,disconnectDeps)
+ disconnect();disconnect();await ended.promise;await turn();assert.deepEqual(disconnectedEvents,['rpc-disposed','import-checkpoint'])
  // Controlled native choice and recovery adapter exercise the actual main orchestration;
  // real stale/alive/foreign lease IO belongs to NI-W05, not this host wiring test.
- const maintenance:string[]=[],proof={path:'/isolated/original-target',device:'2',inode:'3'},ownerWindow={isDestroyed:()=>false},ownerSession={},preview={requestId:randomUUID(),work:proof,owner:{pid:321,host:'synthetic-host'}},maintenanceDeps:any={novelImport:{cancelPdfWork(){maintenance.push('pdf-cancel')}},novelImportSourcePicker:{cancel(){}},assertNovelImportOwner(){},novelImportRepairing:false,novelImportServiceLost:false,ordinaryWorkerExited:false,closingFlow:null,migrationHandoff:null,workLease:null,novelImportOwner:{window:ownerWindow,session:ownerSession},window:ownerWindow,draftSession:ownerSession,dataRoot:'/isolated/root',quitting:false,app:{hasSingleInstanceLock:()=>true},chooseNovelTarget:async()=>{maintenance.push('native-choice');return proof},service:{call:async(method:string)=>{maintenance.push(method);return method==='task-status'?{active:0}:method==='novel-import-lease-target'?proof:true},dispose:()=>maintenance.push('dispose')},modelService:{activeCount:0,close:async()=>{maintenance.push('models-close')},resume:()=>maintenance.push('models-resume')},modelConfiguration:{activeCount:0},responseOwners:new Map(),businessGate:{close:async()=>{maintenance.push('gate-close')},reopen:()=>maintenance.push('gate-open')},importPlanHash:()=> 'hash',workNames(){},appPrompts:{ask:async(options:any)=>{assert.ok(options.detail.includes(proof.path));assert.equal(options.cancelValue,'cancel');maintenance.push('confirm');return 'repair'}},dialog:{showMessageBox:async()=>assert.fail('import lock repair must not open a native message box')},WorkLeaseRecovery:class{constructor(private options:any){}async prepare(target:unknown){assert.deepEqual(target,proof);this.options.assertWorkClosed();maintenance.push('prepare');return preview}async recover(id:string){this.options.assertConfirmed(id,preview.work,preview.owner);maintenance.push('recover');return{status:'recovered'}}async flush(){maintenance.push('flush')}},worker:{threadId:1,terminate:async()=>{maintenance.push('terminate')}},createOrdinaryServiceWorker:()=>{maintenance.push('new-worker');return{}},waitRootStartup:()=>({status:'ready',root:'/isolated/root'}),novelImportCloseIntent:null,businessClosed:false,send(){},beginClose(){}}
+ const {maintenance,proof,maintenanceDeps}=repairRig()
  await evaluate(named('repairNovelImportTarget'),maintenanceDeps)({title:'合成作品',target:proof,publication:{hash:'hash'}})
  const lookup=maintenance.indexOf('novel-import-lease-target'),recover=maintenance.indexOf('recover');assert.ok(maintenance.indexOf('close')<lookup);assert.equal(maintenance[lookup+1],'close');assert.ok(lookup<maintenance.indexOf('prepare')&&maintenance.indexOf('confirm')<recover);assert.ok(recover<maintenance.indexOf('terminate')&&maintenance.indexOf('new-worker')<maintenance.indexOf('gate-open'))
  const lost:string[]=[],lostWorker={threadId:2}
