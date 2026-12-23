@@ -12403,5 +12403,62 @@
       "realRouteE2E": "scripts/verify-writing-draw-flow.ts 通过（进程内真实 POST /api/chat，无 HTTP 监听；夹具供应商）：首轮只下发 drawChapterCandidates、立刻抽 3 份候选、随后选稿问答带 drawRedraw、回合 waiting_user、正文未写入"
     },
     "limits": "夹具供应商不代表真实模型；执行层兜底由集成用例覆盖、未在 E2E 触发；未验证安装包、Windows 与真实模型端到端；执行命令须用 Node 24（默认 shell 的 Node 20 不满足 engines）"
+  },
+  "selectionToolbarBelowSelection698": {
+    "date": "2026-12-23",
+    "scope": "选区 AI 工具栏竖直定位：框选文字后弹出的工具栏不遮住所框选文字，始终位于选区下方 8px；不因 Markdown 编辑器的上下边界上移或下移，允许超出编辑器上/下边框，只有碰到应用窗口上下边界时才受约束（下方放不下且上方放得下则翻到首行上方，上下都放不下则贴窗口边界）。覆盖 docs/612 与 docs/641 中竖直以编辑器窗格为界的规则；水平规则、宽度规则与修改要求输入框不变",
+    "status": "已实现；单元 30/30；浏览器 144/144（6 个文件，含新增 STB-B01–B04 与 FG-06 改写）；真实 Electron 5/5（STB-E01 / E02 / E02b / E03 / E04）；typecheck 通过；全量 npm test（Node 24）5803 通过 / 10 个唯一失败（均在不引用本轮改动模块的原生窗口与根目录迁移用例，详见 verification）",
+    "approval": "docs/implementation-boundaries.md USER-2026-12-23-SELECTION-TOOLBAR-BELOW",
+    "plan": "docs/698-selection-toolbar-below-selection-plan.md",
+    "planReview": "docs/698-selection-toolbar-below-selection-plan-review.md",
+    "testCases": "docs/698-selection-toolbar-below-selection-test-cases.md",
+    "testCasesReview": "docs/698-selection-toolbar-below-selection-test-cases-review.md",
+    "codeReview": "docs/698-selection-toolbar-below-selection-code-review.md",
+    "verification": "docs/698-selection-toolbar-below-selection-verification.md",
+    "evidence": [
+      "docs/698-selection-toolbar-below-selection-evidence/698-after-fix/report.json"
+    ],
+    "implementation": [
+      "src/lib/selection-ai.ts",
+      "src/components/content/selection-ai/useSelectionAiLayer.tsx"
+    ],
+    "tests": [
+      "tests/unit/selection-ai.test.ts",
+      "tests/browser/selection-toolbar-width.test.ts",
+      "tests/browser/foreshadow-grow.test.ts",
+      "scripts/verify-selection-toolbar-placement.mjs"
+    ],
+    "requirements": [
+      {
+        "id": "STB-R1",
+        "text": "工具栏位于所框选文字下方 8px，不遮住选区；编辑器的上下边界不再移动工具栏",
+        "testIds": ["STB-U01", "STB-U07", "STB-U08", "STB-B01", "STB-B03", "STB-E01", "STB-E02"],
+        "status": "单元、浏览器、真实 Electron 均通过"
+      },
+      {
+        "id": "STB-R2",
+        "text": "允许超出编辑器上/下边框：下方放不下（按窗口）且上方放得下时翻到首行上方",
+        "testIds": ["STB-U02", "STB-B02", "STB-E02b", "STB-E03"],
+        "status": "通过；翻上时同样可能超出编辑器上边框"
+      },
+      {
+        "id": "STB-R3",
+        "text": "只有应用窗口上下边界约束工具栏：上下都放不下时贴窗口边界",
+        "testIds": ["STB-U03", "STB-U04"],
+        "status": "单元通过；该分支仍可能压住选区（用户要求的例外）"
+      },
+      {
+        "id": "STB-R4",
+        "text": "不回归：hidden 仍按编辑器窗格、水平规则不变、修改要求输入框不变",
+        "testIds": ["STB-U05", "STB-U06", "STB-U09", "STB-U10", "STB-B04", "WB-60", "WB-140", "FG-06"],
+        "status": "通过"
+      }
+    ],
+    "knownBoundaries": [
+      "上下都放不下（选区几乎占满窗口、窗口很矮或卡片很高）时卡片贴窗口边界，可能压住选区；真实 Electron 未构造该场景",
+      "翻上时卡片可贴窗口顶 0px（fitsAbove 用 >= vbox.top，旧有行为，未改）；卡片可能压住窗口顶部标签栏 / 拖拽区",
+      "章节正文单行工具栏、单元格文字卡片、链接地址行共用同一浮层路径，竖直规则一并改变",
+      "浏览器用例用系统 Google Chrome（本机未安装 Playwright 自带 Chromium）；Windows 与安装包未执行"
+    ]
   }
 }

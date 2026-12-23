@@ -236,3 +236,82 @@ test("STW-U08: 浮层归属的 Escape owner", () => {
   const off2 = registerSelectionAiEscape({ root: () => root, wants: () => true, run: () => {} })
   try { assert.equal(selectionAiEscapeOwner(inside(container2)), null, "浮层属于另一个根") } finally { off2(); offLayer2() }
 })
+
+// ---- docs/698 (STB): the floating toolbar's vertical placement follows the app window, not the editor pane ----
+
+const app = { left: 0, right: 1280, top: 0, bottom: 900 }
+const short = { left: 100, right: 900, top: 100, bottom: 260 }
+const pane = (top: number, bottom: number) => ({ left: 100, right: 900, top, bottom })
+const tall = { width: 460, height: 400 }
+const twoLines = [rect(150, 150, 200), rect(150, 180, 120)]
+
+test("STB-U01: 矮编辑器下方放不下（按窗格）时仍在选区下方，并超出编辑器下边框", () => {
+  const p = toolbarPlacement(twoLines, short, card, { bounds: app })
+  assert.equal(p.hidden, false)
+  assert.equal(p.top, 200 + 8, "选区末行下方 8px")
+  assert.ok(p.top + card.height > short.bottom, "超出编辑器下边框")
+  assert.equal(p.left, short.left + 8, "水平仍夹在窗格内")
+  assert.equal(toolbarPlacement(twoLines, short, card).top, short.bottom - 8 - card.height, "没有 bounds 时退回窗格（旧行为，压住选区）")
+})
+
+test("STB-U02: 下方在 App 窗口放不下、上方放得下时翻到首行上方，不遮选区", () => {
+  const rects = [rect(150, 820, 300)], view = pane(800, 900)
+  const p = toolbarPlacement(rects, view, card, { bounds: app })
+  assert.equal(p.top, 820 - 8 - card.height)
+  assert.ok(p.top + card.height < 820, "不遮选区")
+  assert.equal(toolbarPlacement(rects, view, card).top, 823, "没有 bounds 时贴窗格底（旧行为，压住选区）")
+})
+
+test("STB-U03: 上下在 App 窗口都放不下时贴窗口边界，不越界", () => {
+  const rects = [rect(150, 100, 300), rect(150, 800, 300)], view = pane(200, 700)
+  const p = toolbarPlacement(rects, view, tall, { bounds: app })
+  assert.equal(p.top, app.bottom - 8 - tall.height)
+  assert.ok(p.top >= app.top + 8 && p.top + tall.height <= app.bottom - 8, "不越窗口")
+  assert.equal(p.scrollBy, 0)
+  assert.equal(toolbarPlacement(rects, view, tall).top, view.bottom - 8 - tall.height, "没有 bounds 时贴窗格（旧行为）")
+})
+
+test("STB-U04: 卡片比 App 窗口高时贴顶溢出，不缩小", () => {
+  const bounds = { left: 0, right: 1280, top: 0, bottom: 200 }, view = { left: 0, right: 1280, top: 100, bottom: 200 }
+  const p = toolbarPlacement([rect(150, 120, 300)], view, tall, { bounds })
+  assert.equal(p.top, 8)
+  assert.equal(toolbarPlacement([rect(150, 120, 300)], view, tall).top, 108, "没有 bounds 时贴窗格顶（旧行为）")
+})
+
+test("STB-U05: 不传 bounds（修改要求输入框）时与旧公式逐字等价", () => {
+  const p = toolbarPlacement(twoLines, short, card)
+  assert.equal(p.top, short.bottom - 8 - card.height)
+  assert.equal(p.scrollBy, 0)
+})
+
+test("STB-U06: hidden 仍按编辑器窗格判定，不因 bounds 改变", () => {
+  assert.equal(toolbarPlacement([rect(150, 20, 300)], short, card, { bounds: app }).hidden, true, "选区在窗格上方")
+  assert.equal(toolbarPlacement([rect(150, 300, 300)], short, card, { bounds: app }).hidden, true, "选区在窗格下方")
+  assert.equal(toolbarPlacement([rect(150, 150, 200)], short, card, { bounds: app }).hidden, false, "选区在窗格内")
+})
+
+test("STB-U07: 选区末行部分超出编辑器可见区时，App 窗口放得下就仍在下方", () => {
+  const p = toolbarPlacement([rect(150, 250, 300)], short, card, { bounds: app })
+  assert.equal(p.hidden, false)
+  assert.equal(p.top, 270 + 8)
+  assert.equal(toolbarPlacement([rect(150, 250, 300)], short, card).top, 173, "没有 bounds 时翻到上方（旧行为）")
+})
+
+test("STB-U08: 单元格文字卡片（align）在矮窗格里同样只在文字下方", () => {
+  const size = { width: 300, height: 69 }
+  const p = toolbarPlacement(twoLines, short, size, { bounds: app, align: 120 })
+  assert.equal(p.top, 200 + 8)
+  assert.equal(p.left, 120, "align 水平规则不变")
+  assert.equal(toolbarPlacement(twoLines, short, size, { align: 120 }).top, short.bottom - 8 - size.height, "没有 bounds 时贴窗格底（旧行为）")
+})
+
+test("STB-U09: allowScroll 与 bounds 同时给出时，竖直与滚动量都按 bounds", () => {
+  const rects = [rect(150, 400, 300), rect(150, 800, 300)], view = { left: 0, right: 1000, top: 100, bottom: 700 }, size = { width: 560, height: 400 }
+  const p = toolbarPlacement(rects, view, size, { allowScroll: true, bounds: app })
+  assert.equal(p.scrollBy, 820 + 8 + 400 - (app.bottom - 8))
+  assert.equal(p.top, 820 + 8 - p.scrollBy)
+  const old = toolbarPlacement(rects, view, size, { allowScroll: true })
+  assert.equal(old.scrollBy, 0, "没有 bounds 时按窗格滚动（旧行为）")
+  assert.equal(old.top, view.bottom - 8 - size.height)
+})
+

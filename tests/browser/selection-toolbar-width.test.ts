@@ -151,3 +151,81 @@ test("STW-B14: 双编辑器：浮层只归属打开它的编辑器（归属不�
   assert.equal(await ctx.ev<number>("(()=>{const t=document.querySelectorAll('.desktop-markdown-editor')[1].querySelector('.cm-content');return f.floatingOwner(t)?1:0})()"), 0, "另一个编辑器不认这个浮层")
   assert.ok(c.box.width > 0)
 }))
+
+// ---- docs/698 (STB-B): the card's vertical placement follows the app window, not the editor's own edges ----
+
+const LONG = Array.from({ length: 40 }, (_, i) => `第${i + 1}段` + "文字".repeat(20) + "。").join("\n\n")
+const SHORT = "第一段文字。\n\n第二段文字。"
+type Geo = { card: { top: number; bottom: number; left: number; right: number; width: number; height: number }; first: { top: number; bottom: number }; last: { top: number; bottom: number }; root: { top: number; bottom: number; left: number; right: number }; scroller: { top: number; bottom: number }; inner: { w: number; h: number } }
+/** The card, the selection's first and last line, the editor root, the scroller and the viewport, in client coordinates. */
+const GEO = `(()=>{const c=document.querySelector('.selection-ai-card');if(!c)return null;const v=f.lv(),s=v.state.selection.main,a=v.coordsAtPos(s.from,1),b=v.coordsAtPos(s.to,-1),r=c.getBoundingClientRect(),e=document.querySelector('.desktop-markdown-editor').getBoundingClientRect(),d=v.scrollDOM.getBoundingClientRect();return {card:{top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width,height:r.height},first:{top:a.top,bottom:a.bottom},last:{top:b.top,bottom:b.bottom},root:{top:e.top,bottom:e.bottom,left:e.left,right:e.right},scroller:{top:d.top,bottom:d.bottom},inner:{w:innerWidth,h:innerHeight}}})()`
+const GAP8 = `(()=>{const g=${GEO};return !!g&&Math.abs(g.card.top-g.last.bottom-8)<=1})()`
+/** Real mouse drag over source offsets a..b of the visible view, without scrolling first. */
+const dragVisible = async (ctx: Ctx, a: number, b: number) => {
+  const p = await ctx.ev<{ ax: number; ay: number; bx: number; by: number }>(`(()=>{const v=f.lv(),a=v.coordsAtPos(${a},1),b=v.coordsAtPos(${b},-1);return {ax:a.left+1,ay:(a.top+a.bottom)/2,bx:b.right-1,by:(b.top+b.bottom)/2}})()`)
+  await ctx.page.mouse.move(p.ax, p.ay); await ctx.page.mouse.down()
+  await ctx.page.mouse.move(p.bx, p.by, { steps: 8 }); await ctx.page.mouse.up(); await ctx.frames()
+  await until(ctx, "!!f.card()", "selection card")
+}
+
+test("STB-B01: 矮编辑器（160px）选区贴近编辑器底：卡片仍在选区下方 8px 并超出编辑器下边框", () => scenario(built, { mount: harness({ height: 160, value: LONG }) }, async ctx => {
+  const a = at(LONG, "第5段")
+  await drag(ctx, a, a + 4)
+  // Scroll until the selection's last line sits 20 px above the editor's bottom (the document goes on below it).
+  await ctx.ev(`(()=>{const v=f.lv(),b=v.coordsAtPos(v.state.selection.main.to,-1),s=v.scrollDOM.getBoundingClientRect();v.scrollDOM.scrollTop+=b.bottom-(s.bottom-20);return true})()`)
+  await until(ctx, GAP8, "卡片回到选区下方 8px")
+  const g = (await ctx.ev<Geo>(GEO))!
+  assert.ok(g.last.bottom >= g.scroller.bottom - 40, `前提：末行贴近编辑器底 (${g.last.bottom} / ${g.scroller.bottom})`)
+  assert.ok(g.card.top >= g.last.bottom - 0.5, "不遮选区")
+  assert.ok(g.card.bottom > g.root.bottom + 0.5, `超出编辑器下边框 (${g.card.bottom} / ${g.root.bottom})`)
+  assert.ok(await ctx.ev<boolean>(VISIBLE), "完整可见")
+}))
+
+test("STB-B02: 编辑器贴 App 窗口底部、选区跨满可见区：卡片翻到选区上方，不遮选区且在窗口内", () => scenario(built, {
+  setup: "document.getElementById('app').style.cssText='position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center'",
+  mount: harness({ height: 300, value: LONG }),
+}, async ctx => {
+  const range = await ctx.ev<{ a: number; b: number } | null>(`(()=>{const v=f.lv(),s=v.scrollDOM.getBoundingClientRect(),d=v.state.doc;let first=null,last=null;
+    for(let n=1;n<=d.lines;n++){const l=d.line(n);if(l.length<6)continue;const a=v.coordsAtPos(l.from+1,1),b=v.coordsAtPos(l.to-1,-1);if(!a||!b)continue;
+      if(a.top>=s.top+4&&b.bottom<=s.bottom-4){if(first===null)first=l.from+1;last=l.to-1}}
+    return first===null?null:{a:first,b:last}})()`)
+  assert.ok(range, "可见首末行")
+  await dragVisible(ctx, range!.a, range!.b)
+  const g = (await ctx.ev<Geo>(GEO))!
+  assert.ok(Math.abs(g.root.bottom - g.inner.h) <= 2, `前提：编辑器贴窗口底 (${g.root.bottom} / ${g.inner.h})`)
+  assert.ok(g.last.bottom + 8 + g.card.height > g.inner.h - 8, `前提：下方在窗口内放不下 (${g.last.bottom} + 8 + ${g.card.height})`)
+  assert.ok(g.first.top - 8 - g.card.height >= 8, `前提：上方在窗口内放得下 (${g.first.top})`)
+  await until(ctx, `(()=>{const g=${GEO};return !!g&&g.card.bottom<=g.first.top+0.5})()`, "卡片翻到选区上方")
+  const flipped = (await ctx.ev<Geo>(GEO))!
+  assert.ok(flipped.card.bottom <= flipped.first.top + 0.5, `卡片在选区上方，不遮选区 (${flipped.card.bottom} / ${flipped.first.top})`)
+  assert.ok(flipped.card.top >= 8 && flipped.card.bottom <= flipped.inner.h - 8, "卡片在窗口内")
+  assert.ok(flipped.card.top < flipped.root.top - 0.5, `超出编辑器上边框 (${flipped.card.top} / ${flipped.root.top})`)
+  assert.ok(await ctx.ev<boolean>(VISIBLE), "完整可见")
+}))
+
+test("STB-B03: grow 短字段（角色简介）：卡片在选区下方 8px 并超出编辑器下边框", () => scenario(built, { mount: harness({ live: { ai: AI.ai, grow: { min: 100, compact: true } }, value: SHORT }) }, async ctx => {
+  const a = at(SHORT, "第二段")
+  await drag(ctx, a, a + 3)
+  await until(ctx, GAP8, "卡片在选区下方 8px")
+  const g = (await ctx.ev<Geo>(GEO))!
+  assert.ok(g.card.top >= g.last.bottom - 0.5, "不遮选区")
+  assert.ok(g.card.bottom > g.root.bottom + 0.5, `超出编辑器下边框 (${g.card.bottom} / ${g.root.bottom})`)
+  assert.ok(await ctx.ev<boolean>(VISIBLE), "完整可见")
+}))
+
+test("STB-B04: 长文滚动后卡片仍在选区下方 8px", () => scenario(built, { mount: harness({ value: LONG }) }, async ctx => {
+  const a = at(LONG, "第5段")
+  await drag(ctx, a, a + 4)
+  // The card pops in 3 px higher (selection-ai-pop): wait until it has settled under the selection.
+  await until(ctx, GAP8, "滚动前卡片在选区下方 8px")
+  const before = (await ctx.ev<Geo>(GEO))!
+  assert.ok(Math.abs(before.card.top - before.last.bottom - 8) <= 1, `滚动前在选区下方 8px (${before.card.top} / ${before.last.bottom}; root ${before.root.top}–${before.root.bottom}; inner ${before.inner.h})`)
+  const s0 = await ctx.ev<number>("f.lv().scrollDOM.scrollTop")
+  await ctx.ev("(f.lv().scrollDOM.scrollTop+=60,true)")
+  await until(ctx, GAP8, "滚动后仍在选区下方 8px")
+  const s1 = await ctx.ev<number>("f.lv().scrollDOM.scrollTop")
+  assert.ok(s1 > s0, `前提：编辑器确实滚动 (${s0} → ${s1})`)
+  const after = (await ctx.ev<Geo>(GEO))!
+  assert.ok(after.card.top >= after.last.bottom - 0.5, "不遮选区")
+}))
+

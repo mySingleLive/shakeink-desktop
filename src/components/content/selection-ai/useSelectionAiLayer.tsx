@@ -414,6 +414,9 @@ export function useSelectionAiLayer(host: SelectionHost, options?: SelectionLaye
    * docs/641: the toolbar is a floating layer (viewport coordinates). It keeps its natural width; when the pane is
    * narrower than the toolbar only the app bounds clamp it, so it leaves the editor instead of being squeezed. An
    * editor that is not shown (an inactive content tab) gets no toolbar at all.
+   * docs/698: vertically the app bounds are the only reference too — the editor's own top and bottom edges never move
+   * the toolbar: it stays 8px under the selection and may leave the editor, and flips above the first line only when
+   * the window's bottom is reached (toolbarPlacement).
    */
   const placeFloat = (anchor: SelectionAnchor, size: { width: number; height: number }) => {
     const root = rootRef.current, view = anchor.viewport()
