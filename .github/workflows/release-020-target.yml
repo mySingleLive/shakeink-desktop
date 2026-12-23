@@ -6,7 +6,9 @@ on:
       vm: {type: string, required: true}
 permissions:
   contents: read
+  actions: read
 env:
+  BUILD_COMMIT: ${{ contains(github.event.head_commit.message, '[signed-mac]') && '55489f8058afb1209a91f38b4a5376c9fb39c588' || github.sha }}
   NEXT_TELEMETRY_DISABLED: '1'
   npm_config_replace_registry_host: always
   npm_config_registry: https://registry.npmjs.org/
@@ -35,7 +37,7 @@ jobs:
         with:
           node-version: 24.18.0
       - name: Build on the target OS
-        if: runner.os != 'macOS'
+        if: runner.os != 'macOS' && !contains(github.event.head_commit.message, '[signed-mac]')
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=6144
@@ -45,6 +47,15 @@ jobs:
           node node_modules/electron/install.js
           npm run generate:test
           npm run package
+      - name: Restore original Windows or Linux package
+        id: restore
+        if: runner.os != 'macOS' && contains(github.event.head_commit.message, '[signed-mac]')
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: package-${{ inputs.target }}
+          path: candidate
+          github-token: ${{ github.token }}
+          run-id: '51210669631'
       - name: Reassemble the locally signed and notarized disk image
         if: runner.os == 'macOS'
         shell: bash
@@ -53,10 +64,23 @@ jobs:
           mkdir -p release/.staging
           image="ShakeInk-0.2.0-$TARGET.dmg"
           cat .vm-input/"$TARGET"/part-[0-9][0-9][0-9] > "release/.staging/$image"
-          (cd release/.staging && shasum -a 256 -c "../../.vm-input/$TARGET/SHA256SUMS.txt")
+          (cd release/.staging && shasum -a 256 "$image" | cmp - "../../.vm-input/$TARGET/SHA256SUMS.txt")
       - id: collect
         shell: bash
-        run: node scripts/release-vm-artifact.mjs collect "$TARGET" release/.staging candidate
+        env:
+          RESTORED: ${{ steps.restore.outcome }}
+        run: |
+          set -euo pipefail
+          if [[ "$RESTORED" == success ]]; then
+            case "$TARGET" in
+              win-x64) export EXPECTED_SHA256=a057b7be7d185afa324977594fb978233f576df7dc6cd47030b7a481d370a535 ;;
+              linux-x64) export EXPECTED_SHA256=a0e0405f9fd216276be3d1e7b8f1747a64023552960eb1c8b5df3bb2f7d3bd9e ;;
+              *) exit 1 ;;
+            esac
+            node scripts/release-vm-artifact.mjs verify "$TARGET" candidate
+          else
+            node scripts/release-vm-artifact.mjs collect "$TARGET" release/.staging candidate
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: package-${{ inputs.target }}
@@ -119,17 +143,35 @@ jobs:
           unshare -Ur true
           chmod +x "candidate/${{ steps.verify.outputs.name }}"
           xvfb-run -a -s "-screen 0 1600x1000x24" node driver/release-vm-smoke.mjs "candidate/${{ steps.verify.outputs.name }}" evidence
+      - name: Record and verify native Mac hardware
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          {
+            sw_vers
+            machine=$(uname -m)
+            status=0
+            translated=$(sysctl -in sysctl.proc_translated) || status=$?
+            echo "target=$TARGET machine=$machine sysctl.proc_translated=${translated:-absent} status=$status"
+            test "$status" = 0
+            case "$TARGET" in
+              mac-arm64)
+                arm=$(sysctl -n hw.optional.arm64)
+                echo "hw.optional.arm64=$arm"
+                [[ "$machine" == arm64 && "$arm" == 1 && "$translated" == 0 ]]
+                ;;
+              mac-x64)
+                vendor=$(sysctl -n machdep.cpu.vendor)
+                echo "machdep.cpu.vendor=$vendor"
+                [[ "$machine" == x86_64 && "$vendor" == GenuineIntel && "${translated:-0}" == 0 ]]
+                ;;
+              *) exit 1 ;;
+            esac
+          } > evidence/os.txt
       - name: Verify, mount and launch Developer ID application
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
-          { sw_vers; uname -m; sysctl -in hw.optional.arm64; } > evidence/os.txt
-          test "$(sysctl -in sysctl.proc_translated)" != 1
-          if [[ "$TARGET" == mac-arm64 ]]; then
-            test "$(uname -m)" = arm64 && test "$(sysctl -n hw.optional.arm64)" = 1 || exit 1
-          else
-            test "$(uname -m)" = x86_64 && test "$(sysctl -n machdep.cpu.vendor)" = GenuineIntel || exit 1
-          fi
           image="candidate/${{ steps.verify.outputs.name }}"
           mount="$RUNNER_TEMP/volume"
           app="$RUNNER_TEMP/玄印写作.app"
@@ -145,6 +187,9 @@ jobs:
           codesign --verify --deep --strict -R "$requirement" "$app"
           xcrun stapler validate "$app"
           spctl -a -t execute "$app"
+          lipo "$app/Contents/MacOS/玄印写作" -verify_arch "$(uname -m)"
+          lipo -archs "$app/Contents/MacOS/玄印写作" >> evidence/os.txt
+          echo 'Developer ID 738DY63GV2, stapler and Gatekeeper checks passed for DMG and app' >> evidence/os.txt
           node driver/release-vm-smoke.mjs "$app/Contents/MacOS/玄印写作" evidence
       - name: Record evidence
         if: always()

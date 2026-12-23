@@ -45,11 +45,11 @@ async function setup(t: TestContext, target: Target) {
   await mkdir(stage, {recursive: true})
   await writeFile(file, bytes)
   const sha256 = createHash('sha256').update(bytes).digest('hex')
-  const run = (args: string[], commit = sourceCommit, expected = sha256) => spawnSync(process.execPath, [script, ...args], {
-    encoding: 'utf8', env: {...process.env, GITHUB_OUTPUT: output, GITHUB_SHA: commit, EXPECTED_SHA256: args[0] === 'verify' ? expected : undefined},
+  const run = (args: string[], commit = sourceCommit, expected = sha256, build?: string) => spawnSync(process.execPath, [script, ...args], {
+    encoding: 'utf8', env: {...process.env, GITHUB_OUTPUT: output, GITHUB_SHA: commit, BUILD_COMMIT: build, EXPECTED_SHA256: args[0] === 'verify' ? expected : undefined},
   })
   const collect = () => run(['collect', target, source, dest])
-  const verify = (commit = sourceCommit, expected = sha256) => run(['verify', target, dest], commit, expected)
+  const verify = (commit = sourceCommit, expected = sha256, build?: string) => run(['verify', target, dest], commit, expected, build)
   return {source, stage, dest, output, name, file, bytes, sha256, collect, verify}
 }
 
@@ -68,6 +68,9 @@ for (const target of Object.keys(targets) as Target[]) {
       const checked = f.verify()
       assert.equal(checked.status, 0, checked.stderr)
       assert.notEqual(f.verify('b'.repeat(40)).status, 0)
+      assert.equal(f.verify('b'.repeat(40), f.sha256, sourceCommit).status, 0)
+      assert.notEqual(f.verify(sourceCommit, f.sha256, 'c'.repeat(40)).status, 0)
+      assert.notEqual(f.verify('b'.repeat(40), '', sourceCommit).status, 0)
       assert.notEqual(f.verify(sourceCommit, 'f'.repeat(64)).status, 0)
       f.bytes[800]++
       await writeFile(join(f.dest, f.name), f.bytes)

@@ -4,6 +4,7 @@ on:
     branches: ['build/0.2.0-vm']
 permissions:
   contents: read
+  actions: read
 jobs:
   packages:
     strategy:

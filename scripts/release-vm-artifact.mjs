@@ -18,8 +18,10 @@ assert(Object.hasOwn(targets, target), 'Unknown target')
 const {platform, arch, suffix} = targets[target]
 const {version} = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 assert.match(version, /^\d+\.\d+\.\d+$/)
-const sourceCommit = process.env.GITHUB_SHA
+// A later verification run transports the original binaries, not a new build.
+const sourceCommit = process.env.BUILD_COMMIT ?? process.env.GITHUB_SHA
 assert.match(sourceCommit, /^[a-f0-9]{40}$/)
+if (mode === 'verify') assert.match(process.env.EXPECTED_SHA256 ?? '', /^[a-f0-9]{64}$/)
 const name = `ShakeInk-${version}-${suffix}`
 const destination = resolve(paths.at(-1))
 const manifest = join(destination, 'artifact.json')
