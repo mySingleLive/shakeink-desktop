@@ -12460,5 +12460,32 @@
       "章节正文单行工具栏、单元格文字卡片、链接地址行共用同一浮层路径，竖直规则一并改变",
       "浏览器用例用系统 Google Chrome（本机未安装 Playwright 自带 Chromium）；Windows 与安装包未执行"
     ]
+  },
+  "compactEditorBottomGap699": {
+    "date": "2026-12-23",
+    "scope": "紧凑短字段（live.grow.compact）的 Markdown 编辑器：文本区底边与带边框的外层之间留 8px 留白（编辑器之外），文本区不贴边框；文本区自己的内边距、普通编辑器、章节正文与伏笔字段不变",
+    "status": "已实现；浏览器回归 51/51（character-profile 21、character-arc 5、character-relations 9、arc-stage-chapter-picker 2、selection-toolbar-width 14）；真实 Electron 6/6（文本区底边到边框内缘 8px，改动前对照 0；文字到边框 9 → 17；无 pageerror）",
+    "approval": "docs/implementation-boundaries.md USER-2026-12-23-COMPACT-EDITOR-BOTTOM-GAP",
+    "verification": "docs/699-compact-editor-bottom-gap.md",
+    "evidence": [
+      "docs/699-compact-editor-bottom-gap-evidence/report.json",
+      "docs/699-compact-editor-bottom-gap-evidence/before.png",
+      "docs/699-compact-editor-bottom-gap-evidence/after.png"
+    ],
+    "implementation": [
+      "src/components/editor/live/live.css"
+    ],
+    "tests": [
+      "tests/browser/character-profile.test.ts",
+      "tests/browser/character-arc.test.ts",
+      "tests/browser/character-relations.test.ts",
+      "tests/browser/arc-stage-chapter-picker.test.ts",
+      "tests/browser/selection-toolbar-width.test.ts"
+    ],
+    "knownBoundaries": [
+      "只作用于显式启用 live.grow.compact 的编辑器；留白量 8px 为本轮取值",
+      "未走完整的方案 / 用例 / code review 独立审核流程（沿用 docs/642 的小修复先例）",
+      "Windows、安装包未执行；全量 npm test 未重跑（样式改动，单元与集成用例不覆盖样式）"
+    ]
   }
 }

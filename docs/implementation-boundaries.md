@@ -1,5 +1,9 @@
 # UI 批准与实施边界
 
+<!-- USER-2026-12-23-COMPACT-EDITOR-BOTTOM-GAP BEGIN -->
+> 用户反馈（附截图，角色面板「核心恐惧」等短字段）：Markdown 编辑器的下边界和外边框之间可以留一点留白（编辑器之外留白）。经确认：留白加在带边框的外层（文本区不贴边框，在编辑器之外），只用于显式启用 `live.grow.compact` 的短字段（角色面板的简介、欲望、弧线、关系等）；文本区自己的内边距、普通编辑器、章节正文与伏笔字段不变。见[实现与验证](699-compact-editor-bottom-gap.md)。
+<!-- USER-2026-12-23-COMPACT-EDITOR-BOTTOM-GAP END -->
+
 <!-- USER-2026-12-23-SELECTION-TOOLBAR-BELOW BEGIN -->
 > 用户反馈（附截图，角色面板「角色简介」）：Markdown 编辑器框选文字后弹出的 AI 助手工具栏遮住所框选文字。工具栏应和原设计一样位于所框选文字下方，不因编辑器上下边界上移或下移；允许工具栏超出编辑器上/下边框，只有碰到应用窗口上下边界时才受约束。本条覆盖 docs/612「下方放不下则翻到首行上方、上下都不足则贴底」与 docs/641 §4.2「竖直规则不变」中以编辑器窗格为界的部分（同一要求以后者为准）；水平规则、宽度规则与修改要求输入框不变。见[方案](698-selection-toolbar-below-selection-plan.md)、[用例](698-selection-toolbar-below-selection-test-cases.md)与[验证](698-selection-toolbar-below-selection-verification.md)。
 <!-- USER-2026-12-23-SELECTION-TOOLBAR-BELOW END -->

@@ -276,6 +276,8 @@
 .md-live-shell.md-live-auto .cm-editor.cm-live .cm-scroller { flex: 1 1 auto; height: auto; overflow: visible; }
 /* 紧凑字段的首行避开浮动工具栏，末行之后无需保留长文编辑区的滚动留白。 */
 .md-live-shell.md-live-compact .cm-editor.cm-live .cm-content { padding-block: 34px 8px; }
+/* docs/699: 紧凑短字段的文本区底边不贴边框——留白加在带边框的外层（编辑器之外），文本区自己的内边距不变。 */
+.md-live-shell.md-live-compact > .desktop-markdown-editor { padding-bottom: 8px; }
 /* 单元格统一 display: flex 会盖掉上面的视图切换隐藏规则（特异度相同、位置靠后），这里按更高特异度重申。 */
 .md-live-shell.md-live-auto .md-live-grid[data-view="preview"] > .md-live-code,
 .md-live-shell.md-live-auto .md-live-grid[data-view="preview"] > .md-live-divider,
