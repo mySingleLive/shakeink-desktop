@@ -28,7 +28,7 @@ async function fixture(kind:'recovery'|'history'|'marker-invalid'){
  const trace:string[]=[],handlers=new Map<string,(...args:any[])=>any>(),instances:any[]=[],paths=new Map<string,string>()
  paths.set('logs',join(base,'logs'))
  const isolated={storagePath:null,setPermissionRequestHandler(){},setPermissionCheckHandler(){},webRequest:{onBeforeRequest(){}},protocol:{handle(){}}}
- const app=Object.assign(new EventEmitter(),{setPath:(key:string,value:string)=>{paths.set(key,value);trace.push(`path:${key}`)},getPath:(key:string)=>paths.get(key),hasSingleInstanceLock:()=>true,whenReady:async()=>{},getAppPath:()=>base,getVersion:()=>'0.1.0',setAboutPanelOptions(){},showAboutPanel(){},relaunch:()=>trace.push('relaunch'),quit:()=>trace.push('quit')})
+ const app=Object.assign(new EventEmitter(),{setPath:(key:string,value:string)=>{paths.set(key,value);trace.push(`path:${key}`)},getPath:(key:string)=>paths.get(key),hasSingleInstanceLock:()=>true,whenReady:async()=>{},getAppPath:()=>base,getVersion:()=>'0.2.0',setAboutPanelOptions(){},showAboutPanel(){},relaunch:()=>trace.push('relaunch'),quit:()=>trace.push('quit')})
  class Window extends EventEmitter{
   static getAllWindows(){return instances.filter(value=>!value.destroyed)}
   destroyed=false;preferences:any;titles:string[]=[];webContents:any

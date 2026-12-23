@@ -27,7 +27,7 @@ import {defaultState} from './desktop/core/settings';
 const state=globalThis.fixture.state,plan=globalThis.fixture.plan,ids=globalThis.fixture.ids;
 const pending=new Map();globalThis.calls=[];globalThis.notifications=[];globalThis.applied=[];globalThis.ids=ids;
 window.desktop={configuration:async action=>{globalThis.calls.push(structuredClone(action));if(action.type==='cancel')return;return new Promise((resolve,reject)=>pending.set(action.sessionId+':'+action.type,{resolve,reject,action}))},settings:async()=>{throw Error('unexpected ordinary setting write')},chooseDirectory:async()=>null};
-useDesktopStore.setState({bootstrap:{...state,platform:'darwin',version:'0.1.0',dataRoot:'/isolated/.xuanxiang',draftSessionId:crypto.randomUUID(),systemDark:false}});
+useDesktopStore.setState({bootstrap:{...state,platform:'darwin',version:'0.2.0',dataRoot:'/isolated/.xuanxiang',draftSessionId:crypto.randomUUID(),systemDark:false}});
 globalThis.resolvePreview=()=>{const row=[...pending.values()].find(row=>row.action.type==='preview');if(!row)throw Error('no pending preview');pending.delete(row.action.sessionId+':preview');row.resolve({token:'review-token',plan:structuredClone(plan)})};
 globalThis.resolveApply=result=>{const row=[...pending.values()].find(row=>row.action.type==='apply');if(!row)throw Error('no pending apply');pending.delete(row.action.sessionId+':apply');row.resolve(result)};
 globalThis.rejectApply=message=>{const row=[...pending.values()].find(row=>row.action.type==='apply');pending.delete(row.action.sessionId+':apply');row.reject(Error(message))};

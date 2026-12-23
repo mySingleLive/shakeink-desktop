@@ -112,7 +112,7 @@ AI 功能需要自行配置模型接口与密钥；调用远程模型时，相�
 | macOS · Apple Silicon（M 系列） | DMG / ZIP | 已在 [0.1 Release](https://github.com/mySingleLive/shakeink-desktop/releases/tag/0.1) 发布 |
 | Windows（64 位） | NSIS 安装程序 / 便携 ZIP | 已在 [0.1 Release](https://github.com/mySingleLive/shakeink-desktop/releases/tag/0.1) 发布 |
 
-当前为 **0.1 首个公开发布版本**，建议在用于真实创作数据前先行体验与验证；欢迎通过 [Issues](https://github.com/mySingleLive/shakeink-desktop/issues) 反馈问题。开发进度与验证范围见[交付进度](docs/00-delivery-status.md)及[验证记录](docs/verification-2026-10-08.md)。
+当前版本为 **0.2.0**（0.1 为首个公开发布版本），建议在用于真实创作数据前先行体验与验证；欢迎通过 [Issues](https://github.com/mySingleLive/shakeink-desktop/issues) 反馈问题。开发进度与验证范围见[交付进度](docs/00-delivery-status.md)及[验证记录](docs/verification-2026-10-08.md)。
 
 ## 安装与运行
 

@@ -37,7 +37,7 @@ test('MB119-R01 actual createMacApp helpers must match Electron44 CFBundleName l
       await savePlistFile(join(helper, 'Info.plist'), {CFBundleName: `Electron${suffix}`, CFBundleExecutable: `Electron${suffix}`})
     }
     const host = {
-      appInfo: {productName: config.productName, sanitizedProductName: config.productName, productFilename: config.productName, version: '0.1.0', buildVersion: '0.1.0', macBundleIdentifier: config.appId},
+      appInfo: {productName: config.productName, sanitizedProductName: config.productName, productFilename: config.productName, version: '0.2.0', buildVersion: '0.2.0', macBundleIdentifier: config.appId},
       config, platformSpecificBuildOptions: config.mac,
       info: {config, framework: {distMacOsAppName: 'Electron.app'}},
       fileAssociations: [], getIconPath: async () => null, getResource: async () => null,
@@ -48,8 +48,8 @@ test('MB119-R01 actual createMacApp helpers must match Electron44 CFBundleName l
     const plist = await parsePlistFile(join(app, 'Contents/Info.plist'))
     assert.equal(plist.CFBundleExecutable, '玄印写作')
     assert.equal(plist.CFBundleDisplayName, '玄印写作')
-    assert.equal(plist.CFBundleVersion, '0.1.0')
-    assert.equal(plist.CFBundleShortVersionString, '0.1.0')
+    assert.equal(plist.CFBundleVersion, '0.2.0')
+    assert.equal(plist.CFBundleShortVersionString, '0.2.0')
     assert.equal(plist.CFBundleIdentifier, config.appId)
     assert((await stat(join(app, 'Contents/MacOS/玄印写作'))).isFile())
     const actual = await readdir(frameworks)
@@ -119,9 +119,9 @@ test('MB119-N04 actual inspector rejects wrong raw runtime, display, executable 
     const project = join(directory, 'project'), app = join(directory, '玄印写作.app')
     await mkdir(project)
     await mkdir(join(app, 'Contents/Resources/app'), {recursive: true})
-    await writeFile(join(project, 'package.json'), JSON.stringify({version: '0.1.0'}))
-    await writeFile(join(app, 'Contents/Resources/app/package.json'), JSON.stringify({version: '0.1.0', main: 'dist/main/index.cjs'}))
-    const valid = {CFBundleIdentifier: config.appId, CFBundleName: '玄印写作', CFBundleDisplayName: '玄印写作', CFBundleExecutable: '玄印写作', CFBundleVersion: '0.1.0', CFBundleShortVersionString: '0.1.0'}
+    await writeFile(join(project, 'package.json'), JSON.stringify({version: '0.2.0'}))
+    await writeFile(join(app, 'Contents/Resources/app/package.json'), JSON.stringify({version: '0.2.0', main: 'dist/main/index.cjs'}))
+    const valid = {CFBundleIdentifier: config.appId, CFBundleName: '玄印写作', CFBundleDisplayName: '玄印写作', CFBundleExecutable: '玄印写作', CFBundleVersion: '0.2.0', CFBundleShortVersionString: '0.2.0'}
     for (const [key, value] of [['CFBundleName', '玄印'], ['CFBundleDisplayName', 'other'], ['CFBundleExecutable', 'other'], ['CFBundleVersion', '2.0.0']]) {
       await savePlistFile(join(app, 'Contents/Info.plist'), {...valid, [key!]: value})
       await assert.rejects(inspectPackagedApp(project, app), new RegExp(`Info.plist.*${key}`))
@@ -144,7 +144,7 @@ test('MB119-N05 actual createMacApp output with no locale directories safely rec
     await savePlistFile(join(contents, 'Info.plist'), {CFBundleName: 'Electron', CFBundleExecutable: 'Electron', CFBundleIdentifier: 'com.github.Electron'})
     await savePlistFile(join(helper, 'Info.plist'), {CFBundleName: 'Electron Helper', CFBundleExecutable: 'Electron Helper'})
     const host = {
-      appInfo: {productName: config.productName, sanitizedProductName: config.productName, productFilename: config.productName, version: '0.1.0', buildVersion: '0.1.0', macBundleIdentifier: config.appId},
+      appInfo: {productName: config.productName, sanitizedProductName: config.productName, productFilename: config.productName, version: '0.2.0', buildVersion: '0.2.0', macBundleIdentifier: config.appId},
       config, platformSpecificBuildOptions: config.mac,
       info: {config, framework: {distMacOsAppName: 'Electron.app'}},
       fileAssociations: [], getIconPath: async () => null, getResource: async () => null,

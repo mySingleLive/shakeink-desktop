@@ -2,6 +2,7 @@
   "extends": "./tsconfig.json",
   "include": [
     "src/types/**/*.d.ts",
+    "desktop/shared/word-extractor.d.ts",
     "desktop/core/**/*.ts",
     "desktop/service/context.ts",
     "desktop/service/database/**/*.ts",

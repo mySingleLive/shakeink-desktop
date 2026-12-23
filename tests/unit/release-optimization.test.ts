@@ -17,7 +17,7 @@ async function fixture(run:(project:string,app:string,put:(path:string,value:unk
  const {createPruneSession}=await import('../../scripts/runtime-dependencies.mjs');const session=await createPruneSession(project,stage)
  const put=async(path:string,value:unknown)=>{const target=join(app,path);await mkdir(join(target,'..'),{recursive:true});await writeFile(target,typeof value==='string'?value:JSON.stringify(value))}
  try{
-  await put('package.json',{name:'shakeink',version:'0.1.0',main:entries[0],dependencies:{root:'1',unused:'1'}})
+  await put('package.json',{name:'shakeink',version:'0.2.0',main:entries[0],dependencies:{root:'1',unused:'1'}})
   for(const path of entries)await put(path,'module.exports={}\n')
   await put('dist/runtime-dependencies.json',manifest)
   await put('node_modules/root/package.json',{name:'root',main:'index.cjs',dependencies:{child:'1'},optionalDependencies:{missing:'1'},peerDependencies:{peer:'*',optionalPeer:'*'},peerDependenciesMeta:{optionalPeer:{optional:true}}})
