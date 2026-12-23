@@ -46,6 +46,19 @@ test('R03 only the dedicated branch can dispatch the standard VM workflow', () =
 })
 
 const worker = require('js-yaml').load(read('.github/workflows/release-020-target.yml'))
+test('R03 an ARM-only retry retains the signed Mac workflow and leaves other targets idle', () => {
+  const {jobs} = require('js-yaml').load(read('.github/workflows/release-020.yml'))
+  const signed = "contains(github.event.head_commit.message, '[signed-mac]')"
+  const arm = "contains(github.event.head_commit.message, '[arm26]')"
+  assert.deepEqual(Object.keys(jobs),['packages','signed','arm26'])
+  assert.deepEqual(jobs.arm26.with, {target:'mac-arm64',vm:'macos-26'})
+  assert.equal(jobs.arm26.uses, jobs.signed.uses)
+  assert.equal(jobs.arm26.strategy, undefined)
+  assert.equal(jobs.packages.if, '${{ !' + arm + ' }}')
+  assert.equal(jobs.signed.if, signed + ' && !' + arm)
+  assert.equal(jobs.arm26.if, signed + ' && ' + arm)
+})
+
 test('R04 one exact DMG hash line and native executable are required before launch', {skip:process.platform !== 'darwin'}, t => {
   const assemble = worker.jobs.package.steps.find((s:any) => s.name?.startsWith('Reassemble')).run
   const cwd = mkdtempSync(join(tmpdir(),'shakeink-reassembly-'))

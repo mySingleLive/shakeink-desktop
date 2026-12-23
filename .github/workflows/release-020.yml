@@ -7,6 +7,7 @@ permissions:
   actions: read
 jobs:
   packages:
+    if: ${{ !contains(github.event.head_commit.message, '[arm26]') }}
     strategy:
       fail-fast: false
       matrix:
@@ -18,7 +19,7 @@ jobs:
       target: ${{ matrix.target }}
       vm: ${{ matrix.vm }}
   signed:
-    if: contains(github.event.head_commit.message, '[signed-mac]')
+    if: contains(github.event.head_commit.message, '[signed-mac]') && !contains(github.event.head_commit.message, '[arm26]')
     strategy:
       fail-fast: false
       matrix:
@@ -29,3 +30,9 @@ jobs:
     with:
       target: ${{ matrix.target }}
       vm: ${{ matrix.vm }}
+  arm26:
+    if: contains(github.event.head_commit.message, '[signed-mac]') && contains(github.event.head_commit.message, '[arm26]')
+    uses: ./.github/workflows/release-020-target.yml
+    with:
+      target: mac-arm64
+      vm: macos-26
