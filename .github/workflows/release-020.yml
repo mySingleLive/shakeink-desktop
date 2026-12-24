@@ -1,4 +1,4 @@
-name: ShakeInk 0.2.0 · Additional native guest verification
+name: ShakeInk 0.2.0 · Open signed Apple Silicon DMG on macOS 27
 'on':
   push:
     branches:
@@ -12,10 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - target: win-x64
-            vm: windows-2022
           - target: mac-arm64
-            vm: macos-15
+            vm: xcode-27
     uses: ./.github/workflows/release-020-target.yml
     with:
       target: ${{ matrix.target }}
