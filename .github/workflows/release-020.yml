@@ -1,4 +1,4 @@
-name: ShakeInk 0.2.0 · New Windows and Linux installers
+name: ShakeInk 0.2.0 · Verify all four new installers
 'on':
   push:
     branches:
@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  packages:
+  accept:
     strategy:
       fail-fast: false
       matrix:
@@ -16,6 +16,10 @@ jobs:
             vm: windows-2025
           - target: linux-x64
             vm: ubuntu-22.04
+          - target: mac-arm64
+            vm: macos-26
+          - target: mac-x64
+            vm: macos-15-intel
     uses: ./.github/workflows/release-020-target.yml
     with:
       target: ${{ matrix.target }}

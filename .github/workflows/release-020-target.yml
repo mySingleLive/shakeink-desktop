@@ -1,4 +1,4 @@
-name: Build new installer
+name: Open exact installer in native guest
 'on':
   workflow_call:
     inputs:
@@ -18,46 +18,140 @@ env:
   npm_config_registry: https://registry.npmjs.org/
   TARGET: ${{ inputs.target }}
 jobs:
-  package:
+  check:
     runs-on: ${{ inputs.vm }}
-    timeout-minutes: 35
-    outputs:
-      sha256: ${{ steps.collect.outputs.sha256 }}
+    timeout-minutes: 18
+    env:
+      READY_AT: '2026-12-24T17:49:48.912Z'
+      BUILD_RUN: '51631953148'
     steps:
-      - if: runner.os == 'Windows'
-        run: git config --global core.autocrlf false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
-            /*
-            !/docs/*
-            /docs/migration-map.json
-            !/design/
-          ref: 9a3ffe05c915190204f893b2a4a7206a97df4eac
+            /package.json
+            /package-lock.json
+            /scripts/release-vm-*.mjs
+            /.vm-input/${{ inputs.target }}/
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24.18.0
-      - name: Build on the target OS
-        shell: bash
-        env:
-          NODE_OPTIONS: '--max-old-space-size=6144'
-        run: |
-          set -euo pipefail
-          npm ci --no-audit --no-fund
-          node node_modules/electron/install.js
-          npm run generate:test
-          npm run package
-      - id: collect
+      - name: Bind to the completed release batch
         shell: bash
         run: |
           set -euo pipefail
+          node -e 'require("node:assert")(Date.now() > Date.parse(process.env.READY_AT))'
+          case "$TARGET" in
+            win-x64) hash=3baeac09a9f44a53af09dc34852c898a326856a5bd1fd183a6da376949a972fb ;;
+            linux-x64) hash=8630a18fa5715f3f1d759368e2c2398ada0c3b1d2391339207aa4be303224c2a ;;
+            mac-arm64) hash=c4296f41893b4dd207878ff5e4a2cb446370cd87cd911a23ad53db539d4234db ;;
+            mac-x64) hash=5f13a74f0304c430a24bac01a18ed1ce2b895f652315953d09e4d977637ff922 ;;
+            *) exit 1 ;;
+          esac
+          echo "EXPECTED_SHA256=$hash" >> "$GITHUB_ENV"
+      - name: Reassemble the locally signed and notarized disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release/.staging
+          image="ShakeInk-0.2.0-$TARGET.dmg"
+          cat .vm-input/"$TARGET"/part-[0-9][0-9][0-9] > "release/.staging/$image"
+          (cd release/.staging && shasum -a 256 "$image" | cmp - "../../.vm-input/$TARGET/SHA256SUMS.txt")
           node scripts/release-vm-artifact.mjs collect "$TARGET" release/.staging candidate
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: package-${{ inputs.target }}
-          path: candidate/
-          compression-level: 0
+          path: candidate
+          github-token: ${{ github.token }}
+          run-id: '51631953148'
+        if: runner.os != 'macOS'
+      - id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$EXPECTED_SHA256"
+          node scripts/release-vm-artifact.mjs verify "$TARGET" candidate
+          mkdir evidence driver
+          cp candidate/artifact.json evidence/
+          cp scripts/release-vm-smoke.mjs driver/
+          version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm install --prefix driver --no-fund --no-audit --ignore-scripts "playwright@$version"
+      - name: Install and launch NSIS application
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $info = Get-ComputerInfo -Property OsName,OsVersion,OsArchitecture,CsNumberOfLogicalProcessors,CsTotalPhysicalMemory
+          $info | ConvertTo-Json | Set-Content evidence/os.json
+          $dir = Join-Path $env:RUNNER_TEMP "ShakeInk"
+          if (Test-Path $dir) { throw "Installer target already exists" }
+          $setup = Start-Process -FilePath "candidate/${{ steps.verify.outputs.name }}" -ArgumentList "/S","/D=$dir" -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "NSIS failed with $($setup.ExitCode)" }
+          node driver/release-vm-smoke.mjs "$dir/玄印写作.exe" evidence
+      - name: Run AppImage with an X display
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          cat /etc/os-release > evidence/os.txt
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libfuse2 libgtk-3-0 libnss3 libasound2 libgbm1 fonts-noto-cjk xvfb xauth xdotool python3-xlib openbox
+          unshare -Ur true
+          chmod +x "candidate/${{ steps.verify.outputs.name }}"
+          xvfb-run -a -s "-screen 0 1600x1000x24" bash -ec 'openbox >/dev/null 2>&1 & wm=$!; sleep 1; kill -0 "$wm"; node driver/release-vm-smoke.mjs "$1" evidence' _ "candidate/${{ steps.verify.outputs.name }}"
+      - name: Record and verify native Mac hardware
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          {
+            sw_vers
+            machine=$(uname -m)
+            status=0
+            translated=$(sysctl -in sysctl.proc_translated) || status=$?
+            echo "target=$TARGET machine=$machine sysctl.proc_translated=${translated:-absent} status=$status"
+            test "$status" = 0
+            case "$TARGET" in
+              mac-arm64)
+                arm=$(sysctl -n hw.optional.arm64)
+                echo "hw.optional.arm64=$arm"
+                [[ "$machine" == arm64 && "$arm" == 1 && "$translated" == 0 ]]
+                ;;
+              mac-x64)
+                vendor=$(sysctl -n machdep.cpu.vendor)
+                echo "machdep.cpu.vendor=$vendor"
+                [[ "$machine" == x86_64 && "$vendor" == GenuineIntel && "${translated:-0}" == 0 ]]
+                ;;
+              *) exit 1 ;;
+            esac
+          } > evidence/os.txt
+      - name: Verify, mount and launch Developer ID application
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          image="candidate/${{ steps.verify.outputs.name }}"
+          mount="$RUNNER_TEMP/volume"
+          app="$RUNNER_TEMP/玄印写作.app"
+          requirement='=anchor apple generic and certificate leaf[subject.OU] = "738DY63GV2" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
+          codesign --verify --strict -R "$requirement" "$image"
+          xcrun stapler validate "$image"
+          spctl -a -t open --context context:primary-signature "$image"
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$image"
+          trap 'hdiutil detach "$mount"' EXIT
+          ditto "$mount/玄印写作.app" "$app"
+          hdiutil detach "$mount"
+          trap - EXIT
+          codesign --verify --deep --strict -R "$requirement" "$app"
+          xcrun stapler validate "$app"
+          spctl -a -t execute "$app"
+          lipo "$app/Contents/MacOS/玄印写作" -verify_arch "$(uname -m)"
+          lipo -archs "$app/Contents/MacOS/玄印写作" >> evidence/os.txt
+          echo 'Developer ID 738DY63GV2, stapler and Gatekeeper checks passed for DMG and app' >> evidence/os.txt
+          node driver/release-vm-smoke.mjs "$app/Contents/MacOS/玄印写作" evidence
+      - name: Record evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: evidence-${{ inputs.target }}
+          path: evidence/
           retention-days: 7
           if-no-files-found: error

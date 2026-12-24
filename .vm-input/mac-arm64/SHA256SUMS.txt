@@ -1,0 +1,1 @@
+c4296f41893b4dd207878ff5e4a2cb446370cd87cd911a23ad53db539d4234db  ShakeInk-0.2.0-mac-arm64.dmg
