@@ -20,7 +20,7 @@ env:
 jobs:
   check:
     runs-on: ${{ inputs.vm }}
-    timeout-minutes: 18
+    timeout-minutes: 23
     env:
       READY_AT: '2026-12-24T17:49:48.912Z'
       BUILD_RUN: '51631953148'
@@ -50,16 +50,6 @@ jobs:
             *) exit 1 ;;
           esac
           echo "EXPECTED_SHA256=$hash" >> "$GITHUB_ENV"
-      - name: Reassemble the locally signed and notarized disk image
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p release/.staging
-          image="ShakeInk-0.2.0-$TARGET.dmg"
-          cat .vm-input/"$TARGET"/part-[0-9][0-9][0-9] > "release/.staging/$image"
-          (cd release/.staging && shasum -a 256 "$image" | cmp - "../../.vm-input/$TARGET/SHA256SUMS.txt")
-          node scripts/release-vm-artifact.mjs collect "$TARGET" release/.staging candidate
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: package-${{ inputs.target }}
@@ -88,70 +78,28 @@ jobs:
           if (Test-Path $dir) { throw "Installer target already exists" }
           $setup = Start-Process -FilePath "candidate/${{ steps.verify.outputs.name }}" -ArgumentList "/S","/D=$dir" -PassThru -Wait
           if ($setup.ExitCode -ne 0) { throw "NSIS failed with $($setup.ExitCode)" }
-          node driver/release-vm-smoke.mjs "$dir/玄印写作.exe" evidence
-      - name: Run AppImage with an X display
-        if: runner.os == 'Linux'
-        run: |
-          set -euo pipefail
-          cat /etc/os-release > evidence/os.txt
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libfuse2 libgtk-3-0 libnss3 libasound2 libgbm1 fonts-noto-cjk xvfb xauth xdotool python3-xlib openbox
-          unshare -Ur true
-          chmod +x "candidate/${{ steps.verify.outputs.name }}"
-          xvfb-run -a -s "-screen 0 1600x1000x24" bash -ec 'openbox >/dev/null 2>&1 & wm=$!; sleep 1; kill -0 "$wm"; node driver/release-vm-smoke.mjs "$1" evidence' _ "candidate/${{ steps.verify.outputs.name }}"
-      - name: Record and verify native Mac hardware
-        if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          {
-            sw_vers
-            machine=$(uname -m)
-            status=0
-            translated=$(sysctl -in sysctl.proc_translated) || status=$?
-            echo "target=$TARGET machine=$machine sysctl.proc_translated=${translated:-absent} status=$status"
-            test "$status" = 0
-            case "$TARGET" in
-              mac-arm64)
-                arm=$(sysctl -n hw.optional.arm64)
-                echo "hw.optional.arm64=$arm"
-                [[ "$machine" == arm64 && "$arm" == 1 && "$translated" == 0 ]]
-                ;;
-              mac-x64)
-                vendor=$(sysctl -n machdep.cpu.vendor)
-                echo "machdep.cpu.vendor=$vendor"
-                [[ "$machine" == x86_64 && "$vendor" == GenuineIntel && "${translated:-0}" == 0 ]]
-                ;;
-              *) exit 1 ;;
-            esac
-          } > evidence/os.txt
-      - name: Verify, mount and launch Developer ID application
-        if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          image="candidate/${{ steps.verify.outputs.name }}"
-          mount="$RUNNER_TEMP/volume"
-          app="$RUNNER_TEMP/玄印写作.app"
-          requirement='=anchor apple generic and certificate leaf[subject.OU] = "738DY63GV2" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
-          codesign --verify --strict -R "$requirement" "$image"
-          xcrun stapler validate "$image"
-          spctl -a -t open --context context:primary-signature "$image"
-          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$image"
-          trap 'hdiutil detach "$mount"' EXIT
-          ditto "$mount/玄印写作.app" "$app"
-          hdiutil detach "$mount"
-          trap - EXIT
-          codesign --verify --deep --strict -R "$requirement" "$app"
-          xcrun stapler validate "$app"
-          spctl -a -t execute "$app"
-          lipo "$app/Contents/MacOS/玄印写作" -verify_arch "$(uname -m)"
-          lipo -archs "$app/Contents/MacOS/玄印写作" >> evidence/os.txt
-          echo 'Developer ID 738DY63GV2, stapler and Gatekeeper checks passed for DMG and app' >> evidence/os.txt
-          node driver/release-vm-smoke.mjs "$app/Contents/MacOS/玄印写作" evidence
+
+          $failed = 0
+          foreach ($round in 1..6) {
+            $dest = "evidence/trial-$round"
+            New-Item -ItemType Directory $dest | Out-Null
+            $psi = [System.Diagnostics.ProcessStartInfo]::new("node")
+            $psi.UseShellExecute = $false
+            $psi.ArgumentList.Add("driver/release-vm-smoke.mjs")
+            $psi.ArgumentList.Add("$dir/玄印写作.exe")
+            $psi.ArgumentList.Add($dest)
+            $proc = [System.Diagnostics.Process]::Start($psi)
+            if (!$proc.WaitForExit(180000)) {
+              taskkill /PID $proc.Id /T /F
+              $failed++
+            } elseif ($proc.ExitCode -ne 0) { $failed++ }
+          }
+          if ($failed -gt 0) { throw "Failed trials $failed of 6" }
       - name: Record evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: evidence-${{ inputs.target }}
+          name: diagnostics-win-x64
           path: evidence/
           retention-days: 7
           if-no-files-found: error

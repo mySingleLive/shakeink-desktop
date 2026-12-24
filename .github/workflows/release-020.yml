@@ -1,4 +1,4 @@
-name: ShakeInk 0.2.0 · Open signed Apple Silicon DMG on macOS 27
+name: Trace Windows 2025 cold starts on the original NSIS package
 'on':
   push:
     branches:
@@ -12,8 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - target: mac-arm64
-            vm: xcode-27
+          - target: win-x64
+            vm: windows-2025
     uses: ./.github/workflows/release-020-target.yml
     with:
       target: ${{ matrix.target }}
