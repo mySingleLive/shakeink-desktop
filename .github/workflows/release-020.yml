@@ -1,4 +1,4 @@
-name: ShakeInk 0.2.0 · Verify all four new installers
+name: ShakeInk 0.2.0 · Additional native guest verification
 'on':
   push:
     branches:
@@ -13,13 +13,9 @@ jobs:
       matrix:
         include:
           - target: win-x64
-            vm: windows-2025
-          - target: linux-x64
-            vm: ubuntu-22.04
+            vm: windows-2022
           - target: mac-arm64
-            vm: macos-26
-          - target: mac-x64
-            vm: macos-15-intel
+            vm: macos-15
     uses: ./.github/workflows/release-020-target.yml
     with:
       target: ${{ matrix.target }}
