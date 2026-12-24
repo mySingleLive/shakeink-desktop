@@ -48,11 +48,13 @@ export type { LiveEditorOptions } from "./LiveEditorChrome"
  * docs/630 §4.6: what a text-editor selection is. Offsets are source offsets (CRLF counted as two). `table` and
  * `cells` cover a whole table's source (`from`–`to`, the snapshot range); `cells` also carries the selected cells as
  * table rows (`rows`, the request quote) and their range. `text` with `cell`: text selected inside one table cell.
+ * docs/701: `diagram` is a whole Mermaid block's source (the snapshot range; the fences stay).
  */
 export type SelectionTarget =
   | { type: "text"; cell?: boolean }
   | { type: "table"; from: number; to: number }
   | { type: "cells"; from: number; to: number; range: CellRange; rows: string }
+  | { type: "diagram"; from: number; to: number }
 
 /** docs/612 §4.4: a settled manuscript selection for the selection AI toolbar. */
 export interface SelectionAnchor {
@@ -77,7 +79,8 @@ export interface SelectionAnchor {
 export interface SelectionActions {
   /** False disables the toolbar (whole-chapter generation, other popovers). */
   active: boolean
-  onSelection(anchor: SelectionAnchor | null): void
+  /** docs/701: true when the layer took the anchor (a diagram card is marked only then). */
+  onSelection(anchor: SelectionAnchor | null): boolean
   /** Layer rendered inside the editor root (toolbar, request box, panel). */
   layer: ReactNode
   bridge: SelectionCommentBridge

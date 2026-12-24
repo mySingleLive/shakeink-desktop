@@ -26,17 +26,17 @@ test("ROOT11-U01 fresh barrier remains pending and is large enough for UTF8 path
   new Uint8Array(buffer, 16).set(staged); Atomics.store(words, 1, 1); Atomics.store(words, 2, staged.length)
   assert.equal(readRootStartup(buffer), null, "bytes and length never authorize a root until status is atomically published")
 })
-test("ROOT11-U02 synchronous wait returns complete long UTF8 path after final publication", () => {
+test("ROOT11-U02 wait returns complete long UTF8 path after final publication", async () => {
   const buffer = createRootStartupBuffer(), root = "/" + "作者".repeat(2047)
   const result = { version: 1, status: "ready", root } as const
   publishRootStartup(buffer, result)
-  assert.deepEqual(waitRootStartup(buffer, 0), result); assert.deepEqual(readRootStartup(buffer), result)
+  assert.deepEqual(await waitRootStartup(buffer, 0), result); assert.deepEqual(readRootStartup(buffer), result)
   assert.ok(Atomics.load(new Int32Array(buffer, 0, 4), 2) > 4096, "envelope measures UTF8 bytes rather than path characters")
 })
-test("ROOT11-U03 safe failure envelope contains only code and rejects untrusted extras", () => {
+test("ROOT11-U03 safe failure envelope contains only code and rejects untrusted extras", async () => {
   const buffer = createRootStartupBuffer()
   publishRootStartup(buffer, { version: 1, status: "failed", code: "JOURNAL_INVALID" })
-  assert.deepEqual(waitRootStartup(buffer, 0), { version: 1, status: "failed", code: "JOURNAL_INVALID" })
+  assert.deepEqual(await waitRootStartup(buffer, 0), { version: 1, status: "failed", code: "JOURNAL_INVALID" })
   const unsafe = createRootStartupBuffer()
   assert.throws(() => publishRootStartup(unsafe, { version: 1, status: "failed", code: "JOURNAL_INVALID", cause: "sensitive key/path" } as never), invalid)
   assert.equal(readRootStartup(unsafe), null)
@@ -63,11 +63,11 @@ test("ROOT11-U06 invalid buffer, nonabsolute/oversized paths and unknown errors 
   for (const root of ["relative/root", "/" + "a".repeat(4096), "/root\0bad"]) assert.throws(() => publishRootStartup(createRootStartupBuffer(), { version: 1, status: "ready", root }), invalid)
   assert.throws(() => publishRootStartup(createRootStartupBuffer(), { version: 1, status: "failed", code: "secret-key-unsafe" } as never), invalid)
 })
-test("ROOT11-U07 timeout does not mutate pending barrier or manufacture a fallback path", () => {
+test("ROOT11-U07 timeout does not mutate pending barrier or manufacture a fallback path", async () => {
   const buffer = createRootStartupBuffer()
-  assert.deepEqual(waitRootStartup(buffer, 0), { version: 1, status: "failed", code: "ROOT_STARTUP_TIMEOUT" })
+  assert.deepEqual(await waitRootStartup(buffer, 0), { version: 1, status: "failed", code: "ROOT_STARTUP_TIMEOUT" })
   assert.equal(readRootStartup(buffer), null)
-  for (const timeout of [-1, Infinity, NaN, 120001]) assert.throws(() => waitRootStartup(buffer, timeout), invalid)
+  for (const timeout of [-1, Infinity, NaN, 120001]) await assert.rejects(waitRootStartup(buffer, timeout), invalid)
 })
 test("ROOT11-U08 invalid journal prevents initialize callback entirely", async () => {
   const f = await fixture(); let opens = 0
@@ -108,4 +108,25 @@ test("ROOT11-U12 noncanonical bootstrap is rejected before Workspaces is permitt
     await assert.rejects(startOwnedRoot({ root: f.root, bootstrap: f.bootstrap + "/" }, async () => { opens++; return "db" }), error => error instanceof RootStartupError && error.code === "BOOTSTRAP_UNAVAILABLE")
     assert.equal(opens, 0); assert.deepEqual(await readdir(f.base), ["boot"])
   } finally { await f.close() }
+})
+
+test("ROOT11-U13 waiting for a worker leaves the main event loop available for IPC", async () => {
+  const buffer = createRootStartupBuffer(), result = { version: 1, status: "ready", root: "/chosen" } as const
+  const timer = setTimeout(() => publishRootStartup(buffer, result), 10)
+  try { assert.deepEqual(await waitRootStartup(buffer, 500), result) }
+  finally { clearTimeout(timer) }
+})
+test("ROOT11-U14 a late notification cannot replace a positive timeout or authorize a root", async () => {
+  const buffer = createRootStartupBuffer()
+  const late = new Promise<void>(done => setTimeout(() => {
+    publishRootStartup(buffer, { version: 1, status: "ready", root: "/late" })
+    done()
+  }, 80))
+  const result = await waitRootStartup(buffer, 10)
+  await late
+  assert.equal(readRootStartup(buffer)?.status, "ready")
+  assert.deepEqual(result, { version: 1, status: "failed", code: "ROOT_STARTUP_TIMEOUT" })
+  await assert.rejects(waitRootStartup(new SharedArrayBuffer(4)), invalid)
+  Atomics.store(new Int32Array(buffer), 1, 0)
+  await assert.rejects(waitRootStartup(buffer), invalid)
 })

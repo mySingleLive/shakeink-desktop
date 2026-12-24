@@ -22,23 +22,29 @@ import { useDesktopStore } from "@/stores/desktop"
 import { desktopCommandCatalog } from "@/lib/desktop/command-runtime"
 import { bindingsFor } from "@desktop/core/shortcuts"
 import { browserTextHash } from "@/lib/text-baseline"
-import { actionInfo, applyReplacement, DEFAULT_PICK, overLimit, selectionContext, toolbarPlacement, type Box, type SelectionAiAction, type TextKind } from "@/lib/selection-ai"
+import { actionInfo, applyReplacement, DEFAULT_PICK, overLimit, selectionContext, toolbarPlacement, type AnySelectionAiAction, type Box, type SelectionAiAction, type TextKind } from "@/lib/selection-ai"
+import { diagramContract, diagramFunction, diagramKindKey, diagramKindName, diagramSummary, DIAGRAM_AI_FUNCTIONS } from "@/lib/diagram-ai"
 import { registerFloatingLayer } from "@/lib/desktop/floating-layers"
-import type { SelectionActions, SelectionAnchor } from "@/components/editor/MarkdownEditor"
+import type { SelectionActions, SelectionAnchor, SelectionTarget } from "@/components/editor/MarkdownEditor"
 import type { SelectionCommentBridge } from "@/components/comments/selection-comment-bridge"
 import type { ContentReceipt } from "@/lib/services/content-commit"
-import { textReplacement } from "./text-replacement"
+import { diagramWrite, textReplacement } from "./text-replacement"
 import { SelectionToolbar } from "./SelectionToolbar"
+import { DiagramToolbar } from "./DiagramAiRow"
 import type { SelectionAiRowProps } from "./SelectionAiRow"
 import { SelectionRequestBox, type RequestModel } from "./SelectionRequestBox"
-import { SelectionAiPanel, SelectionUndoBar } from "./SelectionAiPanel"
-import { chapterRequest, postSelection, textRequestBody, useSelectionAi, type CommitResult } from "./use-selection-ai"
+import { SelectionAiPanel, SelectionUndoBar, type DiagramPanel } from "./SelectionAiPanel"
+import { chapterRequest, postSelection, textRequestBody, useSelectionAi, type CommitResult, type SelectionTask } from "./use-selection-ai"
 
 const NO_MODEL = "请先在 设置 → 模型 中添加模型"
 const TOO_LONG = "选中文字超过 1 万字，请缩小范围"
 const CHANGED = "选中原文已改动，无法直接替换"
 const MISMATCH = "结果的行列与所选单元格不一致，无法替换"
 const TABLE_MISMATCH = "结果不是与原表同列数的完整表格，无法替换"
+const DIAGRAM_MISMATCH = "结果不是一段完整的图表源码，无法替换"
+const TEXT_MISMATCH = "结果不是一段文字，无法替换"
+const SAME = "生成结果与原文相同"
+const CHECKING = "正在检查结果…"
 const EDITED = "替换后内容已改动，请用撤销键逐步撤销"
 const BUSY = "正在处理当前 AI 修改，请先完成或放弃"
 /** docs/641: the app's own bounds (the renderer viewport) — the only thing that clamps a toolbar wider than its pane. */
@@ -75,11 +81,16 @@ export interface TextSelectionHost {
   /** Changes on every edit (the text itself serves). */
   revision(): string | number
   /** Source-level replacement in the editable editor as one undoable edit; false when no editor can take it. */
-  applyReplacement(range: { start: number; end: number }, text: string): boolean
+  applyReplacement(range: { start: number; end: number }, text: string, target?: SelectionTarget): boolean
   /** Whether an undo arriving at `receiver` must be taken over (it is not the edit's own editor, or not its top). */
   undoNeedsTakeover(receiver: "live" | "monaco"): boolean
   /** Undoes the last replacement (native undo when still on top, else the source-level reverse). */
   undoReplacement(): "ok" | "changed"
+  /** docs/701: refuses a result for a reason only this host can tell (a diagram's source must parse); null when it
+   *  may be written. Called once per finished result, before 替换 can be pressed. */
+  validateReplacement?(task: SelectionTask, text: string): Promise<string | null>
+  /** docs/702: the selected diagram's card shows a syntax error (修复语法 is offered then). */
+  diagramBroken?(): boolean
 }
 
 export type SelectionHost = ChapterSelectionHost | TextSelectionHost
@@ -91,9 +102,16 @@ export interface SelectionLayerOptions {
   panelHost?(): HTMLElement | null
   /** The editor's comment bridge (openers for 添加评论); the layer receives its composer state via `onComposerChange`. */
   bridge?: SelectionCommentBridge
+  /** docs/701: the layer stopped showing its anchor (closed, or replaced by another selection); not called while a
+   *  task is processing. The host drops the mark on its selected diagram card. */
+  onRelease?(): void
 }
 
 const isText = (host: SelectionHost): host is TextSelectionHost => host.kind === "text"
+/** docs/702: the function's name as the panel and the undo bar show it. */
+const taskName = (task: SelectionTask) => task.target?.type === "diagram" ? diagramFunction(task.action).name : actionInfo(task.action as SelectionAiAction).name
+/** docs/702: the functions a diagram's request box lists (换图表类型 and 修复语法 are not in it). */
+const DIAGRAM_BOX_ACTIONS = DIAGRAM_AI_FUNCTIONS.filter(f => f.box).map(f => ({ key: f.key, name: f.name, desc: f.boxDesc }))
 
 export { textReplacement } from "./text-replacement"
 
@@ -113,7 +131,7 @@ export function useSelectionAiLayer(host: SelectionHost, options?: SelectionLaye
       if (!isText(h)) return chapterRequest(h.novelId, h.chapterId, task, continuation)
       const source = h.liveText(), r = trackedRange() ?? { start: task.start, end: task.end }, context = selectionContext(source, r.start, r.end), t = task.target
       return { url: `/api/novels/${h.novelId}/selection-ai`, body: textRequestBody({ kind: h.textKind, shape: t?.type ?? "text", action: task.action,
-        quote: t?.type === "cells" ? t.rows : task.quote, before: context.before, after: context.after, requirement: task.requirement, modelId: task.modelId, effort: task.effort }, continuation) }
+        quote: t?.type === "cells" ? t.rows : task.quote, before: context.before, after: context.after, requirement: task.requirement, modelId: task.modelId, effort: task.effort, diagramType: task.diagramType }, continuation) }
     },
     flush: () => { const h = hostRef.current; return isText(h) ? Promise.resolve({ version: 0, content: h.liveText() }) : h.flush() },
     liveText: () => hostRef.current.liveText(),
@@ -121,10 +139,13 @@ export function useSelectionAiLayer(host: SelectionHost, options?: SelectionLaye
     hash: content => isText(hostRef.current) ? Promise.resolve("") : browserTextHash(content),
   })
   const { state } = ai
+  /** docs/701: every close tells the host its anchor is gone (the mark on a selected diagram card goes with it). */
+  const close = useCallback(() => { ai.close(); optionsRef.current?.onRelease?.() }, [ai])
+  const blockedRef = useRef<string | null>(null)
   const [composers, setComposers] = useState({ edit: false, preview: false, live: false })
   const composerOpen = composers.edit || composers.preview || composers.live
   const [replacing, setReplacing] = useState(false)
-  const [undoable, setUndoable] = useState<{ operationId: string; version: number; action: SelectionAiAction; revision: number | string } | null>(null)
+  const [undoable, setUndoable] = useState<{ operationId: string; version: number; action: AnySelectionAiAction; name: string; revision: number | string } | null>(null)
   const [tick, setTick] = useState(0)
   const toolbarRef = useRef<HTMLDivElement>(null), requestRef = useRef<HTMLDivElement>(null), panelRef = useRef<HTMLDivElement>(null)
   const toolbarSize = useRef({ width: 0, height: 0 })
@@ -167,7 +188,7 @@ export function useSelectionAiLayer(host: SelectionHost, options?: SelectionLaye
   }, [processing, state.task?.start, state.task?.end, state.task?.quote, editorEpoch]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* close conditions (product §2.4) and disabled states (§2.1) */
-  useEffect(() => { if ((host.disabled || composerOpen) && (state.phase === "toolbar" || state.phase === "ask")) ai.close() }, [host.disabled, composerOpen]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if ((host.disabled || composerOpen) && (state.phase === "toolbar" || state.phase === "ask")) close() }, [host.disabled, composerOpen]) // eslint-disable-line react-hooks/exhaustive-deps
   /* leaving the chapter (unmount) aborts; handled by useSelectionAi cleanup */
   /* a press outside the toolbar/request box (and their menus) closes them; a new drag reopens on mouseup (product §2.4, §3) */
   useEffect(() => {
@@ -175,7 +196,7 @@ export function useSelectionAiLayer(host: SelectionHost, options?: SelectionLaye
     const down = (event: MouseEvent) => {
       const target = event.target as Element | null
       if (target?.closest('[data-selection-ai-layer],[role="menu"],[data-slot="dropdown-menu-content"],[data-testid="mention-popup"]')) return
-      ai.close()
+      close()
     }
     document.addEventListener("mousedown", down, true)
     return () => document.removeEventListener("mousedown", down, true)
@@ -208,11 +229,13 @@ export function useSelectionAiLayer(host: SelectionHost, options?: SelectionLaye
   const bridge = options?.bridge ?? ownBridge
 
   /* ---- actions ---- */
-  const run = useCallback((action: SelectionAiAction, requirement = "", anchor?: SelectionAnchor) => {
+  const run = useCallback((action: AnySelectionAiAction, requirement = "", anchor?: SelectionAnchor, diagramType?: string | null) => {
     const blocked = anchor ? (!hasModel || !usableModel ? NO_MODEL : overLimit(anchor.snapshot.quote) ? TOO_LONG : null) : blockedReason
     if (blocked) { toast.error(blocked); return }
+    // docs/702: 按要求修改 needs a written requirement (the request box says so; the service refuses it too).
+    if (action === "ask" && !requirement.trim()) return
     setUndoable(null)
-    void ai.start(action, { modelId: model.modelId!, effort: model.effort }, requirement, anchor).catch(error => toast.error(error instanceof Error ? error.message : "无法开始 AI 修改"))
+    void ai.start(action, { modelId: model.modelId!, effort: model.effort }, requirement, anchor, diagramType).catch(error => toast.error(error instanceof Error ? error.message : "无法开始 AI 修改"))
   }, [ai, blockedReason, model, hasModel, usableModel])
 
   const replacingRef = useRef(false)
@@ -227,12 +250,15 @@ export function useSelectionAiLayer(host: SelectionHost, options?: SelectionLaye
         const source = h.liveText(), range = trackedRange() ?? { start: task.start, end: task.end }
         if (source.slice(range.start, range.end) !== task.quote) { ai.update({ phase: "conflict" }); return }
         const replacement = textReplacement(task, ai.state.output, source)
-        if (replacement === null) return
+        if (replacement === null || blockedRef.current) return
+        // docs/702: a diagram writes where its function says (the block's source, the whole block, or after the block).
+        const plan = task.target?.type === "diagram" ? diagramWrite(task, ai.state.output, source, range) : { start: range.start, end: range.end, text: replacement }
+        if (!plan) { ai.update({ phase: "conflict" }); return }
         // The result stays in the panel when no editor can take it (code review phase 7 suggestion 4).
-        if (!h.applyReplacement(range, replacement)) { toast.error("替换失败，请重试"); return }
-        ai.close()
-        flash(range.start, range.start + replacement.length)
-        setUndoable({ operationId: "", version: 0, action: task.action, revision: h.revision() })
+        if (!h.applyReplacement({ start: plan.start, end: plan.end }, plan.text, task.target)) { toast.error("替换失败，请重试"); return }
+        close()
+        flash(plan.start, plan.start + plan.text.length)
+        setUndoable({ operationId: "", version: 0, action: task.action, name: taskName(task), revision: h.revision() })
       } finally { replacingRef.current = false; setReplacing(false) }
       return
     }
@@ -262,7 +288,7 @@ export function useSelectionAiLayer(host: SelectionHost, options?: SelectionLaye
       // flash the new text once and bring it into view; arm undo after the receipt is applied (review N5)
       requestAnimationFrame(() => {
         flash(at, at + len)
-        setUndoable({ operationId, version: result.receipt.version, action: task.action, revision: chapter.revision() })
+        setUndoable({ operationId, version: result.receipt.version, action: task.action, name: actionInfo(task.action as SelectionAiAction).name, revision: chapter.revision() })
       })
     } catch (error) { toast.error(error instanceof Error ? error.message : "替换失败，请重试") }
     finally { replacingRef.current = false; setReplacing(false) }
@@ -341,18 +367,19 @@ export function useSelectionAiLayer(host: SelectionHost, options?: SelectionLaye
     const s = ai.state
     if (s.phase === "ask") {
       const anchor = s.anchor
-      // docs/630: a request box opened from the table card goes back to the table, not to a text card.
-      if (anchor?.target && anchor.target.type !== "text") { ai.close(); anchor.reselect(); return }
+      // docs/630: a request box opened from the table card goes back to the table, not to a text card. A diagram has
+      // a floating toolbar like text, so its request box goes back to that toolbar (docs/701).
+      if (anchor?.target && (anchor.target.type === "table" || anchor.target.type === "cells")) { close(); anchor.reselect(); return }
       ai.update({ phase: "toolbar" }); anchor?.reselect(); return
     }
     if (s.phase === "toolbar") {
-      ai.close()
+      close()
       if (s.anchor?.view === "edit") { const editor = monacoRef.current, sel = editor?.getSelection(); if (editor && sel) editor.setPosition(sel.getEndPosition()) }
       // docs/630 §4.6: the live preview collapses its own selection to the end; the DOM selection is not removed.
       else if (s.anchor?.view === "live") s.anchor.collapse?.()
       else window.getSelection()?.removeAllRanges()
     }
-  }, [ai])
+  }, [ai, close])
   useEffect(() => {
     if (state.phase !== "toolbar" && state.phase !== "ask") return
     return registerSelectionAiEscape({
@@ -445,7 +472,7 @@ export function useSelectionAiLayer(host: SelectionHost, options?: SelectionLaye
   }, [state.phase, onViewportChange])
   const rootWidth = rootRef.current?.getBoundingClientRect().width ?? 1200
   const requestWidth = Math.min(560, rootWidth - 32)
-  const requestHeight = requestRef.current?.offsetHeight ?? 380
+  const requestHeight = requestRef.current?.offsetHeight ?? (state.anchor?.target?.type === "diagram" ? 440 : 380)
   const format = text ? state.anchor?.format : undefined
   /* docs/641 (code review M1): a toolbar hidden by the guard above measures 0; keep the last real measurement so the
      card is not placed from a zero width when the editor becomes visible again without a resize. */
@@ -454,9 +481,49 @@ export function useSelectionAiLayer(host: SelectionHost, options?: SelectionLaye
   const toolbarWidth = toolbarSize.current.width || 430
   const toolbarHeight = toolbarSize.current.height || (format ? 69 : 34)
   /* docs/630: the table card's targets (whole table, cells) have no text card; their row lives in the table card. */
-  const textAnchor = !state.anchor?.target || state.anchor.target.type === "text"
+  const textAnchor = !state.anchor?.target || state.anchor.target.type === "text" || state.anchor.target.type === "diagram"
+  /* docs/701: what 替换 would write once the result is done (undefined while it is not), and the host's own verdict
+     on it (a diagram's source must parse). The verdict is rendered as CHECKING until it is there, so 替换 can never
+     be pressed before the check has run. */
+  const written = text && state.task && state.phase === "done" ? textReplacement(state.task, state.output, host.liveText()) : undefined
+  const diagramTask = text && state.task?.target?.type === "diagram" ? state.task : null
+  const diagramResult = diagramTask ? diagramFunction(diagramTask.action).result : null
+  // Only a diagram's source needs the host's own verdict (it must parse); prose results, text, tables and cells keep their path.
+  const checker = diagramResult === "diagram" ? (host as TextSelectionHost).validateReplacement : undefined
+  const checkerRef = useRef(checker); checkerRef.current = checker
+  const [verdict, setVerdict] = useState<{ task: SelectionTask; output: string; reason: string | null } | null>(null)
+  useEffect(() => {
+    const check = checkerRef.current
+    if (!check || written === undefined || written === null || !state.task) { setVerdict(null); return }
+    const task = state.task, output = state.output
+    let live = true
+    void check(task, written).then(reason => { if (live) setVerdict({ task, output, reason }) }, () => { if (live) setVerdict({ task, output, reason: null }) })
+    return () => { live = false }
+  }, [state.task, state.output, written])
+  const checked = !checker || written === undefined || written === null ? null
+    : verdict && verdict.task === state.task && verdict.output === state.output ? verdict.reason : CHECKING
+  // docs/702: did the result do what its function promises (source-level metrics; only for a result that is source).
+  const contract = diagramTask && diagramResult === "diagram" && written ? diagramContract(diagramTask.action, diagramTask.quote, written, diagramTask.diagramType) : null
   const replaceBlocked = text && state.task && (state.phase === "done" || state.phase === "running" || state.phase === "queued")
-    ? state.changed ? CHANGED : state.phase === "done" && textReplacement(state.task, state.output, host.liveText()) === null ? (state.task.target?.type === "table" ? TABLE_MISMATCH : MISMATCH) : null : null
+    ? state.changed ? CHANGED : written === null ? (state.task.target?.type === "table" ? TABLE_MISMATCH : diagramResult === "text" ? TEXT_MISMATCH : state.task.target?.type === "diagram" ? DIAGRAM_MISMATCH : MISMATCH)
+      : written !== undefined && state.task.target?.type === "diagram" && written === state.task.quote.trim() ? SAME
+        : checked !== null ? checked : contract && !contract.ok ? contract.statusReason : null
+    : null
+  blockedRef.current = replaceBlocked
+  /** docs/702: what a diagram task's panel shows: the result as a drawing or prose, its metrics line, its notes. */
+  const typeChange = diagramTask?.action === "retype" ? `${diagramKindName(diagramKindKey(diagramTask.quote))} → ${diagramKindName(diagramTask.diagramType ?? null)}` : undefined
+  const diagramPanel: DiagramPanel | undefined = diagramTask && diagramResult ? {
+    mode: diagramResult === "text" ? (diagramTask.action === "totext" ? "totext" : "describe") : "diagram",
+    written: written === undefined || written === null ? null : written.replace(/\r\n?/g, "\n"),
+    original: diagramTask.quote.replace(/\r\n?/g, "\n"),
+    // The metrics line waits for the syntax check: a result that does not parse shows its source and the error only.
+    metrics: contract && checked === null ? {
+      head: `${typeChange ? `类型 ${typeChange} · ` : ""}${contract.after.unit} ${contract.before.count} → ${contract.after.count}${typeChange ? "" : ` · 连线 ${contract.before.links} → ${contract.after.links}`}`,
+      verdict: contract.verdict, ok: contract.ok,
+    } : null,
+    typeChange,
+  } : undefined
+  const diagramAnchor = state.anchor?.target?.type === "diagram"
   /** Text editors: 添加评论 shows when the editor has a comment target (an opener in either view); it is enabled only
    * where the selection's own view can open a composer (not the read-only split pane, code review phase 7 S1). */
   const hasCommentTarget = !!(bridge.openers.live || bridge.openers.edit)
@@ -466,27 +533,34 @@ export function useSelectionAiLayer(host: SelectionHost, options?: SelectionLaye
     <span ref={panelHost} className="contents">
       {state.phase === "toolbar" && state.anchor && textAnchor && !host.disabled && !composerOpen && typeof document !== "undefined" && createPortal(
         <span ref={floatRef} className="contents" data-floating-owner="">
-          <SelectionToolbar toolbarRef={toolbarRef} style={placeFloat(state.anchor, { width: toolbarWidth, height: toolbarHeight })} blockedReason={blockedReason}
-            formatRow={format} hideComment={text && !hasCommentTarget}
-            canComment={!!bridge.openers[state.anchor.view]}
-            onComment={() => { const anchor = state.anchor; if (anchor && bridge.openers[anchor.view]?.(anchor.snapshot)) ai.close() }}
-            onAsk={() => ai.update({ phase: "ask" })}
-            onRun={action => run(action)} />
+          {state.anchor.target?.type === "diagram"
+            ? <DiagramToolbar toolbarRef={toolbarRef} style={placeFloat(state.anchor, { width: toolbarWidth, height: toolbarHeight })} blockedReason={blockedReason}
+                kind={diagramKindKey(quote)} broken={(host as TextSelectionHost).diagramBroken?.() ?? false}
+                onAsk={() => ai.update({ phase: "ask" })}
+                onRun={(action, diagramType) => run(action, "", undefined, diagramType)} />
+            : <SelectionToolbar toolbarRef={toolbarRef} style={placeFloat(state.anchor, { width: toolbarWidth, height: toolbarHeight })} blockedReason={blockedReason}
+                formatRow={format} hideComment={text && !hasCommentTarget}
+                canComment={!!bridge.openers[state.anchor.view]}
+                onComment={() => { const anchor = state.anchor; if (anchor && bridge.openers[anchor.view]?.(anchor.snapshot)) close() }}
+                onAsk={() => ai.update({ phase: "ask" })}
+                onRun={action => run(action)} />}
         </span>, document.body)}
       {state.phase === "ask" && state.anchor && (
         <SelectionRequestBox boxRef={requestRef} novelId={host.novelId} quote={quote} draft={state.draft} onDraft={draft => ai.update({ draft })}
           pick={state.pick} onPick={pick => ai.update({ pick })} model={model} onModel={setModel} hasModel={hasModel}
           blockedReason={blockedReason} mentionOpenRef={mentionOpen}
+          actions={diagramAnchor ? DIAGRAM_BOX_ACTIONS : undefined} quoteText={diagramAnchor ? diagramSummary(quote) : undefined} quoteLabel={diagramAnchor ? "图表" : undefined}
+          placeholder={diagramAnchor ? "写下对图表的修改要求…" : undefined} ariaLabel={diagramAnchor ? "图表修改要求" : undefined} funcsLabel={diagramAnchor ? "图表 AI 功能" : undefined}
           style={{ ...placeInRoot(state.anchor, { width: requestWidth, height: requestHeight }, true), width: requestWidth }}
-          onRun={(action, requirement) => run(action, requirement)} onClose={() => ai.close()} />
+          onRun={(action, requirement) => run(action, requirement)} onClose={close} />
       )}
       {processing && state.task && portal(
-        <SelectionAiPanel panelRef={panelRef} state={state} replacing={replacing} replaceBlocked={text ? replaceBlocked : undefined}
+        <SelectionAiPanel panelRef={panelRef} state={state} replacing={replacing} replaceBlocked={text ? replaceBlocked : undefined} name={taskName(state.task)} diagram={diagramPanel}
           whole={text && !!state.task.target && state.task.target.type !== "text" ? { original: state.task.target.type === "cells" ? state.task.target.rows : state.task.quote } : undefined}
-          onStop={ai.stop} onResume={ai.resume} onRetry={ai.retry} onDiscard={() => ai.close()} onReplace={() => void replace()}
+          onStop={ai.stop} onResume={ai.resume} onRetry={ai.retry} onDiscard={close} onReplace={() => void replace()}
           onCopy={() => { const result = ai.replacementText(); void (window.desktop ? window.desktop.writeClipboardText(result) : navigator.clipboard.writeText(result)).then(() => toast.success("已复制结果"), () => toast.error("复制失败")) }} />
       )}
-      {undoable && !processing && portal(<SelectionUndoBar action={actionInfo(undoable.action).name} onUndo={() => void undo()} onClose={() => setUndoable(null)} />)}
+      {undoable && !processing && portal(<SelectionUndoBar action={undoable.name} onUndo={() => void undo()} onClose={() => setUndoable(null)} />)}
     </span>
   )
 
@@ -499,7 +573,13 @@ export function useSelectionAiLayer(host: SelectionHost, options?: SelectionLaye
 
   const selectionActions: SelectionActions = {
     active: !host.disabled,
-    onSelection: anchor => { if (!host.disabled && !composerOpen) ai.onSelection(anchor); else if (!anchor) ai.onSelection(null) },
+    /* docs/701: whether the anchor was taken; a taken anchor that is not a diagram releases the host's diagram card. */
+    onSelection: anchor => {
+      if (host.disabled || composerOpen) { if (!anchor) { ai.onSelection(null); optionsRef.current?.onRelease?.() } return false }
+      const taken = ai.onSelection(anchor)
+      if (taken && anchor?.target?.type !== "diagram") optionsRef.current?.onRelease?.()
+      return taken
+    },
     layer, bridge, marks, onViewportChange, onEditor,
   }
   const panelOffset = processing ? (state.phase === "done" || state.phase === "conflict" ? 314 : 214) : undoable ? 92 : 0
@@ -512,7 +592,7 @@ export function useSelectionAiLayer(host: SelectionHost, options?: SelectionLaye
   const aiRowFor = (anchor: () => SelectionAnchor | null): SelectionAiRowProps => ({
     blockedReason: processing ? BUSY : !hasModel || !usableModel ? NO_MODEL : null, busy: processing ? BUSY : null,
     canComment: !processing && !!bridge.openers.live, hideComment: !hasCommentTarget,
-    onComment: () => { const a = anchor(); if (a && !busyRef.current && bridge.openers.live?.(a.snapshot)) ai.close() },
+    onComment: () => { const a = anchor(); if (a && !busyRef.current && bridge.openers.live?.(a.snapshot)) close() },
     onAsk: () => { const a = anchor(); if (a && !busyRef.current && !hostRef.current.disabled) ai.update({ phase: "ask", anchor: a, draft: "", pick: DEFAULT_PICK }) },
     onRun: action => { const a = anchor(); if (a && !busyRef.current && !hostRef.current.disabled) run(action, "", a) },
   })
@@ -521,5 +601,5 @@ export function useSelectionAiLayer(host: SelectionHost, options?: SelectionLaye
     const h = hostRef.current
     return undoArmed.current && isText(h) && h.undoNeedsTakeover("live") ? () => { void undoRef.current() } : null
   }, [])
-  return { selectionActions, onEdited, busy: processing, panelOffset, flashRange, replaceText: applyReplacement, aiRowFor, liveUndoOverride, onComposerChange }
+  return { selectionActions, onEdited, busy: processing, panelOffset, flashRange, replaceText: applyReplacement, aiRowFor, liveUndoOverride, onComposerChange, close: ai.close }
 }

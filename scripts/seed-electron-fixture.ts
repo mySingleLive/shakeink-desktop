@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { mkdir, stat, realpath } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { Workspaces } from "../desktop/service/workspaces"
@@ -20,6 +21,14 @@ try {
   snapshot.value.settings.appearance.bodyFont = "ShakeInk Missing Font Fixture"
   // Fixtures exercise the workbench itself; the first-run guide is covered by its own tests.
   snapshot.value.onboarding = { version: 1, completed: true, step: "welcome", textModelId: null, imageModelId: null, receipt: null }
+  // Opt-in placeholder model (docs/702 E2E): the diagram toolbar is disabled without one. The key is not a credential and
+  // cannot be decrypted, so every request still stops at the model step — the fixture only makes the buttons clickable.
+  if (process.argv.includes("--with-model")) {
+    const id = randomUUID()
+    snapshot.value.models = [{ id, name: "E2E 占位模型", provider: "openai", protocol: "openai", modelId: "e2e-placeholder", endpoint: "https://example.invalid/v1", kind: "TEXT", contextWindow: 0, enabled: true, authRevision: 1, encryptedKey: "e2e-placeholder-key", keyMask: "••••", thinkingLevels: [], defaultThinking: "default" }]
+    snapshot.value.settings.agent.textModelId = id
+    snapshot.value.onboarding = { version: 1, completed: true, step: "welcome", textModelId: id, imageModelId: null, receipt: null }
+  }
   await state.update(snapshot.revision, snapshot.value)
   const work = await works.create({ path, device: String(info.dev), inode: String(info.ino) }, { title: "桌面验收夹具", requestId: "native-appearance-fixture" })
   await works.run(work.id, async () => {

@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图表 AI 功能工具栏 · 设计稿 v1</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #ecebe6; color: #302b24; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  main { max-width: 1400px; margin: 0 auto; padding: 24px 28px 56px; }
+  h1.page { margin: 0; font-size: 22px; font-weight: 600; }
+  .intro { margin: 6px 0 14px; color: #6f665a; max-width: 1040px; font-size: 13px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin-bottom: 14px; }
+  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .group > span { margin-right: 4px; color: #6f665a; font-size: 12px; }
+  .controls button { font: inherit; font-size: 12px; cursor: pointer; border: 1px solid #d3ccbf; border-radius: 6px; background: transparent; padding: 4px 12px; min-height: 30px; color: inherit; }
+  .controls button[aria-pressed="true"] { background: #373329; color: #faf8f0; border-color: #373329; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; align-items: start; }
+  .frame { width: 900px; max-width: 100%; transition: width .2s ease; }
+  .side { background: #f7f5ef; border: 1px solid #d8d2c4; border-radius: 9px; padding: 12px 14px; font-size: 12.5px; }
+  .side h3 { margin: 0 0 8px; font-size: 13px; }
+  .side ol { margin: 0; padding-left: 18px; color: #4f483d; }
+  .side li { margin-bottom: 7px; }
+  .side li small { display: block; color: #8a8173; }
+  .side .note { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid #e2dccd; color: #8a8173; }
+  .caption { margin: 8px 0 0; color: #6f665a; font-size: 12px; }
+
+  /* ===== 主题变量（取自产品 globals.css 宣纸 / 玄墨；浮层样式取自 desktop.css 的选区 AI 组件） ===== */
+  .panel {
+    --foreground: #2b251b; --muted-foreground: #7d7157; --card: #faf5e8; --popover: #fcf8ee; --border: #d8cba6; --muted: #eae1c8;
+    --primary: #b03524; --primary-foreground: #fff8f0; --editor-bg: #f9f4e4; --success: #64804a; --destructive: #b03524;
+    --hover-wash: rgba(80, 60, 20, .07); --warn-fg: #8a5a07; --shadow-color: rgba(60, 45, 20, .30); --page-ink: #33291c;
+    height: 780px; display: flex; flex-direction: column; position: relative;
+    border: 1px solid var(--border); border-radius: 9px; background: var(--editor-bg); color: var(--foreground);
+    box-shadow: 0 9px 25px #29231714; font-family: var(--font-ui, system-ui);
+  }
+  .panel.ink {
+    --foreground: #ece7e1; --muted-foreground: #9a918a; --card: #141110; --popover: #171312; --border: rgba(255,248,240,.11); --muted: #1b1715;
+    --primary: #e07a5f; --primary-foreground: #1a0f0b; --editor-bg: #100d0c; --success: #7cb083; --destructive: #e5826b;
+    --hover-wash: rgba(255, 248, 240, .06); --warn-fg: #e3b25c; --shadow-color: rgba(0,0,0,.7); --page-ink: #d6cec4;
+  }
+  .etool { display: flex; align-items: center; justify-content: flex-end; gap: 8px; height: 36px; padding: 0 12px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted-foreground); flex: none; }
+  .etool .modes { display: flex; gap: 2px; border: 1px solid var(--border); background: var(--muted); border-radius: 6px; padding: 2px; }
+  .etool .modes span { padding: 1px 8px; border-radius: 4px; }
+  .etool .modes span.on { background: var(--card); color: var(--foreground); }
+  .pane { flex: 1; min-height: 0; overflow: visible; padding: 26px 36px 220px; color: var(--page-ink); font: 16px/1.9 "Noto Serif SC", "Songti SC", "STSong", serif; }
+  .pane p { margin: 0 0 14px; }
+
+  /* ===== 图表卡片（产品 .cm-md-diagram-card） ===== */
+  .slot { position: relative; margin: 0 0 16px; }
+  .diagram { position: relative; padding: 18px 20px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); font: 13px/1.5 system-ui, sans-serif; }
+  .diagram.selected { border-color: var(--primary); outline: 2px solid var(--primary); outline-offset: 2px; }
+  .diagram .canvas { display: flex; justify-content: center; min-height: 48px; }
+  .diagram .canvas svg { max-width: 100%; height: auto; }
+  .diagram .edit { position: absolute; top: 8px; right: 8px; height: 24px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--popover); color: var(--muted-foreground); font: 12px system-ui, sans-serif; }
+  .diagram .err { margin-top: 12px; padding: 6px 10px; border-radius: 6px; background: color-mix(in oklab, var(--primary) 9%, transparent); color: var(--primary); font: 12.5px system-ui, sans-serif; }
+  .diagram .err[hidden] { display: none; }
+
+  /* ===== 浮层：工具栏 / 输入框 / 处理框（产品 desktop.css） ===== */
+  .selection-ai-float { position: absolute; z-index: 40; background: var(--popover); color: var(--foreground); border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 1px 2px color-mix(in oklab, var(--shadow-color) 70%, transparent), 0 8px 24px -8px var(--shadow-color); font: 12.5px/1.5 system-ui, sans-serif; user-select: none; }
+  .ink .selection-ai-float { box-shadow: 0 0 0 1px rgba(255,248,240,.07), 0 10px 28px -8px rgba(0,0,0,.7); }
+  .selection-ai-toolbar { height: 34px; display: flex; align-items: center; gap: 2px; padding: 0 4px; white-space: nowrap; }
+  .selection-ai-sep { width: 1px; height: 16px; background: var(--border); margin: 0 3px; flex: none; }
+  .selection-ai-tbtn { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--foreground); font: inherit; font-size: 12.5px; }
+  .selection-ai-tbtn svg { width: 14px; height: 14px; flex: none; }
+  .selection-ai-tbtn.only { width: 28px; padding: 0; justify-content: center; }
+  .selection-ai-tbtn:hover { background: var(--hover-wash); }
+  .selection-ai-tbtn:disabled { color: var(--muted-foreground); opacity: .55; }
+  .selection-ai-ask { display: inline-flex; align-items: center; gap: 6px; width: 148px; height: 26px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--editor-bg); color: var(--muted-foreground); font: inherit; font-size: 12.5px; text-align: left; }
+  .selection-ai-ask svg { width: 14px; height: 14px; flex: none; }
+  #toolbar { top: 100%; margin-top: 8px; left: 50%; transform: translateX(-50%); }
+  #toolbar .fix-only { display: none; }
+  .panel[data-state="fix"] #toolbar .fix-only { display: inline-flex; }
+  #menu { top: 100%; margin-top: 6px; right: 0; width: 376px; padding: 4px; }
+  .menu-item.has-sub { position: relative; grid-template-columns: 18px auto minmax(0, 1fr) 12px; }
+  .menu-item .chev { color: var(--muted-foreground); font-size: 14px; line-height: 1; }
+  #submenu { display: none; left: 100%; top: -4px; margin-left: 4px; width: 248px; padding: 4px; grid-template-columns: 1fr 1fr; column-gap: 2px; }
+  .panel[data-state="types"] #submenu { display: grid; }
+  #submenu .menu-item { grid-template-columns: auto minmax(0, 1fr); }
+  #submenu .menu-item small { margin-left: 0; text-align: right; }
+  #submenu .menu-item.current { opacity: .55; }
+  .menu-item { display: grid; grid-template-columns: 18px auto minmax(0, 1fr); column-gap: 8px; align-items: center; padding: 6px 8px; border-radius: 6px; }
+  .menu-item:hover { background: var(--hover-wash); }
+  .menu-item svg { width: 16px; height: 16px; color: var(--muted-foreground); }
+  .menu-item b { font-weight: 500; font-size: 13px; }
+  .menu-item small { margin-left: 10px; font-size: 11.5px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .selection-ai-request { overflow: hidden; width: 560px; max-width: calc(100% - 32px); }
+  #request { top: 100%; margin-top: 8px; left: 50%; transform: translateX(-50%); }
+  .selection-ai-quote { display: flex; gap: 8px; align-items: center; padding: 8px 12px 0; font-size: 11.5px; color: var(--muted-foreground); }
+  .selection-ai-quote-text { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 6px; background: var(--muted); }
+  .selection-ai-quote-text svg { width: 12px; height: 12px; flex: none; opacity: .7; }
+  .selection-ai-request-editor { min-height: 52px; max-height: 156px; overflow-y: auto; padding: 6px 12px 2px; font-size: 13.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--foreground); }
+  .selection-ai-request-editor .ph { color: var(--muted-foreground); opacity: .8; }
+  .selection-ai-request-bar { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 6px; }
+  .selection-ai-request-bar .selection-ai-tbtn { color: var(--muted-foreground); font-size: 12px; }
+  .selection-ai-funcs { border-top: 1px solid var(--border); padding: 4px; background: var(--card); }
+  .selection-ai-func { display: grid; grid-template-columns: 18px auto minmax(0, 1fr); column-gap: 8px; align-items: center; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--foreground); font: inherit; text-align: left; }
+  .selection-ai-func svg { width: 16px; height: 16px; color: var(--muted-foreground); }
+  .selection-ai-func b { font-weight: 500; font-size: 13px; }
+  .selection-ai-func small { margin-left: 10px; font-size: 11.5px; color: var(--muted-foreground); }
+  .selection-ai-func.picked { background: color-mix(in oklab, var(--primary) 13%, transparent); }
+  .ink .selection-ai-func.picked { background: color-mix(in oklab, var(--primary) 20%, transparent); }
+  .selection-ai-func.picked b, .selection-ai-func.picked svg { color: var(--primary); }
+  .selection-ai-hint { padding: 4px 12px 6px; font-size: 11px; color: var(--muted-foreground); background: var(--card); }
+
+  .selection-ai-panel { left: 50%; bottom: 16px; transform: translateX(-50%); width: min(640px, calc(100% - 32px)); display: flex; flex-direction: column; overflow: hidden; }
+  .selection-ai-stream { height: 260px; overflow-y: auto; padding: 10px 14px 8px; color: var(--foreground); }
+  .selection-ai-foot { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px 0 14px; border-top: 1px solid var(--border); background: var(--card); font-size: 12.5px; }
+  .selection-ai-state { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
+  .selection-ai-state small { color: var(--muted-foreground); font-size: 12px; }
+  .selection-ai-state.warn { color: var(--warn-fg); }
+  .selection-ai-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); flex: none; }
+  .selection-ai-btn { height: 28px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--border); background: var(--popover); color: var(--foreground); font: inherit; font-size: 12.5px; white-space: nowrap; }
+  .selection-ai-btn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+  .selection-ai-btn:disabled { opacity: .6; }
+  .selection-ai-ibtn { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--destructive); background: var(--destructive); color: #fff; }
+  .selection-ai-ibtn svg { width: 12px; height: 12px; }
+
+  /* 结果预览卡片（产品对话图表卡片的只读样式） */
+  .res-card { position: relative; padding: 16px 18px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+  .res-card .canvas { display: flex; justify-content: center; }
+  .res-card .canvas svg { max-width: 100%; height: auto; }
+  .res-card .src-toggle { position: absolute; top: 8px; right: 8px; height: 24px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--popover); color: var(--muted-foreground); font: 12px system-ui, sans-serif; }
+  .res-card pre { margin: 0; white-space: pre-wrap; font: 12.5px/1.7 ui-monospace, Menlo, monospace; color: var(--muted-foreground); }
+  .res-card .err { margin-top: 10px; padding: 6px 10px; border-radius: 6px; background: color-mix(in oklab, var(--primary) 9%, transparent); color: var(--primary); font-size: 12.5px; }
+  .metrics { margin: 8px 2px 0; font-size: 12px; color: var(--muted-foreground); }
+  .metrics b { font-weight: 500; color: var(--success); }
+  .metrics.warn b { color: var(--warn-fg); }
+  .res-text p { margin: 0 0 .6em; font: 14px/1.85 "Noto Serif SC", "Songti SC", serif; }
+  .res-note { margin: 8px 2px 0; font-size: 12px; color: var(--muted-foreground); }
+  .res-combo .res-card { margin-bottom: 8px; padding: 10px 12px; }
+  .res-combo .res-card .canvas svg { width: auto; max-height: 120px; }
+  .res-text p:last-child { margin-bottom: 0; }
+  .res-running pre { margin: 0; white-space: pre-wrap; font: 12.5px/1.7 ui-monospace, Menlo, monospace; color: var(--muted-foreground); }
+  .res-running.as-text pre { font: 14px/1.85 "Noto Serif SC", "Songti SC", serif; color: var(--foreground); }
+  .res-running .wait { margin-top: 8px; font-size: 12px; color: var(--muted-foreground); }
+  .caret { display: inline-block; width: 2px; height: 1em; background: var(--primary); vertical-align: -2px; }
+
+  /* ===== 动态演示（审核用）：悬停 / 按下 / 弹出 / 绘制 ===== */
+  .selection-ai-tbtn, .selection-ai-ask, .selection-ai-btn, .menu-item, .selection-ai-func { transition: background .12s ease, transform .08s ease; }
+  .selection-ai-tbtn.hover, .selection-ai-ask.hover, .selection-ai-btn.hover, .menu-item.hover, .selection-ai-func.hover { background: var(--hover-wash); }
+  .selection-ai-tbtn.press, .selection-ai-ask.press, .selection-ai-btn.press, .menu-item.press { background: var(--hover-wash); transform: scale(.96); }
+  @keyframes pop-center { from { opacity: 0; transform: translate(-50%, -3px) } to { opacity: 1; transform: translate(-50%, 0) } }
+  @keyframes pop-plain { from { opacity: 0; transform: translateY(-3px) } to { opacity: 1; transform: none } }
+  @keyframes rise-center { from { opacity: 0; transform: translate(-50%, 8px) } to { opacity: 1; transform: translate(-50%, 0) } }
+  @keyframes sub-in { from { opacity: 0; transform: translateX(-6px) } to { opacity: 1; transform: none } }
+  .pop-center { animation: pop-center .12s ease-out; }
+  .pop-plain { animation: pop-plain .12s ease-out; }
+  .rise-center { animation: rise-center .18s ease-out; }
+  .sub-in { animation: sub-in .14s ease-out; }
+  svg.draw .node { transform-box: fill-box; transform-origin: center; animation: node-in .3s ease-out both; animation-delay: calc(var(--i) * 90ms); }
+  svg.draw .edge { stroke-dasharray: 320; stroke-dashoffset: 320; animation: edge-in .5s ease-out both; animation-delay: calc(var(--i) * 90ms + 160ms); }
+  @keyframes node-in { from { opacity: 0; transform: translateY(5px) } }
+  @keyframes edge-in { from { stroke-dashoffset: 320; opacity: 0 } 15% { opacity: 1 } to { stroke-dashoffset: 0 } }
+  .diagram { transition: border-color .15s ease, outline-color .15s ease, transform .08s ease; cursor: pointer; }
+  .diagram.hover { border-color: color-mix(in oklab, var(--primary) 50%, var(--border)); }
+  .diagram.press { transform: scale(.995); }
+  .diagram.flash { animation: card-flash 1.2s ease; }
+  @keyframes card-flash { from { background: color-mix(in oklab, var(--success) 28%, var(--card)) } to { background: var(--card) } }
+  .doc-text { margin: 0 0 14px; animation: doc-in .35s ease-out; }
+  @keyframes doc-in { from { opacity: 0; transform: translateY(6px) } }
+  .selection-ai-undo { left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 6px 0 14px; font-size: 12.5px; }
+  .selection-ai-undo[hidden], .doc-text[hidden], .diagram[hidden] { display: none; }
+  .selection-ai-undo .selection-ai-btn { height: 26px; }
+  .selection-ai-x { width: 24px; height: 24px; border: 0; border-radius: 4px; background: transparent; color: var(--muted-foreground); font-size: 15px; }
+  .demo-step { margin: 0 0 12px; padding: 6px 12px; border-radius: 6px; background: #f7f5ef; border: 1px solid #d8d2c4; font-size: 12.5px; color: #4f483d; min-height: 34px; }
+
+  /* ===== 状态切换（审核用） ===== */
+  #toolbar, #menu, #request, #result { display: none; }
+  .panel[data-state="toolbar"] #toolbar, .panel[data-state="fix"] #toolbar, .panel[data-state="more"] #toolbar, .panel[data-state="types"] #toolbar, .panel[data-state="narrow"] #toolbar { display: flex; }
+  .panel[data-state="more"] #menu, .panel[data-state="types"] #menu { display: block; }
+  .panel[data-state="ask"] #request { display: block; }
+  .panel[data-state="running"] #result, .panel[data-state="ok"] #result, .panel[data-state="contract"] #result, .panel[data-state="syntax"] #result,
+  .panel[data-state="retype"] #result, .panel[data-state="totext"] #result, .panel[data-state="describe"] #result { display: flex; }
+  .res-running, .res-ok, .res-contract, .res-syntax, .res-retype, .res-totext, .res-describe,
+  .foot-running, .foot-ok, .foot-contract, .foot-syntax, .foot-retype, .foot-totext, .foot-describe { display: none; }
+  .panel[data-state="running"] .res-running, .panel[data-state="running"] .foot-running,
+  .panel[data-state="ok"] .res-ok, .panel[data-state="ok"] .foot-ok,
+  .panel[data-state="contract"] .res-contract, .panel[data-state="contract"] .foot-contract,
+  .panel[data-state="syntax"] .res-syntax, .panel[data-state="syntax"] .foot-syntax,
+  .panel[data-state="retype"] .res-retype, .panel[data-state="retype"] .foot-retype,
+  .panel[data-state="totext"] .res-totext, .panel[data-state="totext"] .foot-totext,
+  .panel[data-state="describe"] .res-describe, .panel[data-state="describe"] .foot-describe { display: block; }
+  .panel[data-state="running"] .foot-running, .panel[data-state="ok"] .foot-ok, .panel[data-state="contract"] .foot-contract, .panel[data-state="syntax"] .foot-syntax,
+  .panel[data-state="retype"] .foot-retype, .panel[data-state="totext"] .foot-totext, .panel[data-state="describe"] .foot-describe { display: flex; }
+  .panel[data-state="narrow"] ~ .caption .narrow-note, .caption .narrow-note { display: none; }
+  .frame.narrow { width: 400px; }
+  .frame.narrow .pane { padding: 20px 18px 220px; }
+  .frame.narrow #toolbar { left: 0; transform: none; }
+  .frame.narrow .caption-narrow { display: block; }
+  .caption-narrow { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1 class="page">图表 AI 功能工具栏 · 设计稿 v1</h1>
+  <p class="intro">点击 Markdown 编辑器里的图表后弹出的 AI 工具栏，改为列出针对图表的修改功能。左侧是各状态的界面示意，右侧是待审核的决策。示例图表、示例要求、示例结果与本控制条只用于审核，不进入产品。功能定义与「真实有效」的保证方式见 <code>docs/702-diagram-ai-functions-research.md</code>。</p>
+
+  <div class="controls" role="group" aria-label="审核控制条（不进入产品）">
+    <div class="group" id="states"><span>状态</span>
+      <button data-state="toolbar" aria-pressed="true">选中 · 工具栏</button>
+      <button data-state="more">⋯ 菜单</button>
+      <button data-state="types">⋯ 菜单 · 换图表类型</button>
+      <button data-state="ask">按要求修改</button>
+      <button data-state="running">处理中</button>
+      <button data-state="ok">结果 · 达标</button>
+      <button data-state="contract">结果 · 未达契约</button>
+      <button data-state="syntax">结果 · 语法错误</button>
+      <button data-state="retype">结果 · 换图表类型</button>
+      <button data-state="totext">结果 · 换成文字</button>
+      <button data-state="describe">结果 · 添加文字描述</button>
+      <button data-state="fix">图表报错 · 修复语法</button>
+      <button data-state="narrow">窄栏</button>
+    </div>
+    <div class="group" id="themes"><span>主题</span>
+      <button data-theme="paper" aria-pressed="true">宣纸</button>
+      <button data-theme="ink">玄墨</button>
+    </div>
+    <div class="group" id="demos"><span>动态演示</span>
+      <button data-demo="expand">▶ 扩展图表</button>
+      <button data-demo="ask">▶ 按要求修改</button>
+      <button data-demo="retype">▶ 换图表类型</button>
+      <button data-demo="totext">▶ 换成文字</button>
+      <button data-demo="describe">▶ 添加文字描述</button>
+      <button id="demoStop">■ 停止</button>
+    </div>
+    <div class="group" id="speeds"><span>速度</span>
+      <button data-speed="1" aria-pressed="true">1×</button>
+      <button data-speed="2">2×</button>
+    </div>
+  </div>
+  <p class="demo-step" id="demoStep">动态演示：点上面的 ▶ 按钮播放；点状态按钮回到静态视图。</p>
+
+  <div class="layout">
+    <div>
+      <div class="frame" id="frame">
+        <div class="panel" id="panel" data-state="toolbar">
+          <div class="etool"><span>示例编辑器的视图按钮</span><div class="modes"><span class="on">预览</span><span>分屏</span><span>代码</span></div></div>
+          <div class="pane">
+            <p>示例正文：这一段只是示意编辑器里的文字，图表卡片位于其中。</p>
+            <div class="slot">
+              <div class="diagram selected" id="diagram">
+                <button class="edit" type="button">编辑流程图</button>
+                <div class="canvas" id="canvas"></div>
+                <div class="err" id="diagramErr" hidden>图表源码第 3 行有语法错误</div>
+              </div>
+              <div class="doc-text" id="replacedText" hidden><p>示例结果：需求先形成方案，方案落实为实现，最终交付；与此同时，需求里识别出的风险另走一支，先有预案，再经过演练。</p><p>这两支并行推进：方案与实现面向交付，风险与预案面向兜底。</p></div>
+
+              <div class="selection-ai-float selection-ai-toolbar" id="toolbar" role="toolbar" aria-label="图表 AI 助手">
+                <button class="selection-ai-ask" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span>按要求修改…</span></button>
+                <span class="selection-ai-sep"></span>
+                <button class="selection-ai-tbtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>扩展图表</button>
+                <button class="selection-ai-tbtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="m14 10 7-7"/><path d="m3 21 7-7"/></svg>精简图表</button>
+                <button class="selection-ai-tbtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 15.5A2 2 0 0 0 8.5 14.1l-6.1-1.6a.5.5 0 0 1 0-1l6.1-1.6a2 2 0 0 0 1.4-1.4l1.6-6.1a.5.5 0 0 1 1 0l1.6 6.1a2 2 0 0 0 1.4 1.4l6.1 1.6a.5.5 0 0 1 0 1l-6.1 1.6a2 2 0 0 0-1.4 1.4l-1.6 6.1a.5.5 0 0 1-1 0Z"/></svg>润色文字</button>
+                <button class="selection-ai-tbtn fix-only" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-6.3 6.3a2 2 0 0 0 2.8 2.8l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.8-2.8Z"/></svg>修复语法</button>
+                <span class="selection-ai-sep"></span>
+                <button class="selection-ai-tbtn only" type="button" aria-label="更多图表功能"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+                <div class="selection-ai-float" id="menu" role="menu">
+                  <div class="menu-item" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8"/><path d="M8 12h8"/></svg><b>续画</b><small>接着已有内容补后续节点或分支</small></div>
+                  <div class="menu-item" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4l10 10h4"/><path d="M3 17h4l3-3"/><path d="m17 3 4 4-4 4"/><path d="m17 13 4 4-4 4"/></svg><b>换一种画法</b><small>保留关系与要点，换布局方向或组织方式</small></div>
+                  <div class="menu-item" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="m14 10 7-7"/><path d="m3 21 7-7"/></svg><b>总结为简图</b><small>只保留最核心的节点与关系</small></div>
+                  <div class="menu-item has-sub" role="menuitem" aria-haspopup="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg><b>换图表类型</b><small>改画成另一种图表</small><span class="chev">›</span>
+                    <div class="selection-ai-float" id="submenu" role="menu" aria-label="图表类型">
+                      <div class="menu-item current" role="menuitem"><b>流程图</b><small>当前</small></div>
+                      <div class="menu-item" role="menuitem"><b>时序图</b></div>
+                      <div class="menu-item" role="menuitem"><b>线框图</b></div>
+                      <div class="menu-item" role="menuitem"><b>思维导图</b></div>
+                      <div class="menu-item" role="menuitem"><b>时间线</b></div>
+                      <div class="menu-item" role="menuitem"><b>状态图</b></div>
+                      <div class="menu-item" role="menuitem"><b>类图</b></div>
+                      <div class="menu-item" role="menuitem"><b>关系图</b></div>
+                      <div class="menu-item" role="menuitem"><b>甘特图</b></div>
+                      <div class="menu-item" role="menuitem"><b>饼图</b></div>
+                    </div>
+                  </div>
+                  <div class="menu-item" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h6"/></svg><b>换成文字</b><small>把图表转成文字描述</small></div>
+                  <div class="menu-item" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg><b>添加文字描述</b><small>保留图表，在下方加一段说明</small></div>
+                </div>
+              </div>
+
+              <div class="selection-ai-float selection-ai-request" id="request" aria-label="图表修改要求">
+                <div class="selection-ai-quote"><div class="selection-ai-quote-text"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c3 0 7-1 7-8V5H4v6h3c0 4-1 6-4 6"/><path d="M14 21c3 0 7-1 7-8V5h-6v6h3c0 4-1 6-4 6"/></svg><span>流程图 · 6 个节点 · 5 条连线</span></div><span>示例图表</span></div>
+                <div class="selection-ai-request-editor" id="reqEditor">把「风险」这一支再补一个节点，说明怎么发现<span class="caret"></span></div>
+                <div class="selection-ai-request-bar"><button class="selection-ai-tbtn only" type="button" aria-label="插入角色·场景·大纲">＋</button><button class="selection-ai-tbtn" type="button">模型一 · 默认</button></div>
+                <div class="selection-ai-funcs" role="group" aria-label="图表 AI 功能">
+                  <button class="selection-ai-func picked" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><b>按要求修改</b><small>按上面写下的要求修改整张图</small></button>
+                  <button class="selection-ai-func" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg><b>扩展图表</b><small>补充节点或连线，结构与含义不变</small></button>
+                  <button class="selection-ai-func" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="m14 10 7-7"/><path d="m3 21 7-7"/></svg><b>精简图表</b><small>合并或删去次要节点，保留主干</small></button>
+                  <button class="selection-ai-func" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 15.5A2 2 0 0 0 8.5 14.1l-6.1-1.6a.5.5 0 0 1 0-1l6.1-1.6a2 2 0 0 0 1.4-1.4l1.6-6.1a.5.5 0 0 1 1 0l1.6 6.1a2 2 0 0 0 1.4 1.4l6.1 1.6a.5.5 0 0 1 0 1l-6.1 1.6a2 2 0 0 0-1.4 1.4l-1.6 6.1a.5.5 0 0 1-1 0Z"/></svg><b>润色文字</b><small>只优化节点与连线文字，结构不变</small></button>
+                  <button class="selection-ai-func" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8"/><path d="M8 12h8"/></svg><b>续画</b><small>接着已有内容补后续节点或分支</small></button>
+                  <button class="selection-ai-func" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4l10 10h4"/><path d="M3 17h4l3-3"/><path d="m17 3 4 4-4 4"/><path d="m17 13 4 4-4 4"/></svg><b>换一种画法</b><small>保留关系与要点，换布局方向或组织方式</small></button>
+                  <button class="selection-ai-func" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="m14 10 7-7"/><path d="m3 21 7-7"/></svg><b>总结为简图</b><small>只保留最核心的节点与关系</small></button>
+                  <button class="selection-ai-func" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h6"/></svg><b>换成文字</b><small>把图表转成文字描述，替换整段图表</small></button>
+                  <button class="selection-ai-func" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg><b>添加文字描述</b><small>保留图表，在图表下方另起一段说明</small></button>
+                </div>
+                <div class="selection-ai-hint">Enter 执行按要求修改 · ⌘↑↓ 选择功能 · Shift+Enter 换行 · Esc 关闭</div>
+              </div>
+            </div>
+            <p class="doc-text" id="addedText" hidden>示例结果：这张图说明需求到交付的主线，以及风险到预案的支线；两条线从同一个需求出发，各自推进。</p>
+            <p>示例正文：图表下方的文字。工具栏在卡片下方 8px，不遮挡图表。</p>
+          </div>
+
+          <div class="selection-ai-float selection-ai-panel" id="result" role="region" aria-label="AI 扩展图表">
+            <div class="selection-ai-stream">
+              <div class="res-running" id="resRunning"><pre id="runPre">flowchart LR
+  需求[需求] --&gt; 方案[方案]
+  方案 --&gt; 评审[评审]
+  评审 --&gt; 实现[实现]</pre><span class="caret" id="runCaret"></span><div class="wait" id="runWait">正在绘制…（流式期间先显示源码，静默后绘制）</div></div>
+              <div class="res-ok">
+                <div class="res-card"><button class="src-toggle" type="button">查看源码</button><div class="canvas" id="resOk"></div></div>
+                <div class="metrics">节点 6 → 8 · 连线 5 → 7 · <b>已扩展</b></div>
+              </div>
+              <div class="res-contract">
+                <div class="res-card"><button class="src-toggle" type="button">查看源码</button><div class="canvas" id="resSame"></div></div>
+                <div class="metrics warn">节点 6 → 6 · 连线 5 → 5 · <b>未检测到新增</b></div>
+              </div>
+              <div class="res-syntax">
+                <div class="res-card"><pre>flowchart LR
+  需求[需求] --&gt; 方案[方案
+  方案 --&gt; 实现[实现]
+  需求 --&gt; 风险[风险]
+  风险 --&gt; 预案[预案]</pre><div class="err">图表源码第 2 行有语法错误</div></div>
+              </div>
+              <div class="res-retype">
+                <div class="res-card"><button class="src-toggle" type="button">查看源码</button><div class="canvas" id="resRetype"></div></div>
+                <div class="metrics">类型 流程图 → 时序图 · 条目 8 → 6 · <b>已换成时序图</b></div>
+              </div>
+              <div class="res-totext">
+                <div class="res-text"><p>示例结果：需求先形成方案，方案落实为实现，最终交付；与此同时，需求里识别出的风险另走一支，先有预案，再经过演练。</p><p>这两支并行推进：方案与实现面向交付，风险与预案面向兜底。</p></div>
+                <div class="res-note">替换后整段图表（含代码围栏）由这段文字取代，图表不再保留。</div>
+              </div>
+              <div class="res-describe">
+                <div class="res-note">图表保持不变，这段文字插入到图表下方另起一段。</div>
+                <div class="res-combo">
+                  <div class="res-card"><div class="canvas" id="resKeep"></div></div>
+                  <div class="res-text"><p>示例结果：这张图说明需求到交付的主线，以及风险到预案的支线；两条线从同一个需求出发，各自推进。</p></div>
+                </div>
+              </div>
+            </div>
+            <div class="selection-ai-foot">
+              <span class="selection-ai-state foot-running"><span id="stRun">扩展图表 · 生成中</span></span>
+              <span class="selection-ai-state foot-ok"><span class="selection-ai-dot"></span><span id="stOk">扩展图表完成</span><small>原文 86 字 → 结果 132 字</small></span>
+              <span class="selection-ai-state warn foot-contract">扩展图表完成 · 结果没有扩展图表，无法替换</span>
+              <span class="selection-ai-state warn foot-syntax">扩展图表完成 · 结果不是合法的图表源码，无法替换</span>
+              <span class="foot-running"><button class="selection-ai-ibtn" type="button" aria-label="停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg></button></span>
+              <span class="foot-ok"><button class="selection-ai-btn" type="button">放弃</button><button class="selection-ai-btn" type="button">重试</button><button class="selection-ai-btn" type="button">复制结果</button><button class="selection-ai-btn primary" type="button">替换</button></span>
+              <span class="foot-contract"><button class="selection-ai-btn" type="button">放弃</button><button class="selection-ai-btn" type="button">重试</button><button class="selection-ai-btn" type="button">复制结果</button><button class="selection-ai-btn primary" type="button" disabled>替换</button></span>
+              <span class="foot-syntax"><button class="selection-ai-btn" type="button">放弃</button><button class="selection-ai-btn" type="button">重试</button><button class="selection-ai-btn" type="button">复制结果</button><button class="selection-ai-btn primary" type="button" disabled>替换</button></span>
+              <span class="selection-ai-state foot-retype"><span class="selection-ai-dot"></span>换图表类型完成<small>流程图 → 时序图</small></span>
+              <span class="foot-retype"><button class="selection-ai-btn" type="button">放弃</button><button class="selection-ai-btn" type="button">重试</button><button class="selection-ai-btn" type="button">复制结果</button><button class="selection-ai-btn primary" type="button">替换</button></span>
+              <span class="selection-ai-state foot-totext"><span class="selection-ai-dot"></span>换成文字完成<small>原文 86 字 → 结果 74 字</small></span>
+              <span class="foot-totext"><button class="selection-ai-btn" type="button">放弃</button><button class="selection-ai-btn" type="button">重试</button><button class="selection-ai-btn" type="button">复制结果</button><button class="selection-ai-btn primary" type="button">替换</button></span>
+              <span class="selection-ai-state foot-describe"><span class="selection-ai-dot"></span>添加文字描述完成<small>图表不变 · 新增 46 字</small></span>
+              <span class="foot-describe"><button class="selection-ai-btn" type="button">放弃</button><button class="selection-ai-btn" type="button">重试</button><button class="selection-ai-btn" type="button">复制结果</button><button class="selection-ai-btn primary" type="button">替换</button></span>
+            </div>
+          </div>
+          <div class="selection-ai-float selection-ai-undo" id="undo" hidden><span id="undoText">已替换为扩展图表结果</span><button class="selection-ai-btn" id="undoBtn" type="button">撤销</button><button class="selection-ai-x" id="undoX" type="button" aria-label="关闭">×</button></div>
+        </div>
+        <p class="caption">说明：工具栏是单行浮层，在图表卡片下方 8px，只受应用窗口上下边界约束（可超出编辑器）。</p>
+        <p class="caption caption-narrow">窄栏：编辑器很窄时工具栏保持自然宽度，从卡片左缘开始，可超出编辑器右边界（与文本工具栏一致）。</p>
+        <p class="caption">说明：浮层不被编辑器裁切，只受应用窗口边界约束。「换图表类型」的子菜单默认向右展开，可超出编辑器右边界；右侧空间不足时向左展开。</p>
+      </div>
+    </div>
+
+    <aside class="side">
+      <h3>待审核（推荐项）</h3>
+      <ol>
+        <li><b>功能集</b>：按要求修改、扩展图表、精简图表、润色文字、续画、换一种画法、总结为简图、换图表类型、换成文字、添加文字描述；图表有语法错误时加「修复语法」。<small>备选：只留前五项。</small></li>
+        <li><b>工具栏按钮</b>：按要求修改… · 扩展图表 · 精简图表 · 润色文字 · ⋯。<small>备选：把「续画」也放上工具栏。</small></li>
+        <li><b>未达契约</b>：结果没有做到该功能声称的事（如扩展后没有新增）时，禁用替换并说明原因，可重试或复制结果。<small>备选：只警告，仍可替换。</small></li>
+        <li><b>处理框</b>：完成后显示渲染后的结果图表（可切源码）和度量摘要（节点、连线的前后变化）。<small>备选：只显示源码文本（现状）。</small></li>
+        <li><b>输入框引用区</b>：显示图表摘要（类型 · 节点数 · 连线数）。<small>备选：源码摘录（现状）。</small></li>
+        <li><b>真实模型实测</b>：是否允许在隔离目录用已配置的文本模型逐项实测；次数与费用由你定。</li>
+        <li><b>换图表类型</b>：子菜单列产品识别的 10 种类型，当前类型标「当前」并置灰；点选即开始，不进输入框。<small>备选：只列插入图表菜单里的 5 种。</small></li>
+        <li><b>换成文字</b>：用文字替换整段图表（含代码围栏），图表不再保留；结果只要是非空文字、不含代码围栏。<small>备选：保留图表，文字放在下方。</small></li>
+        <li><b>添加文字描述</b>：图表不动，文字插入到图表下方另起一段；预览显示「图表 + 文字」。<small>备选：文字加在图表上方。</small></li>
+        <li><b>添加文字描述的预览</b>：原图表缩成缩略图，保证新增文字在处理框里始终可见（处理框高度不变）。<small>备选：原尺寸显示，内容超出时在处理框内滚动，文字可能被挤到折叠线以下。</small></li>
+      </ol>
+      <p class="note">「按要求修改」需要先写下要求；也可以在输入框里选另一项功能（可附带要求）。「换图表类型」只在 ⋯ 菜单里选类型，不进输入框。示例图表、示例要求与示例结果不进入产品。</p>
+    </aside>
+  </div>
+</main>
+
+<script>
+  // 示例流程图（合成占位内容）：按列、行摆放节点，连线为三次曲线。
+  const NODE = { w: 104, h: 40, dx: 150, dy: 84, x0: 24, y0: 20 }
+  function flowchart(nodes, edges) {
+    const cols = Math.max(...nodes.map(n => n.col)) + 1, rows = Math.max(...nodes.map(n => n.row)) + 1
+    const W = NODE.x0 * 2 + (cols - 1) * NODE.dx + NODE.w, H = NODE.y0 * 2 + (rows - 1) * NODE.dy + NODE.h
+    const at = Object.fromEntries(nodes.map(n => [n.id, { x: NODE.x0 + n.col * NODE.dx, y: NODE.y0 + n.row * NODE.dy }]))
+    const box = (id, label, i) => { const p = at[id]; return `<g class="node" style="--i:${i}"><rect x="${p.x}" y="${p.y}" width="${NODE.w}" height="${NODE.h}" rx="6" fill="var(--card)" stroke="var(--border)"/><text x="${p.x + NODE.w / 2}" y="${p.y + NODE.h / 2 + 4.5}" text-anchor="middle" font-size="13" fill="var(--foreground)">${label}</text></g>` }
+    const link = (a, b, i) => { const p = at[a], q = at[b], x1 = p.x + NODE.w, y1 = p.y + NODE.h / 2, x2 = q.x, y2 = q.y + NODE.h / 2; return `<path class="edge" style="--i:${i}" d="M${x1} ${y1} C${x1 + 26} ${y1} ${x2 - 26} ${y2} ${x2} ${y2}" fill="none" stroke="var(--muted-foreground)" stroke-width="1.3" marker-end="url(#ah)"/>` }
+    return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="示例流程图"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="var(--muted-foreground)"/></marker></defs>${edges.map((e, i) => link(e[0], e[1], i)).join("")}${nodes.map((n, i) => box(n.id, n.label, i)).join("")}</svg>`
+  }
+  const ORIGINAL = { nodes: [{ id: "a", label: "需求", col: 0, row: .5 }, { id: "b", label: "方案", col: 1, row: 0 }, { id: "c", label: "实现", col: 2, row: 0 }, { id: "d", label: "交付", col: 3, row: 0 }, { id: "e", label: "风险", col: 1, row: 1 }, { id: "f", label: "预案", col: 2, row: 1 }], edges: [["a", "b"], ["b", "c"], ["c", "d"], ["a", "e"], ["e", "f"]] }
+  const EXPANDED = { nodes: [{ id: "a", label: "需求", col: 0, row: .5 }, { id: "b", label: "方案", col: 1, row: 0 }, { id: "g", label: "评审", col: 2, row: 0 }, { id: "c", label: "实现", col: 3, row: 0 }, { id: "d", label: "交付", col: 4, row: 0 }, { id: "e", label: "风险", col: 1, row: 1 }, { id: "f", label: "预案", col: 2, row: 1 }, { id: "h", label: "演练", col: 3, row: 1 }], edges: [["a", "b"], ["b", "g"], ["g", "c"], ["c", "d"], ["a", "e"], ["e", "f"], ["f", "h"]] }
+  const $ = id => document.getElementById(id)
+  $("canvas").innerHTML = flowchart(ORIGINAL.nodes, ORIGINAL.edges)
+  $("resOk").innerHTML = flowchart(EXPANDED.nodes, EXPANDED.edges)
+  $("resSame").innerHTML = flowchart(ORIGINAL.nodes, ORIGINAL.edges)
+  $("resRetype").innerHTML = sequenceDiagram()
+  $("resKeep").innerHTML = flowchart(ORIGINAL.nodes, ORIGINAL.edges)
+
+  // 示例时序图（合成占位内容）：两个角色、三条消息。
+  function sequenceDiagram() {
+    const W = 520, H = 190, ax = 120, bx = 400, top = 46, bottom = 176
+    const actor = (x, name, i) => `<g class="node" style="--i:${i}"><rect x="${x - 44}" y="10" width="88" height="30" rx="6" fill="var(--card)" stroke="var(--border)"/><text x="${x}" y="30" text-anchor="middle" font-size="13" fill="var(--foreground)">${name}</text><line x1="${x}" y1="${top}" x2="${x}" y2="${bottom}" stroke="var(--muted-foreground)" stroke-width="1.2" stroke-dasharray="4 4"/></g>`
+    const msg = (y, label, back, i) => `<line class="edge" style="--i:${i}" x1="${back ? bx : ax}" y1="${y}" x2="${back ? ax : bx}" y2="${y}" stroke="var(--muted-foreground)" stroke-width="1.3" marker-end="url(#ah)"/><text x="${(ax + bx) / 2}" y="${y - 6}" text-anchor="middle" font-size="12" fill="var(--foreground)">${label}</text>`
+    return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="示例时序图"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="var(--muted-foreground)"/></marker></defs>${actor(ax, "需求方", 0)}${actor(bx, "实现方", 1)}${msg(76, "提出需求", false, 0)}${msg(112, "给出方案", true, 1)}${msg(148, "确认交付", false, 2)}</svg>`
+  }
+
+  // 审核控制条：状态与主题（仅本设计稿使用）
+  const panel = $("panel"), frame = $("frame")
+  const setState = s => {
+    panel.dataset.state = s
+    frame.classList.toggle("narrow", s === "narrow")
+    $("diagramErr").hidden = s !== "fix"
+    for (const b of $("states").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.state === s))
+  }
+  for (const b of $("states").querySelectorAll("button")) b.addEventListener("click", () => setState(b.dataset.state))
+  for (const b of $("themes").querySelectorAll("button")) b.addEventListener("click", () => {
+    panel.classList.toggle("ink", b.dataset.theme === "ink")
+    for (const o of $("themes").querySelectorAll("button")) o.setAttribute("aria-pressed", String(o === b))
+  })
+</script>
+<script>
+// 动态演示（审核用）：按脚本驱动同一套界面元素，展示工具栏弹出、菜单、流式生成、结果绘制、替换与撤销。
+// 示例内容与节奏只用于审核，不进入产品。
+(() => {
+  const $ = id => document.getElementById(id)
+  const panel = $("panel"), frame = $("frame")
+  const RUN_DEFAULT = $("runPre").innerHTML
+  const TEXT = "示例结果：需求先形成方案，方案落实为实现，最终交付；与此同时，需求里识别出的风险另走一支，先有预案，再经过演练。\n\n这两支并行推进：方案与实现面向交付，风险与预案面向兜底。"
+  const DESC = "示例结果：这张图说明需求到交付的主线，以及风险到预案的支线；两条线从同一个需求出发，各自推进。"
+  const SRC_EXPAND = "flowchart LR\n  需求[需求] --> 方案[方案]\n  方案 --> 评审[评审]\n  评审 --> 实现[实现]\n  实现 --> 交付[交付]\n  需求 --> 风险[风险]\n  风险 --> 预案[预案]\n  预案 --> 演练[演练]"
+  const SRC_SEQ = "sequenceDiagram\n  participant 需求方\n  participant 实现方\n  需求方->>实现方: 提出需求\n  实现方-->>需求方: 给出方案\n  需求方->>实现方: 确认交付"
+  let run = 0, speed = 1
+  const pending = new Map(), ABORT = Symbol("abort")
+  const sleep = ms => new Promise((res, rej) => { const my = run, t = setTimeout(() => { pending.delete(t); my === run ? res() : rej(ABORT) }, ms / speed); pending.set(t, rej) })
+  function stop() { run++; for (const [t, rej] of pending) { clearTimeout(t); rej(ABORT) } pending.clear(); for (const el of document.querySelectorAll(".hover, .press")) el.classList.remove("hover", "press") }
+  const step = text => { $("demoStep").textContent = text }
+  const replay = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls) }
+  const state = s => { panel.dataset.state = s; frame.classList.toggle("narrow", s === "narrow"); $("diagramErr").hidden = s !== "fix"; for (const b of $("states").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.state === s)) }
+  const hover = el => el.classList.add("hover")
+  async function press(el) { if (!el) throw new Error("演示脚本找不到要点击的元素"); hover(el); await sleep(240); el.classList.add("press"); await sleep(150); el.classList.remove("press", "hover"); await sleep(80) }
+  async function type(el, text, cps) { el.textContent = ""; for (const ch of text) { el.textContent += ch; await sleep(1000 / cps) } }
+  function drawIn(svg) { if (!svg) return; svg.classList.remove("draw"); void svg.getBoundingClientRect(); svg.classList.add("draw") }
+  async function metrics(el, nodes, edges, verdict) { for (let i = 1; i <= 4; i++) { el.innerHTML = `节点 6 → ${6 + Math.round((nodes - 6) * i / 4)} · 连线 5 → ${5 + Math.round((edges - 5) * i / 4)} · <b>${i === 4 ? verdict : "…"}</b>`; await sleep(110) } }
+  function setDoc(kind, animate = true) {
+    $("diagram").hidden = kind === "text"; $("replacedText").hidden = kind !== "text"; $("addedText").hidden = kind !== "described"
+    if (kind === "text" || kind === "described") return
+    $("canvas").innerHTML = kind === "expanded" ? flowchart(EXPANDED.nodes, EXPANDED.edges) : kind === "sequence" ? sequenceDiagram() : flowchart(ORIGINAL.nodes, ORIGINAL.edges)
+    if (animate) { drawIn($("canvas").firstElementChild); replay($("diagram"), "flash") }
+  }
+  const undo = text => { $("undoText").textContent = text; $("undo").hidden = false; replay($("undo"), "rise-center") }
+  const footBtn = text => [...document.querySelectorAll("#result .selection-ai-foot button")].find(b => b.textContent.trim() === text && b.getClientRects().length)
+  const byText = (root, sel, text) => [...root.querySelectorAll(sel)].find(e => e.textContent.trim().startsWith(text))
+  $("toolbar").querySelector(".selection-ai-ask").id = "tbAsk"
+  for (const [id, text] of [["tbExpand", "扩展图表"], ["tbShrink", "精简图表"], ["tbPolish", "润色文字"], ["tbFix", "修复语法"]]) byText($("toolbar"), "button", text).id = id
+  $("toolbar").querySelector(".selection-ai-tbtn.only").id = "tbMore"
+  for (const [id, text] of [["miContinue", "续画"], ["miRelayout", "换一种画法"], ["miSummary", "总结为简图"], ["miTypes", "换图表类型"], ["miText", "换成文字"], ["miDesc", "添加文字描述"]]) byText($("menu"), ".menu-item", text).id = id
+  byText($("submenu"), ".menu-item", "时序图").id = "tySeq"
+  document.querySelector(".res-ok .metrics").id = "resOkMetrics"
+
+  function reset(selected = true) {
+    stop(); setDoc("original", false); $("diagram").classList.toggle("selected", selected); $("diagram").classList.remove("hover", "press"); state(selected ? "toolbar" : "none"); $("undo").hidden = true
+    $("runPre").innerHTML = RUN_DEFAULT; $("runWait").hidden = false; $("runCaret").hidden = false; $("resRunning").classList.remove("as-text")
+    $("reqEditor").innerHTML = '把「风险」这一支再补一个节点，说明怎么发现<span class="caret"></span>'
+    $("stOk").textContent = "扩展图表完成"; $("stRun").textContent = "扩展图表 · 生成中"; $("result").setAttribute("aria-label", "AI 扩展图表")
+    document.querySelector(".res-ok .metrics").innerHTML = '节点 6 → 8 · 连线 5 → 7 · <b>已扩展</b>'
+    for (const el of [$("toolbar"), $("menu"), $("submenu"), $("request"), $("result")]) el.classList.remove("pop-center", "pop-plain", "rise-center", "sub-in")
+  }
+  async function open() {
+    reset(false)
+    step("① 鼠标移到图表卡片上：卡片描边变深"); hover($("diagram")); await sleep(520)
+    step("① 点击图表卡片：卡片选中，工具栏从卡片下方弹出"); await press($("diagram")); $("diagram").classList.add("selected"); state("toolbar"); replay($("toolbar"), "pop-center"); await sleep(900)
+  }
+  async function runResult(title, source, cps, wait, asText) {
+    $("result").setAttribute("aria-label", "AI " + title); $("stRun").textContent = title + " · 生成中"
+    state("running"); replay($("result"), "rise-center"); $("resRunning").classList.toggle("as-text", !!asText); $("runWait").hidden = !wait
+    await type($("runPre"), source, cps); $("runCaret").hidden = true; await sleep(600)
+  }
+  async function replaceWith(kind, text, text2) { step(text2); await press(footBtn("替换")); state("none"); await sleep(220); setDoc(kind); undo(text); await sleep(1900) }
+  async function undoBack(text) { step(text); await press($("undoBtn")); $("undo").hidden = true; setDoc("original", false); await sleep(1000); step("演示结束。可继续点其它 ▶ 按钮，或点状态按钮回到静态视图。") }
+
+  const flows = {
+    async expand() {
+      await open()
+      step("② 点击「扩展图表」：工具栏收起，处理框升起"); await press($("tbExpand")); state("none"); await sleep(160)
+      step("③ 流式生成：先显示源码，静默后绘制"); await runResult("扩展图表", SRC_EXPAND, 70, true)
+      step("④ 结果绘制完成：显示度量摘要（节点 6 → 8 · 连线 5 → 7），可以替换"); state("ok"); drawIn($("resOk").firstElementChild); await metrics($("resOkMetrics"), 8, 7, "已扩展"); await sleep(1500)
+      await replaceWith("expanded", "已替换为扩展图表结果", "⑤ 点击「替换」：文档里的图表按结果改写，弹出撤销条")
+      await undoBack("⑥ 点击「撤销」：内容回到原样")
+    },
+    async ask() {
+      await open()
+      step("② 点击「按要求修改…」：输入框弹出"); await press($("tbAsk")); state("ask"); replay($("request"), "pop-center"); $("reqEditor").textContent = ""; $("reqEditor").insertAdjacentHTML("beforeend", '<span class="caret"></span>'); await sleep(350)
+      step("③ 写下修改要求"); const caret = $("reqEditor").querySelector(".caret"), node = document.createTextNode(""); $("reqEditor").insertBefore(node, caret)
+      for (const ch of "把「风险」这一支再补一个节点，说明怎么发现") { node.data += ch; await sleep(38) }
+      await sleep(350)
+      step("④ 按 Enter 执行：输入框收起，处理框升起"); const hint = $("request").querySelector(".selection-ai-hint"); hint.style.color = "var(--primary)"; await sleep(320); hint.style.color = ""; state("none"); await sleep(160)
+      step("⑤ 流式生成：先显示源码，静默后绘制"); await runResult("按要求修改", SRC_EXPAND, 70, true)
+      step("⑥ 结果绘制完成，可以替换"); state("ok"); $("stOk").textContent = "按要求修改完成"; drawIn($("resOk").firstElementChild); await metrics($("resOkMetrics"), 8, 7, "已按要求修改"); await sleep(1500)
+      step("⑦ 点击「放弃」：处理框收起，工具栏回到图表下方"); await press(footBtn("放弃")); state("toolbar"); replay($("toolbar"), "pop-center"); await sleep(1000); step("演示结束。可继续点其它 ▶ 按钮，或点状态按钮回到静态视图。")
+    },
+    async retype() {
+      await open()
+      step("② 点击 ⋯：菜单弹出"); await press($("tbMore")); state("more"); replay($("menu"), "pop-plain"); await sleep(500)
+      step("③ 悬停「换图表类型」：子菜单滑出"); hover($("miTypes")); await sleep(260); state("types"); replay($("submenu"), "sub-in"); await sleep(800)
+      step("④ 点击「时序图」：菜单收起，处理框升起"); await press($("tySeq")); state("none"); await sleep(160)
+      step("⑤ 流式生成：显示时序图源码"); await runResult("换图表类型", SRC_SEQ, 60, true)
+      step("⑥ 结果绘制完成：类型 流程图 → 时序图"); state("retype"); drawIn($("resRetype").firstElementChild); await sleep(1600)
+      await replaceWith("sequence", "已替换为换图表类型结果", "⑦ 点击「替换」：文档里的图表按结果改写，弹出撤销条")
+      await undoBack("⑧ 点击「撤销」：内容回到原样")
+    },
+    async totext() {
+      await open()
+      step("② 点击 ⋯ → 「换成文字」"); await press($("tbMore")); state("more"); replay($("menu"), "pop-plain"); await sleep(450); await press($("miText")); state("none"); await sleep(160)
+      step("③ 流式生成：直接显示文字"); await runResult("换成文字", TEXT, 42, false, true)
+      step("④ 结果完成：注明替换后图表不再保留"); state("totext"); await sleep(1500)
+      await replaceWith("text", "已替换为换成文字结果", "⑤ 点击「替换」：整段图表（含代码围栏）换成文字，弹出撤销条")
+      await undoBack("⑥ 点击「撤销」：图表回到原样")
+    },
+    async describe() {
+      await open()
+      step("② 点击 ⋯ → 「添加文字描述」"); await press($("tbMore")); state("more"); replay($("menu"), "pop-plain"); await sleep(450); await press($("miDesc")); state("none"); await sleep(160)
+      step("③ 流式生成：直接显示文字"); await runResult("添加文字描述", DESC, 42, false, true)
+      step("④ 结果完成：预览显示「图表（不变）+ 下方文字」"); state("describe"); await sleep(1500)
+      await replaceWith("described", "已替换为添加文字描述结果", "⑤ 点击「替换」：图表不变，下方多出一段文字，弹出撤销条")
+      await undoBack("⑥ 点击「撤销」：文字移除，图表回到原样")
+    },
+  }
+  async function play(name) { try { await flows[name]() } catch (e) { if (e !== ABORT) throw e } }
+
+  for (const b of $("demos").querySelectorAll("button[data-demo]")) b.addEventListener("click", () => { play(b.dataset.demo) })
+  $("demoStop").addEventListener("click", () => { reset(); step("已停止。点 ▶ 可重新播放，或点状态按钮回到静态视图。") })
+  for (const b of $("speeds").querySelectorAll("button")) b.addEventListener("click", () => { speed = Number(b.dataset.speed); for (const o of $("speeds").querySelectorAll("button")) o.setAttribute("aria-pressed", String(o === b)) })
+  for (const b of $("states").querySelectorAll("button")) b.addEventListener("click", () => { reset(); state(b.dataset.state); step("静态视图：" + b.textContent + "。点 ▶ 可播放动态演示。") })
+  $("undoBtn").addEventListener("click", () => { $("undo").hidden = true; setDoc("original", false) })
+  $("undoX").addEventListener("click", () => { $("undo").hidden = true })
+})()
+</script>
+</body>

@@ -14,7 +14,7 @@ test('actual installed builder retains raw helper name; every native locale supp
  try{
   await mkdir(join(directory,'Contents/Resources/en.lproj'),{recursive:true});await mkdir(join(directory,'Contents/Resources/zh_CN.lproj'))
   const info:Record<string,unknown>={}
-  const host={appInfo:{productName:config.productName,productFilename:config.productName,version:'0.1.0',buildVersion:'0.1.0'},platformSpecificBuildOptions:config.mac,getIconPath:async()=>null,getResource:async()=>null,info:{config}}
+  const host={appInfo:{productName:config.productName,productFilename:config.productName,version:'0.2.0',buildVersion:'0.2.0'},platformSpecificBuildOptions:config.mac,getIconPath:async()=>null,getResource:async()=>null,info:{config}}
   await MacPackager.prototype.applyCommonInfo.call(host,info,join(directory,'Contents'))
   assert.equal(info.CFBundleExecutable,'玄印写作')
   assert.equal(info.CFBundleDisplayName,'玄印写作')

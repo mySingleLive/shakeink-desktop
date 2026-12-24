@@ -15,7 +15,7 @@ function rig(){
  const runtime=mainFunction("ipcMain","window","z","harnessState","draftJournal","closeChannel","repository","app","nativeTheme","restoreDraftBarrier",transformSync(functions.replace(/\bdraftSession\b/g,"harnessState.session").replace(/\bclosingFlow\b/g,"harnessState.closing"),{loader:"ts"}).code+"\nconst dataRoot='/controlled';registerIpc();return {flush:flushDraftForClose}")(
   {handle:(id:string,handler:(...args:unknown[])=>Promise<unknown>)=>handlers.set(id,handler),on(){}},{webContents:contents},z,state,
   {persist:async()=>{calls.push("persist");return{revision:1,digest:"f".repeat(64),clientRevision:2}},confirm:async()=>{calls.push("confirm")}},
-  {request:async()=>state.reply},{read:()=>{bootstrapReading.resolve();return bootstrap.promise}},{getVersion:()=>"0.1.0"},{shouldUseDarkColors:false},{inspect:async()=>null})
+  {request:async()=>state.reply},{read:()=>{bootstrapReading.resolve();return bootstrap.promise}},{getVersion:()=>"0.2.0"},{shouldUseDarkColors:false},{inspect:async()=>null})
  return{session,state,event,contents,calls,bootstrap,bootstrapReading:bootstrapReading.promise,flush:()=>runtime.flush({owner:session.owner,sessionId:session.id},false) as Promise<void>,call:(id:string,nonce=session.id)=>{const handler=handlers.get(id);assert.ok(handler,`registered ${id}`);return handler(event,nonce,{})}}
 }
 test("a renderer that has not acknowledged restoration cannot persist an empty replacement",async()=>{

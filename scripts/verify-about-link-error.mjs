@@ -23,7 +23,7 @@ try{
   const about=new BrowserWindow({show:false,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}})
   const {projectAboutHtml,installProjectAboutLinks,PROJECT_ABOUT_LINK_ERROR_SCRIPT}=new Function(aboutCode)()
   installProjectAboutLinks(about.webContents,async()=>{throw Error('browser unavailable')},()=>{void about.webContents.executeJavaScript(PROJECT_ABOUT_LINK_ERROR_SCRIPT)})
-  await about.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(projectAboutHtml('0.1.0','paper')))
+  await about.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(projectAboutHtml('0.2.0','paper')))
   const before=await about.webContents.executeJavaScript('document.getElementById("link-error").hidden')
   await about.webContents.executeJavaScript('document.querySelector("a[href]").click()')
   let after=true

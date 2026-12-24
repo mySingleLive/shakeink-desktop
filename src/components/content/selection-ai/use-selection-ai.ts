@@ -6,17 +6,21 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react"
 import { readSSE } from "@/lib/sse"
-import { DEFAULT_PICK, resultText, selectionStillMatches, type SelectionAiAction } from "@/lib/selection-ai"
+import { DEFAULT_PICK, resultText, selectionStillMatches, type AnySelectionAiAction, type SelectionAiAction } from "@/lib/selection-ai"
+import { diagramFunction, diagramProse } from "@/lib/diagram-ai"
 import type { SelectionAnchor, SelectionTarget } from "@/components/editor/MarkdownEditor"
 import type { ContentReceipt } from "@/lib/services/content-commit"
+import { diagramSource } from "./text-replacement"
 
 export type SelectionAiPhase = "idle" | "toolbar" | "ask" | "queued" | "running" | "stopped" | "failed" | "done" | "conflict"
 
 export interface SelectionTask {
-  action: SelectionAiAction
+  action: AnySelectionAiAction
   requirement: string
   modelId: string
   effort: string | null
+  /** docs/702: the chosen type of 换图表类型. */
+  diagramType?: string | null
   /** Source range and text the task was started from. */
   start: number; end: number; quote: string
   baseVersion: number; baseHash: string
@@ -29,7 +33,7 @@ export interface SelectionAiState {
   anchor: SelectionAnchor | null
   /** Request box draft and current pick survive closing for the same selection. */
   draft: string
-  pick: SelectionAiAction
+  pick: AnySelectionAiAction
   task: SelectionTask | null
   output: string
   thinking: string
@@ -39,10 +43,13 @@ export interface SelectionAiState {
   /** The selected source text was edited while processing. */
   changed: boolean
 }
-export interface SelectionReplacement { operationId: string; version: number; action: SelectionAiAction; at: number }
+export interface SelectionReplacement { operationId: string; version: number; action: AnySelectionAiAction; at: number }
 
 const initial: SelectionAiState = { phase: "idle", anchor: null, draft: "", pick: DEFAULT_PICK, task: null, output: "", thinking: "", thinkingStartedAt: null, thinkingSeconds: null, error: null, changed: false }
+// docs/702: the same offsets in another view or of another kind of target (a diagram and the text at its offsets) are
+// a different selection: the draft and the pick do not carry over.
 const sameRange = (a: SelectionAnchor | null, b: SelectionAnchor | null) => !!a && !!b && a.snapshot.startOffset === b.snapshot.startOffset && a.snapshot.endOffset === b.snapshot.endOffset
+  && a.view === b.view && (a.target?.type ?? "text") === (b.target?.type ?? "text")
 
 /** One request of a task: endpoint and JSON body (docs/630 §4.6 `buildRequest`). */
 export interface SelectionRequest { url: string; body: unknown }
@@ -55,9 +62,10 @@ export function chapterRequest(novelId: string, chapterId: string, task: Selecti
 }
 
 /** docs/630 §4.6: the text host's request body (`/api/novels/[id]/selection-ai`). */
-export function textRequestBody(input: { kind: string; shape: "text" | "table" | "cells"; action: SelectionAiAction; quote: string; before: string; after: string; requirement: string; modelId: string; effort: string | null }, continuation: string) {
+export function textRequestBody(input: { kind: string; shape: "text" | "table" | "cells" | "diagram"; action: AnySelectionAiAction; quote: string; before: string; after: string; requirement: string; modelId: string; effort: string | null; diagramType?: string | null }, continuation: string) {
   return { kind: input.kind, shape: input.shape, action: input.action, quote: input.quote, before: input.before, after: input.after,
-    ...(input.requirement ? { requirement: input.requirement } : {}), modelId: input.modelId, thinkingEffort: input.effort, ...(continuation ? { continuation } : {}) }
+    ...(input.requirement ? { requirement: input.requirement } : {}), ...(input.diagramType ? { diagramType: input.diagramType } : {}),
+    modelId: input.modelId, thinkingEffort: input.effort, ...(continuation ? { continuation } : {}) }
 }
 
 export function useSelectionAi(options: {
@@ -80,13 +88,18 @@ export function useSelectionAi(options: {
   const update = useCallback((patch: Partial<SelectionAiState> | ((s: SelectionAiState) => Partial<SelectionAiState>)) =>
     setState(s => ({ ...s, ...(typeof patch === "function" ? patch(s) : patch) })), [])
 
-  /** A settled selection from the editor (null when it collapses). */
+  /**
+   * A settled selection from the editor (null when it collapses). docs/701: returns whether the layer took it — false
+   * while a task is processing (the panel owns the editor) and for a null selection outside the toolbar phase.
+   */
   const onSelection = useCallback((anchor: SelectionAnchor | null) => {
     const s = stateRef.current
-    if (["queued", "running", "stopped", "failed", "done", "conflict"].includes(s.phase)) return
-    if (!anchor) { if (s.phase === "toolbar") update({ phase: "idle", anchor: null }); return }
+    if (["queued", "running", "stopped", "failed", "done", "conflict"].includes(s.phase)) return false
+    if (!anchor) { if (s.phase !== "toolbar") return false; update({ phase: "idle", anchor: null }); return true }
     const keep = sameRange(anchor, s.anchor)
-    update({ phase: "toolbar", anchor, ...(keep ? {} : { draft: "", pick: DEFAULT_PICK }) })
+    // docs/702: a diagram's request box opens on 按要求修改; a new text selection goes back to the default pick.
+    update({ phase: "toolbar", anchor, ...(keep ? {} : { draft: "" }), pick: anchor.target?.type === "diagram" ? "ask" : keep ? s.pick : DEFAULT_PICK })
+    return true
   }, [update])
 
   const close = useCallback(() => { abortRef.current?.abort(); abortRef.current = null; setState(s => ({ ...initial, draft: s.draft, pick: s.pick, anchor: null })) }, [])
@@ -122,7 +135,7 @@ export function useSelectionAi(options: {
   }, [update])
 
   /** Starts a function from the toolbar, menu or request box (docs/630: or for `anchor`, the table card's target). */
-  const start = useCallback(async (action: SelectionAiAction, model: { modelId: string; effort: string | null }, requirement: string, explicit?: SelectionAnchor) => {
+  const start = useCallback(async (action: AnySelectionAiAction, model: { modelId: string; effort: string | null }, requirement: string, explicit?: SelectionAnchor, diagramType?: string | null) => {
     if (explicit) { stateRef.current = { ...stateRef.current, anchor: explicit }; update({ anchor: explicit }) }
     const anchor = stateRef.current.anchor
     if (!anchor) return
@@ -130,7 +143,7 @@ export function useSelectionAi(options: {
     if (stateRef.current.anchor !== anchor) return // closed or reselected while saving (code review)
     const { startOffset: start, endOffset: end, quote } = anchor.snapshot
     if (!selectionStillMatches(content, start, end, quote)) { update({ phase: "idle", anchor: null }); throw new Error("正文已变化，请重新框选") }
-    const task: SelectionTask = { action, requirement, modelId: model.modelId, effort: model.effort, start, end, quote, baseVersion: version, baseHash: await opts.current.hash(content), attempt: 1, ...(anchor.target ? { target: anchor.target } : {}) }
+    const task: SelectionTask = { action, requirement, modelId: model.modelId, effort: model.effort, start, end, quote, baseVersion: version, baseHash: await opts.current.hash(content), attempt: 1, ...(anchor.target ? { target: anchor.target } : {}), ...(diagramType ? { diagramType } : {}) }
     update({ changed: false, pick: action })
     await stream(task, "")
   }, [stream, update])
@@ -148,8 +161,14 @@ export function useSelectionAi(options: {
     if (intact === s.changed) update({ changed: !intact })
   }, [update])
 
-  /** Text written in place of the selection on 替换. */
-  const replacementText = () => { const s = stateRef.current; return s.task ? resultText(s.task.action, s.task.quote, s.output) : "" }
+  /** Text written in place of the selection on 替换. docs/701: a diagram's result is the complete source the model
+   *  returned (续写 is not appended to the original, as it is for plain text). */
+  const replacementText = () => {
+    const s = stateRef.current
+    if (!s.task) return ""
+    if (s.task.target?.type !== "diagram") return resultText(s.task.action as SelectionAiAction, s.task.quote, s.output)
+    return diagramFunction(s.task.action).result === "text" ? diagramProse(s.output) ?? s.output : diagramSource(s.output) ?? s.output
+  }
 
   return { state, update, onSelection, close, start, stop, resume, retry, checkChanged, replacementText }
 }

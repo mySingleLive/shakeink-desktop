@@ -34,16 +34,18 @@ test("macOS Chromium starts with a new session and reopens an empty shared dicti
         await page.getByText("桌面验收夹具", { exact: true }).first().waitFor({ timeout: 45_000 })
         assert.equal(new URL(page.url()).protocol, "shakeink:")
         assert.equal(await page.evaluate(async () => (await window.desktop!.bootstrap()).dataRoot), root)
-        const state = await instance.evaluate(({ app, BrowserWindow }) => {
+        const state = await instance.evaluate(({ app, BrowserWindow, session }) => {
           const pid = BrowserWindow.getAllWindows()[0].webContents.getOSProcessId()
           return {
             session: app.getPath("sessionData"),
+            storage: session.defaultSession.storagePath,
             disabled: app.commandLine.getSwitchValue("disable-features").split(","),
             sandboxed: app.getAppMetrics().find(entry => entry.pid === pid)?.sandboxed,
             forbidden: ["disable-http-cache", "disable-cache", "disable-logging", "no-sandbox"].filter(flag => app.commandLine.hasSwitch(flag)),
           }
         })
         assert.equal(state.session, session)
+        assert.equal(state.storage, session)
         assert.equal(state.sandboxed, true)
         assert.deepEqual(state.forbidden, [])
         // Playwright's Electron loader sets its own list in process before the app runs.

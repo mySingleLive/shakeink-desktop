@@ -2,6 +2,10 @@
 import { countChineseWords } from "./text"
 
 export type SelectionAiAction = "polish" | "expand" | "shrink" | "continue" | "rewrite" | "summary"
+/** docs/702: functions that exist only for a diagram. */
+export type DiagramOnlyAction = "ask" | "fix" | "retype" | "totext" | "describe"
+/** Every action a selection AI task can carry. */
+export type AnySelectionAiAction = SelectionAiAction | DiagramOnlyAction
 
 export interface SelectionAiActionInfo {
   key: SelectionAiAction
@@ -33,6 +37,11 @@ export const LOCAL_CONTEXT = 1500
 export const CONTEXT_LIMITS = { settings: 12000, characters: 8000, narrative: 8000, other: 4000 } as const
 
 const KEYS = SELECTION_AI_ACTIONS.map(a => a.key)
+const DIAGRAM_ONLY: readonly string[] = ["ask", "fix", "retype", "totext", "describe"]
+/** docs/702: whether a value is one of the functions that exist only for a diagram. */
+export function isDiagramOnlyAction(value: unknown): value is DiagramOnlyAction {
+  return typeof value === "string" && DIAGRAM_ONLY.includes(value)
+}
 export function actionInfo(key: SelectionAiAction): SelectionAiActionInfo {
   const info = SELECTION_AI_ACTIONS.find(a => a.key === key)
   if (!info) throw new Error(`未知的 AI 修改功能：${key}`)
@@ -42,11 +51,12 @@ export function isSelectionAiAction(value: unknown): value is SelectionAiAction 
   return typeof value === "string" && (KEYS as string[]).includes(value)
 }
 
-/** Cmd/Alt+Arrow selection in the request box: one step, wrapping at both ends. */
-export function stepPick(current: SelectionAiAction, dir: 1 | -1): SelectionAiAction {
-  const i = KEYS.indexOf(current)
-  if (i < 0) return DEFAULT_PICK
-  return KEYS[(i + dir + KEYS.length) % KEYS.length]
+/** Cmd/Alt+Arrow selection in the request box: one step, wrapping at both ends. docs/702: `keys` is the list to
+ *  step through (a diagram's request box lists its own functions); a current pick outside it goes back to the first. */
+export function stepPick(current: AnySelectionAiAction, dir: 1 | -1, keys: readonly AnySelectionAiAction[] = KEYS): AnySelectionAiAction {
+  const i = keys.indexOf(current)
+  if (i < 0) return keys[0] ?? DEFAULT_PICK
+  return keys[(i + dir + keys.length) % keys.length]
 }
 
 /** Text written back in place of the selection. Continuation keeps the original and appends one blank line. */

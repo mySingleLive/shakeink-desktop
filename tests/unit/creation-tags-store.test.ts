@@ -17,7 +17,7 @@ function rig(save: (action: SettingsAction) => Promise<StateSnapshot>, options: 
     settings: structuredClone(defaultState.settings),
     models: [],
     platform: "darwin",
-    version: "0.1.0",
+    version: "0.2.0",
     dataRoot: "/isolated",
     draftSessionId: crypto.randomUUID(),
     systemDark: false,

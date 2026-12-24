@@ -40,7 +40,7 @@ import{WorkLeasePendingDialog}from'./src/components/desktop/WorkLeasePendingDial
 import{useDesktopStore}from'./src/stores/desktop';import{defaultState}from'./desktop/core/settings';
 globalThis.mountLeaseUI=(mode='dialog',options={})=>{
  const calls=[],repairs=[],listeners=[],messages=[];globalThis.messages=messages;
- const state={...structuredClone(defaultState),revision:0,platform:'darwin',version:'0.1.0',dataRoot:'/controlled/local',draftSessionId:'b0000000-0000-4000-8000-000000000001',systemDark:false};
+ const state={...structuredClone(defaultState),revision:0,platform:'darwin',version:'0.2.0',dataRoot:'/controlled/local',draftSessionId:'b0000000-0000-4000-8000-000000000001',systemDark:false};
  useDesktopStore.setState({bootstrap:null});let bootResolve;const bridge={bootstrap:()=>options.holdBootstrap?new Promise(resolve=>{bootResolve=resolve}):Promise.resolve(state),subscribe:listener=>{listeners.push(listener);return()=>listeners.splice(listeners.indexOf(listener),1)},repairWorkLease:action=>{calls.push({api:'repair',...action});return new Promise((resolve,reject)=>repairs.push({resolve,reject}))},replyClose:async()=>true};
  if(options.missingRepair)delete bridge.repairWorkLease;window.desktop=new Proxy(bridge,{get(target,key){if(/backup|restoreWork|restoreApplication/i.test(String(key)))throw Error('retired bridge accessed '+String(key));return target[key]}});
  const root=createRoot(document.getElementById('app'));flushSync(()=>root.render(mode==='dialog'?<WorkLeasePendingDialog open={true}/>:<DesktopApp/>));

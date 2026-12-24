@@ -33,7 +33,7 @@ async function fixture(mode:'lost'|'blocked'='lost',persistent=false,platform='d
  let locked=true,confirmResponse:unknown={response:0},calls=0,network:any,requestPermission:any,checkPermission:any,staticHandler:any,applicationMenu:any,popupMenu:any,popupCalls=0,zoom=0
  const builtMenus:any[]=[],webActions:string[]=[]
  const isolated={storagePath:persistent?join(base,'unsafe-persistent'):null,setPermissionRequestHandler:(cb:any)=>requestPermission=cb,setPermissionCheckHandler:(cb:any)=>checkPermission=cb,webRequest:{onBeforeRequest:(cb:any)=>network=cb},protocol:{handle:(name:string,cb:any)=>{assert.equal(name,'shakeink');staticHandler=cb}}}
- const app=Object.assign(new EventEmitter(),{setPath:(key:string,value:string)=>{paths.set(key,value);trace.push('setPath')},getPath:(key:string)=>paths.get(key)??(key==='logs'?join(base,'logs'):undefined),setAppLogsPath:(value?:string)=>{paths.set('logs',value??join(base,'logs'))},hasSingleInstanceLock:()=>locked,whenReady:()=>{trace.push('ready');return ready.promise},getAppPath:()=>base,relaunch:()=>trace.push('relaunch'),quit:()=>trace.push('quit'),getVersion:()=>'0.1.0',setAboutPanelOptions:()=>trace.push('about-options'),showAboutPanel:()=>trace.push('about')})
+ const app=Object.assign(new EventEmitter(),{setPath:(key:string,value:string)=>{paths.set(key,value);trace.push('setPath')},getPath:(key:string)=>paths.get(key)??(key==='logs'?join(base,'logs'):undefined),setAppLogsPath:(value?:string)=>{paths.set('logs',value??join(base,'logs'))},hasSingleInstanceLock:()=>locked,whenReady:()=>{trace.push('ready');return ready.promise},getAppPath:()=>base,relaunch:()=>trace.push('relaunch'),quit:()=>trace.push('quit'),getVersion:()=>'0.2.0',setAboutPanelOptions:()=>trace.push('about-options'),showAboutPanel:()=>trace.push('about')})
  let nativeSource:'light'|'dark'|'system'='system'
  const nativeTheme={get themeSource(){return nativeSource},set themeSource(value:'light'|'dark'|'system'){nativeSource=value},get shouldUseDarkColors(){return nativeSource==='dark'||nativeSource==='system'&&osDark}}
  class Window extends EventEmitter{
@@ -47,7 +47,7 @@ async function fixture(mode:'lost'|'blocked'='lost',persistent=false,platform='d
  const answerPrompt=async(prompt:any)=>{
   if(answered.has(prompt.id))return;answered.add(prompt.id);await new Promise(setImmediate)
   const event={sender:instances[0].webContents,senderFrame:instances[0].webContents.mainFrame},reply=(value:string)=>handlers.get('desktop:relocation-prompt-reply')!(event,{id:prompt.id,value})
-  if(prompt.tone==='info'){trace.push('about-box');assert.equal(prompt.title,'关于玄印写作');assert.match(prompt.detail,/0.1.0/);reply('ok');return}
+  if(prompt.tone==='info'){trace.push('about-box');assert.equal(prompt.title,'关于玄印写作');assert.match(prompt.detail,/0.2.0/);reply('ok');return}
   trace.push('confirm');assert.equal(prompt.defaultValue,'cancel');assert.equal(prompt.cancelValue,'cancel');assert.match(prompt.detail,/原物理目录/);assert.match(prompt.detail,/未读迁移结果/)
   const response=await confirmResponse as any;if(response?.reject)return;reply(response?.response===0?'use':'cancel')
  }

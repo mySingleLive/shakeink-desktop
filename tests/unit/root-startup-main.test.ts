@@ -3,7 +3,9 @@ import {test} from "node:test"
 import {readFileSync} from "node:fs"
 import ts from "typescript"
 import {transformSync} from "esbuild"
-import {join,resolve} from "node:path"
+import {join} from "node:path"
+import {EventEmitter} from "node:events"
+import {setImmediate as turn} from "node:timers/promises"
 const syntax=ts.createSourceFile("main.ts",readFileSync("desktop/main/index.ts","utf8"),ts.ScriptTarget.Latest,true)
 const launch=syntax.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text==="launch") as ts.FunctionDeclaration
 assert(launch?.body)
@@ -14,20 +16,39 @@ const statements=launch.body.statements
 const boundary=statements.findIndex(node=>node.getText(syntax)==="await app.whenReady()")
 assert(boundary>0)
 const prefix=statements.slice(0,boundary).map(node=>node.getText(syntax)).join("\n")
-function runStartup(outcome:{status:string;root?:string;code?:string}){
- const trace:unknown[]=[];let workerData:Record<string,unknown>|undefined
- const shared=new SharedArrayBuffer(65536)
- const start=new Function("Worker","RpcPeer","app","join","resolve","homedir","mkdirSync","Atomics","createRootStartupBuffer","waitRootStartup","prepareSessionDirectory","assertNoLegacyBackupRecovery","startupPaths","startupSelectionError","realpathSync",transformSync(`let dataRoot,worker,service,applicationRequests,applicationProtectedOperationId,modelService;let failedRootBeforeSession=false,serviceProtected=false,ordinaryWorkerExited=false;const applicationHandoff=null;const applicationBlocked=()=>false;const applicationRestorePreflight=()=>({bootstrap:{path:'/canonical/bootstrap',dev:1,ino:1},startup:{mode:'normal'}});class ApplicationRestoreRequests{constructor(){} };const applicationMetadata={write:run=>run(),acquire:()=>{throw Error('normal startup has no capture authority')},release:()=>{throw Error('normal startup has no capture authority')},revoke:()=>{}};const conversationDirectories={revokeAll:()=>{},workerStopped:()=>{}};const responseOwners=new Map();const send=()=>{};const bootstrapPath='/canonical/bootstrap';const __dirname='/bundle/main';${workerSource};async function launch(){${prefix};return dataRoot};return launch`,{loader:"ts"}).code)(
-  class{constructor(_path:unknown,options:{workerData:Record<string,unknown>}){workerData=options.workerData;trace.push("worker")};on(){}},
-  class{async call(method:string){trace.push(method);return true}},
-  {hasSingleInstanceLock:()=>true,isPackaged:true,getAppPath:()=>"/bundle",setPath:(kind:string,path:string)=>trace.push({kind,path})},join,resolve,()=>"/home/author",(path:string)=>trace.push({mkdir:path}),
-  {wait:()=>"not-equal",load:()=>1},()=>shared,(_buffer:unknown)=>{trace.push("barrier");return outcome},
-  (root:string)=>{const path=join(root,"session");trace.push({mkdir:path});return path},
-  (bootstrap:string,guard:()=>void)=>{assert.equal(bootstrap,"/canonical/bootstrap");guard()},
-  {bootstrap:"/canonical/bootstrap",defaultRoot:"/selected/default-root",encryptionFamily:"current"},null,
-  (path:string)=>{assert.equal(path,'/bundle');return'/canonical/bundle'},
- ) as ()=>Promise<string>
- return{start,trace,get workerData(){return workerData}}
+type Outcome={status:string;root?:string;code?:string}
+function runStartup(outcome:Outcome|Promise<Outcome>,ready:Promise<void>=Promise.resolve()){
+ const trace:unknown[]=[]
+ let workerData:Record<string,unknown>|undefined,lock=true
+ const app=Object.assign(new EventEmitter(),{
+  hasSingleInstanceLock:()=>lock,getAppPath:()=>"/bundle",
+  setPath:(kind:string,path:string)=>trace.push({kind,path}),exit:(code:number)=>trace.push({exit:code}),
+ })
+ const events=new EventEmitter()
+ const bindings={
+  Worker:class{
+   threadId=1
+   constructor(_path:unknown,options:{workerData:Record<string,unknown>}){workerData=options.workerData;trace.push("worker")}
+   on=events.on.bind(events)
+   async terminate(){trace.push("terminate");this.threadId=-1;events.emit("exit",0)}
+  },
+  RpcPeer:class{
+   async call(method:string){trace.push(method);if(method==="ready")await ready}
+   dispose(){trace.push("dispose")}
+  },
+  app,join,createRootStartupBuffer:()=>new SharedArrayBuffer(65536),waitRootStartup:()=>{trace.push("barrier");return outcome},
+  prepareSessionDirectory:(root:string)=>{const path=join(root,"session");trace.push({mkdir:path});return path},
+  assertNoLegacyBackupRecovery:(bootstrap:string,guard:()=>void)=>{assert.equal(bootstrap,"/canonical/bootstrap");guard()},
+  startupPaths:{bootstrap:"/canonical/bootstrap",defaultRoot:"/selected/default-root",encryptionFamily:"current"},startupSelectionError:null,
+  realpathSync:(path:string)=>{assert.equal(path,'/bundle');return '/canonical/bundle'},
+  applicationMetadata:{revoke(){}},conversationDirectories:{revokeAll(){},workerStopped(){}},novelImportSourcePicker:{cancel(){}},
+  responseOwners:new Map(),send(){},bootstrapPath:"/canonical/bootstrap",__dirname:"/bundle/main",
+ }
+ const code=transformSync(`let dataRoot,worker,service,modelService,novelImport;
+ let novelImportRepairing=false,failedRootCode=null,ordinaryWorkerReady=false,ordinaryWorkerExited=false;
+ ${workerSource};async function launch(){${prefix};return dataRoot};return {start:launch,failure:()=>failedRootCode,create:createOrdinaryServiceWorker}`,{loader:"ts"}).code
+ const api=new Function("bindings",`with(bindings){${code}}`)(bindings) as {start():Promise<string|undefined>,failure():string|null,create():{wait():Promise<Outcome>;stop():Promise<void>}}
+ return{...api,trace,events,app,loseLock(){lock=false},get workerData(){return workerData}}
 }
 test("main startup chooses worker's resolved canonical root before any sessionData initialization",async()=>{
  const r=runStartup({status:"ready",root:"/chosen/canonical-root"})
@@ -43,17 +64,59 @@ test("failed root resolution does not initialize a fallback session or open the 
  await assert.rejects(r.start(),/ROOT_UNAVAILABLE/)
  assert.deepEqual(r.trace,["worker","barrier"])
 })
-test("the source root barrier remains before the first await in launch",()=>{
- const barrier=prefix.indexOf("waitRootStartup(")
- assert(barrier>=0);assert(barrier<prefix.indexOf('await service.call("ready")'))
- assert(prefix.indexOf("createOrdinaryServiceWorker()")<barrier)
- const preceding=prefix.slice(0,barrier)
- // Async RPC closures do not run during the synchronous launch prefix.
- const outer=ts.createSourceFile("prefix.ts",`async function launch(){${preceding}void 0}`,ts.ScriptTarget.Latest,true)
- const fn=outer.statements[0] as ts.FunctionDeclaration
- const visit=(node:ts.Node):void=>{if(ts.isFunctionLike(node))return;assert(!ts.isAwaitExpression(node));ts.forEachChild(node,visit)}
- for(const statement of fn.body!.statements)visit(statement)
- // The actual extracted worker constructor is part of that synchronous turn.
- // Inspect its body too; its asynchronous RPC callback still is not invoked.
- for(const statement of workerCreation.body!.statements)visit(statement)
+const valid={status:"ready",root:"/chosen"}
+test("no session or RPC is created until a live worker publishes its validated root",async()=>{
+ const pending=Promise.withResolvers<Outcome>(),r=runStartup(pending.promise),started=r.start()
+ await turn()
+ assert.deepEqual(r.trace,["worker","barrier"])
+ pending.resolve(valid)
+ assert.equal(await started,valid.root)
+ assert.equal(r.app.listenerCount("before-quit"),0)
 })
+for(const failure of ["error","exit","lock"] as const)for(const phase of ["wait","ready"] as const){
+ test(`startup stops on ${failure} during ${phase}`,{timeout:2000},async()=>{
+  const pending=Promise.withResolvers<Outcome>(),ready=Promise.withResolvers<void>()
+  const r=runStartup(phase==="wait"?pending.promise:valid,ready.promise)
+  const checked=assert.rejects(r.start(),failure==="lock"?/LOCK_REQUIRED/:/WORKER/)
+  await turn()
+  assert.equal(r.trace.includes("ready"),phase==="ready")
+  if(failure==="lock"){r.loseLock();pending.resolve(valid)}
+  else r.events.emit(failure)
+  ready.resolve()
+  await checked
+  assert.equal(r.failure(),null)
+  assert.equal(r.app.listenerCount("before-quit"),0)
+  if(phase==="wait")assert.ok(!r.trace.includes("ready"))
+ })
+}
+for(const phase of ["wait","timeout","ready"] as const){
+ test(`quit during ${phase} reaps the worker without reset or window creation`,async()=>{
+  const pending=Promise.withResolvers<Outcome>(),ready=Promise.withResolvers<void>()
+  const r=runStartup(phase==="ready"?valid:pending.promise,ready.promise),started=r.start()
+  await turn()
+  let prevented=false
+  r.app.emit("before-quit",{preventDefault(){prevented=true}})
+  pending.resolve(phase==="timeout"?{status:"failed",code:"ROOT_STARTUP_TIMEOUT"}:valid)
+  ready.resolve()
+  assert.equal(await started,undefined)
+  assert.ok(prevented)
+  assert.equal(r.failure(),null)
+  assert.equal(r.trace.includes("ready"),phase==="ready")
+  assert.equal(r.trace.includes("close"),phase!=="timeout")
+  assert.ok(r.trace.includes("terminate"))
+  assert.deepEqual(r.trace.at(-1),{exit:0})
+  assert.equal(r.app.listenerCount("before-quit"),0)
+ })
+}
+
+for(const state of ["ready","timeout","disconnected"] as const){
+ test(`discarding a ${state} replacement closes only live, opened data before termination`,async()=>{
+  const r=runStartup(state==="timeout"?{status:"failed",code:"ROOT_STARTUP_TIMEOUT"}:valid)
+  const replacement=r.create()
+  await replacement.wait()
+  if(state==="disconnected")r.events.emit("error")
+  await replacement.stop()
+  assert.deepEqual(r.trace.filter(action=>action==="close"||action==="terminate"),
+   state==="ready"?["close","terminate"]:["terminate"])
+ })
+}

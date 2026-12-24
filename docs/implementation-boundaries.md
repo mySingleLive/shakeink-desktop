@@ -1,5 +1,13 @@
 # UI 批准与实施边界
 
+<!-- USER-2026-12-24-DIAGRAM-AI-FUNCTIONS BEGIN -->
+> 用户要求：点击 Markdown 中图表弹出的 AI 工具栏应罗列针对图表的 AI 修改功能（按要求修改、扩展图表、精简图表等），并确保这些功能真实有效；输出顺序为调研 → UI 设计稿（用户审核）→ 代码实现 → 测试。用户审核意见追加三项：换图表类型（子菜单）、换成文字、添加文字描述。UI 设计稿 `design/diagram-ai-toolbar/` 已于 2026-12-24 经用户审核通过（「按推荐项进入实现」），十项决策 Q1–Q10 取推荐项：功能集 10 项 + 修复语法（图表无法解析时出现）；工具栏为 按要求修改… · 扩展图表 · 精简图表 · 润色文字 · ⋯；未达功能契约时禁用替换并说明原因；处理框显示渲染后的结果图表与度量摘要；输入框引用区显示图表摘要；换图表类型列 10 种、当前类型置灰；换成文字替换整段图表（含围栏）；添加文字描述在图表下方另起一段、预览里原图表缩成缩略图。两项待用户确认：真实模型实测的次数与费用；文字类结果若其实是 Mermaid 源码时是否拦截（DAF-B68，本轮未实现）。实现与验收已完成（真实模型实测除外）：见[调研](702-diagram-ai-functions-research.md)、[方案](702-diagram-ai-functions-plan.md)、[方案审核](702-diagram-ai-functions-plan-review.md)、[用例](702-diagram-ai-functions-test-cases.md)、[用例审核](702-diagram-ai-functions-test-cases-review.md)、[代码评审](702-diagram-ai-functions-code-review.md)与[验证记录](702-diagram-ai-functions-verification.md)。
+<!-- USER-2026-12-24-DIAGRAM-AI-FUNCTIONS END -->
+
+<!-- USER-2026-12-24-DIAGRAM-SELECTION-AI BEGIN -->
+> 用户要求（附截图，编辑器里的一张流程图）：鼠标点击选中 Markdown 编辑器中的图表对象时，应和选中文本一样弹出 AI 辅助工具栏；点击工具栏中任意功能，都可让 AI 对选中的图表做各种修改。范围经用户选择为**整张图表**（点图上任意位置选中整张图，AI 修改整段 Mermaid 源码；不做图内单个节点 / 连线的选中）。工具栏、处理框、替换与撤销沿用文本选区 AI 的现有规则（docs/612、docs/630 §4.6、docs/641、docs/698）；图表工具栏不显示「添加评论」。见[方案](701-diagram-selection-ai-plan.md)、[方案审核](701-diagram-selection-ai-plan-review.md)、[用例](701-diagram-selection-ai-test-cases.md)、[用例审核](701-diagram-selection-ai-test-cases-review.md)、[代码评审](701-diagram-selection-ai-code-review.md)与[验证记录](701-diagram-selection-ai-verification.md)。本条不代表实现或验收已完成。
+<!-- USER-2026-12-24-DIAGRAM-SELECTION-AI END -->
+
 <!-- USER-2026-12-23-COMPACT-EDITOR-BOTTOM-GAP BEGIN -->
 > 用户反馈（附截图，角色面板「核心恐惧」等短字段）：Markdown 编辑器的下边界和外边框之间可以留一点留白（编辑器之外留白）。经确认：留白加在带边框的外层（文本区不贴边框，在编辑器之外），只用于显式启用 `live.grow.compact` 的短字段（角色面板的简介、欲望、弧线、关系等）；文本区自己的内边距、普通编辑器、章节正文与伏笔字段不变。见[实现与验证](699-compact-editor-bottom-gap.md)。
 <!-- USER-2026-12-23-COMPACT-EDITOR-BOTTOM-GAP END -->

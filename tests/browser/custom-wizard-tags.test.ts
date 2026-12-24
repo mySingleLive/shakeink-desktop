@@ -31,7 +31,7 @@ import {customTagsSchema,emptyCustomTags} from './src/lib/creation-wizard/custom
 globalThis.mountWizard=(options={})=>{
  const calls=[];let revision=0;let settings=structuredClone(defaultState.settings);
  if(options.tags)settings={...settings,creationWizard:{customTags:options.tags}};
- const bootstrap={revision,settings,models:[],platform:'darwin',version:'0.1.0',dataRoot:'/isolated',draftSessionId:crypto.randomUUID(),systemDark:false};
+ const bootstrap={revision,settings,models:[],platform:'darwin',version:'0.2.0',dataRoot:'/isolated',draftSessionId:crypto.randomUUID(),systemDark:false};
  window.desktop={
   bootstrap:async()=>bootstrap,
   settings:async(action)=>{

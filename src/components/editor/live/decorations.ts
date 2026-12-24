@@ -20,6 +20,7 @@ import type { SyntaxNode } from "@lezer/common"
 import hljs from "highlight.js/lib/common"
 import { cellFocusEffect, TableWidget } from "./table/widget"
 import { DiagramPreviewWidget, DiagramWidget } from "./diagram"
+import { diagramBlock } from "./diagram-range"
 import { MathWidget } from "./math"
 import { registerLiveLayer } from "@/lib/desktop/live-escape"
 
@@ -420,16 +421,15 @@ export function buildLive(state: EditorState): LiveDecorations {
           const first = lineAt(from), last = lineAt(to), hiddenFences = new Set<number>()
           if (lang === "mermaid" && node.parent?.name === "Document") {
             // v17: a diagram; with the cursor in the block its source shows (fences included) with a live preview under it.
-            // The closing fence uses the opening fence's character, at least as many times (review phases 4–6 S5).
-            const fence = /^\s*(`{3,}|~{3,})/.exec(first.text)?.[1] ?? "```", close = /^\s*(`+|~+)\s*$/.exec(last.text)?.[1]
-            const closed = last.number > first.number && !!close && close[0] === fence[0] && close.length >= fence.length
-            const body = first.number === last.number ? "" : doc.sliceString(first.to + 1, closed ? last.from - 1 : to)
-            const inside = editing && reveal.ranges.some(r => r.from <= last.to && r.to >= first.from)
-            if (!inside) { replace(first.from, last.to, { widget: new DiagramWidget(body, state.readOnly), block: true }); return false }
-            diagrams.push({ from: first.from, to: last.to })
-            eachLine(from, to, l => lineClass(l.from, l.number === first.number || (closed && l.number === last.number) ? "cm-md-fence cm-md-mermaid-fence" : "cm-md-codeblock cm-md-mermaid-src"))
-            label(first, "图表")
-            decos.push(Decoration.widget({ widget: new DiagramPreviewWidget(body), block: true, side: 1 }).range(last.to))
+            // The closing fence uses the opening fence's character, at least as many times (review phases 4–6 S5);
+            // docs/701: the block's geometry is `diagramBlock`, shared with the diagram selection.
+            const b = diagramBlock(doc, from, to)
+            const inside = editing && reveal.ranges.some(r => r.from <= b.to && r.to >= b.from)
+            if (!inside) { replace(b.from, b.to, { widget: new DiagramWidget(b.body, state.readOnly), block: true }); return false }
+            diagrams.push({ from: b.from, to: b.to })
+            eachLine(from, to, l => lineClass(l.from, l.number === b.first.number || (b.closed && l.number === b.last.number) ? "cm-md-fence cm-md-mermaid-fence" : "cm-md-codeblock cm-md-mermaid-src"))
+            label(b.first, "图表")
+            decos.push(Decoration.widget({ widget: new DiagramPreviewWidget(b.body), block: true, side: 1 }).range(b.to))
             return false
           }
           eachLine(from, to, l => {

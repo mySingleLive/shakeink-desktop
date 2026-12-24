@@ -8,7 +8,8 @@ import {build} from 'esbuild'
 import {desktopCommandCatalog, publishDesktopCommands} from '../../src/lib/desktop/command-runtime'
 import type {DesktopCommand} from '../../desktop/shared/command-registry'
 
-const entries=['dist/main/index.cjs','dist/service/index.cjs','dist/preload/index.cjs','dist/preload/maintenance.cjs','dist/preload/root-relocation.cjs']
+const pdfWorker='dist/main/novel-import-pdf-worker.cjs'
+const entries=['dist/main/index.cjs','dist/service/index.cjs','dist/preload/index.cjs','dist/preload/maintenance.cjs','dist/preload/root-relocation.cjs',pdfWorker]
 const sha=(value:string)=>createHash('sha256').update(value).digest('hex')
 async function fixture(run:(project:string,app:string,put:(path:string,value:unknown)=>Promise<void>,session:object)=>Promise<void>){
  const project=await realpath(await mkdtemp(join(tmpdir(),'shakeink-runtime-closure-'))),app=join(project,'release/new/resources/app')
@@ -17,10 +18,17 @@ async function fixture(run:(project:string,app:string,put:(path:string,value:unk
  const {createPruneSession}=await import('../../scripts/runtime-dependencies.mjs');const session=await createPruneSession(project,stage)
  const put=async(path:string,value:unknown)=>{const target=join(app,path);await mkdir(join(target,'..'),{recursive:true});await writeFile(target,typeof value==='string'?value:JSON.stringify(value))}
  try{
-  await put('package.json',{name:'shakeink',version:'0.1.0',main:entries[0],dependencies:{root:'1',unused:'1'}})
+  await put('package.json',{name:'shakeink',version:'0.2.0',main:entries[0],dependencies:{root:'1',unused:'1'}})
   for(const path of entries)await put(path,'module.exports={}\n')
   await put('dist/runtime-dependencies.json',manifest)
-  await put('node_modules/root/package.json',{name:'root',main:'index.cjs',dependencies:{child:'1'},optionalDependencies:{missing:'1'},peerDependencies:{peer:'*',optionalPeer:'*'},peerDependenciesMeta:{optionalPeer:{optional:true}}})
+  // Keep a single external root while exercising the sealed PDF metadata as a transitive dependency.
+  const pdfMetadata=JSON.stringify({name:'pdfjs-dist',version:'1.0.0'})
+  await mkdir(join(project,'desktop/main'),{recursive:true})
+  await mkdir(join(project,'node_modules/pdfjs-dist'),{recursive:true})
+  await writeFile(join(project,'desktop/main/novel-import-pdf-resource-manifest.json'),JSON.stringify({files:{'package.json':sha(pdfMetadata)}}))
+  await writeFile(join(project,'node_modules/pdfjs-dist/package.json'),pdfMetadata)
+  await put('node_modules/pdfjs-dist/package.json',pdfMetadata)
+  await put('node_modules/root/package.json',{name:'root',main:'index.cjs',dependencies:{child:'1','pdfjs-dist':'1'},optionalDependencies:{missing:'1'},peerDependencies:{peer:'*',optionalPeer:'*'},peerDependenciesMeta:{optionalPeer:{optional:true}}})
   await put('node_modules/root/index.cjs','module.exports=42')
   await put('node_modules/root/node_modules/child/package.json',{name:'child',type:'module',exports:{import:'./index.js'},dependencies:{root:'1'}})
   await put('node_modules/root/node_modules/child/index.js','export const answer=42')
@@ -47,11 +55,13 @@ test('OPT-P01/P02: runtime roots and real nested/export-restricted dependency cl
 
 test('OPT-P01/P03: stale/missing entry and required dependency failures happen before any deletion',async()=>{
  const {prunePackagedDependencies}=await import('../../scripts/runtime-dependencies.mjs')
- for(const damage of ['entry','missing','dependency','manifest'] as const)await fixture(async(project,app,put,session)=>{
+ for(const damage of ['entry','missing','dependency','manifest','pdf-worker','pdf-metadata'] as const)await fixture(async(project,app,put,session)=>{
   if(damage==='entry')await put(entries[1],'changed')
   if(damage==='missing')await rm(join(app,entries[2]))
   if(damage==='dependency')await rm(join(app,'node_modules/peer'),{recursive:true})
   if(damage==='manifest')await put('dist/runtime-dependencies.json',{schemaVersion:1,entries:[],embeddedLicenses:[]})
+  if(damage==='pdf-worker')await rm(join(app,pdfWorker))
+  if(damage==='pdf-metadata')await put('node_modules/pdfjs-dist/package.json',{name:'pdfjs-dist',version:'2.0.0'})
   await assert.rejects(prunePackagedDependencies(project,app,session));await access(join(app,'node_modules/unused/package.json'))
  })
 })

@@ -27,7 +27,7 @@ async function scenario(run:(page:Page)=>Promise<void>){
 test('VS-02/04: Settings final row is highlighted and keyboard opens only once while pending',async()=>scenario(async page=>{
  await page.evaluate(()=>(window as any).mount('settings'))
  const dialog=page.getByRole('dialog',{name:'设置',exact:true}),cta=dialog.getByRole('button',{name:'去 GitHub 点亮 Star',exact:true})
- await expect(cta).toBeVisible();await expect(dialog.getByText('0.1',{exact:true})).toBeVisible()
+ await expect(cta).toBeVisible();await expect(dialog.getByText('0.2',{exact:true})).toBeVisible()
  assert.match(await dialog.locator('.desktop-settings-group > div > :last-child').getAttribute('class')??'',/desktop-project-star-settings/)
  await expect(dialog.getByRole('button',{name:'填写反馈',exact:true})).toBeVisible();await expect(dialog.getByRole('button',{name:'查看文档',exact:true})).toBeEnabled()
  await expect(dialog.getByRole('button',{name:'访问官网',exact:true})).toBeEnabled();await expect(dialog.getByRole('button',{name:'查看常见问题',exact:true})).toBeEnabled()

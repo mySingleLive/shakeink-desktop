@@ -7,7 +7,7 @@ import {createRequire} from 'node:module'
 
 const project=resolve(import.meta.dirname,'../..')
 const require=createRequire(import.meta.url)
-const entries=['dist/main/index.cjs','dist/service/index.cjs','dist/preload/index.cjs','dist/preload/maintenance.cjs','dist/preload/root-relocation.cjs','dist/runtime-dependencies.json','prisma/empty-database.json','prisma/empty-database.tar.gz']
+const entries=['dist/main/index.cjs','dist/main/novel-import-pdf-worker.cjs','dist/service/index.cjs','dist/preload/index.cjs','dist/preload/maintenance.cjs','dist/preload/root-relocation.cjs','dist/runtime-dependencies.json','prisma/empty-database.json','prisma/empty-database.tar.gz']
 function actualProjectFilter(){
  const config=require(join(project,'electron-builder.config.cjs')),{getMainFileMatchers}=require('app-builder-lib/out/fileMatcher.js'),debugLogger={isEnabled:false}
  const packager={info:{config,projectDir:project,buildResourcesDir:'build',isPrepackedAppAsar:false,debugLogger}}
@@ -25,6 +25,14 @@ async function resourcesFixture(){
   }
  }
  await cp(join(project,'public'),join(source,'public'),{recursive:true})
+ // The verifier reads the trusted PDF manifest from the build inputs. The
+ // matching production dependencies are collected separately by the builder.
+ const manifest='desktop/main/novel-import-pdf-resource-manifest.json'
+ await cp(join(project,manifest),join(source,manifest))
+ const pdfFiles=Object.keys(require(join(project,manifest)).files)
+ for(const path of ['node_modules/@napi-rs/canvas/package.json',...pdfFiles.map(file=>join('node_modules/pdfjs-dist',file))]){
+  await cp(join(project,path),join(packaged,path))
+ }
  console.log('Retained independent packaging fixture:',base)
  return{base,source,packaged}
 }
