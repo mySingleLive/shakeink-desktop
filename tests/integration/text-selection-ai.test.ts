@@ -361,3 +361,156 @@ test("WI-12b: 续写整表 / 单元格：要求输出包含原有行与新行的
   assert.equal(section(table, "本次任务").includes("300–600"), false); assert.ok(section(table, "本次任务").includes("1–3 行"))
   assert.equal(section(cells, "本次任务").includes("300–600"), false); assert.ok(section(cells, "本次任务").includes("一两句"))
 }))
+
+
+/* docs/701 (test cases §2, WI-13–WI-16): a selected diagram (shape "diagram"). */
+const FLOW = "flowchart LR\n  A[甲] --> B[乙]"
+const FLOW2 = "flowchart LR\n  A[甲] --> B[乙]\n  B --> C[丙]"
+const DIAGRAM_GUIDE = "选中的是一段 Mermaid 图表源码"
+const DIAGRAM_OVERRIDE = "总结也要输出图表源码"
+const DIAGRAM_ACTIONS = { polish: "只优化节点", expand: "补充 2–4 个节点", shrink: "精简图表", continue: "续写 1–3 个新节点", rewrite: "换一种布局方向", summary: "输出 Mermaid 源码" } as const
+const ACTIONS = ["polish", "expand", "shrink", "continue", "rewrite", "summary"] as const
+
+test("WI-13: diagram shape：六个动作各带图表输出规则与自己的说明，选中的原文是图表源码", () => run(async () => {
+  for (const action of ACTIONS) {
+    script = { text: [FLOW2] }
+    const events = await collect(await prepareTextSelectionRewrite(scope, { ...base(), action, shape: "diagram", quote: FLOW }))
+    assert.deepEqual(events.map(e => e.type), ["queued", "text-delta", "done"], action)
+    assert.equal(text(events), FLOW2, action)
+    assert.equal((events.at(-1) as { finishReason: string }).finishReason, "stop")
+  }
+  assert.equal(sent.length, 6)
+  sent.forEach(({ prompt }, i) => {
+    const action = ACTIONS[i]
+    assert.ok(prompt.includes(DIAGRAM_GUIDE), action + " guide")
+    assert.ok(prompt.includes("保留原有的开头指令与注释"), action + " keeps directives")
+    assert.ok(prompt.includes(DIAGRAM_OVERRIDE), action + " override")
+    assert.ok(section(prompt, "本次任务").includes(DIAGRAM_ACTIONS[action]), action + " instruction")
+    assert.ok(section(prompt, "选中的原文").includes(FLOW), action + " selection")
+    // The prose instruction of the text shape does not reach a diagram.
+    assert.equal(section(prompt, "本次任务").includes("保留原意、情节、人称和信息量"), false, action)
+  })
+}))
+
+test("WI-14: diagram + 续写：要求输出完整源码，不再要求「只输出新文字」或 300–600 字", () => run(async () => {
+  await collect(await prepareTextSelectionRewrite(scope, { ...base(), action: "continue", shape: "diagram", quote: FLOW }))
+  const prompt = sent[0].prompt
+  assert.ok(section(prompt, "本次任务").includes("完整 Mermaid 源码"))
+  assert.equal(prompt.includes("只输出接在选区后的新文字"), false)
+  assert.equal(section(prompt, "本次任务").includes("300–600"), false)
+}))
+
+test("WI-15: diagram + 总结：模板规则 2 的「一段话」被图表输出规则覆盖（覆盖句排在规则之后）", () => run(async () => {
+  await collect(await prepareTextSelectionRewrite(scope, { ...base(), action: "summary", shape: "diagram", quote: FLOW }))
+  const prompt = sent[0].prompt
+  assert.ok(prompt.includes("总结时用一段话概括"), "template rule 2 is still in the prompt")
+  assert.ok(prompt.includes(DIAGRAM_OVERRIDE) && prompt.includes("本条优先于上面第 2 条"))
+  assert.ok(prompt.indexOf(DIAGRAM_OVERRIDE) > prompt.indexOf("总结时用一段话概括"), "the override comes after the rule")
+}))
+
+test("WI-16: 回归：未知 shape 仍被拒；text / table / cells 的提示词不含图表规则", () => run(async () => {
+  await assert.rejects(prepareTextSelectionRewrite(scope, { ...base(), shape: "chart" } as never), (e: { code?: string; status?: number }) => {
+    assert.equal(e.code, "INVALID_SHAPE"); assert.equal(e.status, 400); return true
+  })
+  await collect(await prepareTextSelectionRewrite(scope, { ...base(), shape: "text" }))
+  await collect(await prepareTextSelectionRewrite(scope, { ...base(), shape: "table", quote: TABLE }))
+  await collect(await prepareTextSelectionRewrite(scope, { ...base(), shape: "cells", quote: CELLS }))
+  assert.equal(sent.length, 3)
+  for (const { prompt } of sent) { assert.equal(prompt.includes(DIAGRAM_GUIDE), false); assert.equal(prompt.includes(DIAGRAM_OVERRIDE), false) }
+  assert.ok(sent[0].prompt.includes("保留原意、情节、人称和信息量"), "text keeps its own instruction")
+}))
+
+/* docs/702 (test cases §2, WI-17–WI-25): the diagram's own functions. */
+const DIAGRAM_ONLY = ["ask", "fix", "retype", "totext", "describe"] as const
+const ALL_ACTIONS = [...ACTIONS, ...DIAGRAM_ONLY] as const
+const NAMES = { ask: "按要求修改", fix: "修复语法", retype: "换图表类型", totext: "换成文字", describe: "添加文字描述" } as const
+const NEW_INSTRUCTIONS = { ask: "按作者在【作者的修改要求】里写下的要求修改整张图", fix: "这段 Mermaid 源码无法解析", retype: "重新组织", totext: "写成文字描述", describe: "写一段说明文字" } as const
+const diagramInput = (action: string, extra: Record<string, unknown> = {}) => ({ ...base(), action, shape: "diagram", quote: FLOW, requirement: action === "ask" ? "把乙改成丙" : undefined, ...(action === "retype" ? { diagramType: "sequence" } : {}), ...extra } as never)
+const rejects = async (input: unknown, code: string) => {
+  await assert.rejects(prepareTextSelectionRewrite(scope, input as never), (e: { code?: string; status?: number }) => { assert.equal(e.code, code); assert.equal(e.status, 400); return true })
+}
+
+test("WI-17: diagram shape 的新功能：功能名、指令、选中的原文", () => run(async () => {
+  for (const action of DIAGRAM_ONLY) {
+    script = { text: ["结果"] }
+    const events = await collect(await prepareTextSelectionRewrite(scope, diagramInput(action)))
+    assert.deepEqual(events.map(e => e.type), ["queued", "text-delta", "done"], action)
+  }
+  assert.equal(sent.length, DIAGRAM_ONLY.length)
+  sent.forEach(({ prompt }, i) => {
+    const action = DIAGRAM_ONLY[i]
+    assert.ok(prompt.includes(`执行「${NAMES[action]}」`), action + " name")
+    // 按要求修改's instruction names the template's own 【作者的修改要求】 section, so it is looked up in the whole prompt.
+    assert.ok((action === "ask" ? prompt : section(prompt, "本次任务")).includes(NEW_INSTRUCTIONS[action]), action + " instruction")
+    assert.ok(section(prompt, "选中的原文").includes(FLOW), action + " selection")
+    assert.equal(prompt.includes("保留原意、情节、人称和信息量"), false, action)
+  })
+}))
+
+test("WI-18: 换图表类型：指令与输出规则带所选类型名", () => run(async () => {
+  for (const [type, name, other] of [["sequence", "时序图", "饼图"], ["pie", "饼图", "时序图"]] as const) {
+    await collect(await prepareTextSelectionRewrite(scope, diagramInput("retype", { diagramType: type })))
+    const prompt = sent.at(-1)!.prompt
+    assert.ok(section(prompt, "本次任务").includes(name), type)
+    assert.equal(prompt.includes(other), false, type)
+    assert.ok(prompt.includes(`开头指令必须是${name}`), type)
+    assert.ok(prompt.includes("只输出修改后的完整 Mermaid 源码"), type)
+  }
+}))
+
+test("WI-19: 换成文字 / 添加文字描述：只输出文字，覆盖模板规则", () => run(async () => {
+  for (const action of ["totext", "describe"] as const) {
+    await collect(await prepareTextSelectionRewrite(scope, diagramInput(action)))
+    const prompt = sent.at(-1)!.prompt
+    assert.ok(prompt.includes("只输出文字本身") && prompt.includes("不要输出图表源码、代码围栏"), action)
+    assert.equal(prompt.includes("只输出修改后的完整 Mermaid 源码"), false, action)
+    const override = action === "totext" ? "本条优先于上面第 2 条与第 5 条" : "本条优先于上面第 1 条、第 2 条与第 5 条"
+    assert.ok(prompt.includes(override), action)
+    assert.ok(prompt.indexOf(override) > prompt.indexOf("总结时用一段话概括"), action + " override comes after the rules")
+    assert.ok(prompt.indexOf(override) > prompt.indexOf("只输出用来替换选中原文的文字本身"), action + " override comes after rule 1")
+  }
+}))
+
+test("WI-20: 按要求修改：没有写下要求时 400", () => run(async () => {
+  for (const requirement of [undefined, "", "   "]) await rejects(diagramInput("ask", { requirement }), "REQUIREMENT_REQUIRED")
+  await collect(await prepareTextSelectionRewrite(scope, diagramInput("ask")))
+  assert.equal(sent.length, 1)
+  assert.ok(sent[0].prompt.includes("【作者的修改要求】\n把乙改成丙"))
+}))
+
+test("WI-21: 换图表类型：缺少或未知的 diagramType 时 400", () => run(async () => {
+  const { diagramType: _omitted, ...without } = diagramInput("retype") as Record<string, unknown>
+  await rejects(without, "INVALID_SHAPE")
+  await rejects(diagramInput("retype", { diagramType: "chart" }), "INVALID_SHAPE")
+  assert.equal(sent.length, 0)
+}))
+
+test("WI-22: 图表专用键只对 diagram 生效；diagram 接受全部 11 个键；未知 shape 仍被拒", () => run(async () => {
+  for (const [shape, action, quote] of [["text", "totext", QUOTE], ["table", "ask", TABLE], ["cells", "fix", CELLS]] as const) await rejects({ ...base(), action, shape, quote }, "INVALID_ACTION")
+  for (const action of ALL_ACTIONS) {
+    script = { text: ["结果"] }
+    const events = await collect(await prepareTextSelectionRewrite(scope, diagramInput(action)))
+    assert.equal(events.at(-1)?.type, "done", action)
+  }
+  assert.equal(sent.length, ALL_ACTIONS.length)
+  await rejects({ ...base(), shape: "chart" }, "INVALID_SHAPE")
+}))
+
+test("WI-23: 路由层：text shape + 图表专用键 → 400，响应不含原文", () => run(async () => {
+  const response = await new LocalDispatcher(works).handle(request("/api/novels/novel-t/selection-ai", { ...base(), action: "totext", shape: "text" }), new AbortController().signal)
+  assert.equal(response.status, 400)
+  const body = await response.text()
+  assert.equal(body.includes(QUOTE), false)
+  assert.equal(body.includes(BEFORE), false)
+  assert.equal(sent.length, 0)
+}))
+
+test("WI-24: 用量记录：图表专用键记 selection.diagram-<key>，复用键不变", () => run(async () => {
+  const recorded = async (action: string) => { for (let i = 0; i < 100; i++) { const row = await prisma.usageRecord.findFirst({ where: { action } }); if (row) return true; await new Promise(r => setTimeout(r, 50)) } return false }
+  script = { text: ["结果"] }
+  await collect(await prepareTextSelectionRewrite(scope, diagramInput("totext")))
+  await collect(await prepareTextSelectionRewrite(scope, diagramInput("expand")))
+  assert.equal(await recorded("selection.diagram-totext"), true)
+  assert.equal(await recorded("selection.expand"), true)
+  assert.equal(await prisma.usageRecord.findFirst({ where: { action: "selection.totext" } }), null)
+}))

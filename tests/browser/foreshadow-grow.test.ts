@@ -173,7 +173,7 @@ test("FG-05: 分屏 · 两栏等高，长文可滚动，内容保持一致", () 
   assert.ok(panes[0] >= MIN - 2)
 }))
 
-test("FG-06: 选区 AI · 工具条与请求框落在详情列可视区内，选区滚出后隐藏", () => scenario(built, { mount: "window.f.mount(f.LONG,'伏笔备注一句。')" }, async ctx => {
+test("FG-06: 选区 AI · 卡片在选区下方且在 App 视口内，选区滚出后隐藏；请求框仍在详情列内", () => scenario(built, { mount: "window.f.mount(f.LONG,'伏笔备注一句。')" }, async ctx => {
   await ctx.page.waitForFunction(`${LIVE}.length===2`)
   await checkLayout(ctx, 0, true)
   await scrollColumnToMiddle(ctx, 0); await ctx.frames()
@@ -181,8 +181,15 @@ test("FG-06: 选区 AI · 工具条与请求框落在详情列可视区内，选
   assert.ok(range, "a visible paragraph")
   await dragRange(ctx, range!.a, range!.b)
   await until(ctx, "!!f.card()", "selection card")
+  // The card pops in 3 px higher (selection-ai-pop): wait until it has settled under the selection.
+  await until(ctx, `(()=>{const c=document.querySelector('.selection-ai-card'),v=f.lv(),b=v.coordsAtPos(v.state.selection.main.to,-1);return !!c&&!!b&&Math.abs(c.getBoundingClientRect().top-b.bottom-8)<=1})()`, "card settled 8 px below the selection")
   const c1 = (await card(ctx))!
-  assert.ok(within(c1.box, await column(ctx, 0)), `card inside the column (${JSON.stringify(c1.box)})`)
+  // docs/698: the card is no longer kept inside the column — it stays 8 px under the selection and only the app
+  // viewport bounds it. (pickVisible's 150 px margin keeps it inside the column here as well: non-regression only.)
+  const sel = await ctx.ev<{ top: number; bottom: number }>(`(()=>{const v=f.lv(),s=v.state.selection.main,a=v.coordsAtPos(s.from,1),b=v.coordsAtPos(s.to,-1);return {top:a.top,bottom:b.bottom}})()`)
+  assert.ok(Math.abs(c1.box.top - sel.bottom - 8) <= 1, `card 8 px below the selection (${c1.box.top} / ${sel.bottom})`)
+  assert.ok(c1.box.top >= sel.bottom - 0.5, "the card does not cover the selection")
+  assert.ok(c1.box.top >= 0 && c1.box.bottom <= (await ctx.ev<number>("innerHeight")), "card inside the app viewport")
   await scrollColumnToTop(ctx, 0); await ctx.frames(); await ctx.frames()
   assert.equal(await visible(ctx, ".selection-ai-card"), false, "card hidden while the selection is out of view")
   await scrollColumnToMiddle(ctx, 0); await ctx.frames(); await ctx.frames()

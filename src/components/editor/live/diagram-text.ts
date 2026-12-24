@@ -3,25 +3,16 @@
  * 插入图表 templates. Kept apart from `diagram.ts` so nothing here loads Mermaid. Template texts are generic
  * placeholders for the author to replace.
  */
-export const DIAGRAM_KINDS: readonly { key: string; name: string; head: RegExp }[] = [
-  { key: "flowchart", name: "流程图", head: /^(flowchart|graph)\b/ }, { key: "sequence", name: "时序图", head: /^sequenceDiagram\b/ },
-  { key: "block", name: "线框图", head: /^block(-beta)?\b/ }, { key: "mindmap", name: "思维导图", head: /^mindmap\b/ },
-  { key: "timeline", name: "时间线", head: /^timeline\b/ }, { key: "state", name: "状态图", head: /^stateDiagram/ },
-  { key: "class", name: "类图", head: /^classDiagram\b/ }, { key: "er", name: "关系图", head: /^erDiagram\b/ },
-  { key: "gantt", name: "甘特图", head: /^gantt\b/ }, { key: "pie", name: "饼图", head: /^pie\b/ },
-]
+import { DIAGRAM_KINDS, diagramHeadLine, diagramKindKey, diagramKindName } from "../../../lib/diagram-ai"
+
+/** docs/702: the kind table lives in lib/diagram-ai (the selection AI service names target types with it). */
+export { DIAGRAM_KINDS }
 
 /** Chinese name of a diagram from its first line after the YAML frontmatter (`---` … `---`) and comments; 「图表」 when unknown. */
 export function kindName(source: string): string {
-  let lines = source.replace(/\r\n?/g, "\n").split("\n").map(l => l.trim())
-  const open = lines.findIndex(l => l)
-  if (lines[open] === "---") {
-    const close = lines.indexOf("---", open + 1)
-    lines = close < 0 ? [] : lines.slice(close + 1)
-  }
-  const head = lines.find(l => l && !l.startsWith("%%")) ?? ""
-  if (/^textmate\s+flowchart\s+(?:LR|RL|TD|TB|BT)$/u.test(head) && repairFlowchartLabels(source)) return "流程图"
-  return DIAGRAM_KINDS.find(k => k.head.test(head))?.name ?? "图表"
+  // A `textmate flowchart` header is a flow chart only when its labels can be repaired (diagramKindKey is unconditional).
+  if (/^textmate\s+flowchart\s+(?:LR|RL|TD|TB|BT)$/u.test(diagramHeadLine(source))) return repairFlowchartLabels(source) ? "流程图" : "图表"
+  return diagramKindName(diagramKindKey(source))
 }
 
 /** Error text shown under a diagram whose source does not parse. */

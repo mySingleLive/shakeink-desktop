@@ -32,7 +32,9 @@ test('真实资源拷贝缺少 service worker 时，验包必须失败', {timeou
   let passed = false
   try {
     const original = join(app, 'Contents/Resources/app')
-    for (const entry of ['dist', 'out', 'prisma', 'runtime-licenses', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'package.json']) await cp(join(original, entry), join(fixture, entry), {recursive: true})
+    const pdfFiles = Object.keys(require(join(project, 'desktop/main/novel-import-pdf-resource-manifest.json')).files)
+    const dependencies = ['node_modules/@napi-rs/canvas/package.json', ...pdfFiles.map(file => join('node_modules/pdfjs-dist', file))]
+    for (const entry of ['dist', 'out', 'prisma', 'runtime-licenses', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'package.json', ...dependencies]) await cp(join(original, entry), join(fixture, entry), {recursive: true})
     await verifyProjectResources(project, fixture)
     await rm(join(fixture, 'dist/service/index.cjs'))
     await assert.rejects(verifyProjectResources(project, fixture), /dist\/service\/index\.cjs/)

@@ -1,5 +1,18 @@
 {
   "version": "1.0",
+  "release020Revision": {
+    "date": "2026-12-23",
+    "scope": "0.2.0 四平台打包、Developer ID 签名公证及虚拟机验收",
+    "status": "四份 0.2.0 安装包完成。两种 Mac 应用及 DMG 均经 Developer ID 签名、公证和装订。macOS 26.7.3 arm64、macOS 15.8.3 Intel、Windows Server 2025 x64 与 Ubuntu 22.04.5 x64 Xvfb 虚拟机实际启动、重开及整包摘要核对通过。全量业务回归仍有失败和超时，未创建公开 Release。",
+    "checksums": "release/0.2.0/SHA256SUMS.txt",
+    "vmEvidence": "release/0.2.0/51230372558/acceptance.json",
+    "sourceCommit": "55489f8058afb1209a91f38b4a5376c9fb39c588",
+    "plan": "docs/releases/0.2.0/02-plan.md",
+    "testCases": "docs/releases/0.2.0/03-tests.md",
+    "implementation": "docs/releases/0.2.0/04-implementation.md",
+    "verification": "docs/releases/0.2.0/05-verification.md",
+    "report": "docs/releases/0.2.0/06-summary.md"
+  },
   "importRetestRevision": {
     "date": "2026-12-23",
     "scope": "第三轮复验问题的通用修复，核对四次新建结果与存量保护。",
@@ -8224,6 +8237,75 @@
         "docs/624-ai-worldline-chronology-evidence/r4-worldline-panel.png",
         "docs/624-ai-worldline-chronology-evidence/wl-624.mjs"
       ]
+    },
+    {
+      "id": "DIA-701",
+      "requirement": "鼠标点击选中 Markdown 编辑器中的图表对象时，和选中文本一样弹出 AI 辅助工具栏；工具栏任意功能都可让 AI 修改选中的图表（用户 2026-12-24；范围经用户选择为整张图表，不做图内单个节点 / 连线的选中）",
+      "source": [
+        "docs/701-diagram-selection-ai-plan.md",
+        "docs/701-diagram-selection-ai-plan-review.md",
+        "docs/701-diagram-selection-ai-test-cases.md",
+        "docs/701-diagram-selection-ai-test-cases-review.md",
+        "docs/701-diagram-selection-ai-code-review.md",
+        "docs/implementation-boundaries.md（USER-2026-12-24-DIAGRAM-SELECTION-AI）"
+      ],
+      "implementation": [
+        "src/components/editor/live/diagram-range.ts（diagramBlock / diagramBlockAt / caretOutside / caretUnfolds）",
+        "src/components/editor/live/diagram.ts（diagramTools、selectable、dropDiagram、repairable、diagramSyntax）",
+        "src/components/editor/live/decorations.ts、live.css",
+        "src/components/editor/live/LiveSelectionAi.tsx（图表锚点、select / drop / gone / reborn、validateReplacement）",
+        "src/components/content/selection-ai/useSelectionAiLayer.tsx、use-selection-ai.ts、text-replacement.ts",
+        "src/lib/services/selection-ai.ts（shape diagram、DIAGRAM_INSTRUCTIONS）",
+        "src/components/editor/MarkdownEditor.tsx（SelectionTarget、onSelection 返回值）"
+      ],
+      "tests": [
+        "DR-U01–DR-U10（tests/unit/markdown-live-diagram-range.test.ts）",
+        "WU-98–WU-101（tests/unit/markdown-live-ai.test.ts）",
+        "WI-13–WI-16（tests/integration/text-selection-ai.test.ts）",
+        "DSA-B01–DSA-B45（tests/browser/markdown-live-diagram-ai.test.ts）",
+        "DSA-E01–DSA-E07（scripts/verify-diagram-selection-ai.mjs）"
+      ],
+      "verificationKind": "unit+integration+browser-simulation+full-suite-baseline-diff+real-electron",
+      "status": "已实现；单元 / 集成 / 浏览器模拟 / 全量回归 / 真实 Electron（点选、描边、工具栏、取消选中）通过；AI 请求、流式输出、替换与撤销未在真实目标系统验证",
+      "requirementEvidence": "docs/701-diagram-selection-ai-verification.md",
+      "evidence": [
+        "docs/701-diagram-selection-ai-evidence/701-after-fix/report.json"
+      ]
+    },
+    {
+      "id": "DIA-702",
+      "requirement": "点击 Markdown 中图表弹出的 AI 工具栏改为列出针对图表的 AI 修改功能（按要求修改、扩展图表、精简图表、润色文字、续画、换一种画法、总结为简图、换图表类型、换成文字、添加文字描述；图表有语法错误时加修复语法），并确保这些功能真实有效（用户 2026-12-24；设计稿经用户审核通过，Q1–Q10 取推荐项）",
+      "source": [
+        "docs/702-diagram-ai-functions-research.md",
+        "design/diagram-ai-toolbar/README.md",
+        "docs/702-diagram-ai-functions-plan.md",
+        "docs/702-diagram-ai-functions-plan-review.md",
+        "docs/702-diagram-ai-functions-test-cases.md",
+        "docs/702-diagram-ai-functions-test-cases-review.md",
+        "docs/702-diagram-ai-functions-code-review.md",
+        "docs/implementation-boundaries.md（USER-2026-12-24-DIAGRAM-AI-FUNCTIONS）"
+      ],
+      "implementation": [
+        "src/lib/diagram-ai.ts（类型表、功能表、指令与输出规则、度量、契约、文字结果、块范围）",
+        "src/lib/selection-ai.ts（DiagramOnlyAction、AnySelectionAiAction、stepPick 的 keys）",
+        "src/lib/selection-ai-request.ts、src/lib/services/selection-ai.ts（图表 11 个功能键的校验、提示词、用量）",
+        "src/components/content/selection-ai/DiagramAiRow.tsx、SelectionRequestBox.tsx、SelectionAiPanel.tsx、icons.tsx、useSelectionAiLayer.tsx、use-selection-ai.ts、text-replacement.ts",
+        "src/components/editor/live/diagram.ts（画布状态、changed、diagramStatus、diagramSyntax 查缓存）、diagram-range.ts（diagramBlockAround、mermaidBlockEndingAt）、diagram-text.ts、LiveSelectionAi.tsx",
+        "src/app/desktop.css"
+      ],
+      "tests": [
+        "DA-U01–DA-U58（tests/unit/diagram-ai.test.ts）",
+        "WI-17–WI-24 新增（tests/integration/text-selection-ai.test.ts，全文件 25 条含 WI-12b）；WI-25 的回归要求由 WI-01–WI-16 与章节选区 AI 用例保持通过满足",
+        "DAF-B01–DAF-B67、DAF-B69–DAF-B72（tests/browser/markdown-live-diagram-ai-functions.test.ts；DAF-B68 待用户确认）",
+        "DSA-B01–DSA-B45（tests/browser/markdown-live-diagram-ai.test.ts，随 702 界面更新）",
+        "DSA-E01–DSA-E07、DAF-E01–DAF-E06（scripts/verify-diagram-selection-ai.mjs）"
+      ],
+      "verificationKind": "unit+integration+browser-simulation+full-suite-baseline-diff+real-electron",
+      "status": "已实现；单元 93/93、集成 25/25、浏览器模拟（702 用例 71/71、701 用例 96/96、其余 16 个受影响套件 422/422）、真实 Electron（DSA-E01–E07、DAF-E01/02/04/05/06）通过；独立代码评审两轮（第一轮不通过 → 修正 M1 与 S1–S5 → 第一次聚焦复审不通过 → 修正 M2、DAF-B12 字体缺陷并订正用例 → 第二次聚焦复审通过）；全量 npm test 的失败项经单独重跑与 HEAD 工作树复跑确认与本条无关（明细见验证记录 §5）；AI 请求、流式输出、替换与撤销未在真实目标系统验证（默认无模型），⋯ 菜单内容未在真实 Electron 验证（DAF-E03 未执行）；DAF-B68 与真实模型实测待用户确认",
+      "requirementEvidence": "docs/702-diagram-ai-functions-verification.md",
+      "evidence": [
+        "docs/702-diagram-ai-functions-evidence/702-after-fix/report.json"
+      ]
     }
   ],
   "developmentRecordUpdated": "2026-10-09",
@@ -12403,5 +12485,162 @@
       "realRouteE2E": "scripts/verify-writing-draw-flow.ts 通过（进程内真实 POST /api/chat，无 HTTP 监听；夹具供应商）：首轮只下发 drawChapterCandidates、立刻抽 3 份候选、随后选稿问答带 drawRedraw、回合 waiting_user、正文未写入"
     },
     "limits": "夹具供应商不代表真实模型；执行层兜底由集成用例覆盖、未在 E2E 触发；未验证安装包、Windows 与真实模型端到端；执行命令须用 Node 24（默认 shell 的 Node 20 不满足 engines）"
+  },
+  "selectionToolbarBelowSelection698": {
+    "date": "2026-12-23",
+    "scope": "选区 AI 工具栏竖直定位：框选文字后弹出的工具栏不遮住所框选文字，始终位于选区下方 8px；不因 Markdown 编辑器的上下边界上移或下移，允许超出编辑器上/下边框，只有碰到应用窗口上下边界时才受约束（下方放不下且上方放得下则翻到首行上方，上下都放不下则贴窗口边界）。覆盖 docs/612 与 docs/641 中竖直以编辑器窗格为界的规则；水平规则、宽度规则与修改要求输入框不变",
+    "status": "已实现；单元 30/30；浏览器 144/144（6 个文件，含新增 STB-B01–B04 与 FG-06 改写）；真实 Electron 5/5（STB-E01 / E02 / E02b / E03 / E04）；typecheck 通过；全量 npm test（Node 24）5803 通过 / 10 个唯一失败（均在不引用本轮改动模块的原生窗口与根目录迁移用例，详见 verification）",
+    "approval": "docs/implementation-boundaries.md USER-2026-12-23-SELECTION-TOOLBAR-BELOW",
+    "plan": "docs/698-selection-toolbar-below-selection-plan.md",
+    "planReview": "docs/698-selection-toolbar-below-selection-plan-review.md",
+    "testCases": "docs/698-selection-toolbar-below-selection-test-cases.md",
+    "testCasesReview": "docs/698-selection-toolbar-below-selection-test-cases-review.md",
+    "codeReview": "docs/698-selection-toolbar-below-selection-code-review.md",
+    "verification": "docs/698-selection-toolbar-below-selection-verification.md",
+    "evidence": [
+      "docs/698-selection-toolbar-below-selection-evidence/698-after-fix/report.json"
+    ],
+    "implementation": [
+      "src/lib/selection-ai.ts",
+      "src/components/content/selection-ai/useSelectionAiLayer.tsx"
+    ],
+    "tests": [
+      "tests/unit/selection-ai.test.ts",
+      "tests/browser/selection-toolbar-width.test.ts",
+      "tests/browser/foreshadow-grow.test.ts",
+      "scripts/verify-selection-toolbar-placement.mjs"
+    ],
+    "requirements": [
+      {
+        "id": "STB-R1",
+        "text": "工具栏位于所框选文字下方 8px，不遮住选区；编辑器的上下边界不再移动工具栏",
+        "testIds": ["STB-U01", "STB-U07", "STB-U08", "STB-B01", "STB-B03", "STB-E01", "STB-E02"],
+        "status": "单元、浏览器、真实 Electron 均通过"
+      },
+      {
+        "id": "STB-R2",
+        "text": "允许超出编辑器上/下边框：下方放不下（按窗口）且上方放得下时翻到首行上方",
+        "testIds": ["STB-U02", "STB-B02", "STB-E02b", "STB-E03"],
+        "status": "通过；翻上时同样可能超出编辑器上边框"
+      },
+      {
+        "id": "STB-R3",
+        "text": "只有应用窗口上下边界约束工具栏：上下都放不下时贴窗口边界",
+        "testIds": ["STB-U03", "STB-U04"],
+        "status": "单元通过；该分支仍可能压住选区（用户要求的例外）"
+      },
+      {
+        "id": "STB-R4",
+        "text": "不回归：hidden 仍按编辑器窗格、水平规则不变、修改要求输入框不变",
+        "testIds": ["STB-U05", "STB-U06", "STB-U09", "STB-U10", "STB-B04", "WB-60", "WB-140", "FG-06"],
+        "status": "通过"
+      }
+    ],
+    "knownBoundaries": [
+      "上下都放不下（选区几乎占满窗口、窗口很矮或卡片很高）时卡片贴窗口边界，可能压住选区；真实 Electron 未构造该场景",
+      "翻上时卡片可贴窗口顶 0px（fitsAbove 用 >= vbox.top，旧有行为，未改）；卡片可能压住窗口顶部标签栏 / 拖拽区",
+      "章节正文单行工具栏、单元格文字卡片、链接地址行共用同一浮层路径，竖直规则一并改变",
+      "浏览器用例用系统 Google Chrome（本机未安装 Playwright 自带 Chromium）；Windows 与安装包未执行"
+    ]
+  },
+  "compactEditorBottomGap699": {
+    "date": "2026-12-23",
+    "scope": "紧凑短字段（live.grow.compact）的 Markdown 编辑器：文本区底边与带边框的外层之间留 8px 留白（编辑器之外），文本区不贴边框；文本区自己的内边距、普通编辑器、章节正文与伏笔字段不变",
+    "status": "已实现；浏览器回归 51/51（character-profile 21、character-arc 5、character-relations 9、arc-stage-chapter-picker 2、selection-toolbar-width 14）；真实 Electron 6/6（文本区底边到边框内缘 8px，改动前对照 0；文字到边框 9 → 17；无 pageerror）",
+    "approval": "docs/implementation-boundaries.md USER-2026-12-23-COMPACT-EDITOR-BOTTOM-GAP",
+    "verification": "docs/699-compact-editor-bottom-gap.md",
+    "evidence": [
+      "docs/699-compact-editor-bottom-gap-evidence/report.json",
+      "docs/699-compact-editor-bottom-gap-evidence/before.png",
+      "docs/699-compact-editor-bottom-gap-evidence/after.png"
+    ],
+    "implementation": [
+      "src/components/editor/live/live.css"
+    ],
+    "tests": [
+      "tests/browser/character-profile.test.ts",
+      "tests/browser/character-arc.test.ts",
+      "tests/browser/character-relations.test.ts",
+      "tests/browser/arc-stage-chapter-picker.test.ts",
+      "tests/browser/selection-toolbar-width.test.ts"
+    ],
+    "knownBoundaries": [
+      "只作用于显式启用 live.grow.compact 的编辑器；留白量 8px 为本轮取值",
+      "未走完整的方案 / 用例 / code review 独立审核流程（沿用 docs/642 的小修复先例）",
+      "Windows、安装包未执行；全量 npm test 未重跑（样式改动，单元与集成用例不覆盖样式）"
+    ]
+  },
+  "diagramSelectionAi701": {
+    "date": "2026-12-24",
+    "scope": "点击 Markdown 编辑器里的图表卡片即选中整张图并弹出 AI 助手工具栏；六个 AI 功能与「输入修改要求」都作用于整张图表，结果写回该 Mermaid 块的源码（围栏不动），可撤销；图表工具栏没有「添加评论」；不做图内单个节点 / 连线的选中",
+    "status": "已实现；单元（块几何与光标落点 10/10、替换校验与请求体 17/17、selection-ai 30/30）、集成 17/17、浏览器 701 用例 96/96、受影响浏览器回归通过（markdown-live-ai 的 WB-224 为基线既有的时序不稳定用例，HEAD 基线同样失败）；真实 Electron DSA-E01–E07 全部通过（默认无模型，未执行 AI 请求 / 替换 / 撤销）；全量 npm test 的 10 个基线失败与本条无关",
+    "approval": "docs/implementation-boundaries.md USER-2026-12-24-DIAGRAM-SELECTION-AI",
+    "verification": "docs/701-diagram-selection-ai-verification.md",
+    "evidence": [
+      "docs/701-diagram-selection-ai-evidence/701-after-fix/report.json"
+    ],
+    "implementation": [
+      "src/components/editor/live/diagram-range.ts",
+      "src/components/editor/live/diagram.ts",
+      "src/components/editor/live/decorations.ts",
+      "src/components/editor/live/live.css",
+      "src/components/editor/live/LiveSelectionAi.tsx",
+      "src/components/editor/MarkdownEditor.tsx",
+      "src/components/content/selection-ai/useSelectionAiLayer.tsx",
+      "src/components/content/selection-ai/use-selection-ai.ts",
+      "src/components/content/selection-ai/text-replacement.ts",
+      "src/lib/services/selection-ai.ts"
+    ],
+    "tests": [
+      "tests/unit/markdown-live-diagram-range.test.ts",
+      "tests/unit/markdown-live-ai.test.ts",
+      "tests/integration/text-selection-ai.test.ts",
+      "tests/browser/markdown-live-diagram-ai.test.ts",
+      "scripts/verify-diagram-selection-ai.mjs"
+    ],
+    "knownBoundaries": [
+      "整篇文档只有一个图表块且末尾没有换行时，点卡片不选中（照旧打开源码），点下方的实时预览卡片才选中",
+      "真实模型端到端（提示词效果、真实输出质量）未测；请求、流式、替换、撤销只在打桩的浏览器用例与集成层验证",
+      "Windows / Linux 与安装包未执行",
+      "snapshot 找不到块时的回退没有用例；评论输入框在图表选中时打开在界面上不可达"
+    ]
+  },
+  "diagramAiFunctions702": {
+    "date": "2026-12-24",
+    "scope": "图表选中后的 AI 工具栏、输入框、处理框改为图表专属功能（10 项 + 修复语法）；每个功能有指令、输出规则与写回前的功能契约度量；换成文字替换整段图表，添加文字描述在图表下方另起一段；处理框显示渲染后的结果图表与度量摘要",
+    "status": "实施中",
+    "approval": "docs/implementation-boundaries.md USER-2026-12-24-DIAGRAM-AI-FUNCTIONS",
+    "verification": "docs/702-diagram-ai-functions-verification.md",
+    "evidence": [],
+    "implementation": [
+      "src/lib/diagram-ai.ts",
+      "src/lib/selection-ai.ts",
+      "src/lib/selection-ai-request.ts",
+      "src/lib/services/selection-ai.ts",
+      "src/components/content/selection-ai/DiagramAiRow.tsx",
+      "src/components/content/selection-ai/SelectionRequestBox.tsx",
+      "src/components/content/selection-ai/SelectionAiPanel.tsx",
+      "src/components/content/selection-ai/icons.tsx",
+      "src/components/content/selection-ai/useSelectionAiLayer.tsx",
+      "src/components/content/selection-ai/use-selection-ai.ts",
+      "src/components/content/selection-ai/text-replacement.ts",
+      "src/components/editor/live/diagram.ts",
+      "src/components/editor/live/diagram-range.ts",
+      "src/components/editor/live/diagram-text.ts",
+      "src/components/editor/live/LiveSelectionAi.tsx",
+      "src/app/desktop.css"
+    ],
+    "tests": [
+      "tests/unit/diagram-ai.test.ts",
+      "tests/integration/text-selection-ai.test.ts",
+      "tests/browser/markdown-live-diagram-ai-functions.test.ts",
+      "tests/browser/markdown-live-diagram-ai.test.ts",
+      "scripts/verify-diagram-selection-ai.mjs"
+    ],
+    "knownBoundaries": [
+      "度量是源码级的近似：流程图按去重节点标识计数，其余类型按内容行计条目；误判时替换被禁用并说明原因，可重试或复制结果",
+      "真实模型实测的次数与费用待用户确认；文字类结果若其实是 Mermaid 源码时是否拦截待用户确认",
+      "真实 Electron 默认无模型：AI 请求、流式输出、替换、撤销与 ⋯ 菜单内容只在打桩的浏览器用例验证"
+    ]
   }
 }

@@ -224,3 +224,51 @@ test("WU-97: 整表结果须是一张表、表头列数不变；续写时行数�
   const crlf = TABLE.replace(/\n/g, "\r\n")
   assert.equal(textReplacement({ ...task("polish"), quote: crlf }, TABLE, "前\r\n\r\n" + crlf), crlf, "CRLF document")
 })
+
+
+/* docs/701: a selected diagram is replaced by its Mermaid source (test cases §1.2, WU-98–WU-101). */
+import { diagramSource } from "../../src/components/content/selection-ai/text-replacement"
+const FLOW = "flowchart LR\n  A[甲] --> B[乙]"
+const FLOW2 = "flowchart LR\n  A[甲] --> B[乙]\n  B --> C[丙]"
+const block = (s: string) => "```mermaid\n" + s + "\n```"
+const DOC = "前文一段。\n\n" + block(FLOW) + "\n\n后文一段。"
+
+test("WU-98: 图表结果须是一段 Mermaid 源码；整段一个围栏包裹时取内部，其余含围栏或为空则不能替换", () => {
+  const cases: [string, string | null][] = [
+    [FLOW, FLOW],
+    ["\n" + FLOW + "\n\n", FLOW],
+    ["   ", null],
+    [" ```mermaid\n" + FLOW + "\n``` ", FLOW],
+    [" ```\n" + FLOW + "\n``` ", FLOW],
+    ["~~~mermaid\n" + FLOW + "\n~~~", FLOW],
+    [" ```mermaid\n" + FLOW + "\n```\n``` ", null],
+    [block(FLOW) + "\n\n" + block("flowchart LR\n  C[丙] --> D[丁]"), null],
+    ["这是改好的图：\n" + block(FLOW), null],
+    [" ```mermaid\n``` ", null],
+  ]
+  for (const [input, want] of cases) assert.equal(diagramSource(input), want, JSON.stringify(input))
+})
+
+test("WU-99: 图表替换：润色与续写都写回完整源码（续写不追加）；按文档换行符；结构不合格不能替换", () => {
+  const task = (action: "polish" | "continue") => ({ action, quote: FLOW, target: { type: "diagram" as const, from: 0, to: FLOW.length } })
+  assert.equal(textReplacement(task("polish"), FLOW2, DOC), FLOW2)
+  assert.equal(textReplacement(task("continue"), FLOW2, DOC), FLOW2, "the complete source, not appended")
+  assert.equal(textReplacement(task("polish"), FLOW2, DOC.replace(/\n/g, "\r\n")), FLOW2.replace(/\n/g, "\r\n"), "CRLF document")
+  assert.equal(textReplacement(task("polish"), block(FLOW) + "\n\n" + block(FLOW2), DOC), null, "two blocks")
+  assert.equal(textReplacement(task("polish"), "   ", DOC), null, "empty")
+})
+
+test("WU-100: 文本宿主请求体 shape: diagram 通过路由的 zod schema（判别方式：npm run typecheck）", () => {
+  const body = textRequestBody({ kind: "world", shape: "diagram", action: "polish", quote: FLOW, before: "前", after: "后", requirement: "", modelId: "m1", effort: null }, "")
+  const r = textSelectionRequestSchema.safeParse(body)
+  assert.equal(r.success, true, JSON.stringify(r.error?.issues)); assert.deepEqual(r.data, body)
+})
+
+test("WU-101: 回归：图表分支不改变文本、格内文字与整表的替换", () => {
+  assert.equal(textReplacement({ action: "polish", quote: "原文" }, "改好的文字", "原文"), "改好的文字")
+  assert.equal(textReplacement({ action: "continue", quote: "原文" }, "接着写", "原文"), "原文\n\n接着写")
+  assert.equal(textReplacement({ action: "polish", quote: "格内", target: { type: "text", cell: true } }, "两行\n文字", "格内"), "两行 文字")
+  const TABLE = "| 名称 | 所在 |\n| --- | --- |\n| 天衡宗 | 北境 |"
+  assert.equal(textReplacement({ action: "polish", quote: TABLE, target: { type: "table", from: 0, to: TABLE.length } }, TABLE.replace("北境", "北境雪原"), TABLE), TABLE.replace("北境", "北境雪原"))
+  assert.equal(textReplacement({ action: "polish", quote: TABLE, target: { type: "table", from: 0, to: TABLE.length } }, "改写后的说明文字。", TABLE), null)
+})

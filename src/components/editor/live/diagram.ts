@@ -18,7 +18,26 @@ import { WidgetType, type EditorView } from "@codemirror/view"
 import { DIAGRAM_KINDS, diagramErrorText, kindName, repairBlockLabels, repairFlowchartLabels, repairSequenceParticipants } from "./diagram-text"
 
 type Mermaid = typeof import("mermaid").default
-type Result = { svg: string } | { error: string }
+type Result = { svg: string } | { error: string; parsed?: boolean }
+
+/**
+ * docs/701: the host side of the diagram selection. LiveSelectionAi registers per view; a press on a card selects the
+ * whole diagram (the host resolves the block, shows the AI toolbar and keeps the card marked while it is the layer's
+ * anchor).
+ */
+export interface DiagramTools {
+  select(ctx: { wrap: HTMLElement; card: HTMLElement; preview: boolean }): void
+  /** `wrap` given: only that card (nothing happens when it is not the selected one); `close`: the host closes its
+   *  toolbar / request box as well. */
+  drop(wrap: HTMLElement | null, close: boolean): void
+  /** The widget's DOM was destroyed. The host keeps the selection when the card only left the viewport. */
+  gone(wrap: HTMLElement, readOnly: boolean): void
+  /** A card was created: the host hands a selection whose card had left the viewport back to it. */
+  reborn(wrap: HTMLElement, card: HTMLElement, preview: boolean): void
+  /** docs/702: the card's drawing status changed (drawn, failed to parse, Mermaid unavailable). */
+  changed?(wrap: HTMLElement): void
+}
+export const diagramTools = new WeakMap<EditorView, DiagramTools>()
 
 let loads = 0, renders = 0
 let mermaidPromise: Promise<Mermaid> | null = null
@@ -148,6 +167,14 @@ async function withSerializableRoot<T>(source: string, run: () => Promise<T>): P
   try { return await run() } finally { if (Object.getOwnPropertyDescriptor(el, "toJSON")?.value === marker) delete el.toJSON }
 }
 
+/** A source Mermaid rejects is tried again after the label repairs: the source to draw, or null when none parses. */
+async function repairable(mermaid: Mermaid, source: string, error: unknown): Promise<string | null> {
+  const editorPrefix = /^\s*textmate[ \t]+flowchart\s/u.test(source)
+  if (!editorPrefix && (!(error instanceof Error) || !/^(?:Parse|Lexical) error on line /u.test(error.message))) return null
+  const repaired = repairFlowchartLabels(source) ?? repairSequenceParticipants(source) ?? repairBlockLabels(source)
+  return repaired && await mermaid.parse(repaired, { suppressErrors: true }) ? repaired : null
+}
+
 /**
  * Renders Mermaid source to SVG markup for the current theme (cached; renders run one at a time). Resolves null when
  * the render was skipped because no canvas shows that source any more.
@@ -165,22 +192,22 @@ export function renderDiagram(source: string): Promise<Result | null> {
       pending.delete(key)
       return { error: LOAD_FAILED }
     }
-    let result: Result
+    let result: Result, parsed = false
     const id = `live-mmd-${++seq}`
     try {
       configure(mermaid, theme)
       let input = source
       try { await mermaid.parse(source) } catch (error) {
-        const editorPrefix = /^\s*textmate[ \t]+flowchart\s/u.test(source)
-        if (!editorPrefix && (!(error instanceof Error) || !/^(?:Parse|Lexical) error on line /u.test(error.message))) throw error
-        const repaired = repairFlowchartLabels(source) ?? repairSequenceParticipants(source) ?? repairBlockLabels(source)
-        if (!repaired || !await mermaid.parse(repaired, { suppressErrors: true })) throw error
+        const repaired = await repairable(mermaid, source, error)
+        if (!repaired) throw error
         input = repaired
       }
+      parsed = true
       renders++
       result = { svg: (await withSerializableRoot(input, () => mermaid.render(id, input))).svg }
     } catch (e) {
-      result = { error: diagramErrorText(e) }
+      // parsed: valid Mermaid whose drawing failed (docs/702's syntax check must not take it for invalid).
+      result = { error: diagramErrorText(e), ...(parsed ? { parsed: true } : {}) }
     } finally { removeLeftovers(id) }
     cache.set(key, result)
     if (cache.size > 200) cache.delete(cache.keys().next().value!)
@@ -189,6 +216,29 @@ export function renderDiagram(source: string): Promise<Result | null> {
   })
   queue = job.catch(() => {})
   pending.set(key, job)
+  return job
+}
+/**
+ * docs/701: whether `source` parses, after the same repairs as a drawing; "unavailable" when Mermaid cannot load (the
+ * card cannot draw then either, so a result is not refused for it). Runs in the render queue: `configure` is global.
+ */
+export function diagramSyntax(source: string): Promise<"ok" | "invalid" | "unavailable"> {
+  const verdict = (r: Result): "ok" | "invalid" | "unavailable" => "svg" in r || r.parsed ? "ok" : r.error === LOAD_FAILED ? "unavailable" : "invalid"
+  // docs/702: the result card draws first in the same queue, so a drawing already cached for this source (now, or by
+  // the time the job runs) answers the check without parsing the source again.
+  const hit = cached(source)
+  if (hit) return Promise.resolve(verdict(hit))
+  const job = queue.then(async (): Promise<"ok" | "invalid" | "unavailable"> => {
+    const again = cached(source)
+    if (again) return verdict(again)
+    let mermaid: Mermaid
+    try { mermaid = await loadMermaid() } catch { return "unavailable" }
+    try {
+      configure(mermaid, themeName())
+      try { await mermaid.parse(source); return "ok" } catch (error) { return await repairable(mermaid, source, error) ? "ok" : "invalid" }
+    } catch { return "invalid" }
+  })
+  queue = job.catch(() => {})
   return job
 }
 /** Cached result for the current theme, if any (read-only views show it without waiting). */
@@ -223,7 +273,9 @@ export const diagramSvgNodes = svgNodes
 
 /* ---------- painting ---------- */
 
-interface CanvasState { token: number; source: string; keep: boolean; quiet: boolean; timer: ReturnType<typeof setTimeout> | 0 }
+/** docs/702: what a canvas shows: still drawing, a drawing, a syntax error, or Mermaid unavailable. */
+export type DiagramStatus = "drawing" | "ok" | "error" | "unavailable"
+interface CanvasState { token: number; source: string; keep: boolean; quiet: boolean; timer: ReturnType<typeof setTimeout> | 0; status: DiagramStatus; view?: EditorView; wrap?: HTMLElement }
 type Canvas = HTMLElement & { __diagram?: CanvasState }
 /** Read-only (streaming) views draw once the source has been unchanged this long (plan §4.2 流式只读). */
 export const STREAM_QUIET_MS = 400
@@ -237,16 +289,24 @@ const message = (canvas: HTMLElement, cls: string, text: string) => {
  * `quiet`: read-only — wait for the source to settle and never show the error notice (the source shows instead);
  * `now`: draw without waiting (a theme switch redraws a settled source).
  */
-function paint(canvas: Canvas, source: string, { keep = false, quiet = false, now = false } = {}) {
-  const state = canvas.__diagram ??= { token: 0, source, keep, quiet, timer: 0 }
+function paint(canvas: Canvas, source: string, { keep = false, quiet = false, now = false, view, wrap }: { keep?: boolean; quiet?: boolean; now?: boolean; view?: EditorView; wrap?: HTMLElement } = {}) {
+  const state = canvas.__diagram ??= { token: 0, source, keep, quiet, timer: 0, status: "drawing" }
   const token = ++state.token
-  Object.assign(state, { source, keep, quiet })
+  // docs/702: the status follows what the canvas shows; a change tells the host (修复语法 appears / disappears).
+  const setStatus = (next: DiagramStatus) => {
+    if (state.status === next) return
+    state.status = next
+    if (state.view && state.wrap) diagramTools.get(state.view)?.changed?.(state.wrap)
+  }
+  if (state.source !== source) setStatus("drawing")
+  Object.assign(state, { source, keep, quiet, view, wrap })
   if (state.timer) { clearTimeout(state.timer); state.timer = 0 }
-  if (!source.trim()) { message(canvas, "cm-md-diagram-wait", "在代码块中输入图表内容"); canvas.classList.remove("failed"); return }
+  if (!source.trim()) { message(canvas, "cm-md-diagram-wait", "在代码块中输入图表内容"); canvas.classList.remove("failed"); setStatus("ok"); return }
   const show = (r: Result | null) => {
     if (!r || state.token !== token) return
     canvas.querySelector(":scope > .cm-md-diagram-error")?.remove()
-    if ("svg" in r) { canvas.replaceChildren(svgNodes(r.svg)); canvas.classList.remove("failed"); return }
+    if ("svg" in r) { canvas.replaceChildren(svgNodes(r.svg)); canvas.classList.remove("failed"); setStatus("ok"); return }
+    setStatus(r.error === LOAD_FAILED ? "unavailable" : "error")
     const hasSvg = !!canvas.querySelector(":scope > svg")
     if (quiet) { if (!hasSvg) message(canvas, "cm-md-diagram-src", source); return }
     if (!keep || !hasSvg) canvas.replaceChildren()
@@ -266,6 +326,11 @@ function paint(canvas: Canvas, source: string, { keep = false, quiet = false, no
   void renderDiagram(source).then(show)
 }
 
+/** docs/702: what the canvas of a diagram card shows right now; null when the card has no canvas state yet. */
+export function diagramStatus(card: HTMLElement): DiagramStatus | null {
+  return card.querySelector<Canvas>(".cm-md-diagram-canvas")?.__diagram?.status ?? null
+}
+
 /* 宣纸 / 玄墨 switch: redraw every diagram on the page with the new theme (started with the first diagram widget). */
 let observing = false
 function observeTheme() {
@@ -278,14 +343,14 @@ function observeTheme() {
     last = now
     for (const c of document.querySelectorAll<Canvas>(".cm-md-diagram-canvas")) {
       const s = c.__diagram
-      if (s) paint(c, s.source, { keep: s.keep, quiet: s.quiet, now: true })
+      if (s) paint(c, s.source, { keep: s.keep, quiet: s.quiet, now: true, view: s.view, wrap: s.wrap })
     }
   }).observe(root(), { attributes: true, attributeFilter: ["class"] })
 }
 
 /* ---------- widgets ---------- */
 
-type Measured = HTMLElement & { __resize?: ResizeObserver }
+type Measured = HTMLElement & { __resize?: ResizeObserver; __view?: EditorView; __readOnly?: boolean }
 /** The widget root and the card inside it (the root's padding is the space around the card, see the header). */
 function widgetRoot(cls: string, view: EditorView): { root: Measured; card: HTMLElement } {
   const el: Measured = document.createElement("div"); el.className = cls; el.setAttribute("data-live-widget", "")
@@ -295,6 +360,19 @@ function widgetRoot(cls: string, view: EditorView): { root: Measured; card: HTML
   return { root: el, card }
 }
 const canvasOf = (dom: HTMLElement) => dom.querySelector<Canvas>(".cm-md-diagram-canvas")!
+
+/** docs/701: a press on the card (not on 「编辑××」) selects the whole diagram; the host marks the card. */
+function selectable(card: HTMLElement, wrap: Measured, view: EditorView, preview: boolean, readOnly: boolean) {
+  card.addEventListener("mousedown", e => { if (e.button === 0 && !(e.target as Element).closest(".cm-md-diagram-edit")) diagramTools.get(view)?.select({ wrap, card, preview }) })
+  wrap.__view = view; wrap.__readOnly = readOnly
+  // A widget's position is known once the view has inserted it: a selection whose card left the viewport
+  // (CodeMirror destroys widgets outside it) is handed its card back here — tried at once and after the frame.
+  const hand = () => { if (wrap.isConnected) diagramTools.get(view)?.reborn(wrap, card, preview) }
+  queueMicrotask(hand); requestAnimationFrame(hand)
+}
+/** The widget's DOM was destroyed (its source was opened, the block changed, the editor turned read-only, or the card
+ *  left the viewport): the host decides whether the selection goes. */
+function dropDiagram(dom: HTMLElement) { const view = (dom as Measured).__view; if (view) diagramTools.get(view)?.gone(dom, !!(dom as Measured).__readOnly) }
 
 /** Puts the cursor at the end of the block's first source line: the source then shows with the live preview. */
 function openSource(view: EditorView, wrap: HTMLElement) {
@@ -326,19 +404,20 @@ export class DiagramWidget extends WidgetType {
       // On the card, as the design's widget (v23 diagram.js:148): the spacing around it is not part of the diagram.
       card.addEventListener("dblclick", e => { e.preventDefault(); openSource(view, wrap) })
     }
-    paint(canvas, this.source, { quiet: this.readOnly })
+    selectable(card, wrap, view, false, this.readOnly)
+    paint(canvas, this.source, { quiet: this.readOnly, view, wrap })
     return wrap
   }
-  updateDOM(dom: HTMLElement, _view: EditorView, from: DiagramWidget) {
+  updateDOM(dom: HTMLElement, view: EditorView, from: DiagramWidget) {
     if (from.readOnly !== this.readOnly) return false
     const name = kindName(this.source)
     dom.setAttribute("aria-label", name)
     const label = dom.querySelector(".cm-md-diagram-edit span")
     if (label) label.textContent = `编辑${name}`
-    paint(canvasOf(dom), this.source, { quiet: this.readOnly })
+    paint(canvasOf(dom), this.source, { quiet: this.readOnly, view, wrap: dom })
     return true
   }
-  destroy(dom: HTMLElement) { (dom as Measured).__resize?.disconnect(); const s = canvasOf(dom)?.__diagram; if (s?.timer) clearTimeout(s.timer) }
+  destroy(dom: HTMLElement) { (dom as Measured).__resize?.disconnect(); const s = canvasOf(dom)?.__diagram; if (s?.timer) clearTimeout(s.timer); dropDiagram(dom) }
   ignoreEvent() { return true }
 }
 
@@ -355,15 +434,16 @@ export class DiagramPreviewWidget extends WidgetType {
     head.append(title, hint)
     const canvas = document.createElement("div"); canvas.className = "cm-md-diagram-canvas"
     card.append(head, canvas)
-    paint(canvas, this.source, { keep: true })
+    selectable(card, d, view, true, view.state.readOnly)
+    paint(canvas, this.source, { keep: true, view, wrap: d })
     return d
   }
-  updateDOM(dom: HTMLElement) {
+  updateDOM(dom: HTMLElement, view: EditorView) {
     const title = dom.querySelector(".cm-md-diagram-head span")
     if (title) title.textContent = `${kindName(this.source)} · 实时预览`
-    paint(canvasOf(dom), this.source, { keep: true })
+    paint(canvasOf(dom), this.source, { keep: true, view, wrap: dom })
     return true
   }
-  destroy(dom: HTMLElement) { (dom as Measured).__resize?.disconnect() }
+  destroy(dom: HTMLElement) { (dom as Measured).__resize?.disconnect(); dropDiagram(dom) }
   ignoreEvent() { return true }
 }

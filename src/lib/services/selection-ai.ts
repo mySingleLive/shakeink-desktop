@@ -16,10 +16,11 @@ import { countChineseWords } from "@/lib/text"
 import { commitChapterRevision, commitChapterRevisionInTransaction, contentHash, getContentReceipt, lockContentOperation, ownedChapter, type ContentReceipt } from "./content-commit"
 import { snapshotContent } from "./chapter-history"
 import {
-  actionInfo, clampSection, SELECTION_AI_ACTIONS, CONTEXT_LIMITS, historyReason, isSelectionAiAction, LOCAL_CONTEXT,
-  REQUIREMENT_LIMIT, SELECTION_LIMIT, selectionStillMatches, type SelectionAiAction,
+  actionInfo, clampSection, SELECTION_AI_ACTIONS, CONTEXT_LIMITS, historyReason, isDiagramOnlyAction, isSelectionAiAction, LOCAL_CONTEXT,
+  REQUIREMENT_LIMIT, SELECTION_LIMIT, selectionStillMatches, type AnySelectionAiAction, type SelectionAiAction,
   isTextKind, textKindInfo, type TextKind,
 } from "@/lib/selection-ai"
+import { DIAGRAM_KINDS, diagramFunction, diagramGuide, diagramInstruction, diagramUsage } from "@/lib/diagram-ai"
 
 export interface SelectionScope { userId: string; novelId: string; chapterId: string }
 export interface SelectionRewriteInput {
@@ -211,25 +212,29 @@ export { getContentReceipt }
 
 /* ---------- docs/630 §4.6: selection AI in Markdown text editors (no chapter, no persistence) ---------- */
 
-export type TextSelectionShape = "text" | "table" | "cells"
+export type TextSelectionShape = "text" | "table" | "cells" | "diagram"
 export interface TextSelectionScope { userId: string; novelId: string }
 export interface TextSelectionRewriteInput {
-  action: SelectionAiAction
+  action: AnySelectionAiAction
   kind: TextKind
-  /** text: plain selection; table: a whole table's source; cells: the selected cells as table rows. */
+  /** text: plain selection; table: a whole table's source; cells: the selected cells as table rows; diagram: a whole
+   *  Mermaid block's source (docs/701). */
   shape: TextSelectionShape
   quote: string
   /** Neighbouring text, already cut at paragraph boundaries by the client. */
   before: string
   after: string
   requirement?: string
+  /** docs/702: the target type of 换图表类型 (a DIAGRAM_KINDS key). */
+  diagramType?: string
   modelId: string
   thinkingEffort?: string | null
   continuation?: string
 }
 
-const TEXT_SHAPES: readonly TextSelectionShape[] = ["text", "table", "cells"]
-const SHAPE_GUIDES: Record<TextSelectionShape, string> = {
+const TEXT_SHAPES: readonly TextSelectionShape[] = ["text", "table", "cells", "diagram"]
+/** {{shapeGuide}} of the non-diagram shapes; a diagram's rule comes from `diagramGuide` (lib/diagram-ai). */
+const SHAPE_GUIDES: Record<Exclude<TextSelectionShape, "diagram">, string> = {
   text: "",
   table: "7. 选中的是一整张 Markdown 表格：输出完整的 Markdown 表格，保留表头与分隔行，列数不变。",
   cells: "7. 选中的是表格中的若干单元格，按表格行给出：输出与输入同样行数、同样列数的表格行（每行以 `|` 开头与结尾），不要输出表头分隔行，也不要输出表格以外的文字。",
@@ -241,7 +246,7 @@ const CONTINUE_BASES: Partial<Record<TextSelectionShape, string>> = {
   table: "承接表格已有的内容，在末尾续写 1–3 行，列与原表一致，风格与已有行一致",
   cells: "承接每个单元格已有的文字，每格续写一两句，风格与原文一致",
 }
-const CONTINUE_GUIDES: Record<TextSelectionShape, string> = {
+const CONTINUE_GUIDES: Partial<Record<TextSelectionShape, string>> = {
   text: "。只输出接在选区后的新文字，不重复选中的原文",
   table: "。在表格末尾续写新的行：输出包含原有的全部行与新增的行的完整表格",
   cells: "。每个单元格接着原有内容往下写：每格输出原文加续写的完整内容",
@@ -250,11 +255,16 @@ const isTableRow = (line: string) => { const t = line.trim(); return t.length >=
 const chars = (value: string) => Array.from(value).length
 
 function validateText(input: TextSelectionRewriteInput) {
-  if (!isSelectionAiAction(input.action)) throw new ContentError("INVALID_ACTION", "未知的 AI 修改功能", 400)
+  // docs/702: the diagram-only functions (按要求修改 / 修复语法 / 换图表类型 / 换成文字 / 添加文字描述) exist for a diagram only.
+  if (!isSelectionAiAction(input.action) && !(input.shape === "diagram" && isDiagramOnlyAction(input.action))) throw new ContentError("INVALID_ACTION", "未知的 AI 修改功能", 400)
   if (!isTextKind(input.kind)) throw new ContentError("INVALID_KIND", "未知的内容类别", 400)
   if (!TEXT_SHAPES.includes(input.shape)) throw new ContentError("INVALID_SHAPE", "未知的选区类型", 400)
   if (typeof input.quote !== "string" || !input.quote.trim()) throw new ContentError("EMPTY_SELECTION", "请先选中要修改的文字", 400)
   if (input.shape === "cells" && !input.quote.split(/\r?\n/).filter(line => line.trim()).every(isTableRow)) throw new ContentError("INVALID_SHAPE", "所选单元格不是表格行", 400)
+  if (input.shape === "diagram") {
+    if (input.action === "ask" && !input.requirement?.trim()) throw new ContentError("REQUIREMENT_REQUIRED", "请先写下修改要求", 400)
+    if (input.action === "retype" && !DIAGRAM_KINDS.some(k => k.key === input.diagramType)) throw new ContentError("INVALID_SHAPE", "未知的图表类型", 400)
+  }
   if (countChineseWords(input.quote) > SELECTION_LIMIT) throw new ContentError("SELECTION_TOO_LONG", "选中文字超过 1 万字，请缩小范围", 422)
   for (const side of [input.before, input.after]) if (typeof side !== "string" || chars(side) > LOCAL_CONTEXT) throw new ContentError("INVALID_REQUEST", "选区前后文过长", 400)
   if (input.requirement !== undefined && (typeof input.requirement !== "string" || chars(input.requirement) > REQUIREMENT_LIMIT)) throw new ContentError("REQUIREMENT_TOO_LONG", "修改要求不能超过 2000 字", 400)
@@ -266,10 +276,15 @@ async function textPrompt(novelId: string, novelTitle: string, input: TextSelect
   const requirement = input.requirement?.trim() ?? ""
   // The selection joins the task so scenes it names are selected into the settings section.
   const sections = await buildNovelSections(novelId, undefined, undefined, requirement + "\n" + input.quote)
-  const kind = textKindInfo(input.kind), info = actionInfo(input.action)
+  const kind = textKindInfo(input.kind), diagram = input.shape === "diagram"
+  const info = diagram ? null : actionInfo(input.action as SelectionAiAction)
   return renderPrompt("selection.rewrite-text", {
-    novelTitle, kindLabel: kind.label, kindGuide: kind.guide, shapeGuide: SHAPE_GUIDES[input.shape], action: info.name,
-    instruction: (input.action === "continue" ? CONTINUE_BASES[input.shape] ?? info.instruction : info.instruction) + (input.action === "continue" ? CONTINUE_GUIDES[input.shape] : ""),
+    novelTitle, kindLabel: kind.label, kindGuide: kind.guide,
+    // docs/701/702: a diagram's name, instruction and output rule are its own for every function (续写 included), nothing is appended.
+    shapeGuide: diagram ? diagramGuide(input.action, input.diagramType) : SHAPE_GUIDES[input.shape as Exclude<TextSelectionShape, "diagram">],
+    action: diagram ? diagramFunction(input.action).name : info!.name,
+    instruction: diagram ? diagramInstruction(input.action, input.diagramType)
+      : (input.action === "continue" ? CONTINUE_BASES[input.shape] ?? info!.instruction : info!.instruction) + (input.action === "continue" ? CONTINUE_GUIDES[input.shape] ?? "" : ""),
     requirement: requirement || "（无，按本次任务默认要求处理）",
     theme: clampSection(sections.theme, CONTEXT_LIMITS.other),
     style: clampSection(sections.style, CONTEXT_LIMITS.other),
@@ -296,7 +311,7 @@ export async function prepareTextSelectionRewrite(scope: TextSelectionScope, inp
   const model = await resolveLocalModel(scope.userId, "text", input.modelId, "selection")
   const resolvedModel = instantiateModel(localModelRecord(model), { thinkingEffort: input.thinkingEffort ?? null })
   const prompt = await textPrompt(scope.novelId, novel.title, input)
-  const usage = actionInfo(input.action).usage
+  const usage = input.shape === "diagram" ? diagramUsage(input.action) : actionInfo(input.action as SelectionAiAction).usage
   // Same event contract as the chapter stream (prepareSelectionRewrite).
   return (async function* () {
     yield { type: "queued" } as const

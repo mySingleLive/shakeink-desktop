@@ -1,0 +1,80 @@
+{
+  "scope": "真实 Electron（out/ 重新构建 + 既有 dist/）；隔离数据根；不含 Windows 与安装包",
+  "startedAt": "2026-12-23T23:13:19.113Z",
+  "checks": [
+    {
+      "name": "前提：字段是 grow compact 短字段",
+      "pass": true,
+      "data": {
+        "compact": true
+      }
+    },
+    {
+      "name": "文本区底边与边框内缘之间留 8px（±0.5）",
+      "pass": true,
+      "data": {
+        "surfaceToBorder": 8,
+        "rootPaddingBottom": "8px"
+      }
+    },
+    {
+      "name": "改动前文本区底边贴着边框（对照）",
+      "pass": true,
+      "data": {
+        "surfaceToBorder": 0
+      }
+    },
+    {
+      "name": "文字到边框的距离随之增加 8px",
+      "pass": true,
+      "data": {
+        "before": 9,
+        "after": 17
+      }
+    },
+    {
+      "name": "文本区自己的内边距不变（34px 8px）",
+      "pass": true,
+      "data": {
+        "before": "34px 22px 8px",
+        "after": "34px 22px 8px"
+      }
+    },
+    {
+      "name": "无 pageerror",
+      "pass": true,
+      "data": {
+        "errors": []
+      }
+    }
+  ],
+  "notes": [],
+  "before": {
+    "rootBottom": 931.77,
+    "rootHeight": 173.59,
+    "borderBottom": 1,
+    "rootPaddingBottom": "0px",
+    "scrollerBottom": 930.77,
+    "lastLineBottom": 922.77,
+    "contentPadding": "34px 22px 8px",
+    "surfaceToBorder": 0,
+    "textToBorder": 9,
+    "compact": true
+  },
+  "after": {
+    "rootBottom": 996.27,
+    "rootHeight": 181.59,
+    "borderBottom": 1,
+    "rootPaddingBottom": "8px",
+    "scrollerBottom": 987.27,
+    "lastLineBottom": 979.27,
+    "contentPadding": "34px 22px 8px",
+    "surfaceToBorder": 8,
+    "textToBorder": 17,
+    "compact": true
+  },
+  "window": [
+    1440,
+    940
+  ]
+}

@@ -2,6 +2,10 @@
 import { countChineseWords } from "./text"
 
 export type SelectionAiAction = "polish" | "expand" | "shrink" | "continue" | "rewrite" | "summary"
+/** docs/702: functions that exist only for a diagram. */
+export type DiagramOnlyAction = "ask" | "fix" | "retype" | "totext" | "describe"
+/** Every action a selection AI task can carry. */
+export type AnySelectionAiAction = SelectionAiAction | DiagramOnlyAction
 
 export interface SelectionAiActionInfo {
   key: SelectionAiAction
@@ -33,6 +37,11 @@ export const LOCAL_CONTEXT = 1500
 export const CONTEXT_LIMITS = { settings: 12000, characters: 8000, narrative: 8000, other: 4000 } as const
 
 const KEYS = SELECTION_AI_ACTIONS.map(a => a.key)
+const DIAGRAM_ONLY: readonly string[] = ["ask", "fix", "retype", "totext", "describe"]
+/** docs/702: whether a value is one of the functions that exist only for a diagram. */
+export function isDiagramOnlyAction(value: unknown): value is DiagramOnlyAction {
+  return typeof value === "string" && DIAGRAM_ONLY.includes(value)
+}
 export function actionInfo(key: SelectionAiAction): SelectionAiActionInfo {
   const info = SELECTION_AI_ACTIONS.find(a => a.key === key)
   if (!info) throw new Error(`未知的 AI 修改功能：${key}`)
@@ -42,11 +51,12 @@ export function isSelectionAiAction(value: unknown): value is SelectionAiAction 
   return typeof value === "string" && (KEYS as string[]).includes(value)
 }
 
-/** Cmd/Alt+Arrow selection in the request box: one step, wrapping at both ends. */
-export function stepPick(current: SelectionAiAction, dir: 1 | -1): SelectionAiAction {
-  const i = KEYS.indexOf(current)
-  if (i < 0) return DEFAULT_PICK
-  return KEYS[(i + dir + KEYS.length) % KEYS.length]
+/** Cmd/Alt+Arrow selection in the request box: one step, wrapping at both ends. docs/702: `keys` is the list to
+ *  step through (a diagram's request box lists its own functions); a current pick outside it goes back to the first. */
+export function stepPick(current: AnySelectionAiAction, dir: 1 | -1, keys: readonly AnySelectionAiAction[] = KEYS): AnySelectionAiAction {
+  const i = keys.indexOf(current)
+  if (i < 0) return keys[0] ?? DEFAULT_PICK
+  return keys[(i + dir + keys.length) % keys.length]
 }
 
 /** Text written back in place of the selection. Continuation keeps the original and appends one blank line. */
@@ -96,6 +106,11 @@ const GAP = 8
  * 8px below the last line, centred on it; flipped above the first line when it does not fit below;
  * clamped 8px inside the view horizontally; hidden when the selection is out of view.
  * With allowScroll (request box opening), when neither side fits, returns how far to scroll so it fits below.
+ * docs/698: vertically the reference is the app window (`bounds`) when one is given, so the editor's own top and
+ * bottom edges never move the toolbar — it stays below the selection and may leave the editor, like it already may
+ * horizontally (docs/641). Only the window's edges count: below when it fits, above the first line when it does not,
+ * pinned to the window when neither does. Without `bounds` (the request box inside the editor root) the pane still
+ * rules. `hidden` always follows the pane: a selection scrolled out of the editor shows no toolbar.
  */
 export function toolbarPlacement(rects: Box[], view: Box, size: { width: number; height: number }, options: { allowScroll?: boolean; bounds?: Box; align?: number } = {}): Placement {
   const lines = rects.filter(r => r.right > r.left || r.bottom > r.top)
@@ -107,18 +122,20 @@ export function toolbarPlacement(rects: Box[], view: Box, size: { width: number;
   // clamped by the app bounds only (`bounds`; the pane itself when none is given).
   const box = size.width + GAP * 2 <= view.right - view.left ? view : (options.bounds ?? view)
   const left = Math.max(box.left + GAP, Math.min(wanted, box.right - GAP - size.width))
+  // docs/698: the app window when given, else the pane (the request box inside the editor root).
+  const vbox = options.bounds ?? view
   const below = last.bottom + GAP
-  const fitsBelow = below + size.height <= view.bottom - GAP
+  const fitsBelow = below + size.height <= vbox.bottom - GAP
   const above = first.top - GAP - size.height
-  const fitsAbove = above >= view.top
+  const fitsAbove = above >= vbox.top
   if (fitsBelow) return { top: below, left, hidden, scrollBy: 0 }
   if (fitsAbove) return { top: above, left, hidden, scrollBy: 0 }
   if (options.allowScroll) {
-    const need = below + size.height - (view.bottom - GAP)
-    const room = first.top - view.top - GAP
+    const need = below + size.height - (vbox.bottom - GAP)
+    const room = first.top - vbox.top - GAP
     if (need > 0 && need <= room) return { top: below - need, left, hidden, scrollBy: need }
   }
-  return { top: Math.max(view.top + GAP, view.bottom - GAP - size.height), left, hidden, scrollBy: 0 }
+  return { top: Math.max(vbox.top + GAP, vbox.bottom - GAP - size.height), left, hidden, scrollBy: 0 }
 }
 
 /* ---------- docs/630 §4.6: selection AI outside chapters (text editors) ---------- */

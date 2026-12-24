@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import { countChineseWords } from "@/lib/text"
-import { SELECTION_AI_ACTIONS, stepPick, type SelectionAiAction } from "@/lib/selection-ai"
+import { SELECTION_AI_ACTIONS, stepPick, type AnySelectionAiAction } from "@/lib/selection-ai"
 import { useDesktopCommands } from "@/lib/desktop/use-command-target"
 import { useDesktopStore } from "@/stores/desktop"
 import { desktopCommandCatalog } from "@/lib/desktop/command-runtime"
@@ -38,27 +38,38 @@ function bindingLabel(binding: string, platform: "darwin" | "win32") {
 
 export interface RequestModel { modelId: string | null; effort: string | null }
 
-export function SelectionRequestBox({ novelId, quote, draft, onDraft, pick, onPick, model, onModel, hasModel, blockedReason, onRun, onClose, mentionOpenRef, style, boxRef }: {
+export function SelectionRequestBox({ novelId, quote, draft, onDraft, pick, onPick, model, onModel, hasModel, blockedReason, onRun, onClose, mentionOpenRef, style, boxRef, actions, quoteText, quoteLabel, placeholder, ariaLabel, funcsLabel }: {
   novelId: string
   quote: string
   draft: string
   onDraft(text: string): void
-  pick: SelectionAiAction
-  onPick(action: SelectionAiAction): void
+  pick: AnySelectionAiAction
+  onPick(action: AnySelectionAiAction): void
   model: RequestModel
   onModel(model: RequestModel): void
   hasModel: boolean
   /** Why functions cannot run (no model, too long); null when they can. */
   blockedReason: string | null
-  onRun(action: SelectionAiAction, requirement: string): void
+  onRun(action: AnySelectionAiAction, requirement: string): void
   onClose(): void
   /** Lets the Escape owner know whether the @ popup is open. */
   mentionOpenRef: { current: boolean }
   style: React.CSSProperties
   boxRef: React.RefObject<HTMLDivElement | null>
+  /** docs/702: a diagram's functions (the six text functions by default), its summary in the quote row, its own
+   *  placeholder and labels. */
+  actions?: readonly { key: AnySelectionAiAction; name: string; desc: string }[]
+  quoteText?: string
+  quoteLabel?: string
+  placeholder?: string
+  ariaLabel?: string
+  funcsLabel?: string
 }) {
   const editorRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const list = actions ?? SELECTION_AI_ACTIONS
+  const keys = list.map(a => a.key)
+  const [needRequirement, setNeedRequirement] = useState(false)
   const groups = useMentionCandidates(novelId)
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null)
   const [mentionIndex, setMentionIndex] = useState(0)
@@ -89,7 +100,7 @@ export function SelectionRequestBox({ novelId, quote, draft, onDraft, pick, onPi
     const sel = window.getSelection(); sel?.removeAllRanges(); sel?.addRange(range)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const sync = () => { const el = editorRef.current; if (!el) return; onDraft(editorToText(el)); refreshMention() }
+  const sync = () => { const el = editorRef.current; if (!el) return; onDraft(editorToText(el)); if (editorToText(el).trim()) setNeedRequirement(false); refreshMention() }
   const refreshMention = () => {
     const el = editorRef.current
     const caret = el ? getCaretTextOffset(el) : null
@@ -110,19 +121,24 @@ export function SelectionRequestBox({ novelId, quote, draft, onDraft, pick, onPi
     if (!el || !mention) return
     insertMention(item, { start: mention.start, end: getCaretTextOffset(el) ?? editorToText(el).length })
   }
-  const run = (action: SelectionAiAction) => {
+  const run = (action: AnySelectionAiAction) => {
     if (blockedReason) return
-    const el = editorRef.current
-    onRun(action, el ? editorToText(el).trim() : draft.trim())
+    const el = editorRef.current, requirement = el ? editorToText(el).trim() : draft.trim()
+    // docs/702: 按要求修改 needs a written requirement.
+    if (action === "ask" && !requirement) { setNeedRequirement(true); return }
+    setNeedRequirement(false)
+    onRun(action, requirement)
   }
   const newline = () => { document.execCommand("insertLineBreak"); sync() }
+  /** docs/702: moving to another function drops the 「请先写下修改要求」 notice. */
+  const pickFn = (action: AnySelectionAiAction) => { setNeedRequirement(false); onPick(action) }
 
   const ready = () => !composing
   useDesktopCommands({
     "selectionAi.run": { enabled: () => ready() && !mention, run: () => run(pick) },
     "selectionAi.newline": { enabled: () => ready() && !mention, run: newline },
-    "selectionAi.pickPrev": { enabled: () => ready() && !mention, run: () => onPick(stepPick(pick, -1)) },
-    "selectionAi.pickNext": { enabled: () => ready() && !mention, run: () => onPick(stepPick(pick, 1)) },
+    "selectionAi.pickPrev": { enabled: () => ready() && !mention, run: () => pickFn(stepPick(pick, -1, keys)) },
+    "selectionAi.pickNext": { enabled: () => ready() && !mention, run: () => pickFn(stepPick(pick, 1, keys)) },
     "ai.mentionNext": { enabled: () => !!mention && flat.length > 0, run: () => setMentionIndex(i => (i + 1) % flat.length) },
     "ai.mentionPrev": { enabled: () => !!mention && flat.length > 0, run: () => setMentionIndex(i => (i - 1 + flat.length) % flat.length) },
     "ai.mentionConfirm": { enabled: () => !!mention && flat.length > 0, run: () => selectMention(flat[Math.min(mentionIndex, flat.length - 1)]) },
@@ -139,7 +155,7 @@ export function SelectionRequestBox({ novelId, quote, draft, onDraft, pick, onPi
   const listKey = (e: React.KeyboardEvent) => {
     const items = [...(listRef.current?.querySelectorAll<HTMLButtonElement>("[data-fn]:not(:disabled)") ?? [])]
     const at = items.indexOf(document.activeElement as HTMLButtonElement)
-    const go = (el?: HTMLButtonElement) => { if (!el) return; el.focus(); onPick(el.dataset.fn as SelectionAiAction) }
+    const go = (el?: HTMLButtonElement) => { if (!el) return; el.focus(); pickFn(el.dataset.fn as AnySelectionAiAction) }
     if (e.key === "ArrowDown") { e.preventDefault(); go(items[Math.min(at + 1, items.length - 1)]) }
     else if (e.key === "ArrowUp") { e.preventDefault(); if (at <= 0) backToEditor(); else go(items[at - 1]) }
     else if (e.key === "Tab" && e.shiftKey && at === 0) { e.preventDefault(); backToEditor() }
@@ -150,19 +166,20 @@ export function SelectionRequestBox({ novelId, quote, draft, onDraft, pick, onPi
   const keyOf = (id: string, fallback: string) => { const c = commands.find(x => x.id === id); const b = c ? bindingsFor(c, overrides) : [fallback]; return b.length ? bindingLabel(b[0], platform) : "" }
   const pickHint = (() => { const up = keyOf("selectionAi.pickPrev", platform === "darwin" ? "Cmd+ArrowUp" : "Alt+ArrowUp"), down = keyOf("selectionAi.pickNext", platform === "darwin" ? "Cmd+ArrowDown" : "Alt+ArrowDown"); const common = up && down && up.slice(0, -1) === down.slice(0, -1) ? `${up.slice(0, -1)}↑↓` : [up, down].filter(Boolean).join(" / "); return common ? `${common} 选择功能` : "" })()
   const runKey = keyOf("selectionAi.run", "Enter"), lineKey = keyOf("selectionAi.newline", "Shift+Enter")
-  const hint = blockedReason ?? [runKey && `${runKey} 执行${SELECTION_AI_ACTIONS.find(a => a.key === pick)!.name}`, pickHint, lineKey && `${lineKey} 换行`, "Esc 关闭"].filter(Boolean).join(" · ")
+  const picked = list.find(a => a.key === pick) ?? list[0]
+  const hint = blockedReason ?? (needRequirement ? "请先写下修改要求" : [runKey && `${runKey} 执行${picked.name}`, pickHint, lineKey && `${lineKey} 换行`, "Esc 关闭"].filter(Boolean).join(" · "))
   const flatQuote = quote.replace(/\s+/g, " ")
 
   return (
-    <div ref={boxRef} className="selection-ai-float selection-ai-request" style={style} aria-label="AI 修改要求" data-selection-ai-layer="">
+    <div ref={boxRef} className="selection-ai-float selection-ai-request" style={style} aria-label={ariaLabel ?? "AI 修改要求"} data-selection-ai-layer="">
       <div className="selection-ai-quote">
-        <div className="selection-ai-quote-text" title="选中的原文"><Quote aria-hidden="true" /><span>{flatQuote}</span></div>
-        <span className="selection-ai-quote-count">已选 {countChineseWords(quote).toLocaleString()} 字</span>
+        <div className="selection-ai-quote-text" title="选中的原文"><Quote aria-hidden="true" /><span>{quoteText ?? flatQuote}</span></div>
+        <span className="selection-ai-quote-count">{quoteLabel ?? `已选 ${countChineseWords(quote).toLocaleString()} 字`}</span>
       </div>
       <div className="relative">
         {mention && <MentionPopup groups={filtered} activeIndex={mentionIndex} onActiveChange={setMentionIndex} onSelect={selectMention} side="bottom" onClose={() => setMention(null)} onDismiss={() => setMention(null)} />}
         <div ref={editorRef} contentEditable role="textbox" aria-multiline="true" aria-label="修改要求" data-text-input
-          className="chat-composer-editable selection-ai-request-editor" data-placeholder="写下修改要求，@ 引用角色、场景、大纲…"
+          className="chat-composer-editable selection-ai-request-editor" data-placeholder={placeholder ?? "写下修改要求，@ 引用角色、场景、大纲…"}
           onInput={sync} onKeyUp={refreshMention} onClick={refreshMention}
           onCompositionStart={() => setComposing(true)} onCompositionEnd={() => { setComposing(false); sync() }}
           onKeyDown={e => {
@@ -194,8 +211,8 @@ export function SelectionRequestBox({ novelId, quote, draft, onDraft, pick, onPi
         </DropdownMenu>
         <RequestModelPicker model={model} onModel={onModel} hasModel={hasModel} />
       </div>
-      <div ref={listRef} className="selection-ai-funcs" role="group" aria-label="AI 修改功能" onKeyDown={listKey}>
-        {SELECTION_AI_ACTIONS.map(action => (
+      <div ref={listRef} className="selection-ai-funcs" role="group" aria-label={funcsLabel ?? "AI 修改功能"} onKeyDown={listKey}>
+        {list.map(action => (
           <button key={action.key} type="button" data-fn={action.key} aria-pressed={action.key === pick} disabled={!!blockedReason}
             title={blockedReason ?? undefined}
             className={cn("selection-ai-func", action.key === pick && "picked")}
@@ -204,7 +221,7 @@ export function SelectionRequestBox({ novelId, quote, draft, onDraft, pick, onPi
           </button>
         ))}
       </div>
-      <div className="selection-ai-hint">{hint}</div>
+      <div className={cn("selection-ai-hint", needRequirement && !blockedReason && "warn")}>{hint}</div>
     </div>
   )
 }

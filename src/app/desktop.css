@@ -821,3 +821,26 @@ mark.selection-ai-flash { background: color-mix(in oklab, var(--success) 28%, tr
 .candidate-draw-settings .reset { padding:4px 6px; font-size:11.5px; color:var(--muted-foreground); background:transparent; border:0; border-radius:8px; cursor:pointer; }
 .candidate-draw-settings .reset:hover { background:var(--hover-wash); color:var(--foreground); }
 
+
+/* ==========================================================================
+   docs/702 diagram AI functions: request box, result panel, type submenu.
+   ========================================================================== */
+.selection-ai-diagram-src { margin: 0; white-space: pre-wrap; font: 12.5px/1.7 var(--font-mono, ui-monospace, Menlo, monospace); color: var(--muted-foreground); }
+.selection-ai-metrics { margin: 8px 2px 0; font: 12px/1.5 var(--font-ui, system-ui); color: var(--muted-foreground); }
+.selection-ai-metrics b { font-weight: 500; color: var(--success); }
+.selection-ai-metrics.warn b { color: #8a5a07; }
+.ink .selection-ai-metrics.warn b { color: #e3b25c; }
+.selection-ai-note { margin: 0 2px 8px; font: 12px/1.5 var(--font-ui, system-ui); color: var(--muted-foreground); }
+.selection-ai-panel .chat-diagram { margin: 0; }
+/* The shared rule (globals.css) sets `font-family: var(--font-mono)` without a fallback and the desktop package never
+   defines --font-jbmono, so the token is invalid at computed-value time and the source would inherit the serif face
+   (docs/702 DAF-B12). Same fallback as .selection-ai-diagram-src above; desktop.css is loaded after globals.css. */
+.chat-diagram .chat-diagram-src { font-family: var(--font-mono, ui-monospace, Menlo, monospace); }
+.selection-ai-panel .chat-diagram-card { padding: 14px 16px; }
+.selection-ai-diagram-thumb .chat-diagram { margin: 0 0 8px; }
+.selection-ai-diagram-thumb .chat-diagram-card { padding: 10px 12px; }
+.selection-ai-diagram-thumb .chat-diagram-canvas > svg { width: auto; max-height: 120px; }
+.selection-ai-hint.warn { color: #8a5a07; }
+.ink .selection-ai-hint.warn { color: #e3b25c; }
+[data-slot="dropdown-menu-sub-content"].selection-ai-type-menu { display: grid; grid-template-columns: 1fr 1fr; column-gap: 2px; width: 248px; }
+.selection-ai-type-menu .ui-menu-item { justify-content: space-between; }

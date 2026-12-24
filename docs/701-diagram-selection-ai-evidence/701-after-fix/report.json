@@ -1,0 +1,665 @@
+{
+  "label": "701-after-fix",
+  "scope": "真实 Electron（out/ 重新构建 + 既有 dist/）；隔离数据根；真实鼠标；默认无模型；不含 AI 请求 / 替换 / 撤销、Windows 与安装包",
+  "startedAt": "2026-12-24T04:51:04.850Z",
+  "cases": {
+    "DSA-E01": {
+      "id": "DSA-E01",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "点击后恰一张卡片带 selected 类",
+          "pass": true,
+          "data": {
+            "selected": 1,
+            "which": 0
+          }
+        },
+        {
+          "name": "描边 2px 实线",
+          "pass": true,
+          "data": {
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "boxShadow": "none",
+            "borderTopColor": "rgb(176, 53, 36)"
+          }
+        },
+        {
+          "name": "边框变主题色（与未选中的卡片不同）",
+          "pass": true,
+          "data": {
+            "selected": "rgb(176, 53, 36)",
+            "other": "rgb(216, 203, 166)"
+          }
+        }
+      ],
+      "data": {
+        "cards": 2,
+        "selected": 1,
+        "previews": 0,
+        "which": 0,
+        "card": {
+          "left": 1209.84375,
+          "top": 221.1953125,
+          "right": 1401,
+          "bottom": 307.1953125,
+          "width": 191.15625,
+          "height": 86
+        },
+        "style": {
+          "outlineStyle": "solid",
+          "outlineWidth": "2px",
+          "boxShadow": "none",
+          "borderTopColor": "rgb(176, 53, 36)"
+        },
+        "otherBorder": "rgb(216, 203, 166)",
+        "toolbar": {
+          "left": 1041,
+          "top": 315.1953125,
+          "right": 1431.546875,
+          "bottom": 349.1953125,
+          "width": 390.546875,
+          "height": 34,
+          "visibility": "visible",
+          "labels": [
+            "输入修改要求",
+            "润色",
+            "扩写",
+            "续写",
+            "更多 AI 修改"
+          ],
+          "buttons": [
+            {
+              "label": "输入修改要求",
+              "disabled": false,
+              "title": "输入修改要求"
+            },
+            {
+              "label": "润色",
+              "disabled": true,
+              "title": "请先在 设置 → 模型 中添加模型"
+            },
+            {
+              "label": "扩写",
+              "disabled": true,
+              "title": "请先在 设置 → 模型 中添加模型"
+            },
+            {
+              "label": "续写",
+              "disabled": true,
+              "title": "请先在 设置 → 模型 中添加模型"
+            },
+            {
+              "label": "更多 AI 修改",
+              "disabled": false,
+              "title": "更多 AI 修改"
+            }
+          ]
+        },
+        "request": null,
+        "inner": {
+          "w": 1440,
+          "h": 940
+        }
+      }
+    },
+    "DSA-E02": {
+      "id": "DSA-E02",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "单行 AI 工具栏可见",
+          "pass": true,
+          "data": {
+            "toolbar": {
+              "left": 1041,
+              "top": 315.1953125,
+              "right": 1431.546875,
+              "bottom": 349.1953125,
+              "width": 390.546875,
+              "height": 34,
+              "visibility": "visible",
+              "labels": [
+                "输入修改要求",
+                "润色",
+                "扩写",
+                "续写",
+                "更多 AI 修改"
+              ],
+              "buttons": [
+                {
+                  "label": "输入修改要求",
+                  "disabled": false,
+                  "title": "输入修改要求"
+                },
+                {
+                  "label": "润色",
+                  "disabled": true,
+                  "title": "请先在 设置 → 模型 中添加模型"
+                },
+                {
+                  "label": "扩写",
+                  "disabled": true,
+                  "title": "请先在 设置 → 模型 中添加模型"
+                },
+                {
+                  "label": "续写",
+                  "disabled": true,
+                  "title": "请先在 设置 → 模型 中添加模型"
+                },
+                {
+                  "label": "更多 AI 修改",
+                  "disabled": false,
+                  "title": "更多 AI 修改"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "五个按钮：输入修改要求 / 润色 / 扩写 / 续写 / 更多 AI 修改",
+          "pass": true,
+          "data": {
+            "labels": [
+              "输入修改要求",
+              "润色",
+              "扩写",
+              "续写",
+              "更多 AI 修改"
+            ]
+          }
+        },
+        {
+          "name": "工具栏在卡片下方 8px（±1.5）",
+          "pass": true,
+          "data": {
+            "toolbar": {
+              "left": 1041,
+              "top": 315.1953125,
+              "right": 1431.546875,
+              "bottom": 349.1953125,
+              "width": 390.546875,
+              "height": 34,
+              "visibility": "visible",
+              "labels": [
+                "输入修改要求",
+                "润色",
+                "扩写",
+                "续写",
+                "更多 AI 修改"
+              ],
+              "buttons": [
+                {
+                  "label": "输入修改要求",
+                  "disabled": false,
+                  "title": "输入修改要求"
+                },
+                {
+                  "label": "润色",
+                  "disabled": true,
+                  "title": "请先在 设置 → 模型 中添加模型"
+                },
+                {
+                  "label": "扩写",
+                  "disabled": true,
+                  "title": "请先在 设置 → 模型 中添加模型"
+                },
+                {
+                  "label": "续写",
+                  "disabled": true,
+                  "title": "请先在 设置 → 模型 中添加模型"
+                },
+                {
+                  "label": "更多 AI 修改",
+                  "disabled": false,
+                  "title": "更多 AI 修改"
+                }
+              ]
+            },
+            "card": {
+              "left": 1209.84375,
+              "top": 221.1953125,
+              "right": 1401,
+              "bottom": 307.1953125,
+              "width": 191.15625,
+              "height": 86
+            }
+          }
+        },
+        {
+          "name": "工具栏在窗口内",
+          "pass": true,
+          "data": {
+            "toolbar": {
+              "left": 1041,
+              "top": 315.1953125,
+              "right": 1431.546875,
+              "bottom": 349.1953125,
+              "width": 390.546875,
+              "height": 34,
+              "visibility": "visible",
+              "labels": [
+                "输入修改要求",
+                "润色",
+                "扩写",
+                "续写",
+                "更多 AI 修改"
+              ],
+              "buttons": [
+                {
+                  "label": "输入修改要求",
+                  "disabled": false,
+                  "title": "输入修改要求"
+                },
+                {
+                  "label": "润色",
+                  "disabled": true,
+                  "title": "请先在 设置 → 模型 中添加模型"
+                },
+                {
+                  "label": "扩写",
+                  "disabled": true,
+                  "title": "请先在 设置 → 模型 中添加模型"
+                },
+                {
+                  "label": "续写",
+                  "disabled": true,
+                  "title": "请先在 设置 → 模型 中添加模型"
+                },
+                {
+                  "label": "更多 AI 修改",
+                  "disabled": false,
+                  "title": "更多 AI 修改"
+                }
+              ]
+            },
+            "inner": {
+              "w": 1440,
+              "h": 940
+            }
+          }
+        }
+      ],
+      "data": {
+        "cards": 2,
+        "selected": 1,
+        "previews": 0,
+        "which": 0,
+        "card": {
+          "left": 1209.84375,
+          "top": 221.1953125,
+          "right": 1401,
+          "bottom": 307.1953125,
+          "width": 191.15625,
+          "height": 86
+        },
+        "style": {
+          "outlineStyle": "solid",
+          "outlineWidth": "2px",
+          "boxShadow": "none",
+          "borderTopColor": "rgb(176, 53, 36)"
+        },
+        "otherBorder": "rgb(216, 203, 166)",
+        "toolbar": {
+          "left": 1041,
+          "top": 315.1953125,
+          "right": 1431.546875,
+          "bottom": 349.1953125,
+          "width": 390.546875,
+          "height": 34,
+          "visibility": "visible",
+          "labels": [
+            "输入修改要求",
+            "润色",
+            "扩写",
+            "续写",
+            "更多 AI 修改"
+          ],
+          "buttons": [
+            {
+              "label": "输入修改要求",
+              "disabled": false,
+              "title": "输入修改要求"
+            },
+            {
+              "label": "润色",
+              "disabled": true,
+              "title": "请先在 设置 → 模型 中添加模型"
+            },
+            {
+              "label": "扩写",
+              "disabled": true,
+              "title": "请先在 设置 → 模型 中添加模型"
+            },
+            {
+              "label": "续写",
+              "disabled": true,
+              "title": "请先在 设置 → 模型 中添加模型"
+            },
+            {
+              "label": "更多 AI 修改",
+              "disabled": false,
+              "title": "更多 AI 修改"
+            }
+          ]
+        },
+        "request": null,
+        "inner": {
+          "w": 1440,
+          "h": 940
+        }
+      }
+    },
+    "DSA-E03": {
+      "id": "DSA-E03",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "润色 / 扩写 / 续写 禁用且提示无模型",
+          "pass": true,
+          "data": {
+            "fns": [
+              {
+                "label": "润色",
+                "disabled": true,
+                "title": "请先在 设置 → 模型 中添加模型"
+              },
+              {
+                "label": "扩写",
+                "disabled": true,
+                "title": "请先在 设置 → 模型 中添加模型"
+              },
+              {
+                "label": "续写",
+                "disabled": true,
+                "title": "请先在 设置 → 模型 中添加模型"
+              }
+            ]
+          }
+        },
+        {
+          "name": "输入修改要求仍可点",
+          "pass": true,
+          "data": {
+            "ask": {
+              "label": "输入修改要求",
+              "disabled": false,
+              "title": "输入修改要求"
+            }
+          }
+        },
+        {
+          "name": "修改要求输入框打开，其内功能按钮禁用",
+          "pass": true,
+          "data": {
+            "request": {
+              "left": 1203.84375,
+              "top": 316.1953125,
+              "right": 1409,
+              "bottom": 659.9453125,
+              "width": 205.15625,
+              "height": 343.75,
+              "visibility": "visible",
+              "functions": [
+                {
+                  "label": "润色优化措辞与节奏，不改情节",
+                  "disabled": true
+                },
+                {
+                  "label": "扩写补充细节，篇幅约增加一半",
+                  "disabled": true
+                },
+                {
+                  "label": "缩写精简冗余，保留关键情节",
+                  "disabled": true
+                },
+                {
+                  "label": "续写接着选中内容往下写",
+                  "disabled": true
+                },
+                {
+                  "label": "重写换一种写法重新表达",
+                  "disabled": true
+                },
+                {
+                  "label": "总结概括为一段简述",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "点击禁用的功能不发起请求",
+          "pass": true,
+          "data": {
+            "requests": []
+          }
+        },
+        {
+          "name": "Esc 回到工具栏，图表仍选中",
+          "pass": true,
+          "data": {
+            "toolbar": true,
+            "request": false,
+            "selected": 1
+          }
+        }
+      ],
+      "data": {
+        "cards": 2,
+        "selected": 1,
+        "previews": 0,
+        "which": 0,
+        "card": {
+          "left": 1209.84375,
+          "top": 221.1953125,
+          "right": 1401,
+          "bottom": 307.1953125,
+          "width": 191.15625,
+          "height": 86
+        },
+        "style": {
+          "outlineStyle": "solid",
+          "outlineWidth": "2px",
+          "boxShadow": "none",
+          "borderTopColor": "rgb(176, 53, 36)"
+        },
+        "otherBorder": "rgb(216, 203, 166)",
+        "toolbar": null,
+        "request": {
+          "left": 1203.84375,
+          "top": 316.1953125,
+          "right": 1409,
+          "bottom": 659.9453125,
+          "width": 205.15625,
+          "height": 343.75,
+          "visibility": "visible",
+          "functions": [
+            {
+              "label": "润色优化措辞与节奏，不改情节",
+              "disabled": true
+            },
+            {
+              "label": "扩写补充细节，篇幅约增加一半",
+              "disabled": true
+            },
+            {
+              "label": "缩写精简冗余，保留关键情节",
+              "disabled": true
+            },
+            {
+              "label": "续写接着选中内容往下写",
+              "disabled": true
+            },
+            {
+              "label": "重写换一种写法重新表达",
+              "disabled": true
+            },
+            {
+              "label": "总结概括为一段简述",
+              "disabled": true
+            }
+          ]
+        },
+        "inner": {
+          "w": 1440,
+          "h": 940
+        }
+      }
+    },
+    "DSA-E04": {
+      "id": "DSA-E04",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "工具栏消失",
+          "pass": true,
+          "data": {
+            "toolbar": false
+          }
+        },
+        {
+          "name": "描边消失",
+          "pass": true,
+          "data": {
+            "selected": 0
+          }
+        }
+      ],
+      "data": {}
+    },
+    "DSA-E05": {
+      "id": "DSA-E05",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "源码 + 实时预览出现",
+          "pass": true,
+          "data": {
+            "previews": 1
+          }
+        },
+        {
+          "name": "工具栏消失、无选中",
+          "pass": true,
+          "data": {
+            "toolbar": false,
+            "selected": 0
+          }
+        }
+      ],
+      "data": {}
+    },
+    "DSA-E06": {
+      "id": "DSA-E06",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "选中切换到第二张",
+          "pass": true,
+          "data": {
+            "selected": 1,
+            "which": 1
+          }
+        },
+        {
+          "name": "工具栏在第二张下方 8px（±1.5）",
+          "pass": true,
+          "data": {
+            "toolbar": {
+              "left": 1041,
+              "top": 478.7890625,
+              "right": 1431.546875,
+              "bottom": 512.7890625,
+              "width": 390.546875,
+              "height": 34,
+              "visibility": "visible",
+              "labels": [
+                "输入修改要求",
+                "润色",
+                "扩写",
+                "续写",
+                "更多 AI 修改"
+              ],
+              "buttons": [
+                {
+                  "label": "输入修改要求",
+                  "disabled": false,
+                  "title": "输入修改要求"
+                },
+                {
+                  "label": "润色",
+                  "disabled": true,
+                  "title": "请先在 设置 → 模型 中添加模型"
+                },
+                {
+                  "label": "扩写",
+                  "disabled": true,
+                  "title": "请先在 设置 → 模型 中添加模型"
+                },
+                {
+                  "label": "续写",
+                  "disabled": true,
+                  "title": "请先在 设置 → 模型 中添加模型"
+                },
+                {
+                  "label": "更多 AI 修改",
+                  "disabled": false,
+                  "title": "更多 AI 修改"
+                }
+              ]
+            },
+            "card": {
+              "left": 1209.84375,
+              "top": 384.7890625,
+              "right": 1401,
+              "bottom": 470.7890625,
+              "width": 191.15625,
+              "height": 86
+            }
+          }
+        }
+      ],
+      "data": {}
+    },
+    "DSA-E07": {
+      "id": "DSA-E07",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "切到代码视图后工具栏消失",
+          "pass": true,
+          "data": {
+            "toolbar": false
+          }
+        },
+        {
+          "name": "描边消失",
+          "pass": true,
+          "data": {
+            "selected": 0
+          }
+        },
+        {
+          "name": "无 pageerror",
+          "pass": true,
+          "data": {
+            "pageErrors": []
+          }
+        }
+      ],
+      "data": {}
+    }
+  },
+  "pageErrors": [],
+  "selectionAiRequests": [],
+  "notes": [
+    "AI 请求、流式输出、替换与撤销未在本脚本执行（默认无模型）。"
+  ],
+  "windowSize": [
+    1440,
+    940
+  ]
+}

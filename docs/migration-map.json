@@ -1,5 +1,18 @@
 {
   "sourceRepository": "mySingleLive/xuanxiang.ink",
+  "release020Revision": {
+    "date": "2026-12-23",
+    "scope": "0.2.0 四平台打包、Developer ID 签名公证及虚拟机验收",
+    "status": "四份 0.2.0 安装包完成。两种 Mac 应用及 DMG 均经 Developer ID 签名、公证和装订。macOS 26.7.3 arm64、macOS 15.8.3 Intel、Windows Server 2025 x64 与 Ubuntu 22.04.5 x64 Xvfb 虚拟机实际启动、重开及整包摘要核对通过。全量业务回归仍有失败和超时，未创建公开 Release。",
+    "checksums": "release/0.2.0/SHA256SUMS.txt",
+    "vmEvidence": "release/0.2.0/51230372558/acceptance.json",
+    "sourceCommit": "55489f8058afb1209a91f38b4a5376c9fb39c588",
+    "plan": "docs/releases/0.2.0/02-plan.md",
+    "testCases": "docs/releases/0.2.0/03-tests.md",
+    "implementation": "docs/releases/0.2.0/04-implementation.md",
+    "verification": "docs/releases/0.2.0/05-verification.md",
+    "report": "docs/releases/0.2.0/06-summary.md"
+  },
   "importRetestRevision": {
     "date": "2026-12-23",
     "scope": "第三轮复验问题的通用修复，核对四次新建结果与存量保护。",
