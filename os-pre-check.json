@@ -1,0 +1,9 @@
+{
+  "swVers": "ProductName:\t\tmacOS\nProductVersion:\t\t15.8.3\nBuildVersion:\t\t24H241\n",
+  "machine": "arm64",
+  "hwNcpu": "3",
+  "hwMemsize": "7516192768",
+  "vendorOrArchOrFlag": "1",
+  "procTranslatedStatus": 0,
+  "procTranslatedStdout": "0\n"
+}

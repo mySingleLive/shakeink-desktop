@@ -1,0 +1,713 @@
+{
+  "schemaVersion": 1,
+  "target": "mac-arm64",
+  "sourceCommit": "f4246ec36c24bb1958e77c8f20582ae7528b333d",
+  "expectedSha256": "fe396048c9902ec385522e12b3a6d038102982a962db3c6cd2a0a8519c8eb720",
+  "installerSha256": "fe396048c9902ec385522e12b3a6d038102982a962db3c6cd2a0a8519c8eb720",
+  "installerSize": 201444311,
+  "executableSha256": null,
+  "launchPath": "/Users/runner/work/_temp/new-app/玄印写作.app/Contents/MacOS/玄印写作",
+  "startedAt": "2026-12-25T20:45:14.584Z",
+  "completedAt": "2026-12-25T20:47:29.933Z",
+  "step": "memory",
+  "passed": false,
+  "args": {
+    "target": "mac-arm64",
+    "pairs": 5,
+    "maxMedianKiB": 983040,
+    "maxSingleKiB": 1146880,
+    "readyTimeoutMs": 90000
+  },
+  "guest": {
+    "nodeVersion": "v24.18.0",
+    "startedAt": "2026-12-25T20:45:14.584Z",
+    "cpuCount": 3,
+    "totalmemBytes": 7516192768,
+    "freememBytes": 600293376,
+    "osType": "Darwin",
+    "osRelease": "24.6.0",
+    "arch": "arm64",
+    "platform": "darwin",
+    "osArchNote": null,
+    "swVers": "ProductName:\t\tmacOS\nProductVersion:\t\t15.8.3\nBuildVersion:\t\t24H241\n",
+    "unameMachine": "arm64",
+    "procTranslated": {
+      "status": 0,
+      "signal": null,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    "optionalArm64": "1",
+    "hwNcpu": "3",
+    "hwMemsize": "7516192768"
+  },
+  "osInfoFile": "os-info.json",
+  "ordinary": {
+    "windowObserved": true,
+    "exit": {
+      "code": 0,
+      "signal": null
+    },
+    "forcedCleanup": false,
+    "markerName": "shakeink-app.json",
+    "markerBytes": 115
+  },
+  "memory": {
+    "pairs": 5,
+    "newSamples": [
+      1077328,
+      1148624,
+      1078736,
+      1073728,
+      1074736
+    ],
+    "baselineSamples": [
+      1142832,
+      1090624,
+      1078384,
+      1084112,
+      1078944
+    ],
+    "baselineFileSha256": "92c3cccdd6c82c3fec24f386df8539e3c22d5af26f226b525168f3b801ed8e3b",
+    "newSamplesDetail": [
+      {
+        "kind": "new",
+        "pairIndex": 0,
+        "workingSetKiB": 1077328,
+        "privateMetrics": {
+          "totalPrivateKiB": null
+        },
+        "osTree": {
+          "treeProcessCount": 4,
+          "treeRssKiB": 1077392,
+          "swapUsedKiB": 0
+        },
+        "readyMs": 4836.110625000001,
+        "locale": "en-US",
+        "metrics": [
+          {
+            "type": "Browser",
+            "workingSetKiB": 662416,
+            "privateKiB": null
+          },
+          {
+            "type": "GPU",
+            "workingSetKiB": 85616,
+            "privateKiB": null
+          },
+          {
+            "type": "Utility",
+            "workingSetKiB": 34848,
+            "privateKiB": null
+          },
+          {
+            "type": "Tab",
+            "workingSetKiB": 294448,
+            "privateKiB": null
+          }
+        ],
+        "identitySummary": {
+          "version": "0.2.0",
+          "platform": "darwin",
+          "arch": "arm64",
+          "packaged": true,
+          "sandbox": true,
+          "visible": true,
+          "servers": 0,
+          "sandboxDisabled": false
+        },
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "errors": {
+          "pageErrors": 0,
+          "crashes": 0,
+          "httpRequests": 0
+        },
+        "forcedCleanup": false,
+        "passed": true
+      },
+      {
+        "kind": "new",
+        "pairIndex": 1,
+        "workingSetKiB": 1148624,
+        "privateMetrics": {
+          "totalPrivateKiB": null
+        },
+        "osTree": {
+          "treeProcessCount": 4,
+          "treeRssKiB": 1148672,
+          "swapUsedKiB": 0
+        },
+        "readyMs": 4558.254916999998,
+        "locale": "en-US",
+        "metrics": [
+          {
+            "type": "Browser",
+            "workingSetKiB": 737312,
+            "privateKiB": null
+          },
+          {
+            "type": "GPU",
+            "workingSetKiB": 85152,
+            "privateKiB": null
+          },
+          {
+            "type": "Utility",
+            "workingSetKiB": 34784,
+            "privateKiB": null
+          },
+          {
+            "type": "Tab",
+            "workingSetKiB": 291376,
+            "privateKiB": null
+          }
+        ],
+        "identitySummary": {
+          "version": "0.2.0",
+          "platform": "darwin",
+          "arch": "arm64",
+          "packaged": true,
+          "sandbox": true,
+          "visible": true,
+          "servers": 0,
+          "sandboxDisabled": false
+        },
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "errors": {
+          "pageErrors": 0,
+          "crashes": 0,
+          "httpRequests": 0
+        },
+        "forcedCleanup": false,
+        "passed": true
+      },
+      {
+        "kind": "new",
+        "pairIndex": 2,
+        "workingSetKiB": 1078736,
+        "privateMetrics": {
+          "totalPrivateKiB": null
+        },
+        "osTree": {
+          "treeProcessCount": 4,
+          "treeRssKiB": 1078752,
+          "swapUsedKiB": 0
+        },
+        "readyMs": 4917.638709000006,
+        "locale": "en-US",
+        "metrics": [
+          {
+            "type": "Browser",
+            "workingSetKiB": 662112,
+            "privateKiB": null
+          },
+          {
+            "type": "GPU",
+            "workingSetKiB": 87616,
+            "privateKiB": null
+          },
+          {
+            "type": "Utility",
+            "workingSetKiB": 34720,
+            "privateKiB": null
+          },
+          {
+            "type": "Tab",
+            "workingSetKiB": 294288,
+            "privateKiB": null
+          }
+        ],
+        "identitySummary": {
+          "version": "0.2.0",
+          "platform": "darwin",
+          "arch": "arm64",
+          "packaged": true,
+          "sandbox": true,
+          "visible": true,
+          "servers": 0,
+          "sandboxDisabled": false
+        },
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "errors": {
+          "pageErrors": 0,
+          "crashes": 0,
+          "httpRequests": 0
+        },
+        "forcedCleanup": false,
+        "passed": true
+      },
+      {
+        "kind": "new",
+        "pairIndex": 3,
+        "workingSetKiB": 1073728,
+        "privateMetrics": {
+          "totalPrivateKiB": null
+        },
+        "osTree": {
+          "treeProcessCount": 4,
+          "treeRssKiB": 1073760,
+          "swapUsedKiB": 0
+        },
+        "readyMs": 4304.505375000008,
+        "locale": "en-US",
+        "metrics": [
+          {
+            "type": "Browser",
+            "workingSetKiB": 664320,
+            "privateKiB": null
+          },
+          {
+            "type": "GPU",
+            "workingSetKiB": 85616,
+            "privateKiB": null
+          },
+          {
+            "type": "Utility",
+            "workingSetKiB": 34624,
+            "privateKiB": null
+          },
+          {
+            "type": "Tab",
+            "workingSetKiB": 289168,
+            "privateKiB": null
+          }
+        ],
+        "identitySummary": {
+          "version": "0.2.0",
+          "platform": "darwin",
+          "arch": "arm64",
+          "packaged": true,
+          "sandbox": true,
+          "visible": true,
+          "servers": 0,
+          "sandboxDisabled": false
+        },
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "errors": {
+          "pageErrors": 0,
+          "crashes": 0,
+          "httpRequests": 0
+        },
+        "forcedCleanup": false,
+        "passed": true
+      },
+      {
+        "kind": "new",
+        "pairIndex": 4,
+        "workingSetKiB": 1074736,
+        "privateMetrics": {
+          "totalPrivateKiB": null
+        },
+        "osTree": {
+          "treeProcessCount": 4,
+          "treeRssKiB": 1074752,
+          "swapUsedKiB": 0
+        },
+        "readyMs": 4725.692416999998,
+        "locale": "en-US",
+        "metrics": [
+          {
+            "type": "Browser",
+            "workingSetKiB": 669968,
+            "privateKiB": null
+          },
+          {
+            "type": "GPU",
+            "workingSetKiB": 83504,
+            "privateKiB": null
+          },
+          {
+            "type": "Utility",
+            "workingSetKiB": 34464,
+            "privateKiB": null
+          },
+          {
+            "type": "Tab",
+            "workingSetKiB": 286800,
+            "privateKiB": null
+          }
+        ],
+        "identitySummary": {
+          "version": "0.2.0",
+          "platform": "darwin",
+          "arch": "arm64",
+          "packaged": true,
+          "sandbox": true,
+          "visible": true,
+          "servers": 0,
+          "sandboxDisabled": false
+        },
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "errors": {
+          "pageErrors": 0,
+          "crashes": 0,
+          "httpRequests": 0
+        },
+        "forcedCleanup": false,
+        "passed": true
+      }
+    ],
+    "baselineSamplesDetail": [
+      {
+        "kind": "baseline",
+        "pairIndex": 0,
+        "workingSetKiB": 1142832,
+        "privateMetrics": {
+          "totalPrivateKiB": null
+        },
+        "osTree": {
+          "treeProcessCount": 4,
+          "treeRssKiB": 1142880,
+          "swapUsedKiB": 0
+        },
+        "readyMs": 6662.968915999998,
+        "locale": "en-US",
+        "metrics": [
+          {
+            "type": "Browser",
+            "workingSetKiB": 671696,
+            "privateKiB": null
+          },
+          {
+            "type": "GPU",
+            "workingSetKiB": 146464,
+            "privateKiB": null
+          },
+          {
+            "type": "Utility",
+            "workingSetKiB": 34992,
+            "privateKiB": null
+          },
+          {
+            "type": "Tab",
+            "workingSetKiB": 289680,
+            "privateKiB": null
+          }
+        ],
+        "identitySummary": {
+          "version": "0.2.0",
+          "platform": "darwin",
+          "arch": "arm64",
+          "packaged": true,
+          "sandbox": true,
+          "visible": true,
+          "servers": 0,
+          "sandboxDisabled": false
+        },
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "errors": {
+          "pageErrors": 0,
+          "crashes": 0,
+          "httpRequests": 0
+        },
+        "forcedCleanup": false,
+        "passed": true
+      },
+      {
+        "kind": "baseline",
+        "pairIndex": 1,
+        "workingSetKiB": 1090624,
+        "privateMetrics": {
+          "totalPrivateKiB": null
+        },
+        "osTree": {
+          "treeProcessCount": 4,
+          "treeRssKiB": 1090672,
+          "swapUsedKiB": 0
+        },
+        "readyMs": 5189.658958000007,
+        "locale": "en-US",
+        "metrics": [
+          {
+            "type": "Browser",
+            "workingSetKiB": 678224,
+            "privateKiB": null
+          },
+          {
+            "type": "GPU",
+            "workingSetKiB": 83856,
+            "privateKiB": null
+          },
+          {
+            "type": "Utility",
+            "workingSetKiB": 34880,
+            "privateKiB": null
+          },
+          {
+            "type": "Tab",
+            "workingSetKiB": 293664,
+            "privateKiB": null
+          }
+        ],
+        "identitySummary": {
+          "version": "0.2.0",
+          "platform": "darwin",
+          "arch": "arm64",
+          "packaged": true,
+          "sandbox": true,
+          "visible": true,
+          "servers": 0,
+          "sandboxDisabled": false
+        },
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "errors": {
+          "pageErrors": 0,
+          "crashes": 0,
+          "httpRequests": 0
+        },
+        "forcedCleanup": false,
+        "passed": true
+      },
+      {
+        "kind": "baseline",
+        "pairIndex": 2,
+        "workingSetKiB": 1078384,
+        "privateMetrics": {
+          "totalPrivateKiB": null
+        },
+        "osTree": {
+          "treeProcessCount": 4,
+          "treeRssKiB": 1078400,
+          "swapUsedKiB": 0
+        },
+        "readyMs": 4575.293709000005,
+        "locale": "en-US",
+        "metrics": [
+          {
+            "type": "Browser",
+            "workingSetKiB": 673088,
+            "privateKiB": null
+          },
+          {
+            "type": "GPU",
+            "workingSetKiB": 84448,
+            "privateKiB": null
+          },
+          {
+            "type": "Utility",
+            "workingSetKiB": 34912,
+            "privateKiB": null
+          },
+          {
+            "type": "Tab",
+            "workingSetKiB": 285936,
+            "privateKiB": null
+          }
+        ],
+        "identitySummary": {
+          "version": "0.2.0",
+          "platform": "darwin",
+          "arch": "arm64",
+          "packaged": true,
+          "sandbox": true,
+          "visible": true,
+          "servers": 0,
+          "sandboxDisabled": false
+        },
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "errors": {
+          "pageErrors": 0,
+          "crashes": 0,
+          "httpRequests": 0
+        },
+        "forcedCleanup": false,
+        "passed": true
+      },
+      {
+        "kind": "baseline",
+        "pairIndex": 3,
+        "workingSetKiB": 1084112,
+        "privateMetrics": {
+          "totalPrivateKiB": null
+        },
+        "osTree": {
+          "treeProcessCount": 4,
+          "treeRssKiB": 1084112,
+          "swapUsedKiB": 0
+        },
+        "readyMs": 4882.233666999993,
+        "locale": "en-US",
+        "metrics": [
+          {
+            "type": "Browser",
+            "workingSetKiB": 672896,
+            "privateKiB": null
+          },
+          {
+            "type": "GPU",
+            "workingSetKiB": 87088,
+            "privateKiB": null
+          },
+          {
+            "type": "Utility",
+            "workingSetKiB": 34848,
+            "privateKiB": null
+          },
+          {
+            "type": "Tab",
+            "workingSetKiB": 289280,
+            "privateKiB": null
+          }
+        ],
+        "identitySummary": {
+          "version": "0.2.0",
+          "platform": "darwin",
+          "arch": "arm64",
+          "packaged": true,
+          "sandbox": true,
+          "visible": true,
+          "servers": 0,
+          "sandboxDisabled": false
+        },
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "errors": {
+          "pageErrors": 0,
+          "crashes": 0,
+          "httpRequests": 0
+        },
+        "forcedCleanup": false,
+        "passed": true
+      },
+      {
+        "kind": "baseline",
+        "pairIndex": 4,
+        "workingSetKiB": 1078944,
+        "privateMetrics": {
+          "totalPrivateKiB": null
+        },
+        "osTree": {
+          "treeProcessCount": 4,
+          "treeRssKiB": 1078992,
+          "swapUsedKiB": 0
+        },
+        "readyMs": 4600.030083999998,
+        "locale": "en-US",
+        "metrics": [
+          {
+            "type": "Browser",
+            "workingSetKiB": 669344,
+            "privateKiB": null
+          },
+          {
+            "type": "GPU",
+            "workingSetKiB": 86032,
+            "privateKiB": null
+          },
+          {
+            "type": "Utility",
+            "workingSetKiB": 34720,
+            "privateKiB": null
+          },
+          {
+            "type": "Tab",
+            "workingSetKiB": 288848,
+            "privateKiB": null
+          }
+        ],
+        "identitySummary": {
+          "version": "0.2.0",
+          "platform": "darwin",
+          "arch": "arm64",
+          "packaged": true,
+          "sandbox": true,
+          "visible": true,
+          "servers": 0,
+          "sandboxDisabled": false
+        },
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "errors": {
+          "pageErrors": 0,
+          "crashes": 0,
+          "httpRequests": 0
+        },
+        "forcedCleanup": false,
+        "passed": true
+      }
+    ],
+    "gate": {
+      "passed": false,
+      "medianOk": false,
+      "singleOk": false,
+      "baselineCompared": true,
+      "baselineOk": true,
+      "regressed": false,
+      "newMedianKiB": 1077328,
+      "newMaxKiB": 1148624,
+      "baselineMedianKiB": 1084112,
+      "pairedMedianDiffKiB": -4208,
+      "thresholds": {
+        "maxMedianKiB": 983040,
+        "maxSingleKiB": 1146880
+      },
+      "newStats": {
+        "n": 5,
+        "min": 1073728,
+        "q1": 1074232,
+        "median": 1077328,
+        "q3": 1113680,
+        "max": 1148624,
+        "iqr": 39448
+      },
+      "baselineStats": {
+        "n": 5,
+        "min": 1078384,
+        "q1": 1078664,
+        "median": 1084112,
+        "q3": 1116728,
+        "max": 1142832,
+        "iqr": 38064
+      },
+      "pairDiffStats": {
+        "n": 5,
+        "min": -65504,
+        "q1": -37944,
+        "median": -4208,
+        "q3": 29176,
+        "max": 58000,
+        "iqr": 67120
+      }
+    }
+  },
+  "theme": null,
+  "sharpLazy": null,
+  "localeFallback": null,
+  "screenshots": [
+    "vm-first.png",
+    "vm-reopen.png"
+  ],
+  "cleanupWarnings": [],
+  "failure": {
+    "step": "memory",
+    "message": "memory budget gate failed\n\nfalse !== true\n",
+    "stack": "AssertionError [ERR_ASSERTION]: memory budget gate failed\n\nfalse !== true\n\n    at main (file:///Users/runner/work/shakeink-desktop/shakeink-desktop/scripts/release-guest-accept.mjs:1043:14)"
+  }
+}
