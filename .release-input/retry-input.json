@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "version": "0.2.0",
+  "round": "r2",
+  "sourceSnapshot": "641362301a1cbab8516f372f1c3436b17f45e95c",
+  "packageCommit": "f4246ec36c24bb1958e77c8f20582ae7528b333d",
+  "producerRunId": 51725578257,
+  "readyAt": "2026-12-25T20:34:08.846Z",
+  "names": {
+    "mac-arm64": "ShakeInk-0.2.0-mac-arm64.dmg",
+    "mac-x64": "ShakeInk-0.2.0-mac-x64.dmg",
+    "win-x64": "ShakeInk-0.2.0-win-x64.exe",
+    "linux-x64": "ShakeInk-0.2.0-linux-x86_64.AppImage"
+  },
+  "sizes": {
+    "mac-arm64": 201444311,
+    "mac-x64": 210714381,
+    "win-x64": 178524059,
+    "linux-x64": 173622050
+  },
+  "hashes": {
+    "mac-arm64": "fe396048c9902ec385522e12b3a6d038102982a962db3c6cd2a0a8519c8eb720",
+    "mac-x64": "fb7c63f1d231b19396d66f7950e1ebbb4d760e97e837a67ea670042ccb5bad4b",
+    "win-x64": "04fb2cdd6e17b174b92bca88c0e082edeca92629b5203732e7156aa28bd77b43",
+    "linux-x64": "11396295bbc7e83721fe82eacc12aab563a1a7626be3c6be18f948732482401e"
+  },
+  "targets": [
+    "mac-arm64",
+    "mac-x64",
+    "win-x64"
+  ],
+  "runners": {
+    "mac-arm64": "macos-15",
+    "mac-x64": "macos-15-intel",
+    "win-x64": "windows-2025"
+  }
+}
