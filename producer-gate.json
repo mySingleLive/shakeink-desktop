@@ -1,0 +1,23 @@
+{
+  "id": 51725578257,
+  "head_sha": "f4246ec36c24bb1958e77c8f20582ae7528b333d",
+  "status": "completed",
+  "conclusion": "success",
+  "path": ".github/workflows/release-020.yml",
+  "created_at": "2026-12-25T04:36:18Z",
+  "jobs": [
+    {
+      "name": "package-linux",
+      "conclusion": "success",
+      "started_at": "2026-12-25T04:36:37Z",
+      "completed_at": "2026-12-25T04:39:51Z"
+    },
+    {
+      "name": "package-win",
+      "conclusion": "success",
+      "started_at": "2026-12-25T04:36:34Z",
+      "completed_at": "2026-12-25T04:41:22Z"
+    }
+  ],
+  "producersCompletedAtMax": "2026-12-25T04:41:22Z"
+}
