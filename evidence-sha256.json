@@ -1,0 +1,42 @@
+{
+  "artifact.json": {
+    "size": 255,
+    "sha256": "584fd6a6e0abd58cfadb8542796be83f77f1166e2ea4560ce35ccb22f91041a2"
+  },
+  "guest-accept.json": {
+    "size": 17293,
+    "sha256": "ba5c59686b153e50c704fdec6ba0cfca262534d5790fd0f000d25822f9a1e509"
+  },
+  "guest-run.exit": {
+    "size": 2,
+    "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+  },
+  "guest-run.log": {
+    "size": 31,
+    "sha256": "9f86dfcc7341773aa0eaecd34ba358bd0a94e73d1d4edd11abf856e06fba969d"
+  },
+  "os-info.json": {
+    "size": 554,
+    "sha256": "b5d0b773424887a3fd31f71a9b7c06e83c3ba14ed629eade651510c04c694e8d"
+  },
+  "os-pre-check.json": {
+    "size": 253,
+    "sha256": "45e788d14435bd316829099847d37df9bf9d9ddfb156771fb7ef68ca5082646a"
+  },
+  "paths.json": {
+    "size": 457,
+    "sha256": "267def54db79e7e794e821b36828ff1f621d76b77094066376d2e4060cf4b37b"
+  },
+  "pre-check.exit": {
+    "size": 2,
+    "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+  },
+  "pre-checks.log": {
+    "size": 5823,
+    "sha256": "fedec3e796b223ce439eb8bf1262ad211a92397b06a754caf1f5cad7f782dc0b"
+  },
+  "retry-input.json": {
+    "size": 1134,
+    "sha256": "828ef05d433371e9eaf7495e32bc5abc50162be75d0f9673a4a008b79ef905f2"
+  }
+}

@@ -1,0 +1,88 @@
+> /usr/bin/sw_vers 
+ProductName:		macOS
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+> /usr/bin/uname -m
+arm64
+> /usr/sbin/sysctl -n hw.ncpu
+3
+> /usr/sbin/sysctl -n hw.memsize
+7516192768
+> /usr/sbin/sysctl -n hw.optional.arm64
+1
+> /usr/sbin/sysctl -in sysctl.proc_translated
+0
+> shasum -a 256 -c SHA256SUMS.txt
+ShakeInk-0.2.0-mac-arm64.dmg: OK
+> /usr/bin/codesign --verify --strict -R =anchor apple generic and certificate leaf[subject.OU] = "738DY63GV2" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists /Users/runner/work/_temp/pkg/ShakeInk-0.2.0-mac-arm64.dmg
+> /usr/bin/xcrun stapler validate /Users/runner/work/_temp/pkg/ShakeInk-0.2.0-mac-arm64.dmg
+Processing: /Users/runner/work/_temp/pkg/ShakeInk-0.2.0-mac-arm64.dmg
+The validate action worked!
+> /usr/sbin/spctl -a -t open --context context:primary-signature /Users/runner/work/_temp/pkg/ShakeInk-0.2.0-mac-arm64.dmg
+> /usr/bin/hdiutil attach -readonly -nobrowse -noautoopen -mountpoint /Users/runner/work/_temp/mount-new /Users/runner/work/_temp/pkg/ShakeInk-0.2.0-mac-arm64.dmg
+Checksumming Protective Master Boot Record（MBR：0）…
+Protective Master Boot Record（MBR：0）: verified   CRC32 $92D0BE9C
+Checksumming GPT Header（Primary GPT Header：1）…
+    GPT Header（Primary GPT Header：1）: verified   CRC32 $4C297A03
+Checksumming GPT Partition Data（Primary GPT Table：2）…
+GPT Partition Data（Primary GPT Table: verified   CRC32 $07C44354
+Checksumming （Apple_Free：3）…
+                      （Apple_Free：3）: verified   CRC32 $00000000
+Checksumming disk image（Apple_HFS：4）…
+             disk image（Apple_HFS：4）: verified   CRC32 $4B455660
+Checksumming （Apple_Free：5）…
+                      （Apple_Free：5）: verified   CRC32 $00000000
+Checksumming GPT Partition Data（Backup GPT Table：6）…
+GPT Partition Data（Backup GPT Table：: verified   CRC32 $07C44354
+Checksumming GPT Header（Backup GPT Header：7）…
+     GPT Header（Backup GPT Header：7）: verified   CRC32 $0918FEED
+verified   CRC32 $38E1D448
+/dev/disk5          	GUID_partition_scheme          	
+/dev/disk5s1        	Apple_HFS                      	/Users/runner/work/_temp/mount-new
+> /usr/bin/ditto /Users/runner/work/_temp/mount-new/玄印写作.app /Users/runner/work/_temp/new-app/玄印写作.app
+> /usr/bin/hdiutil detach /Users/runner/work/_temp/mount-new
+"disk5" ejected.
+> /usr/bin/codesign --verify --deep --strict -R =anchor apple generic and certificate leaf[subject.OU] = "738DY63GV2" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists /Users/runner/work/_temp/new-app/玄印写作.app
+> /usr/bin/xcrun stapler validate /Users/runner/work/_temp/new-app/玄印写作.app
+Processing: /Users/runner/work/_temp/new-app/玄印写作.app
+The validate action worked!
+> /usr/sbin/spctl -a -t execute /Users/runner/work/_temp/new-app/玄印写作.app
+> /usr/bin/lipo /Users/runner/work/_temp/new-app/玄印写作.app/Contents/MacOS/玄印写作 -verify_arch arm64
+> /usr/bin/lipo /Users/runner/work/_temp/new-app/玄印写作.app/Contents/MacOS/玄印写作 -archs
+arm64
+> shasum -a 256 -c SHA256SUMS.txt
+ShakeInk-0.2.0-mac-arm64.dmg: OK
+> /usr/bin/codesign --verify --strict -R =anchor apple generic and certificate leaf[subject.OU] = "738DY63GV2" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists /Users/runner/work/_temp/baseline-pkg/ShakeInk-0.2.0-mac-arm64.dmg
+> /usr/bin/xcrun stapler validate /Users/runner/work/_temp/baseline-pkg/ShakeInk-0.2.0-mac-arm64.dmg
+Processing: /Users/runner/work/_temp/baseline-pkg/ShakeInk-0.2.0-mac-arm64.dmg
+The validate action worked!
+> /usr/sbin/spctl -a -t open --context context:primary-signature /Users/runner/work/_temp/baseline-pkg/ShakeInk-0.2.0-mac-arm64.dmg
+> /usr/bin/hdiutil attach -readonly -nobrowse -noautoopen -mountpoint /Users/runner/work/_temp/mount-base /Users/runner/work/_temp/baseline-pkg/ShakeInk-0.2.0-mac-arm64.dmg
+Checksumming Protective Master Boot Record（MBR：0）…
+Protective Master Boot Record（MBR：0）: verified   CRC32 $5727D220
+Checksumming GPT Header（Primary GPT Header：1）…
+    GPT Header（Primary GPT Header：1）: verified   CRC32 $F5CA55F9
+Checksumming GPT Partition Data（Primary GPT Table：2）…
+GPT Partition Data（Primary GPT Table: verified   CRC32 $9F9116F6
+Checksumming （Apple_Free：3）…
+                      （Apple_Free：3）: verified   CRC32 $00000000
+Checksumming disk image（Apple_HFS：4）…
+             disk image（Apple_HFS：4）: verified   CRC32 $354A80EA
+Checksumming （Apple_Free：5）…
+                      （Apple_Free：5）: verified   CRC32 $00000000
+Checksumming GPT Partition Data（Backup GPT Table：6）…
+GPT Partition Data（Backup GPT Table：: verified   CRC32 $9F9116F6
+Checksumming GPT Header（Backup GPT Header：7）…
+     GPT Header（Backup GPT Header：7）: verified   CRC32 $A7824EFF
+verified   CRC32 $E1A2B4B3
+/dev/disk5          	GUID_partition_scheme          	
+/dev/disk5s1        	Apple_HFS                      	/Users/runner/work/_temp/mount-base
+> /usr/bin/ditto /Users/runner/work/_temp/mount-base/玄印写作.app /Users/runner/work/_temp/base-app/玄印写作.app
+> /usr/bin/hdiutil detach /Users/runner/work/_temp/mount-base
+"disk5" ejected.
+> /usr/bin/codesign --verify --deep --strict -R =anchor apple generic and certificate leaf[subject.OU] = "738DY63GV2" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists /Users/runner/work/_temp/base-app/玄印写作.app
+> /usr/bin/xcrun stapler validate /Users/runner/work/_temp/base-app/玄印写作.app
+Processing: /Users/runner/work/_temp/base-app/玄印写作.app
+The validate action worked!
+> /usr/bin/lipo /Users/runner/work/_temp/base-app/玄印写作.app/Contents/MacOS/玄印写作 -verify_arch arm64
+{"preChecksPassed":true,"target":"mac-arm64"}
