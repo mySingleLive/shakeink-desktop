@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "target": "win-x64",
+  "sourceCommit": "f4246ec36c24bb1958e77c8f20582ae7528b333d",
+  "expectedSha256": "04fb2cdd6e17b174b92bca88c0e082edeca92629b5203732e7156aa28bd77b43",
+  "installerSha256": "04fb2cdd6e17b174b92bca88c0e082edeca92629b5203732e7156aa28bd77b43",
+  "installerSize": 178524059,
+  "executableSha256": null,
+  "launchPath": "D:\\a\\_temp\\ShakeInkNSIS020\\玄印写作.exe",
+  "startedAt": "2026-12-25T21:15:23.096Z",
+  "completedAt": "2026-12-25T21:15:51.084Z",
+  "step": "memory",
+  "passed": false,
+  "args": {
+    "target": "win-x64",
+    "pairs": 5,
+    "maxMedianKiB": 983040,
+    "maxSingleKiB": 1146880,
+    "readyTimeoutMs": 90000
+  },
+  "guest": {
+    "nodeVersion": "v24.18.0",
+    "startedAt": "2026-12-25T21:15:23.096Z",
+    "cpuCount": 4,
+    "totalmemBytes": 17174360064,
+    "freememBytes": 13884866560,
+    "osType": "Windows_NT",
+    "osRelease": "10.0.26100",
+    "arch": "x64",
+    "platform": "win32",
+    "osArchNote": "x64 Windows OS running x64 package natively",
+    "computerInfo": {
+      "OsName": "Microsoft Windows Server 2025 Datacenter",
+      "OsVersion": "10.0.26100",
+      "OsArchitecture": "64-bit",
+      "CsSystemType": "x64-based PC",
+      "CsNumberOfLogicalProcessors": 4,
+      "CsTotalPhysicalMemory": 17174360064
+    },
+    "installerPeMachine": 332,
+    "executablePeMachine": 34404
+  },
+  "osInfoFile": "os-info.json",
+  "ordinary": {
+    "windowObserved": true,
+    "exit": {
+      "code": 0,
+      "signal": null
+    },
+    "forcedCleanup": false,
+    "markerName": "shakeink-app.json",
+    "markerBytes": 115
+  },
+  "memory": null,
+  "theme": null,
+  "sharpLazy": null,
+  "localeFallback": null,
+  "screenshots": [
+    "vm-first.png",
+    "vm-reopen.png"
+  ],
+  "cleanupWarnings": [],
+  "failure": {
+    "step": "memory",
+    "message": "main process pid mismatch\n\n9064 !== 8944\n",
+    "stack": "AssertionError [ERR_ASSERTION]: main process pid mismatch\n\n9064 !== 8944\n\n    at checkRuntimeIdentity (file:///D:/a/shakeink-desktop/shakeink-desktop/scripts/release-guest-accept.mjs:232:33)\n    at measureRun (file:///D:/a/shakeink-desktop/shakeink-desktop/scripts/release-guest-accept.mjs:998:11)\n    at async main (file:///D:/a/shakeink-desktop/shakeink-desktop/scripts/release-guest-accept.mjs:1034:26)"
+  }
+}

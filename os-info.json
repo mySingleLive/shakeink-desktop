@@ -1,0 +1,22 @@
+{
+  "nodeVersion": "v24.18.0",
+  "startedAt": "2026-12-25T21:15:23.096Z",
+  "cpuCount": 4,
+  "totalmemBytes": 17174360064,
+  "freememBytes": 13884866560,
+  "osType": "Windows_NT",
+  "osRelease": "10.0.26100",
+  "arch": "x64",
+  "platform": "win32",
+  "osArchNote": "x64 Windows OS running x64 package natively",
+  "computerInfo": {
+    "OsName": "Microsoft Windows Server 2025 Datacenter",
+    "OsVersion": "10.0.26100",
+    "OsArchitecture": "64-bit",
+    "CsSystemType": "x64-based PC",
+    "CsNumberOfLogicalProcessors": 4,
+    "CsTotalPhysicalMemory": 17174360064
+  },
+  "installerPeMachine": 332,
+  "executablePeMachine": 34404
+}
