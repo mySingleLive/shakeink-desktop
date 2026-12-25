@@ -6,6 +6,8 @@ module.exports = {
   artifactName: 'ShakeInk-${version}-${os}-${arch}.${ext}',
   directories: {output: 'release', buildResources: 'build'},
   asar: false,
+  // Keep only Simplified Chinese and English Electron locales (docs/703).
+  electronLanguages: ['zh_CN', 'zh-CN', 'en', 'en-US'],
   npmRebuild: false,
   forceCodeSigning: process.platform === 'darwin',
   publish: null,
@@ -44,6 +46,7 @@ module.exports = {
   },
   dmg: {sign: true, writeUpdateInfo: false},
   linux: {icon: 'build/icon.png', target: ['AppImage'], category: 'Office', executableArgs: []},
+  appImage: {compression: 'xz'},
   win: {icon: 'build/icon.ico', target: ['nsis'], signAndEditExecutable: true, signExecutable: false},
   nsis: {oneClick: false, allowToChangeInstallationDirectory: true},
 }

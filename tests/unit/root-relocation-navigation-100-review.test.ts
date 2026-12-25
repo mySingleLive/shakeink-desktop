@@ -30,7 +30,7 @@ async function fixture(){
  await new DataRootManager(bootstrap,root).adopt(await directoryIdentity(root));await rename(root,moved)
  const trace:string[]=[],handlers=new Map<string,(...args:any[])=>any>(),windows:any[]=[],paths=new Map<string,string>(),entered=Promise.withResolvers<void>(),picker=Promise.withResolvers<{canceled:boolean;filePaths:string[]}>()
  const memory={storagePath:null,setPermissionRequestHandler(){},setPermissionCheckHandler(){},webRequest:{onBeforeRequest(){}},protocol:{handle(){}}}
- const app=Object.assign(new EventEmitter(),{hasSingleInstanceLock:()=>true,setPath:(key:string,value:string)=>paths.set(key,value),getPath:(key:string)=>paths.get(key),whenReady:async()=>{},getAppPath:()=>base,getVersion:()=> '0.2.0',setAboutPanelOptions(){},showAboutPanel(){},relaunch(){trace.push('relaunch')},quit(){trace.push('quit')}})
+ const app=Object.assign(new EventEmitter(),{hasSingleInstanceLock:()=>true,setPath:(key:string,value:string)=>paths.set(key,value),getPath:(key:string)=>paths.get(key)??(key==='logs'?join(base,'logs'):undefined),setAppLogsPath:(path=join(base,'logs'))=>paths.set('logs',path),whenReady:async()=>{},getAppPath:()=>base,getVersion:()=> '0.2.0',setAboutPanelOptions(){},showAboutPanel(){},relaunch(){trace.push('relaunch')},quit(){trace.push('quit')}})
  class Window extends EventEmitter{
   static getAllWindows(){return windows}
   webContents:any;title?:string

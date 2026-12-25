@@ -192,21 +192,15 @@ async function inspectLaunch(executable, cwd, root, evidence, report, savedTheme
     assert.equal(state.novels, 0)
     result.workbench = {isolatedRoot:true, protocol:'shakeink', models:0, novels:0, onboarding:'theme'}
     report.step = phase + '-theme'
-    result.checkpoint='precondition'
-    result.before=['ink','paper','system'].includes(state.theme)?state.theme:'unknown'
     if (savedTheme) assert.equal(state.theme, savedTheme)
     const theme = savedTheme || themeToSelect(state.theme)
     const radio = dialog.getByRole('radio',{name:theme === 'ink' ? '玄墨' : '宣纸', exact:true})
-    result.checkpoint='click'
     if (!savedTheme) await radio.click()
-    result.checkpoint='wait-appearance-and-persistence'
     await page.waitForFunction(async value => document.documentElement.classList.contains(value)
       && (await window.desktop.bootstrap()).settings.appearance.theme === value, theme)
-    result.checkpoint='checked'
     assert.ok(await radio.isChecked())
     result.theme = {before:state.theme, selected:theme}
     result.screenshot = 'vm-' + phase + '.png'
-    result.checkpoint='screenshot'
     await page.screenshot({path:join(evidence,result.screenshot)})
     report.step = phase + '-exit'
     await bounded(app.close(), 45000)
@@ -215,20 +209,6 @@ async function inspectLaunch(executable, cwd, root, evidence, report, savedTheme
     checkExit(code,signal)
     assert.equal(result.pageErrors + result.crashes + result.httpRequests, 0)
     return theme
-  } catch (error) {
-    const message=String(error?.message)
-    result.errorKind = ['TimeoutError','AssertionError','TypeError','Error'].includes(error.name) ? error.name : 'other'
-    result.reason = ['strict mode violation','Target page, context or browser has been closed','intercepts pointer events','not visible','not stable','detached','Target closed','Timeout','not a checkbox','Execution context was destroyed','Cannot read properties','not a function','has been closed','not attached','not supported','Navigation','unavailable','context was destroyed'].find(x=>message.includes(x))||'other'
-    result.method = message.match(/^(page[.][a-zA-Z]+|locator[.][a-zA-Z]+|electronApplication[.][a-zA-Z]+)/)?.[1] || 'other'
-    const p=app.windows()[0]
-    if (p&&!p.isClosed()&&result.workbench?.isolatedRoot&&result.workbench.models===0&&result.workbench.novels===0) {
-      result.observed=await bounded(p.evaluate(async()=>{
-        const state=(await window.desktop.bootstrap()).settings.appearance.theme
-        return {ink:document.documentElement.classList.contains('ink'),saved:state==='ink',choices:[...document.querySelectorAll('input[type=radio],[role=radio]')].slice(0,3).map(n=>n.checked===true||n.getAttribute('aria-checked')==='true')}
-      }),2000).catch(()=>null)
-      await p.screenshot({path:join(evidence,'exception.png'),timeout:2500}).catch(()=>{})
-    }
-    throw error
   } finally {
     if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
   }
@@ -265,5 +245,5 @@ async function main() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   // Don't expose the app's environment, internal URLs, file paths or raw errors in public logs.
-  main().catch(() => {console.error('R06 failed. Check the last stage in vm-smoke.json.'); process.exit(1)})
+  main().catch(() => {console.error('R06 failed. Check the last stage in vm-smoke.json.'); process.exitCode = 1})
 }

@@ -209,7 +209,7 @@ function assertHighlightColor(actual:string,expectedRgb:[number,number,number]){
 
 let browser:Browser
 test.before(async()=>{
- browser=await chromium.launch({headless:true,executablePath:process.env.SHAKEINK_TEST_CHROMIUM??'C:/Program Files/Google/Chrome/Application/chrome.exe'})
+ browser=await chromium.launch({headless:true,executablePath:process.env.SHAKEINK_TEST_CHROMIUM})
 })
 test.after(async()=>{await browser?.close()})
 

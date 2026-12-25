@@ -2,7 +2,7 @@ import {constants} from "node:fs"
 import {lstat,mkdir,open,realpath,unlink,readdir} from "node:fs/promises"
 import {join} from "node:path"
 import {createHash,randomUUID} from "node:crypto"
-import sharp from "sharp"
+import { loadSharp } from "../shared/sharp"
 import {MAX_CHAT_IMAGE_BYTES,MAX_WORK_IMAGE_PIXELS} from "../shared/local-images"
 import {workspaceImagePattern as filenamePattern} from "../shared/workspace"
 import {chatAttachmentId,normalizeChatAttachment} from "./chat-attachments"
@@ -42,6 +42,7 @@ export class WorkspaceAssets {
   const bytes=Buffer.from(input)
   let format:keyof typeof formats
   try{
+   const sharp=await loadSharp()
    const image=sharp(bytes,{limitInputPixels:MAX_WORK_IMAGE_PIXELS,failOn:"warning",animated:true}),metadata=await image.metadata();format=metadata.format as keyof typeof formats
    if(!formats[format]||claimedMime&&formats[format]!==claimedMime||!metadata.width||!metadata.height||metadata.width*metadata.height>MAX_WORK_IMAGE_PIXELS)throw Error("image format")
    await image.raw().toBuffer()

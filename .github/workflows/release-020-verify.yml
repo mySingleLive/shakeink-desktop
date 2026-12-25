@@ -1,0 +1,2041 @@
+name: Release 0.2.0 target VM verification
+on:
+  push:
+    branches:
+      - build/0.2.0-vm
+permissions:
+  contents: read
+  actions: read
+jobs:
+  gate:
+    name: gate
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    if: ${{ contains(github.event.head_commit.message, '[sr020v-20261225a]') }}
+    permissions:
+      contents: write
+      actions: read
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - name: Checkout input and package metadata
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |-
+            /.release-input/verify-input.json
+            /.vm-input/mac-arm64/*
+            /.vm-input/mac-x64/*
+            /package.json
+      - name: Setup Node 24.18.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.18.0
+      - name: Run producer, DMG hash and koly gate checks
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GATE_INPUT_REL: .release-input/verify-input.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/gate-evidence"
+          cat > "$RUNNER_TEMP/gate-check.mjs" <<'EOF_MJS'
+
+          import assert from 'node:assert/strict'
+          import {readFileSync, writeFileSync, mkdirSync, readdirSync, createReadStream} from 'node:fs'
+          import {join} from 'node:path'
+          import {createHash} from 'node:crypto'
+          import {spawnSync} from 'node:child_process'
+
+          const ws = process.env.GITHUB_WORKSPACE
+          const rt = process.env.RUNNER_TEMP
+          const outDir = join(rt, 'gate-evidence')
+          mkdirSync(outDir, {recursive: true})
+          const inputRel = process.env.GATE_INPUT_REL
+          const expectedBranchSuffix = process.env.GATE_EXPECTED_SUFFIX
+
+          function sha256Buf(b) { return createHash('sha256').update(b).digest('hex') }
+          function wfFile(p) { return String(p ?? '').split('@')[0] }
+
+          async function ghFetchJson(url) {
+            const r = await fetch(url, {headers: {
+              'Authorization': 'Bearer ' + process.env.GH_TOKEN,
+              'Accept': 'application/vnd.github+json',
+              'User-Agent': 'shakeink-gate',
+              'X-GitHub-Api-Version': '2022-11-28',
+            }})
+            if (!r.ok) throw new Error('GitHub API failed status ' + r.status)
+            return r.json()
+          }
+
+          try {
+            const input = JSON.parse(readFileSync(join(ws, inputRel), 'utf8'))
+            assert.equal(input.schemaVersion, 1)
+            assert.ok(input.version === undefined || input.version === '0.2.0')
+            assert.match(input.packageCommit, /^[0-9a-f]{40}$/)
+            assert.match(input.sourceSnapshot, /^[0-9a-f]{40}$/)
+            assert.ok(Number.isInteger(input.producerRunId) && input.producerRunId > 0)
+            assert.ok(Number.isFinite(Date.parse(input.readyAt)) && Date.parse(input.readyAt) < Date.now())
+            assert.deepEqual(Object.keys(input.hashes).sort(), ['linux-x64', 'mac-arm64', 'mac-x64', 'win-x64'])
+            for (const h of Object.values(input.hashes)) assert.match(h, /^[0-9a-f]{64}$/)
+            assert.deepEqual(Object.keys(input.names).sort(), ['linux-x64', 'mac-arm64', 'mac-x64', 'win-x64'])
+            assert.deepEqual(input.names, { 'mac-arm64': 'ShakeInk-0.2.0-mac-arm64.dmg', 'mac-x64': 'ShakeInk-0.2.0-mac-x64.dmg', 'win-x64': 'ShakeInk-0.2.0-win-x64.exe', 'linux-x64': 'ShakeInk-0.2.0-linux-x86_64.AppImage' })
+            for (const k of Object.keys(input.sizes)) assert.ok(Number.isInteger(input.sizes[k]) && input.sizes[k] > 0)
+            writeFileSync(join(outDir, inputRel.split('/').at(-1)), JSON.stringify(input, null, 2) + '\n')
+
+            const repo = process.env.GITHUB_REPOSITORY
+            const run = await ghFetchJson('https://api.github.com/repos/' + repo + '/actions/runs/' + input.producerRunId)
+            const jobsRes = await ghFetchJson('https://api.github.com/repos/' + repo + '/actions/runs/' + input.producerRunId + '/jobs?per_page=50')
+            assert.equal(run.id, input.producerRunId)
+            assert.equal(run.head_sha, input.packageCommit)
+            assert.equal(run.status, 'completed')
+            assert.equal(run.conclusion, 'success')
+            assert.equal(wfFile(run.path), '.github/workflows/release-020.yml')
+            const pJobs = (jobsRes.jobs || []).filter(j => j.name === 'package-win' || j.name === 'package-linux')
+            assert.equal(pJobs.length, 2)
+            for (const j of pJobs) {
+              assert.equal(j.status, 'completed')
+              assert.equal(j.conclusion, 'success')
+              assert.ok(j.completed_at && Number.isFinite(Date.parse(j.completed_at)) && Date.parse(j.completed_at) <= Date.now())
+            }
+            const maxCompleted = pJobs.map(j => j.completed_at).sort().at(-1)
+            writeFileSync(join(outDir, 'producer-gate.json'), JSON.stringify({
+              id: run.id, head_sha: run.head_sha, status: run.status, conclusion: run.conclusion,
+              path: run.path, created_at: run.created_at,
+              jobs: pJobs.map(j => ({name: j.name, conclusion: j.conclusion, started_at: j.started_at, completed_at: j.completed_at})),
+              producersCompletedAtMax: maxCompleted,
+            }, null, 2) + '\n')
+
+            const macResults = {}
+            for (const target of ['mac-arm64', 'mac-x64']) {
+              const name = input.names[target]
+              const srcDir = join(ws, '.vm-input', target)
+              const entries = readdirSync(srcDir).filter(n => n.startsWith('part-')).sort()
+              assert.ok(entries.length > 0)
+              entries.forEach((p, i) => assert.equal(p, 'part-' + String(i).padStart(3, '0')))
+              const sumsText = readFileSync(join(srcDir, 'SHA256SUMS.txt'), 'utf8')
+              assert.equal(sumsText.trim(), input.hashes[target] + '  ' + name)
+              const parts = entries.map(p => readFileSync(join(srcDir, p)))
+              const total = Buffer.concat(parts)
+              assert.equal(total.length, input.sizes[target])
+              assert.equal(sha256Buf(total), input.hashes[target])
+              assert.equal(total.toString('latin1', total.length - 512, total.length - 508), 'koly')
+              const stageDir = join(rt, 'dmg-stage', target)
+              mkdirSync(stageDir, {recursive: true})
+              writeFileSync(join(stageDir, name), total)
+              writeFileSync(join(stageDir, 'SHA256SUMS.txt'), sumsText)
+              const r = spawnSync('shasum', ['-a', '256', '-c', 'SHA256SUMS.txt'], {cwd: stageDir, encoding: 'utf8'})
+              if (r.status !== 0) throw new Error('shasum -c failed for ' + target + ': ' + r.stdout + r.stderr)
+              macResults[target] = {sha256: input.hashes[target], size: input.sizes[target], koly: true, shasumOk: true, name}
+            }
+            writeFileSync(join(outDir, 'mac-dmg-check.json'), JSON.stringify({passed: true, ...macResults}, null, 2) + '\n')
+            writeFileSync(join(outDir, 'gate-result.json'), JSON.stringify({passed: true, producersCompletedAtMax: maxCompleted, readyAt: input.readyAt}, null, 2) + '\n')
+            console.log('GATE CHECK PASSED')
+          } catch (e) {
+            writeFileSync(join(outDir, 'gate-failure.json'), JSON.stringify({passed: false, error: String(e && e.message || e)}, null, 2) + '\n')
+            console.error('GATE CHECK FAILED:', e && e.message || e)
+            process.exitCode = 1
+          }
+
+          EOF_MJS
+          set +e
+          node "$RUNNER_TEMP/gate-check.mjs" 2>&1 | tee "$RUNNER_TEMP/gate-evidence/gate-check.log"
+          rc=${PIPESTATUS[0]}
+          set -e
+          printf '%s\n' "$rc" > "$RUNNER_TEMP/gate-evidence/gate-check.exit"
+          exit 0
+      - name: Push gate evidence orphan branch
+        id: pushev
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f "$RUNNER_TEMP/gate-evidence/gate-check.exit" ]; then printf '1\n' > "$RUNNER_TEMP/gate-evidence/gate-check.exit"; fi
+          if [ ! -f "$RUNNER_TEMP/gate-evidence/producer-gate.json" ]; then printf '%s\n' '{"passed":false,"step":"gate-check-incomplete"}' > "$RUNNER_TEMP/gate-evidence/producer-gate.json"; fi
+          cat > "$RUNNER_TEMP/make-manifest.mjs" <<'EOF_MJS'
+          import {readdirSync, lstatSync, readFileSync, writeFileSync, mkdirSync, existsSync} from 'node:fs'
+          import {join} from 'node:path'
+          import {createHash} from 'node:crypto'
+          const dir = process.argv[2]
+          mkdirSync(dir, {recursive: true})
+          if (!existsSync(join(dir, 'guest-accept.json')) && existsSync(join(dir, 'step-marker-none'))) throw new Error('unreachable')
+          const names = readdirSync(dir)
+          for (const n of names) {
+            const st = lstatSync(join(dir, n))
+            if (!st.isFile() || st.isSymbolicLink()) throw new Error('non-regular evidence entry: ' + n)
+          }
+          const manifest = {}
+          for (const n of names.filter(n => n !== 'evidence-sha256.json').sort()) {
+            const b = readFileSync(join(dir, n))
+            manifest[n] = {size: b.length, sha256: createHash('sha256').update(b).digest('hex')}
+          }
+          writeFileSync(join(dir, 'evidence-sha256.json'), JSON.stringify(manifest, null, 2) + '\n')
+          console.log('manifest entries:', Object.keys(manifest).length)
+          EOF_MJS
+          node "$RUNNER_TEMP/make-manifest.mjs" "$RUNNER_TEMP/gate-evidence"
+          push_orphan_dir() (
+            set -u
+            set -o pipefail
+            stage="$1"; branch="$2"
+            case "$branch" in release-020-*) ;; *) exit 2 ;; esac
+            tmpd="$(mktemp -d)" || exit 1
+            trap 'rm -rf "$tmpd"' EXIT
+            find "$stage" -type f -print || exit 1
+            export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+            export GIT_AUTHOR_NAME='github-actions[bot]' GIT_COMMITTER_NAME='github-actions[bot]'
+            export GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com' GIT_COMMITTER_EMAIL='41898282+github-actions[bot]@users.noreply.github.com'
+            git -c core.hooksPath=/dev/null -c credential.helper= init -q "$tmpd/repo" || exit 1
+            cp -R "$stage"/. "$tmpd/repo/" || exit 1
+            cd "$tmpd/repo" || exit 1
+            git -c core.hooksPath=/dev/null -c credential.helper= add -- . || exit 1
+            git -c core.hooksPath=/dev/null -c credential.helper= commit -q -m "Release 020 $branch" || exit 1
+            local_sha="$(git rev-parse HEAD)" || exit 1
+            existing="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
+            [ -z "$existing" ] || exit 1
+            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' GIT_CONFIG_VALUE_0="Authorization: Bearer $GH_TOKEN" \
+              git -c core.hooksPath=/dev/null -c credential.helper= push -q https://github.com/${GITHUB_REPOSITORY}.git HEAD:refs/heads/"$branch" || exit 1
+            remote_sha="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
+            [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
+            exit 0
+          )
+          push_orphan_dir "$RUNNER_TEMP/gate-evidence" "release-020-evidence-20261225a-r1-gate" || exit 1
+      - name: Upload gate evidence backup artifact
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gate-evidence-20261225a
+          path: ${{ runner.temp }}/gate-evidence
+          retention-days: 7
+      - name: Final gate conclusion verification
+        if: ${{ always() }}
+        env:
+          PUSHEV_OUTCOME: ${{ steps.pushev.outcome }}
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/gate-final-check.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import {readFileSync, existsSync} from 'node:fs'
+          import {join} from 'node:path'
+          const dir = join(process.env.RUNNER_TEMP, 'gate-evidence')
+          assert.equal(process.env.PUSHEV_OUTCOME, 'success', 'pushev outcome not success')
+          assert.ok(existsSync(join(dir, 'gate-check.exit')), 'gate-check.exit missing')
+          assert.equal(readFileSync(join(dir, 'gate-check.exit'), 'utf8').trim(), '0', 'gate-check exit nonzero')
+          assert.ok(existsSync(join(dir, 'producer-gate.json')), 'producer-gate.json missing')
+          assert.ok(existsSync(join(dir, 'mac-dmg-check.json')), 'mac-dmg-check.json missing')
+          assert.ok(existsSync(join(dir, 'gate-result.json')), 'gate-result.json missing')
+          assert.equal(JSON.parse(readFileSync(join(dir, 'mac-dmg-check.json'), 'utf8')).passed, true)
+          console.log(JSON.stringify({gateFinalOk: true}))
+          EOF_MJS
+          node "$RUNNER_TEMP/gate-final-check.mjs"
+  verify-mac-arm64:
+    name: verify-mac-arm64
+    runs-on: macos-15
+    timeout-minutes: 45
+    needs:
+      - gate
+    if: ${{ success() && contains(github.event.head_commit.message, '[sr020v-20261225a]') }}
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TARGET: mac-arm64
+    steps:
+      - name: Checkout scripts and verify input
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |-
+            /package.json
+            /package-lock.json
+            /scripts/release-vm-artifact.mjs
+            /scripts/release-guest-accept.mjs
+            /.release-input/verify-input.json
+            /.vm-input/mac-arm64/*
+      - name: Checkout baseline DMG parts commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 5f029f97030e122249405720dbdde6d1b57bd826
+          path: baseline-src
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /.vm-input/mac-arm64/*
+      - name: Setup Node 24.18.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.18.0
+      - name: Install Playwright driver into RUNNER_TEMP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          PW_VER=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm install --prefix "$RUNNER_TEMP/driver" --no-fund --no-audit --ignore-scripts "playwright@$PW_VER"
+          node -e "const {createRequire}=require('module');const r=createRequire(process.argv[1])('playwright');if(!r._electron)process.exit(1)" "$RUNNER_TEMP/driver/package.json"
+      - name: Read producer run id and round from input
+        id: inp
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/read-input.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import {readFileSync, appendFileSync} from 'node:fs'
+          import {join} from 'node:path'
+          const input = JSON.parse(readFileSync(join(process.env.GITHUB_WORKSPACE, '.release-input', 'verify-input.json'), 'utf8'))
+          assert.ok(Number.isInteger(input.producerRunId) && input.producerRunId > 0)
+          const round = false ? input.round : 'r1'
+          if (false) assert.match(round, /^r[2-9][0-9]*$/)
+          appendFileSync(process.env.GITHUB_OUTPUT, 'producer_run_id=' + input.producerRunId + '\nround=' + round + '\n')
+          console.log(JSON.stringify({producerRunId: input.producerRunId, round}))
+          EOF_MJS
+          node "$RUNNER_TEMP/read-input.mjs"
+      - name: Run platform pre-checks and installer preparation
+        id: pre
+        if: ${{ always() }}
+        env:
+          TARGET: mac-arm64
+          DL_OUTCOME: not-applicable
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/pre-checks.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import crypto from 'node:crypto'
+          import {spawnSync} from 'node:child_process'
+
+          const ws = fs.realpathSync(process.env.GITHUB_WORKSPACE)
+          const rt = process.env.RUNNER_TEMP
+          const ev = path.join(rt, 'evidence')
+          fs.mkdirSync(ev, {recursive: true})
+          const target = process.env.TARGET
+
+          function runTool(cmd, args, opts = {}) {
+            process.stdout.write('> ' + cmd + ' ' + args.join(' ') + '\n')
+            const env = {...process.env, ...(opts.envExtra || {})}
+            const r = spawnSync(cmd, args, {encoding: 'utf8', env, timeout: opts.timeout || 120000, maxBuffer: 64 * 1024 * 1024, cwd: opts.cwd || ws})
+            if (r.stdout) process.stdout.write(r.stdout)
+            if (r.stderr) process.stderr.write(r.stderr)
+            if (r.error) throw r.error
+            if (r.status !== 0) { const e = new Error(cmd + ' exited with status ' + r.status); e.code = r.status; throw e }
+            return r.stdout || ''
+          }
+
+          function sha256File(p) {
+            return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')
+          }
+
+          function readPeMachine(filePath) {
+            const b = fs.readFileSync(filePath)
+            assert.ok(b.length >= 64 && b[0] === 0x4d && b[1] === 0x5a, 'MZ missing')
+            const off = b.readUInt32LE(60)
+            assert.ok(b.toString('ascii', off, off + 4) === 'PE\x00\x00', 'PE signature missing')
+            return b.readUInt16LE(off + 4)
+          }
+
+          function reassembleParts(srcDir, outDir, outName) {
+            fs.rmSync(outDir, {recursive: true, force: true})
+            fs.mkdirSync(outDir, {recursive: true})
+            const entries = fs.readdirSync(srcDir).filter(n => n.startsWith('part-')).sort()
+            assert.ok(entries.length > 0, 'no part files in ' + srcDir)
+            entries.forEach((p, i) => assert.equal(p, 'part-' + String(i).padStart(3, '0'), 'non-continuous part name'))
+            const outPath = path.join(outDir, outName)
+            const fd = fs.openSync(outPath, 'w')
+            try {
+              for (const p of entries) {
+                const b = fs.readFileSync(path.join(srcDir, p))
+                fs.writeSync(fd, b, 0, b.length)
+              }
+            } finally { fs.closeSync(fd) }
+            fs.copyFileSync(path.join(srcDir, 'SHA256SUMS.txt'), path.join(outDir, 'SHA256SUMS.txt'))
+            runTool('shasum', ['-a', '256', '-c', 'SHA256SUMS.txt'], {cwd: outDir})
+            return outPath
+          }
+
+          function checkKoly(dmgPath) {
+            const st = fs.statSync(dmgPath)
+            assert.ok(st.size > 512)
+            const fd = fs.openSync(dmgPath, 'r')
+            const tail = Buffer.alloc(512)
+            try { assert.equal(fs.readSync(fd, tail, 0, 512, st.size - 512), 512) } finally { fs.closeSync(fd) }
+            assert.equal(tail.toString('latin1', 0, 4), 'koly', 'DMG koly trailer missing')
+            return true
+          }
+
+          function countFilesRecursive(dir) {
+            let n = 0
+            for (const name of fs.readdirSync(dir)) {
+              const st = fs.lstatSync(path.join(dir, name))
+              if (st.isDirectory()) n += countFilesRecursive(path.join(dir, name))
+              else n++
+            }
+            return n
+          }
+
+          const EXPECTED_TARGET = 'mac-arm64'
+          assert.equal(target, EXPECTED_TARGET)
+          const archName = 'arm64'
+          const inputFileName = 'verify-input.json'
+          const inputPath = path.join(ws, '.release-input', inputFileName)
+          const input = JSON.parse(fs.readFileSync(inputPath, 'utf8'))
+          fs.copyFileSync(inputPath, path.join(ev, inputFileName))
+          const expectedSha = input.hashes[target]
+          const packageCommit = input.packageCommit
+
+          const swVers = runTool('/usr/bin/sw_vers', [])
+          const machine = runTool('/usr/bin/uname', ['-m']).trim()
+          const hwNcpu = runTool('/usr/sbin/sysctl', ['-n', 'hw.ncpu']).trim()
+          const hwMemsize = runTool('/usr/sbin/sysctl', ['-n', 'hw.memsize']).trim()
+          let vendorOrArm = ''
+          let procTrans
+          if (EXPECTED_TARGET === 'mac-arm64') {
+            vendorOrArm = runTool('/usr/sbin/sysctl', ['-n', 'hw.optional.arm64']).trim()
+            assert.equal(vendorOrArm, '1')
+            procTrans = runTool('/usr/sbin/sysctl', ['-in', 'sysctl.proc_translated'])
+            assert.equal(procTrans.trim(), '0')
+            assert.equal(machine, 'arm64')
+          } else {
+            vendorOrArm = runTool('/usr/sbin/sysctl', ['-n', 'machdep.cpu.vendor']).trim()
+            assert.equal(vendorOrArm, 'GenuineIntel')
+            procTrans = runTool('/usr/sbin/sysctl', ['-in', 'sysctl.proc_translated'])
+            assert.ok(procTrans.trim() === '' || procTrans.trim() === '0')
+            assert.equal(machine, 'x86_64')
+          }
+          fs.writeFileSync(path.join(ev, 'os-pre-check.json'), JSON.stringify({
+            swVers, machine, hwNcpu, hwMemsize, vendorOrArchOrFlag: vendorOrArm,
+            procTranslatedStatus: 0, procTranslatedStdout: procTrans,
+          }, null, 2) + '\n')
+
+          const req = '=anchor apple generic and certificate leaf[subject.OU] = "738DY63GV2" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
+          const dmgName = 'ShakeInk-0.2.0-' + EXPECTED_TARGET + '.dmg'
+          const newPkgDir = path.join(rt, 'pkg')
+          const newDmg = reassembleParts(path.join(ws, '.vm-input', EXPECTED_TARGET), newPkgDir, dmgName)
+          assert.equal(sha256File(newDmg), expectedSha)
+          assert.equal(checkKoly(newDmg), true)
+
+          runTool('/usr/bin/codesign', ['--verify', '--strict', '-R', req, newDmg])
+          runTool('/usr/bin/xcrun', ['stapler', 'validate', newDmg])
+          runTool('/usr/sbin/spctl', ['-a', '-t', 'open', '--context', 'context:primary-signature', newDmg])
+
+          const mountNew = path.join(rt, 'mount-new')
+          fs.rmSync(mountNew, {recursive: true, force: true})
+          fs.mkdirSync(mountNew, {recursive: true})
+          const newAppParent = path.join(rt, 'new-app')
+          fs.rmSync(newAppParent, {recursive: true, force: true})
+          fs.mkdirSync(newAppParent, {recursive: true})
+          const newApp = path.join(newAppParent, '玄印写作.app')
+          let mountedNew = false
+          try {
+            runTool('/usr/bin/hdiutil', ['attach', '-readonly', '-nobrowse', '-noautoopen', '-mountpoint', mountNew, newDmg])
+            mountedNew = true
+            runTool('/usr/bin/ditto', [path.join(mountNew, '玄印写作.app'), newApp])
+          } finally {
+            if (mountedNew) runTool('/usr/bin/hdiutil', ['detach', mountNew])
+          }
+          const newExe = path.join(newApp, 'Contents', 'MacOS', '玄印写作')
+          assert.ok(fs.existsSync(newExe))
+          runTool('/usr/bin/codesign', ['--verify', '--deep', '--strict', '-R', req, newApp])
+          runTool('/usr/bin/xcrun', ['stapler', 'validate', newApp])
+          runTool('/usr/sbin/spctl', ['-a', '-t', 'execute', newApp])
+          runTool('/usr/bin/lipo', [newExe, '-verify_arch', archName])
+          assert.equal(runTool('/usr/bin/lipo', [newExe, '-archs']).trim(), archName)
+
+          const baseSrcDir = path.join(ws, 'baseline-src', '.vm-input', EXPECTED_TARGET)
+          const basePkgDir = path.join(rt, 'baseline-pkg')
+          const baseDmg = reassembleParts(baseSrcDir, basePkgDir, dmgName)
+          assert.equal(sha256File(baseDmg), 'c4296f41893b4dd207878ff5e4a2cb446370cd87cd911a23ad53db539d4234db')
+          assert.equal(checkKoly(baseDmg), true)
+          runTool('/usr/bin/codesign', ['--verify', '--strict', '-R', req, baseDmg])
+          runTool('/usr/bin/xcrun', ['stapler', 'validate', baseDmg])
+          runTool('/usr/sbin/spctl', ['-a', '-t', 'open', '--context', 'context:primary-signature', baseDmg])
+
+          const mountBase = path.join(rt, 'mount-base')
+          fs.rmSync(mountBase, {recursive: true, force: true})
+          fs.mkdirSync(mountBase, {recursive: true})
+          const baseAppParent = path.join(rt, 'base-app')
+          fs.rmSync(baseAppParent, {recursive: true, force: true})
+          fs.mkdirSync(baseAppParent, {recursive: true})
+          const baseApp = path.join(baseAppParent, '玄印写作.app')
+          let mountedBase = false
+          try {
+            runTool('/usr/bin/hdiutil', ['attach', '-readonly', '-nobrowse', '-noautoopen', '-mountpoint', mountBase, baseDmg])
+            mountedBase = true
+            runTool('/usr/bin/ditto', [path.join(mountBase, '玄印写作.app'), baseApp])
+          } finally {
+            if (mountedBase) runTool('/usr/bin/hdiutil', ['detach', mountBase])
+          }
+          const baseExe = path.join(baseApp, 'Contents', 'MacOS', '玄印写作')
+          assert.ok(fs.existsSync(baseExe))
+          assert.notEqual(newExe, baseExe)
+          runTool('/usr/bin/codesign', ['--verify', '--deep', '--strict', '-R', req, baseApp])
+          runTool('/usr/bin/xcrun', ['stapler', 'validate', baseApp])
+          runTool('/usr/bin/lipo', [baseExe, '-verify_arch', archName])
+
+          fs.writeFileSync(path.join(ev, 'artifact.json'), JSON.stringify({
+            name: dmgName, size: fs.statSync(newDmg).size, sha256: expectedSha, target: EXPECTED_TARGET, version: '0.2.0', sourceCommit: packageCommit,
+          }, null, 2) + '\n')
+          fs.writeFileSync(path.join(ev, 'paths.json'), JSON.stringify({
+            installerPath: newDmg, executablePath: newExe, baselineExecutablePath: baseExe, baselineAppPath: baseApp, expectedSha256: expectedSha,
+          }, null, 2) + '\n')
+          console.log(JSON.stringify({preChecksPassed: true, target: EXPECTED_TARGET}))
+          EOF_MJS
+          mkdir -p "$RUNNER_TEMP/evidence"
+          set +e
+          set -o pipefail
+          node "$RUNNER_TEMP/pre-checks.mjs" 2>&1 | tee "$RUNNER_TEMP/evidence/pre-checks.log"
+          rc=${PIPESTATUS[0]}
+          printf '%s\n' "$rc" > "$RUNNER_TEMP/evidence/pre-check.exit"
+          exit 0
+      - name: Run unified guest acceptance script
+        id: run
+        if: ${{ always() }}
+        env:
+          TARGET: mac-arm64
+          DL_OUTCOME: not-applicable
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/run-guest-wrapper.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import {spawnSync} from 'node:child_process'
+          import {pathToFileURL} from 'node:url'
+
+          const target = process.env.TARGET
+          const ws = fs.realpathSync(process.env.GITHUB_WORKSPACE)
+          const rt = process.env.RUNNER_TEMP
+          const ev = path.join(rt, 'evidence')
+          fs.mkdirSync(ev, {recursive: true})
+          const isLinux = target === 'linux-x64'
+          const isMac = target === 'mac-arm64' || target === 'mac-x64'
+          const isRetry = false
+          const inputFileName = isRetry ? 'retry-input.json' : 'verify-input.json'
+
+          const preExitFile = path.join(ev, 'pre-check.exit')
+          const preOk = fs.existsSync(preExitFile) && fs.readFileSync(preExitFile, 'utf8').trim() === '0'
+          const dlOk = (target === 'win-x64' || target === 'linux-x64') ? process.env.DL_OUTCOME === 'success' : true
+          if (!preOk || !dlOk) {
+            const ga = path.join(ev, 'guest-accept.json')
+            if (!fs.existsSync(ga)) {
+              fs.writeFileSync(ga, JSON.stringify({
+                schemaVersion: 1, passed: false, target, step: 'pre-checks-failed',
+                failure: {message: 'pre-checks failed or download failed, see pre-checks.log'},
+                startedAt: new Date().toISOString(), completedAt: new Date().toISOString(),
+              }, null, 2) + '\n')
+            }
+            fs.writeFileSync(path.join(ev, 'guest-run.exit'), '1\n')
+            process.exit(0)
+          }
+
+          const paths = JSON.parse(fs.readFileSync(path.join(ev, 'paths.json'), 'utf8'))
+          const input = JSON.parse(fs.readFileSync(path.join(ev, inputFileName), 'utf8'))
+          const args = [
+            path.join(ws, 'scripts', 'release-guest-accept.mjs'),
+            '--target', target,
+            '--installer', paths.installerPath,
+            '--executable', paths.executablePath,
+            '--evidence', ev,
+            '--expected-sha256', input.hashes[target],
+            '--source-commit', input.packageCommit,
+            '--ci-source-commit', input.packageCommit,
+            '--driver-root', path.join(rt, 'driver'),
+          ]
+          if (isMac) args.push('--baseline-executable', paths.baselineExecutablePath)
+
+          let result
+          if (isLinux) {
+            const {shQuote} = await import(pathToFileURL(path.join(ws, 'scripts', 'release-guest-accept.mjs')).href)
+            const cmdLine = [process.execPath, ...args].map(a => shQuote(a)).join(' ')
+            const shContent = [
+              '#!/usr/bin/env bash',
+              'openbox >/dev/null 2>&1 &',
+              'obpid=$!',
+              'sleep 1',
+              cmdLine,
+              'rc=$?',
+              'kill "$obpid" 2>/dev/null',
+              'wait "$obpid" 2>/dev/null',
+              'exit "$rc"',
+            ].join('\n') + '\n'
+            const shPath = path.join(rt, 'run-linux-guest.sh')
+            fs.writeFileSync(shPath, shContent, {mode: 0o755})
+            result = spawnSync('xvfb-run', ['-a', '-s', '-screen 0 1600x1000x24', 'bash', shPath], {
+              encoding: 'utf8', timeout: 1500000, maxBuffer: 64 * 1024 * 1024, env: process.env,
+            })
+          } else {
+            result = spawnSync(process.execPath, args, {
+              encoding: 'utf8', timeout: 1500000, maxBuffer: 64 * 1024 * 1024, env: {...process.env},
+            })
+          }
+
+          const stdoutText = result.stdout || ''
+          const stderrText = result.stderr || ''
+          const combinedLog = '--- stdout ---\n' + stdoutText + '\n--- stderr ---\n' + stderrText
+          fs.writeFileSync(path.join(ev, 'guest-run.log'), combinedLog)
+          process.stdout.write(combinedLog)
+          if (result.error) {
+            fs.writeFileSync(path.join(ev, 'guest-run-error.txt'), String(result.error.stack || result.error) + '\n')
+          }
+          const rc = result.status === 0 && result.signal === null ? 0 : (Number.isInteger(result.status) ? result.status : 1)
+          fs.writeFileSync(path.join(ev, 'guest-run.exit'), String(rc) + '\n')
+          if (rc !== 0) {
+            const ga = path.join(ev, 'guest-accept.json')
+            if (!fs.existsSync(ga)) {
+              fs.writeFileSync(ga, JSON.stringify({
+                schemaVersion: 1, passed: false, target, step: 'guest-runner-exited-without-report',
+                failure: {message: 'guest script exited rc=' + rc + ' signal=' + String(result.signal)},
+                startedAt: new Date().toISOString(), completedAt: new Date().toISOString(),
+              }, null, 2) + '\n')
+            }
+          }
+          process.exit(0)
+          EOF_MJS
+          node "$RUNNER_TEMP/run-guest-wrapper.mjs"
+      - name: Seal evidence manifest and push immutable evidence branch
+        id: pushev
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          EV="$RUNNER_TEMP/evidence"
+          mkdir -p "$EV"
+          cat > "$RUNNER_TEMP/ev-manifest.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import {readdirSync, lstatSync, readFileSync, writeFileSync, mkdirSync, existsSync} from 'node:fs'
+          import {join} from 'node:path'
+          import {createHash} from 'node:crypto'
+          const dir = process.argv[2]
+          mkdirSync(dir, {recursive: true})
+          if (!existsSync(join(dir, 'guest-accept.json'))) {
+            writeFileSync(join(dir, 'guest-accept.json'), JSON.stringify({schemaVersion: 1, passed: false, step: 'workflow-error-before-evidence'}, null, 2) + '\n')
+          }
+          const names = readdirSync(dir)
+          for (const n of names) {
+            const st = lstatSync(join(dir, n))
+            if (!st.isFile() || st.isSymbolicLink()) throw new Error('non-regular evidence entry: ' + n)
+          }
+          const manifest = {}
+          for (const n of names.filter(n => n !== 'evidence-sha256.json').sort()) {
+            const b = readFileSync(join(dir, n))
+            manifest[n] = {size: b.length, sha256: createHash('sha256').update(b).digest('hex')}
+          }
+          writeFileSync(join(dir, 'evidence-sha256.json'), JSON.stringify(manifest, null, 2) + '\n')
+          for (const [n, e] of Object.entries(manifest)) {
+            const b = readFileSync(join(dir, n))
+            assert.equal(b.length, e.size)
+            assert.equal(createHash('sha256').update(b).digest('hex'), e.sha256)
+          }
+          console.log('manifest entries verified:', Object.keys(manifest).length)
+          EOF_MJS
+          node "$RUNNER_TEMP/ev-manifest.mjs" "$EV"
+          push_orphan_dir() (
+            set -u
+            set -o pipefail
+            stage="$1"; branch="$2"
+            case "$branch" in release-020-*) ;; *) exit 2 ;; esac
+            tmpd="$(mktemp -d)" || exit 1
+            trap 'rm -rf "$tmpd"' EXIT
+            find "$stage" -type f -print || exit 1
+            export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+            export GIT_AUTHOR_NAME='github-actions[bot]' GIT_COMMITTER_NAME='github-actions[bot]'
+            export GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com' GIT_COMMITTER_EMAIL='41898282+github-actions[bot]@users.noreply.github.com'
+            git -c core.hooksPath=/dev/null -c credential.helper= init -q "$tmpd/repo" || exit 1
+            cp -R "$stage"/. "$tmpd/repo/" || exit 1
+            cd "$tmpd/repo" || exit 1
+            git -c core.hooksPath=/dev/null -c credential.helper= add -- . || exit 1
+            git -c core.hooksPath=/dev/null -c credential.helper= commit -q -m "Release 020 $branch" || exit 1
+            local_sha="$(git rev-parse HEAD)" || exit 1
+            existing="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
+            [ -z "$existing" ] || exit 1
+            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' GIT_CONFIG_VALUE_0="Authorization: Bearer $GH_TOKEN" \
+              git -c core.hooksPath=/dev/null -c credential.helper= push -q https://github.com/${GITHUB_REPOSITORY}.git HEAD:refs/heads/"$branch" || exit 1
+            remote_sha="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
+            [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
+            exit 0
+          )
+          push_orphan_dir "$EV" "release-020-evidence-20261225a-r1-mac-arm64" || exit 1
+      - name: Upload evidence backup artifact
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: evidence-mac-arm64-20261225a-r1
+          path: ${{ runner.temp }}/evidence
+          compression-level: 0
+          retention-days: 7
+      - name: Final target acceptance conclusion verification
+        if: ${{ always() }}
+        env:
+          PUSHEV_OUTCOME: ${{ steps.pushev.outcome }}
+          TARGET: mac-arm64
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/final-check.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import {readFileSync, readdirSync, lstatSync, existsSync} from 'node:fs'
+          import {join} from 'node:path'
+          import {createHash} from 'node:crypto'
+
+          const dir = join(process.env.RUNNER_TEMP, 'evidence')
+          const target = process.env.TARGET
+          const isRetry = false
+          assert.equal(process.env.PUSHEV_OUTCOME, 'success', 'pushev outcome not success')
+          assert.ok(existsSync(join(dir, 'pre-check.exit')))
+          assert.equal(readFileSync(join(dir, 'pre-check.exit'), 'utf8').trim(), '0')
+          assert.ok(existsSync(join(dir, 'guest-run.exit')))
+          assert.equal(readFileSync(join(dir, 'guest-run.exit'), 'utf8').trim(), '0')
+          const report = JSON.parse(readFileSync(join(dir, 'guest-accept.json'), 'utf8'))
+          assert.equal(report.passed, true)
+          assert.equal(report.target, target)
+          const input = JSON.parse(readFileSync(join(dir, isRetry ? 'retry-input.json' : 'verify-input.json'), 'utf8'))
+          assert.equal(report.sourceCommit, input.packageCommit)
+          assert.equal(report.installerSha256, input.hashes[target])
+
+          const manifestPath = join(dir, 'evidence-sha256.json')
+          assert.ok(existsSync(manifestPath))
+          const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+          const diskNames = readdirSync(dir)
+          for (const n of diskNames) assert.ok(lstatSync(join(dir, n)).isFile())
+          assert.deepEqual(diskNames.filter(n => n !== 'evidence-sha256.json').sort(), Object.keys(manifest).sort())
+          for (const [n, e] of Object.entries(manifest)) {
+            const b = readFileSync(join(dir, n))
+            assert.equal(b.length, e.size)
+            assert.equal(createHash('sha256').update(b).digest('hex'), e.sha256)
+          }
+          console.log(JSON.stringify({targetFinalCheckPassed: true, target, files: Object.keys(manifest).length}))
+          EOF_MJS
+          node "$RUNNER_TEMP/final-check.mjs"
+  verify-mac-x64:
+    name: verify-mac-x64
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    needs:
+      - gate
+    if: ${{ success() && contains(github.event.head_commit.message, '[sr020v-20261225a]') }}
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TARGET: mac-x64
+    steps:
+      - name: Checkout scripts and verify input
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |-
+            /package.json
+            /package-lock.json
+            /scripts/release-vm-artifact.mjs
+            /scripts/release-guest-accept.mjs
+            /.release-input/verify-input.json
+            /.vm-input/mac-x64/*
+      - name: Checkout baseline DMG parts commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 5f029f97030e122249405720dbdde6d1b57bd826
+          path: baseline-src
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /.vm-input/mac-x64/*
+      - name: Setup Node 24.18.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.18.0
+      - name: Install Playwright driver into RUNNER_TEMP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          PW_VER=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm install --prefix "$RUNNER_TEMP/driver" --no-fund --no-audit --ignore-scripts "playwright@$PW_VER"
+          node -e "const {createRequire}=require('module');const r=createRequire(process.argv[1])('playwright');if(!r._electron)process.exit(1)" "$RUNNER_TEMP/driver/package.json"
+      - name: Read producer run id and round from input
+        id: inp
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/read-input.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import {readFileSync, appendFileSync} from 'node:fs'
+          import {join} from 'node:path'
+          const input = JSON.parse(readFileSync(join(process.env.GITHUB_WORKSPACE, '.release-input', 'verify-input.json'), 'utf8'))
+          assert.ok(Number.isInteger(input.producerRunId) && input.producerRunId > 0)
+          const round = false ? input.round : 'r1'
+          if (false) assert.match(round, /^r[2-9][0-9]*$/)
+          appendFileSync(process.env.GITHUB_OUTPUT, 'producer_run_id=' + input.producerRunId + '\nround=' + round + '\n')
+          console.log(JSON.stringify({producerRunId: input.producerRunId, round}))
+          EOF_MJS
+          node "$RUNNER_TEMP/read-input.mjs"
+      - name: Run platform pre-checks and installer preparation
+        id: pre
+        if: ${{ always() }}
+        env:
+          TARGET: mac-x64
+          DL_OUTCOME: not-applicable
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/pre-checks.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import crypto from 'node:crypto'
+          import {spawnSync} from 'node:child_process'
+
+          const ws = fs.realpathSync(process.env.GITHUB_WORKSPACE)
+          const rt = process.env.RUNNER_TEMP
+          const ev = path.join(rt, 'evidence')
+          fs.mkdirSync(ev, {recursive: true})
+          const target = process.env.TARGET
+
+          function runTool(cmd, args, opts = {}) {
+            process.stdout.write('> ' + cmd + ' ' + args.join(' ') + '\n')
+            const env = {...process.env, ...(opts.envExtra || {})}
+            const r = spawnSync(cmd, args, {encoding: 'utf8', env, timeout: opts.timeout || 120000, maxBuffer: 64 * 1024 * 1024, cwd: opts.cwd || ws})
+            if (r.stdout) process.stdout.write(r.stdout)
+            if (r.stderr) process.stderr.write(r.stderr)
+            if (r.error) throw r.error
+            if (r.status !== 0) { const e = new Error(cmd + ' exited with status ' + r.status); e.code = r.status; throw e }
+            return r.stdout || ''
+          }
+
+          function sha256File(p) {
+            return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')
+          }
+
+          function readPeMachine(filePath) {
+            const b = fs.readFileSync(filePath)
+            assert.ok(b.length >= 64 && b[0] === 0x4d && b[1] === 0x5a, 'MZ missing')
+            const off = b.readUInt32LE(60)
+            assert.ok(b.toString('ascii', off, off + 4) === 'PE\x00\x00', 'PE signature missing')
+            return b.readUInt16LE(off + 4)
+          }
+
+          function reassembleParts(srcDir, outDir, outName) {
+            fs.rmSync(outDir, {recursive: true, force: true})
+            fs.mkdirSync(outDir, {recursive: true})
+            const entries = fs.readdirSync(srcDir).filter(n => n.startsWith('part-')).sort()
+            assert.ok(entries.length > 0, 'no part files in ' + srcDir)
+            entries.forEach((p, i) => assert.equal(p, 'part-' + String(i).padStart(3, '0'), 'non-continuous part name'))
+            const outPath = path.join(outDir, outName)
+            const fd = fs.openSync(outPath, 'w')
+            try {
+              for (const p of entries) {
+                const b = fs.readFileSync(path.join(srcDir, p))
+                fs.writeSync(fd, b, 0, b.length)
+              }
+            } finally { fs.closeSync(fd) }
+            fs.copyFileSync(path.join(srcDir, 'SHA256SUMS.txt'), path.join(outDir, 'SHA256SUMS.txt'))
+            runTool('shasum', ['-a', '256', '-c', 'SHA256SUMS.txt'], {cwd: outDir})
+            return outPath
+          }
+
+          function checkKoly(dmgPath) {
+            const st = fs.statSync(dmgPath)
+            assert.ok(st.size > 512)
+            const fd = fs.openSync(dmgPath, 'r')
+            const tail = Buffer.alloc(512)
+            try { assert.equal(fs.readSync(fd, tail, 0, 512, st.size - 512), 512) } finally { fs.closeSync(fd) }
+            assert.equal(tail.toString('latin1', 0, 4), 'koly', 'DMG koly trailer missing')
+            return true
+          }
+
+          function countFilesRecursive(dir) {
+            let n = 0
+            for (const name of fs.readdirSync(dir)) {
+              const st = fs.lstatSync(path.join(dir, name))
+              if (st.isDirectory()) n += countFilesRecursive(path.join(dir, name))
+              else n++
+            }
+            return n
+          }
+
+          const EXPECTED_TARGET = 'mac-x64'
+          assert.equal(target, EXPECTED_TARGET)
+          const archName = 'x86_64'
+          const inputFileName = 'verify-input.json'
+          const inputPath = path.join(ws, '.release-input', inputFileName)
+          const input = JSON.parse(fs.readFileSync(inputPath, 'utf8'))
+          fs.copyFileSync(inputPath, path.join(ev, inputFileName))
+          const expectedSha = input.hashes[target]
+          const packageCommit = input.packageCommit
+
+          const swVers = runTool('/usr/bin/sw_vers', [])
+          const machine = runTool('/usr/bin/uname', ['-m']).trim()
+          const hwNcpu = runTool('/usr/sbin/sysctl', ['-n', 'hw.ncpu']).trim()
+          const hwMemsize = runTool('/usr/sbin/sysctl', ['-n', 'hw.memsize']).trim()
+          let vendorOrArm = ''
+          let procTrans
+          if (EXPECTED_TARGET === 'mac-arm64') {
+            vendorOrArm = runTool('/usr/sbin/sysctl', ['-n', 'hw.optional.arm64']).trim()
+            assert.equal(vendorOrArm, '1')
+            procTrans = runTool('/usr/sbin/sysctl', ['-in', 'sysctl.proc_translated'])
+            assert.equal(procTrans.trim(), '0')
+            assert.equal(machine, 'arm64')
+          } else {
+            vendorOrArm = runTool('/usr/sbin/sysctl', ['-n', 'machdep.cpu.vendor']).trim()
+            assert.equal(vendorOrArm, 'GenuineIntel')
+            procTrans = runTool('/usr/sbin/sysctl', ['-in', 'sysctl.proc_translated'])
+            assert.ok(procTrans.trim() === '' || procTrans.trim() === '0')
+            assert.equal(machine, 'x86_64')
+          }
+          fs.writeFileSync(path.join(ev, 'os-pre-check.json'), JSON.stringify({
+            swVers, machine, hwNcpu, hwMemsize, vendorOrArchOrFlag: vendorOrArm,
+            procTranslatedStatus: 0, procTranslatedStdout: procTrans,
+          }, null, 2) + '\n')
+
+          const req = '=anchor apple generic and certificate leaf[subject.OU] = "738DY63GV2" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
+          const dmgName = 'ShakeInk-0.2.0-' + EXPECTED_TARGET + '.dmg'
+          const newPkgDir = path.join(rt, 'pkg')
+          const newDmg = reassembleParts(path.join(ws, '.vm-input', EXPECTED_TARGET), newPkgDir, dmgName)
+          assert.equal(sha256File(newDmg), expectedSha)
+          assert.equal(checkKoly(newDmg), true)
+
+          runTool('/usr/bin/codesign', ['--verify', '--strict', '-R', req, newDmg])
+          runTool('/usr/bin/xcrun', ['stapler', 'validate', newDmg])
+          runTool('/usr/sbin/spctl', ['-a', '-t', 'open', '--context', 'context:primary-signature', newDmg])
+
+          const mountNew = path.join(rt, 'mount-new')
+          fs.rmSync(mountNew, {recursive: true, force: true})
+          fs.mkdirSync(mountNew, {recursive: true})
+          const newAppParent = path.join(rt, 'new-app')
+          fs.rmSync(newAppParent, {recursive: true, force: true})
+          fs.mkdirSync(newAppParent, {recursive: true})
+          const newApp = path.join(newAppParent, '玄印写作.app')
+          let mountedNew = false
+          try {
+            runTool('/usr/bin/hdiutil', ['attach', '-readonly', '-nobrowse', '-noautoopen', '-mountpoint', mountNew, newDmg])
+            mountedNew = true
+            runTool('/usr/bin/ditto', [path.join(mountNew, '玄印写作.app'), newApp])
+          } finally {
+            if (mountedNew) runTool('/usr/bin/hdiutil', ['detach', mountNew])
+          }
+          const newExe = path.join(newApp, 'Contents', 'MacOS', '玄印写作')
+          assert.ok(fs.existsSync(newExe))
+          runTool('/usr/bin/codesign', ['--verify', '--deep', '--strict', '-R', req, newApp])
+          runTool('/usr/bin/xcrun', ['stapler', 'validate', newApp])
+          runTool('/usr/sbin/spctl', ['-a', '-t', 'execute', newApp])
+          runTool('/usr/bin/lipo', [newExe, '-verify_arch', archName])
+          assert.equal(runTool('/usr/bin/lipo', [newExe, '-archs']).trim(), archName)
+
+          const baseSrcDir = path.join(ws, 'baseline-src', '.vm-input', EXPECTED_TARGET)
+          const basePkgDir = path.join(rt, 'baseline-pkg')
+          const baseDmg = reassembleParts(baseSrcDir, basePkgDir, dmgName)
+          assert.equal(sha256File(baseDmg), '5f13a74f0304c430a24bac01a18ed1ce2b895f652315953d09e4d977637ff922')
+          assert.equal(checkKoly(baseDmg), true)
+          runTool('/usr/bin/codesign', ['--verify', '--strict', '-R', req, baseDmg])
+          runTool('/usr/bin/xcrun', ['stapler', 'validate', baseDmg])
+          runTool('/usr/sbin/spctl', ['-a', '-t', 'open', '--context', 'context:primary-signature', baseDmg])
+
+          const mountBase = path.join(rt, 'mount-base')
+          fs.rmSync(mountBase, {recursive: true, force: true})
+          fs.mkdirSync(mountBase, {recursive: true})
+          const baseAppParent = path.join(rt, 'base-app')
+          fs.rmSync(baseAppParent, {recursive: true, force: true})
+          fs.mkdirSync(baseAppParent, {recursive: true})
+          const baseApp = path.join(baseAppParent, '玄印写作.app')
+          let mountedBase = false
+          try {
+            runTool('/usr/bin/hdiutil', ['attach', '-readonly', '-nobrowse', '-noautoopen', '-mountpoint', mountBase, baseDmg])
+            mountedBase = true
+            runTool('/usr/bin/ditto', [path.join(mountBase, '玄印写作.app'), baseApp])
+          } finally {
+            if (mountedBase) runTool('/usr/bin/hdiutil', ['detach', mountBase])
+          }
+          const baseExe = path.join(baseApp, 'Contents', 'MacOS', '玄印写作')
+          assert.ok(fs.existsSync(baseExe))
+          assert.notEqual(newExe, baseExe)
+          runTool('/usr/bin/codesign', ['--verify', '--deep', '--strict', '-R', req, baseApp])
+          runTool('/usr/bin/xcrun', ['stapler', 'validate', baseApp])
+          runTool('/usr/bin/lipo', [baseExe, '-verify_arch', archName])
+
+          fs.writeFileSync(path.join(ev, 'artifact.json'), JSON.stringify({
+            name: dmgName, size: fs.statSync(newDmg).size, sha256: expectedSha, target: EXPECTED_TARGET, version: '0.2.0', sourceCommit: packageCommit,
+          }, null, 2) + '\n')
+          fs.writeFileSync(path.join(ev, 'paths.json'), JSON.stringify({
+            installerPath: newDmg, executablePath: newExe, baselineExecutablePath: baseExe, baselineAppPath: baseApp, expectedSha256: expectedSha,
+          }, null, 2) + '\n')
+          console.log(JSON.stringify({preChecksPassed: true, target: EXPECTED_TARGET}))
+          EOF_MJS
+          mkdir -p "$RUNNER_TEMP/evidence"
+          set +e
+          set -o pipefail
+          node "$RUNNER_TEMP/pre-checks.mjs" 2>&1 | tee "$RUNNER_TEMP/evidence/pre-checks.log"
+          rc=${PIPESTATUS[0]}
+          printf '%s\n' "$rc" > "$RUNNER_TEMP/evidence/pre-check.exit"
+          exit 0
+      - name: Run unified guest acceptance script
+        id: run
+        if: ${{ always() }}
+        env:
+          TARGET: mac-x64
+          DL_OUTCOME: not-applicable
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/run-guest-wrapper.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import {spawnSync} from 'node:child_process'
+          import {pathToFileURL} from 'node:url'
+
+          const target = process.env.TARGET
+          const ws = fs.realpathSync(process.env.GITHUB_WORKSPACE)
+          const rt = process.env.RUNNER_TEMP
+          const ev = path.join(rt, 'evidence')
+          fs.mkdirSync(ev, {recursive: true})
+          const isLinux = target === 'linux-x64'
+          const isMac = target === 'mac-arm64' || target === 'mac-x64'
+          const isRetry = false
+          const inputFileName = isRetry ? 'retry-input.json' : 'verify-input.json'
+
+          const preExitFile = path.join(ev, 'pre-check.exit')
+          const preOk = fs.existsSync(preExitFile) && fs.readFileSync(preExitFile, 'utf8').trim() === '0'
+          const dlOk = (target === 'win-x64' || target === 'linux-x64') ? process.env.DL_OUTCOME === 'success' : true
+          if (!preOk || !dlOk) {
+            const ga = path.join(ev, 'guest-accept.json')
+            if (!fs.existsSync(ga)) {
+              fs.writeFileSync(ga, JSON.stringify({
+                schemaVersion: 1, passed: false, target, step: 'pre-checks-failed',
+                failure: {message: 'pre-checks failed or download failed, see pre-checks.log'},
+                startedAt: new Date().toISOString(), completedAt: new Date().toISOString(),
+              }, null, 2) + '\n')
+            }
+            fs.writeFileSync(path.join(ev, 'guest-run.exit'), '1\n')
+            process.exit(0)
+          }
+
+          const paths = JSON.parse(fs.readFileSync(path.join(ev, 'paths.json'), 'utf8'))
+          const input = JSON.parse(fs.readFileSync(path.join(ev, inputFileName), 'utf8'))
+          const args = [
+            path.join(ws, 'scripts', 'release-guest-accept.mjs'),
+            '--target', target,
+            '--installer', paths.installerPath,
+            '--executable', paths.executablePath,
+            '--evidence', ev,
+            '--expected-sha256', input.hashes[target],
+            '--source-commit', input.packageCommit,
+            '--ci-source-commit', input.packageCommit,
+            '--driver-root', path.join(rt, 'driver'),
+          ]
+          if (isMac) args.push('--baseline-executable', paths.baselineExecutablePath)
+
+          let result
+          if (isLinux) {
+            const {shQuote} = await import(pathToFileURL(path.join(ws, 'scripts', 'release-guest-accept.mjs')).href)
+            const cmdLine = [process.execPath, ...args].map(a => shQuote(a)).join(' ')
+            const shContent = [
+              '#!/usr/bin/env bash',
+              'openbox >/dev/null 2>&1 &',
+              'obpid=$!',
+              'sleep 1',
+              cmdLine,
+              'rc=$?',
+              'kill "$obpid" 2>/dev/null',
+              'wait "$obpid" 2>/dev/null',
+              'exit "$rc"',
+            ].join('\n') + '\n'
+            const shPath = path.join(rt, 'run-linux-guest.sh')
+            fs.writeFileSync(shPath, shContent, {mode: 0o755})
+            result = spawnSync('xvfb-run', ['-a', '-s', '-screen 0 1600x1000x24', 'bash', shPath], {
+              encoding: 'utf8', timeout: 1500000, maxBuffer: 64 * 1024 * 1024, env: process.env,
+            })
+          } else {
+            result = spawnSync(process.execPath, args, {
+              encoding: 'utf8', timeout: 1500000, maxBuffer: 64 * 1024 * 1024, env: {...process.env},
+            })
+          }
+
+          const stdoutText = result.stdout || ''
+          const stderrText = result.stderr || ''
+          const combinedLog = '--- stdout ---\n' + stdoutText + '\n--- stderr ---\n' + stderrText
+          fs.writeFileSync(path.join(ev, 'guest-run.log'), combinedLog)
+          process.stdout.write(combinedLog)
+          if (result.error) {
+            fs.writeFileSync(path.join(ev, 'guest-run-error.txt'), String(result.error.stack || result.error) + '\n')
+          }
+          const rc = result.status === 0 && result.signal === null ? 0 : (Number.isInteger(result.status) ? result.status : 1)
+          fs.writeFileSync(path.join(ev, 'guest-run.exit'), String(rc) + '\n')
+          if (rc !== 0) {
+            const ga = path.join(ev, 'guest-accept.json')
+            if (!fs.existsSync(ga)) {
+              fs.writeFileSync(ga, JSON.stringify({
+                schemaVersion: 1, passed: false, target, step: 'guest-runner-exited-without-report',
+                failure: {message: 'guest script exited rc=' + rc + ' signal=' + String(result.signal)},
+                startedAt: new Date().toISOString(), completedAt: new Date().toISOString(),
+              }, null, 2) + '\n')
+            }
+          }
+          process.exit(0)
+          EOF_MJS
+          node "$RUNNER_TEMP/run-guest-wrapper.mjs"
+      - name: Seal evidence manifest and push immutable evidence branch
+        id: pushev
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          EV="$RUNNER_TEMP/evidence"
+          mkdir -p "$EV"
+          cat > "$RUNNER_TEMP/ev-manifest.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import {readdirSync, lstatSync, readFileSync, writeFileSync, mkdirSync, existsSync} from 'node:fs'
+          import {join} from 'node:path'
+          import {createHash} from 'node:crypto'
+          const dir = process.argv[2]
+          mkdirSync(dir, {recursive: true})
+          if (!existsSync(join(dir, 'guest-accept.json'))) {
+            writeFileSync(join(dir, 'guest-accept.json'), JSON.stringify({schemaVersion: 1, passed: false, step: 'workflow-error-before-evidence'}, null, 2) + '\n')
+          }
+          const names = readdirSync(dir)
+          for (const n of names) {
+            const st = lstatSync(join(dir, n))
+            if (!st.isFile() || st.isSymbolicLink()) throw new Error('non-regular evidence entry: ' + n)
+          }
+          const manifest = {}
+          for (const n of names.filter(n => n !== 'evidence-sha256.json').sort()) {
+            const b = readFileSync(join(dir, n))
+            manifest[n] = {size: b.length, sha256: createHash('sha256').update(b).digest('hex')}
+          }
+          writeFileSync(join(dir, 'evidence-sha256.json'), JSON.stringify(manifest, null, 2) + '\n')
+          for (const [n, e] of Object.entries(manifest)) {
+            const b = readFileSync(join(dir, n))
+            assert.equal(b.length, e.size)
+            assert.equal(createHash('sha256').update(b).digest('hex'), e.sha256)
+          }
+          console.log('manifest entries verified:', Object.keys(manifest).length)
+          EOF_MJS
+          node "$RUNNER_TEMP/ev-manifest.mjs" "$EV"
+          push_orphan_dir() (
+            set -u
+            set -o pipefail
+            stage="$1"; branch="$2"
+            case "$branch" in release-020-*) ;; *) exit 2 ;; esac
+            tmpd="$(mktemp -d)" || exit 1
+            trap 'rm -rf "$tmpd"' EXIT
+            find "$stage" -type f -print || exit 1
+            export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+            export GIT_AUTHOR_NAME='github-actions[bot]' GIT_COMMITTER_NAME='github-actions[bot]'
+            export GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com' GIT_COMMITTER_EMAIL='41898282+github-actions[bot]@users.noreply.github.com'
+            git -c core.hooksPath=/dev/null -c credential.helper= init -q "$tmpd/repo" || exit 1
+            cp -R "$stage"/. "$tmpd/repo/" || exit 1
+            cd "$tmpd/repo" || exit 1
+            git -c core.hooksPath=/dev/null -c credential.helper= add -- . || exit 1
+            git -c core.hooksPath=/dev/null -c credential.helper= commit -q -m "Release 020 $branch" || exit 1
+            local_sha="$(git rev-parse HEAD)" || exit 1
+            existing="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
+            [ -z "$existing" ] || exit 1
+            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' GIT_CONFIG_VALUE_0="Authorization: Bearer $GH_TOKEN" \
+              git -c core.hooksPath=/dev/null -c credential.helper= push -q https://github.com/${GITHUB_REPOSITORY}.git HEAD:refs/heads/"$branch" || exit 1
+            remote_sha="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
+            [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
+            exit 0
+          )
+          push_orphan_dir "$EV" "release-020-evidence-20261225a-r1-mac-x64" || exit 1
+      - name: Upload evidence backup artifact
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: evidence-mac-x64-20261225a-r1
+          path: ${{ runner.temp }}/evidence
+          compression-level: 0
+          retention-days: 7
+      - name: Final target acceptance conclusion verification
+        if: ${{ always() }}
+        env:
+          PUSHEV_OUTCOME: ${{ steps.pushev.outcome }}
+          TARGET: mac-x64
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/final-check.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import {readFileSync, readdirSync, lstatSync, existsSync} from 'node:fs'
+          import {join} from 'node:path'
+          import {createHash} from 'node:crypto'
+
+          const dir = join(process.env.RUNNER_TEMP, 'evidence')
+          const target = process.env.TARGET
+          const isRetry = false
+          assert.equal(process.env.PUSHEV_OUTCOME, 'success', 'pushev outcome not success')
+          assert.ok(existsSync(join(dir, 'pre-check.exit')))
+          assert.equal(readFileSync(join(dir, 'pre-check.exit'), 'utf8').trim(), '0')
+          assert.ok(existsSync(join(dir, 'guest-run.exit')))
+          assert.equal(readFileSync(join(dir, 'guest-run.exit'), 'utf8').trim(), '0')
+          const report = JSON.parse(readFileSync(join(dir, 'guest-accept.json'), 'utf8'))
+          assert.equal(report.passed, true)
+          assert.equal(report.target, target)
+          const input = JSON.parse(readFileSync(join(dir, isRetry ? 'retry-input.json' : 'verify-input.json'), 'utf8'))
+          assert.equal(report.sourceCommit, input.packageCommit)
+          assert.equal(report.installerSha256, input.hashes[target])
+
+          const manifestPath = join(dir, 'evidence-sha256.json')
+          assert.ok(existsSync(manifestPath))
+          const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+          const diskNames = readdirSync(dir)
+          for (const n of diskNames) assert.ok(lstatSync(join(dir, n)).isFile())
+          assert.deepEqual(diskNames.filter(n => n !== 'evidence-sha256.json').sort(), Object.keys(manifest).sort())
+          for (const [n, e] of Object.entries(manifest)) {
+            const b = readFileSync(join(dir, n))
+            assert.equal(b.length, e.size)
+            assert.equal(createHash('sha256').update(b).digest('hex'), e.sha256)
+          }
+          console.log(JSON.stringify({targetFinalCheckPassed: true, target, files: Object.keys(manifest).length}))
+          EOF_MJS
+          node "$RUNNER_TEMP/final-check.mjs"
+  verify-win-x64:
+    name: verify-win-x64
+    runs-on: windows-2022
+    timeout-minutes: 35
+    needs:
+      - gate
+    if: ${{ success() && contains(github.event.head_commit.message, '[sr020v-20261225a]') }}
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TARGET: win-x64
+    steps:
+      - name: Checkout scripts and verify input
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |-
+            /package.json
+            /package-lock.json
+            /scripts/release-vm-artifact.mjs
+            /scripts/release-guest-accept.mjs
+            /.release-input/verify-input.json
+      - name: Setup Node 24.18.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.18.0
+      - name: Install Playwright driver into RUNNER_TEMP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          PW_VER=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm install --prefix "$RUNNER_TEMP/driver" --no-fund --no-audit --ignore-scripts "playwright@$PW_VER"
+          node -e "const {createRequire}=require('module');const r=createRequire(process.argv[1])('playwright');if(!r._electron)process.exit(1)" "$RUNNER_TEMP/driver/package.json"
+      - name: Read producer run id and round from input
+        id: inp
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/read-input.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import {readFileSync, appendFileSync} from 'node:fs'
+          import {join} from 'node:path'
+          const input = JSON.parse(readFileSync(join(process.env.GITHUB_WORKSPACE, '.release-input', 'verify-input.json'), 'utf8'))
+          assert.ok(Number.isInteger(input.producerRunId) && input.producerRunId > 0)
+          const round = false ? input.round : 'r1'
+          if (false) assert.match(round, /^r[2-9][0-9]*$/)
+          appendFileSync(process.env.GITHUB_OUTPUT, 'producer_run_id=' + input.producerRunId + '\nround=' + round + '\n')
+          console.log(JSON.stringify({producerRunId: input.producerRunId, round}))
+          EOF_MJS
+          node "$RUNNER_TEMP/read-input.mjs"
+      - name: Download installer artifact from producer run
+        id: dl
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: package-win-x64
+          path: candidate
+          run-id: ${{ steps.inp.outputs.producer_run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+      - name: Run platform pre-checks and installer preparation
+        id: pre
+        if: ${{ always() }}
+        env:
+          TARGET: win-x64
+          DL_OUTCOME: ${{ steps.dl.outcome }}
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/pre-checks.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import crypto from 'node:crypto'
+          import {spawnSync} from 'node:child_process'
+
+          const ws = fs.realpathSync(process.env.GITHUB_WORKSPACE)
+          const rt = process.env.RUNNER_TEMP
+          const ev = path.join(rt, 'evidence')
+          fs.mkdirSync(ev, {recursive: true})
+          const target = process.env.TARGET
+
+          function runTool(cmd, args, opts = {}) {
+            process.stdout.write('> ' + cmd + ' ' + args.join(' ') + '\n')
+            const env = {...process.env, ...(opts.envExtra || {})}
+            const r = spawnSync(cmd, args, {encoding: 'utf8', env, timeout: opts.timeout || 120000, maxBuffer: 64 * 1024 * 1024, cwd: opts.cwd || ws})
+            if (r.stdout) process.stdout.write(r.stdout)
+            if (r.stderr) process.stderr.write(r.stderr)
+            if (r.error) throw r.error
+            if (r.status !== 0) { const e = new Error(cmd + ' exited with status ' + r.status); e.code = r.status; throw e }
+            return r.stdout || ''
+          }
+
+          function sha256File(p) {
+            return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')
+          }
+
+          function readPeMachine(filePath) {
+            const b = fs.readFileSync(filePath)
+            assert.ok(b.length >= 64 && b[0] === 0x4d && b[1] === 0x5a, 'MZ missing')
+            const off = b.readUInt32LE(60)
+            assert.ok(b.toString('ascii', off, off + 4) === 'PE\x00\x00', 'PE signature missing')
+            return b.readUInt16LE(off + 4)
+          }
+
+          function reassembleParts(srcDir, outDir, outName) {
+            fs.rmSync(outDir, {recursive: true, force: true})
+            fs.mkdirSync(outDir, {recursive: true})
+            const entries = fs.readdirSync(srcDir).filter(n => n.startsWith('part-')).sort()
+            assert.ok(entries.length > 0, 'no part files in ' + srcDir)
+            entries.forEach((p, i) => assert.equal(p, 'part-' + String(i).padStart(3, '0'), 'non-continuous part name'))
+            const outPath = path.join(outDir, outName)
+            const fd = fs.openSync(outPath, 'w')
+            try {
+              for (const p of entries) {
+                const b = fs.readFileSync(path.join(srcDir, p))
+                fs.writeSync(fd, b, 0, b.length)
+              }
+            } finally { fs.closeSync(fd) }
+            fs.copyFileSync(path.join(srcDir, 'SHA256SUMS.txt'), path.join(outDir, 'SHA256SUMS.txt'))
+            runTool('shasum', ['-a', '256', '-c', 'SHA256SUMS.txt'], {cwd: outDir})
+            return outPath
+          }
+
+          function checkKoly(dmgPath) {
+            const st = fs.statSync(dmgPath)
+            assert.ok(st.size > 512)
+            const fd = fs.openSync(dmgPath, 'r')
+            const tail = Buffer.alloc(512)
+            try { assert.equal(fs.readSync(fd, tail, 0, 512, st.size - 512), 512) } finally { fs.closeSync(fd) }
+            assert.equal(tail.toString('latin1', 0, 4), 'koly', 'DMG koly trailer missing')
+            return true
+          }
+
+          function countFilesRecursive(dir) {
+            let n = 0
+            for (const name of fs.readdirSync(dir)) {
+              const st = fs.lstatSync(path.join(dir, name))
+              if (st.isDirectory()) n += countFilesRecursive(path.join(dir, name))
+              else n++
+            }
+            return n
+          }
+
+          const EXPECTED_TARGET = 'win-x64'
+          assert.equal(target, EXPECTED_TARGET)
+          const inputFileName = 'verify-input.json'
+          const inputPath = path.join(ws, '.release-input', inputFileName)
+          const input = JSON.parse(fs.readFileSync(inputPath, 'utf8'))
+          fs.copyFileSync(inputPath, path.join(ev, inputFileName))
+          const expectedSha = input.hashes[target]
+          const packageCommit = input.packageCommit
+
+          assert.equal(process.env.DL_OUTCOME, 'success', 'download-artifact outcome was ' + process.env.DL_OUTCOME)
+          runTool(process.execPath, [path.join(ws, 'scripts', 'release-vm-artifact.mjs'), 'verify', 'win-x64', 'candidate'], {
+            cwd: ws, envExtra: {BUILD_COMMIT: packageCommit, EXPECTED_SHA256: expectedSha},
+          })
+          fs.copyFileSync(path.join(ws, 'candidate', 'artifact.json'), path.join(ev, 'artifact.json'))
+
+          const installerPath = path.join(ws, 'candidate', 'ShakeInk-0.2.0-win-x64.exe')
+          assert.ok(fs.existsSync(installerPath))
+          assert.ok(!installerPath.includes("'"))
+          const installDir = path.join(rt, 'ShakeInkNSIS020')
+          assert.equal(fs.existsSync(installDir), false, 'installDir must not exist before install')
+          assert.ok(!installDir.includes("'"))
+          const ps = "$p = Start-Process -FilePath '" + installerPath + "' -ArgumentList @('/S', \"/D=" + installDir + "\") -PassThru -Wait; Write-Output $p.ExitCode; exit $p.ExitCode"
+          const b64 = Buffer.from(ps, 'utf16le').toString('base64')
+          const out = runTool('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', b64], {timeout: 300000})
+          const outLines = out.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+          const installExitCode = Number(outLines[outLines.length - 1])
+          assert.equal(installExitCode, 0, 'NSIS silent installer exit code nonzero')
+
+          const exePath = path.join(installDir, '玄印写作.exe')
+          assert.ok(fs.existsSync(exePath) && fs.lstatSync(exePath).isFile(), 'installed exe missing')
+          const pkgJson = JSON.parse(fs.readFileSync(path.join(installDir, 'resources', 'app', 'package.json'), 'utf8'))
+          assert.equal(pkgJson.version, '0.2.0')
+          const fileCount = countFilesRecursive(installDir)
+          assert.ok(fileCount > 0)
+          const peMachine = readPeMachine(exePath)
+          assert.equal(peMachine, 0x8664)
+          const installerSha256 = sha256File(installerPath)
+          assert.equal(installerSha256, expectedSha)
+          fs.writeFileSync(path.join(ev, 'install-check.json'), JSON.stringify({
+            installExitCode: 0, installDir, exePath, fileCount, installerSha256, peMachine,
+          }, null, 2) + '\n')
+          fs.writeFileSync(path.join(ev, 'paths.json'), JSON.stringify({
+            installerPath, executablePath: exePath, expectedSha256: expectedSha,
+          }, null, 2) + '\n')
+          console.log(JSON.stringify({preChecksPassed: true, target: EXPECTED_TARGET, fileCount}))
+          EOF_MJS
+          mkdir -p "$RUNNER_TEMP/evidence"
+          set +e
+          set -o pipefail
+          node "$RUNNER_TEMP/pre-checks.mjs" 2>&1 | tee "$RUNNER_TEMP/evidence/pre-checks.log"
+          rc=${PIPESTATUS[0]}
+          printf '%s\n' "$rc" > "$RUNNER_TEMP/evidence/pre-check.exit"
+          exit 0
+      - name: Run unified guest acceptance script
+        id: run
+        if: ${{ always() }}
+        env:
+          TARGET: win-x64
+          DL_OUTCOME: ${{ steps.dl.outcome }}
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/run-guest-wrapper.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import {spawnSync} from 'node:child_process'
+          import {pathToFileURL} from 'node:url'
+
+          const target = process.env.TARGET
+          const ws = fs.realpathSync(process.env.GITHUB_WORKSPACE)
+          const rt = process.env.RUNNER_TEMP
+          const ev = path.join(rt, 'evidence')
+          fs.mkdirSync(ev, {recursive: true})
+          const isLinux = target === 'linux-x64'
+          const isMac = target === 'mac-arm64' || target === 'mac-x64'
+          const isRetry = false
+          const inputFileName = isRetry ? 'retry-input.json' : 'verify-input.json'
+
+          const preExitFile = path.join(ev, 'pre-check.exit')
+          const preOk = fs.existsSync(preExitFile) && fs.readFileSync(preExitFile, 'utf8').trim() === '0'
+          const dlOk = (target === 'win-x64' || target === 'linux-x64') ? process.env.DL_OUTCOME === 'success' : true
+          if (!preOk || !dlOk) {
+            const ga = path.join(ev, 'guest-accept.json')
+            if (!fs.existsSync(ga)) {
+              fs.writeFileSync(ga, JSON.stringify({
+                schemaVersion: 1, passed: false, target, step: 'pre-checks-failed',
+                failure: {message: 'pre-checks failed or download failed, see pre-checks.log'},
+                startedAt: new Date().toISOString(), completedAt: new Date().toISOString(),
+              }, null, 2) + '\n')
+            }
+            fs.writeFileSync(path.join(ev, 'guest-run.exit'), '1\n')
+            process.exit(0)
+          }
+
+          const paths = JSON.parse(fs.readFileSync(path.join(ev, 'paths.json'), 'utf8'))
+          const input = JSON.parse(fs.readFileSync(path.join(ev, inputFileName), 'utf8'))
+          const args = [
+            path.join(ws, 'scripts', 'release-guest-accept.mjs'),
+            '--target', target,
+            '--installer', paths.installerPath,
+            '--executable', paths.executablePath,
+            '--evidence', ev,
+            '--expected-sha256', input.hashes[target],
+            '--source-commit', input.packageCommit,
+            '--ci-source-commit', input.packageCommit,
+            '--driver-root', path.join(rt, 'driver'),
+          ]
+          if (isMac) args.push('--baseline-executable', paths.baselineExecutablePath)
+
+          let result
+          if (isLinux) {
+            const {shQuote} = await import(pathToFileURL(path.join(ws, 'scripts', 'release-guest-accept.mjs')).href)
+            const cmdLine = [process.execPath, ...args].map(a => shQuote(a)).join(' ')
+            const shContent = [
+              '#!/usr/bin/env bash',
+              'openbox >/dev/null 2>&1 &',
+              'obpid=$!',
+              'sleep 1',
+              cmdLine,
+              'rc=$?',
+              'kill "$obpid" 2>/dev/null',
+              'wait "$obpid" 2>/dev/null',
+              'exit "$rc"',
+            ].join('\n') + '\n'
+            const shPath = path.join(rt, 'run-linux-guest.sh')
+            fs.writeFileSync(shPath, shContent, {mode: 0o755})
+            result = spawnSync('xvfb-run', ['-a', '-s', '-screen 0 1600x1000x24', 'bash', shPath], {
+              encoding: 'utf8', timeout: 1500000, maxBuffer: 64 * 1024 * 1024, env: process.env,
+            })
+          } else {
+            result = spawnSync(process.execPath, args, {
+              encoding: 'utf8', timeout: 1500000, maxBuffer: 64 * 1024 * 1024, env: {...process.env},
+            })
+          }
+
+          const stdoutText = result.stdout || ''
+          const stderrText = result.stderr || ''
+          const combinedLog = '--- stdout ---\n' + stdoutText + '\n--- stderr ---\n' + stderrText
+          fs.writeFileSync(path.join(ev, 'guest-run.log'), combinedLog)
+          process.stdout.write(combinedLog)
+          if (result.error) {
+            fs.writeFileSync(path.join(ev, 'guest-run-error.txt'), String(result.error.stack || result.error) + '\n')
+          }
+          const rc = result.status === 0 && result.signal === null ? 0 : (Number.isInteger(result.status) ? result.status : 1)
+          fs.writeFileSync(path.join(ev, 'guest-run.exit'), String(rc) + '\n')
+          if (rc !== 0) {
+            const ga = path.join(ev, 'guest-accept.json')
+            if (!fs.existsSync(ga)) {
+              fs.writeFileSync(ga, JSON.stringify({
+                schemaVersion: 1, passed: false, target, step: 'guest-runner-exited-without-report',
+                failure: {message: 'guest script exited rc=' + rc + ' signal=' + String(result.signal)},
+                startedAt: new Date().toISOString(), completedAt: new Date().toISOString(),
+              }, null, 2) + '\n')
+            }
+          }
+          process.exit(0)
+          EOF_MJS
+          node "$RUNNER_TEMP/run-guest-wrapper.mjs"
+      - name: Seal evidence manifest and push immutable evidence branch
+        id: pushev
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          EV="$RUNNER_TEMP/evidence"
+          mkdir -p "$EV"
+          cat > "$RUNNER_TEMP/ev-manifest.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import {readdirSync, lstatSync, readFileSync, writeFileSync, mkdirSync, existsSync} from 'node:fs'
+          import {join} from 'node:path'
+          import {createHash} from 'node:crypto'
+          const dir = process.argv[2]
+          mkdirSync(dir, {recursive: true})
+          if (!existsSync(join(dir, 'guest-accept.json'))) {
+            writeFileSync(join(dir, 'guest-accept.json'), JSON.stringify({schemaVersion: 1, passed: false, step: 'workflow-error-before-evidence'}, null, 2) + '\n')
+          }
+          const names = readdirSync(dir)
+          for (const n of names) {
+            const st = lstatSync(join(dir, n))
+            if (!st.isFile() || st.isSymbolicLink()) throw new Error('non-regular evidence entry: ' + n)
+          }
+          const manifest = {}
+          for (const n of names.filter(n => n !== 'evidence-sha256.json').sort()) {
+            const b = readFileSync(join(dir, n))
+            manifest[n] = {size: b.length, sha256: createHash('sha256').update(b).digest('hex')}
+          }
+          writeFileSync(join(dir, 'evidence-sha256.json'), JSON.stringify(manifest, null, 2) + '\n')
+          for (const [n, e] of Object.entries(manifest)) {
+            const b = readFileSync(join(dir, n))
+            assert.equal(b.length, e.size)
+            assert.equal(createHash('sha256').update(b).digest('hex'), e.sha256)
+          }
+          console.log('manifest entries verified:', Object.keys(manifest).length)
+          EOF_MJS
+          node "$RUNNER_TEMP/ev-manifest.mjs" "$EV"
+          push_orphan_dir() (
+            set -u
+            set -o pipefail
+            stage="$1"; branch="$2"
+            case "$branch" in release-020-*) ;; *) exit 2 ;; esac
+            tmpd="$(mktemp -d)" || exit 1
+            trap 'rm -rf "$tmpd"' EXIT
+            find "$stage" -type f -print || exit 1
+            export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+            export GIT_AUTHOR_NAME='github-actions[bot]' GIT_COMMITTER_NAME='github-actions[bot]'
+            export GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com' GIT_COMMITTER_EMAIL='41898282+github-actions[bot]@users.noreply.github.com'
+            git -c core.hooksPath=/dev/null -c credential.helper= init -q "$tmpd/repo" || exit 1
+            cp -R "$stage"/. "$tmpd/repo/" || exit 1
+            cd "$tmpd/repo" || exit 1
+            git -c core.hooksPath=/dev/null -c credential.helper= add -- . || exit 1
+            git -c core.hooksPath=/dev/null -c credential.helper= commit -q -m "Release 020 $branch" || exit 1
+            local_sha="$(git rev-parse HEAD)" || exit 1
+            existing="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
+            [ -z "$existing" ] || exit 1
+            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' GIT_CONFIG_VALUE_0="Authorization: Bearer $GH_TOKEN" \
+              git -c core.hooksPath=/dev/null -c credential.helper= push -q https://github.com/${GITHUB_REPOSITORY}.git HEAD:refs/heads/"$branch" || exit 1
+            remote_sha="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
+            [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
+            exit 0
+          )
+          push_orphan_dir "$EV" "release-020-evidence-20261225a-r1-win-x64" || exit 1
+      - name: Upload evidence backup artifact
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: evidence-win-x64-20261225a-r1
+          path: ${{ runner.temp }}/evidence
+          compression-level: 0
+          retention-days: 7
+      - name: Final target acceptance conclusion verification
+        if: ${{ always() }}
+        env:
+          PUSHEV_OUTCOME: ${{ steps.pushev.outcome }}
+          TARGET: win-x64
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/final-check.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import {readFileSync, readdirSync, lstatSync, existsSync} from 'node:fs'
+          import {join} from 'node:path'
+          import {createHash} from 'node:crypto'
+
+          const dir = join(process.env.RUNNER_TEMP, 'evidence')
+          const target = process.env.TARGET
+          const isRetry = false
+          assert.equal(process.env.PUSHEV_OUTCOME, 'success', 'pushev outcome not success')
+          assert.ok(existsSync(join(dir, 'pre-check.exit')))
+          assert.equal(readFileSync(join(dir, 'pre-check.exit'), 'utf8').trim(), '0')
+          assert.ok(existsSync(join(dir, 'guest-run.exit')))
+          assert.equal(readFileSync(join(dir, 'guest-run.exit'), 'utf8').trim(), '0')
+          const report = JSON.parse(readFileSync(join(dir, 'guest-accept.json'), 'utf8'))
+          assert.equal(report.passed, true)
+          assert.equal(report.target, target)
+          const input = JSON.parse(readFileSync(join(dir, isRetry ? 'retry-input.json' : 'verify-input.json'), 'utf8'))
+          assert.equal(report.sourceCommit, input.packageCommit)
+          assert.equal(report.installerSha256, input.hashes[target])
+
+          const manifestPath = join(dir, 'evidence-sha256.json')
+          assert.ok(existsSync(manifestPath))
+          const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+          const diskNames = readdirSync(dir)
+          for (const n of diskNames) assert.ok(lstatSync(join(dir, n)).isFile())
+          assert.deepEqual(diskNames.filter(n => n !== 'evidence-sha256.json').sort(), Object.keys(manifest).sort())
+          for (const [n, e] of Object.entries(manifest)) {
+            const b = readFileSync(join(dir, n))
+            assert.equal(b.length, e.size)
+            assert.equal(createHash('sha256').update(b).digest('hex'), e.sha256)
+          }
+          console.log(JSON.stringify({targetFinalCheckPassed: true, target, files: Object.keys(manifest).length}))
+          EOF_MJS
+          node "$RUNNER_TEMP/final-check.mjs"
+  verify-linux-x64:
+    name: verify-linux-x64
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    needs:
+      - gate
+    if: ${{ success() && contains(github.event.head_commit.message, '[sr020v-20261225a]') }}
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TARGET: linux-x64
+    steps:
+      - name: Checkout scripts and verify input
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |-
+            /package.json
+            /package-lock.json
+            /scripts/release-vm-artifact.mjs
+            /scripts/release-guest-accept.mjs
+            /.release-input/verify-input.json
+      - name: Setup Node 24.18.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.18.0
+      - name: Install Playwright driver into RUNNER_TEMP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          PW_VER=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm install --prefix "$RUNNER_TEMP/driver" --no-fund --no-audit --ignore-scripts "playwright@$PW_VER"
+          node -e "const {createRequire}=require('module');const r=createRequire(process.argv[1])('playwright');if(!r._electron)process.exit(1)" "$RUNNER_TEMP/driver/package.json"
+      - name: Read producer run id and round from input
+        id: inp
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/read-input.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import {readFileSync, appendFileSync} from 'node:fs'
+          import {join} from 'node:path'
+          const input = JSON.parse(readFileSync(join(process.env.GITHUB_WORKSPACE, '.release-input', 'verify-input.json'), 'utf8'))
+          assert.ok(Number.isInteger(input.producerRunId) && input.producerRunId > 0)
+          const round = false ? input.round : 'r1'
+          if (false) assert.match(round, /^r[2-9][0-9]*$/)
+          appendFileSync(process.env.GITHUB_OUTPUT, 'producer_run_id=' + input.producerRunId + '\nround=' + round + '\n')
+          console.log(JSON.stringify({producerRunId: input.producerRunId, round}))
+          EOF_MJS
+          node "$RUNNER_TEMP/read-input.mjs"
+      - name: Download installer artifact from producer run
+        id: dl
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: package-linux-x64
+          path: candidate
+          run-id: ${{ steps.inp.outputs.producer_run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+      - name: Run platform pre-checks and installer preparation
+        id: pre
+        if: ${{ always() }}
+        env:
+          TARGET: linux-x64
+          DL_OUTCOME: ${{ steps.dl.outcome }}
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/pre-checks.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import crypto from 'node:crypto'
+          import {spawnSync} from 'node:child_process'
+
+          const ws = fs.realpathSync(process.env.GITHUB_WORKSPACE)
+          const rt = process.env.RUNNER_TEMP
+          const ev = path.join(rt, 'evidence')
+          fs.mkdirSync(ev, {recursive: true})
+          const target = process.env.TARGET
+
+          function runTool(cmd, args, opts = {}) {
+            process.stdout.write('> ' + cmd + ' ' + args.join(' ') + '\n')
+            const env = {...process.env, ...(opts.envExtra || {})}
+            const r = spawnSync(cmd, args, {encoding: 'utf8', env, timeout: opts.timeout || 120000, maxBuffer: 64 * 1024 * 1024, cwd: opts.cwd || ws})
+            if (r.stdout) process.stdout.write(r.stdout)
+            if (r.stderr) process.stderr.write(r.stderr)
+            if (r.error) throw r.error
+            if (r.status !== 0) { const e = new Error(cmd + ' exited with status ' + r.status); e.code = r.status; throw e }
+            return r.stdout || ''
+          }
+
+          function sha256File(p) {
+            return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')
+          }
+
+          function readPeMachine(filePath) {
+            const b = fs.readFileSync(filePath)
+            assert.ok(b.length >= 64 && b[0] === 0x4d && b[1] === 0x5a, 'MZ missing')
+            const off = b.readUInt32LE(60)
+            assert.ok(b.toString('ascii', off, off + 4) === 'PE\x00\x00', 'PE signature missing')
+            return b.readUInt16LE(off + 4)
+          }
+
+          function reassembleParts(srcDir, outDir, outName) {
+            fs.rmSync(outDir, {recursive: true, force: true})
+            fs.mkdirSync(outDir, {recursive: true})
+            const entries = fs.readdirSync(srcDir).filter(n => n.startsWith('part-')).sort()
+            assert.ok(entries.length > 0, 'no part files in ' + srcDir)
+            entries.forEach((p, i) => assert.equal(p, 'part-' + String(i).padStart(3, '0'), 'non-continuous part name'))
+            const outPath = path.join(outDir, outName)
+            const fd = fs.openSync(outPath, 'w')
+            try {
+              for (const p of entries) {
+                const b = fs.readFileSync(path.join(srcDir, p))
+                fs.writeSync(fd, b, 0, b.length)
+              }
+            } finally { fs.closeSync(fd) }
+            fs.copyFileSync(path.join(srcDir, 'SHA256SUMS.txt'), path.join(outDir, 'SHA256SUMS.txt'))
+            runTool('shasum', ['-a', '256', '-c', 'SHA256SUMS.txt'], {cwd: outDir})
+            return outPath
+          }
+
+          function checkKoly(dmgPath) {
+            const st = fs.statSync(dmgPath)
+            assert.ok(st.size > 512)
+            const fd = fs.openSync(dmgPath, 'r')
+            const tail = Buffer.alloc(512)
+            try { assert.equal(fs.readSync(fd, tail, 0, 512, st.size - 512), 512) } finally { fs.closeSync(fd) }
+            assert.equal(tail.toString('latin1', 0, 4), 'koly', 'DMG koly trailer missing')
+            return true
+          }
+
+          function countFilesRecursive(dir) {
+            let n = 0
+            for (const name of fs.readdirSync(dir)) {
+              const st = fs.lstatSync(path.join(dir, name))
+              if (st.isDirectory()) n += countFilesRecursive(path.join(dir, name))
+              else n++
+            }
+            return n
+          }
+
+          const EXPECTED_TARGET = 'linux-x64'
+          assert.equal(target, EXPECTED_TARGET)
+          const inputFileName = 'verify-input.json'
+          const inputPath = path.join(ws, '.release-input', inputFileName)
+          const input = JSON.parse(fs.readFileSync(inputPath, 'utf8'))
+          fs.copyFileSync(inputPath, path.join(ev, inputFileName))
+          const expectedSha = input.hashes[target]
+          const packageCommit = input.packageCommit
+
+          assert.equal(process.env.DL_OUTCOME, 'success', 'download-artifact outcome was ' + process.env.DL_OUTCOME)
+          runTool(process.execPath, [path.join(ws, 'scripts', 'release-vm-artifact.mjs'), 'verify', 'linux-x64', 'candidate'], {
+            cwd: ws, envExtra: {BUILD_COMMIT: packageCommit, EXPECTED_SHA256: expectedSha},
+          })
+          fs.copyFileSync(path.join(ws, 'candidate', 'artifact.json'), path.join(ev, 'artifact.json'))
+
+          const osReleaseText = fs.readFileSync('/etc/os-release', 'utf8')
+          fs.writeFileSync(path.join(ev, 'os-release.txt'), osReleaseText)
+          process.stdout.write(osReleaseText)
+
+          runTool('sudo', ['apt-get', 'update', '-qq'], {timeout: 300000})
+          runTool('sudo', ['env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '-y', '--no-install-recommends',
+            'libfuse2', 'libgtk-3-0', 'libnss3', 'libasound2', 'libgbm1', 'libxss1', 'libxtst6', 'libnotify4', 'fonts-noto-cjk',
+            'xvfb', 'xauth', 'xdotool', 'openbox', 'python3-xlib'], {timeout: 300000})
+          runTool('unshare', ['-Ur', 'true'])
+
+          const installerPath = path.join(ws, 'candidate', 'ShakeInk-0.2.0-linux-x86_64.AppImage')
+          const runDir = path.join(rt, 'run-image')
+          fs.rmSync(runDir, {recursive: true, force: true})
+          fs.mkdirSync(runDir, {recursive: true})
+          const appImageCopyPath = path.join(runDir, 'ShakeInk.AppImage')
+          fs.copyFileSync(installerPath, appImageCopyPath)
+          fs.chmodSync(appImageCopyPath, 0o755)
+          const copySha = sha256File(appImageCopyPath)
+          assert.equal(copySha, expectedSha)
+          assert.equal(sha256File(installerPath), expectedSha)
+          fs.writeFileSync(path.join(ev, 'install-check.json'), JSON.stringify({
+            installerSha256: expectedSha, appImageCopyPath, size: fs.statSync(appImageCopyPath).size, usernsOk: true,
+          }, null, 2) + '\n')
+          fs.writeFileSync(path.join(ev, 'paths.json'), JSON.stringify({
+            installerPath, executablePath: appImageCopyPath, expectedSha256: expectedSha,
+          }, null, 2) + '\n')
+          console.log(JSON.stringify({preChecksPassed: true, target: EXPECTED_TARGET}))
+          EOF_MJS
+          mkdir -p "$RUNNER_TEMP/evidence"
+          set +e
+          set -o pipefail
+          node "$RUNNER_TEMP/pre-checks.mjs" 2>&1 | tee "$RUNNER_TEMP/evidence/pre-checks.log"
+          rc=${PIPESTATUS[0]}
+          printf '%s\n' "$rc" > "$RUNNER_TEMP/evidence/pre-check.exit"
+          exit 0
+      - name: Run unified guest acceptance script
+        id: run
+        if: ${{ always() }}
+        env:
+          TARGET: linux-x64
+          DL_OUTCOME: ${{ steps.dl.outcome }}
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/run-guest-wrapper.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import {spawnSync} from 'node:child_process'
+          import {pathToFileURL} from 'node:url'
+
+          const target = process.env.TARGET
+          const ws = fs.realpathSync(process.env.GITHUB_WORKSPACE)
+          const rt = process.env.RUNNER_TEMP
+          const ev = path.join(rt, 'evidence')
+          fs.mkdirSync(ev, {recursive: true})
+          const isLinux = target === 'linux-x64'
+          const isMac = target === 'mac-arm64' || target === 'mac-x64'
+          const isRetry = false
+          const inputFileName = isRetry ? 'retry-input.json' : 'verify-input.json'
+
+          const preExitFile = path.join(ev, 'pre-check.exit')
+          const preOk = fs.existsSync(preExitFile) && fs.readFileSync(preExitFile, 'utf8').trim() === '0'
+          const dlOk = (target === 'win-x64' || target === 'linux-x64') ? process.env.DL_OUTCOME === 'success' : true
+          if (!preOk || !dlOk) {
+            const ga = path.join(ev, 'guest-accept.json')
+            if (!fs.existsSync(ga)) {
+              fs.writeFileSync(ga, JSON.stringify({
+                schemaVersion: 1, passed: false, target, step: 'pre-checks-failed',
+                failure: {message: 'pre-checks failed or download failed, see pre-checks.log'},
+                startedAt: new Date().toISOString(), completedAt: new Date().toISOString(),
+              }, null, 2) + '\n')
+            }
+            fs.writeFileSync(path.join(ev, 'guest-run.exit'), '1\n')
+            process.exit(0)
+          }
+
+          const paths = JSON.parse(fs.readFileSync(path.join(ev, 'paths.json'), 'utf8'))
+          const input = JSON.parse(fs.readFileSync(path.join(ev, inputFileName), 'utf8'))
+          const args = [
+            path.join(ws, 'scripts', 'release-guest-accept.mjs'),
+            '--target', target,
+            '--installer', paths.installerPath,
+            '--executable', paths.executablePath,
+            '--evidence', ev,
+            '--expected-sha256', input.hashes[target],
+            '--source-commit', input.packageCommit,
+            '--ci-source-commit', input.packageCommit,
+            '--driver-root', path.join(rt, 'driver'),
+          ]
+          if (isMac) args.push('--baseline-executable', paths.baselineExecutablePath)
+
+          let result
+          if (isLinux) {
+            const {shQuote} = await import(pathToFileURL(path.join(ws, 'scripts', 'release-guest-accept.mjs')).href)
+            const cmdLine = [process.execPath, ...args].map(a => shQuote(a)).join(' ')
+            const shContent = [
+              '#!/usr/bin/env bash',
+              'openbox >/dev/null 2>&1 &',
+              'obpid=$!',
+              'sleep 1',
+              cmdLine,
+              'rc=$?',
+              'kill "$obpid" 2>/dev/null',
+              'wait "$obpid" 2>/dev/null',
+              'exit "$rc"',
+            ].join('\n') + '\n'
+            const shPath = path.join(rt, 'run-linux-guest.sh')
+            fs.writeFileSync(shPath, shContent, {mode: 0o755})
+            result = spawnSync('xvfb-run', ['-a', '-s', '-screen 0 1600x1000x24', 'bash', shPath], {
+              encoding: 'utf8', timeout: 1500000, maxBuffer: 64 * 1024 * 1024, env: process.env,
+            })
+          } else {
+            result = spawnSync(process.execPath, args, {
+              encoding: 'utf8', timeout: 1500000, maxBuffer: 64 * 1024 * 1024, env: {...process.env},
+            })
+          }
+
+          const stdoutText = result.stdout || ''
+          const stderrText = result.stderr || ''
+          const combinedLog = '--- stdout ---\n' + stdoutText + '\n--- stderr ---\n' + stderrText
+          fs.writeFileSync(path.join(ev, 'guest-run.log'), combinedLog)
+          process.stdout.write(combinedLog)
+          if (result.error) {
+            fs.writeFileSync(path.join(ev, 'guest-run-error.txt'), String(result.error.stack || result.error) + '\n')
+          }
+          const rc = result.status === 0 && result.signal === null ? 0 : (Number.isInteger(result.status) ? result.status : 1)
+          fs.writeFileSync(path.join(ev, 'guest-run.exit'), String(rc) + '\n')
+          if (rc !== 0) {
+            const ga = path.join(ev, 'guest-accept.json')
+            if (!fs.existsSync(ga)) {
+              fs.writeFileSync(ga, JSON.stringify({
+                schemaVersion: 1, passed: false, target, step: 'guest-runner-exited-without-report',
+                failure: {message: 'guest script exited rc=' + rc + ' signal=' + String(result.signal)},
+                startedAt: new Date().toISOString(), completedAt: new Date().toISOString(),
+              }, null, 2) + '\n')
+            }
+          }
+          process.exit(0)
+          EOF_MJS
+          node "$RUNNER_TEMP/run-guest-wrapper.mjs"
+      - name: Seal evidence manifest and push immutable evidence branch
+        id: pushev
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          EV="$RUNNER_TEMP/evidence"
+          mkdir -p "$EV"
+          cat > "$RUNNER_TEMP/ev-manifest.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import {readdirSync, lstatSync, readFileSync, writeFileSync, mkdirSync, existsSync} from 'node:fs'
+          import {join} from 'node:path'
+          import {createHash} from 'node:crypto'
+          const dir = process.argv[2]
+          mkdirSync(dir, {recursive: true})
+          if (!existsSync(join(dir, 'guest-accept.json'))) {
+            writeFileSync(join(dir, 'guest-accept.json'), JSON.stringify({schemaVersion: 1, passed: false, step: 'workflow-error-before-evidence'}, null, 2) + '\n')
+          }
+          const names = readdirSync(dir)
+          for (const n of names) {
+            const st = lstatSync(join(dir, n))
+            if (!st.isFile() || st.isSymbolicLink()) throw new Error('non-regular evidence entry: ' + n)
+          }
+          const manifest = {}
+          for (const n of names.filter(n => n !== 'evidence-sha256.json').sort()) {
+            const b = readFileSync(join(dir, n))
+            manifest[n] = {size: b.length, sha256: createHash('sha256').update(b).digest('hex')}
+          }
+          writeFileSync(join(dir, 'evidence-sha256.json'), JSON.stringify(manifest, null, 2) + '\n')
+          for (const [n, e] of Object.entries(manifest)) {
+            const b = readFileSync(join(dir, n))
+            assert.equal(b.length, e.size)
+            assert.equal(createHash('sha256').update(b).digest('hex'), e.sha256)
+          }
+          console.log('manifest entries verified:', Object.keys(manifest).length)
+          EOF_MJS
+          node "$RUNNER_TEMP/ev-manifest.mjs" "$EV"
+          push_orphan_dir() (
+            set -u
+            set -o pipefail
+            stage="$1"; branch="$2"
+            case "$branch" in release-020-*) ;; *) exit 2 ;; esac
+            tmpd="$(mktemp -d)" || exit 1
+            trap 'rm -rf "$tmpd"' EXIT
+            find "$stage" -type f -print || exit 1
+            export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+            export GIT_AUTHOR_NAME='github-actions[bot]' GIT_COMMITTER_NAME='github-actions[bot]'
+            export GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com' GIT_COMMITTER_EMAIL='41898282+github-actions[bot]@users.noreply.github.com'
+            git -c core.hooksPath=/dev/null -c credential.helper= init -q "$tmpd/repo" || exit 1
+            cp -R "$stage"/. "$tmpd/repo/" || exit 1
+            cd "$tmpd/repo" || exit 1
+            git -c core.hooksPath=/dev/null -c credential.helper= add -- . || exit 1
+            git -c core.hooksPath=/dev/null -c credential.helper= commit -q -m "Release 020 $branch" || exit 1
+            local_sha="$(git rev-parse HEAD)" || exit 1
+            existing="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
+            [ -z "$existing" ] || exit 1
+            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' GIT_CONFIG_VALUE_0="Authorization: Bearer $GH_TOKEN" \
+              git -c core.hooksPath=/dev/null -c credential.helper= push -q https://github.com/${GITHUB_REPOSITORY}.git HEAD:refs/heads/"$branch" || exit 1
+            remote_sha="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
+            [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
+            exit 0
+          )
+          push_orphan_dir "$EV" "release-020-evidence-20261225a-r1-linux-x64" || exit 1
+      - name: Upload evidence backup artifact
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: evidence-linux-x64-20261225a-r1
+          path: ${{ runner.temp }}/evidence
+          compression-level: 0
+          retention-days: 7
+      - name: Final target acceptance conclusion verification
+        if: ${{ always() }}
+        env:
+          PUSHEV_OUTCOME: ${{ steps.pushev.outcome }}
+          TARGET: linux-x64
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/final-check.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import {readFileSync, readdirSync, lstatSync, existsSync} from 'node:fs'
+          import {join} from 'node:path'
+          import {createHash} from 'node:crypto'
+
+          const dir = join(process.env.RUNNER_TEMP, 'evidence')
+          const target = process.env.TARGET
+          const isRetry = false
+          assert.equal(process.env.PUSHEV_OUTCOME, 'success', 'pushev outcome not success')
+          assert.ok(existsSync(join(dir, 'pre-check.exit')))
+          assert.equal(readFileSync(join(dir, 'pre-check.exit'), 'utf8').trim(), '0')
+          assert.ok(existsSync(join(dir, 'guest-run.exit')))
+          assert.equal(readFileSync(join(dir, 'guest-run.exit'), 'utf8').trim(), '0')
+          const report = JSON.parse(readFileSync(join(dir, 'guest-accept.json'), 'utf8'))
+          assert.equal(report.passed, true)
+          assert.equal(report.target, target)
+          const input = JSON.parse(readFileSync(join(dir, isRetry ? 'retry-input.json' : 'verify-input.json'), 'utf8'))
+          assert.equal(report.sourceCommit, input.packageCommit)
+          assert.equal(report.installerSha256, input.hashes[target])
+
+          const manifestPath = join(dir, 'evidence-sha256.json')
+          assert.ok(existsSync(manifestPath))
+          const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+          const diskNames = readdirSync(dir)
+          for (const n of diskNames) assert.ok(lstatSync(join(dir, n)).isFile())
+          assert.deepEqual(diskNames.filter(n => n !== 'evidence-sha256.json').sort(), Object.keys(manifest).sort())
+          for (const [n, e] of Object.entries(manifest)) {
+            const b = readFileSync(join(dir, n))
+            assert.equal(b.length, e.size)
+            assert.equal(createHash('sha256').update(b).digest('hex'), e.sha256)
+          }
+          console.log(JSON.stringify({targetFinalCheckPassed: true, target, files: Object.keys(manifest).length}))
+          EOF_MJS
+          node "$RUNNER_TEMP/final-check.mjs"
+env:
+  NEXT_TELEMETRY_DISABLED: '1'

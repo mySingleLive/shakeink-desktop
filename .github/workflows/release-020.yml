@@ -1,5 +1,5 @@
-name: Trace Windows 2025 cold starts on the original NSIS package
-'on':
+name: Release 0.2.0 Phase A slim packages
+on:
   push:
     branches:
       - build/0.2.0-vm
@@ -7,14 +7,822 @@ permissions:
   contents: read
   actions: read
 jobs:
-  accept:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: win-x64
-            vm: windows-2025
-    uses: ./.github/workflows/release-020-target.yml
-    with:
-      target: ${{ matrix.target }}
-      vm: ${{ matrix.vm }}
+  preflight:
+    name: preflight
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    if: ${{ contains(github.event.head_commit.message, '[sr020b-20261225a]') }}
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Verify repository token write access via immutable preflight branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          STAGE="$(mktemp -d)"
+          trap 'rm -rf "$STAGE"' EXIT
+          printf "%s\n" "batch 20261225a commit ${{ github.sha }}" > "$STAGE/preflight.txt"
+          push_orphan_dir() (
+            set -u
+            set -o pipefail
+            stage="$1"; branch="$2"
+            case "$branch" in release-020-*) ;; *) exit 2 ;; esac
+            tmpd="$(mktemp -d)" || exit 1
+            trap 'rm -rf "$tmpd"' EXIT
+            find "$stage" -type f -print || exit 1
+            export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+            export GIT_AUTHOR_NAME='github-actions[bot]' GIT_COMMITTER_NAME='github-actions[bot]'
+            export GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com' GIT_COMMITTER_EMAIL='41898282+github-actions[bot]@users.noreply.github.com'
+            git -c core.hooksPath=/dev/null -c credential.helper= init -q "$tmpd/repo" || exit 1
+            cp -R "$stage"/. "$tmpd/repo/" || exit 1
+            cd "$tmpd/repo" || exit 1
+            git -c core.hooksPath=/dev/null -c credential.helper= add -- . || exit 1
+            git -c core.hooksPath=/dev/null -c credential.helper= commit -q -m "Release 020 $branch" || exit 1
+            local_sha="$(git rev-parse HEAD)" || exit 1
+            existing="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
+            [ -z "$existing" ] || exit 1
+            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' GIT_CONFIG_VALUE_0="Authorization: Bearer $GH_TOKEN" \
+              git -c core.hooksPath=/dev/null -c credential.helper= push -q https://github.com/${GITHUB_REPOSITORY}.git HEAD:refs/heads/"$branch" || exit 1
+            remote_sha="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
+            [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
+            exit 0
+          )
+          push_orphan_dir "$STAGE" "release-020-pf-20261225a" || exit 1
+  package-win:
+    name: package-win
+    runs-on: windows-2022
+    timeout-minutes: 40
+    needs:
+      - preflight
+    if: ${{ success() && contains(github.event.head_commit.message, '[sr020b-20261225a]') }}
+    permissions:
+      contents: write
+      actions: read
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NODE_OPTIONS: '--max-old-space-size=6144'
+      npm_config_registry: https://registry.npmjs.org/
+      npm_config_replace_registry_host: always
+    steps:
+      - name: Disable git autocrlf before checkout
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+      - name: Checkout Cb
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify checkout without CRLF diff
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config core.autocrlf false
+          git diff --quiet
+      - name: Setup Node 24.18.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.18.0
+      - name: Install dependencies and build package
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 022
+          cd "$GITHUB_WORKSPACE"
+          npm ci --no-audit --no-fund
+          node node_modules/electron/install.js
+          npm run generate:test
+          npm run package
+      - name: Package static, slimming and synthetic PDF gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/build-info" "$RUNNER_TEMP/pdf-evidence"
+          cat > "$RUNNER_TEMP/check-win-pkg.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import crypto from 'node:crypto'
+          import os from 'node:os'
+          import {spawnSync} from 'node:child_process'
+          import {createRequire} from 'node:module'
+          import {join} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import {realpathSync} from 'node:fs'
+
+          const ws = realpathSync(process.env.GITHUB_WORKSPACE)
+          const imp = rel => import(pathToFileURL(join(ws, rel)).href)
+          assert.equal(realpathSync(process.cwd()), ws)
+          const rt = process.env.RUNNER_TEMP
+          const isLinux = false
+          const target = isLinux ? 'linux-x64' : 'win-x64'
+          const unpackedDirName = isLinux ? 'linux-unpacked' : 'win-unpacked'
+          const staticName = isLinux ? 'package-static-linux-x64.json' : 'package-static-win32-x64.json'
+          const installerName = isLinux ? 'ShakeInk-0.2.0-linux-x86_64.AppImage' : 'ShakeInk-0.2.0-win-x64.exe'
+          const expectedPlatform = isLinux ? 'linux' : 'win32'
+
+          const buildInfo = path.join(rt, 'build-info')
+          fs.mkdirSync(buildInfo, {recursive: true})
+
+          function sha256(b) { return crypto.createHash('sha256').update(b).digest('hex') }
+          function hashTree(dir) {
+            const out = {}
+            function walk(cur, rel) {
+              for (const name of fs.readdirSync(cur).sort()) {
+                const full = path.join(cur, name)
+                const st = fs.lstatSync(full)
+                const r = rel ? rel + '/' + name : name
+                assert.ok(!st.isSymbolicLink(), 'symlink in pdfjs tree: ' + r)
+                if (st.isDirectory()) walk(full, r)
+                else if (st.isFile()) out[r] = sha256(fs.readFileSync(full))
+                else throw new Error('unexpected entry in pdfjs tree: ' + r)
+              }
+            }
+            walk(dir, '')
+            return out
+          }
+
+          const stageRoot = path.join(ws, 'release', '.staging')
+          const stageEntries = fs.readdirSync(stageRoot).filter(n => n.startsWith('local-x64-'))
+          assert.equal(stageEntries.length, 1, 'expected exactly one local-x64 staging dir')
+          const stageDir = path.join(stageRoot, stageEntries[0])
+          const appRoot = path.join(stageDir, unpackedDirName, 'resources', 'app')
+          assert.ok(fs.existsSync(path.join(appRoot, 'package.json')))
+          const installerPath = path.join(stageDir, installerName)
+          assert.ok(fs.lstatSync(installerPath).isFile())
+          fs.writeFileSync(path.join(rt, 'pkg-paths.json'), JSON.stringify({stageDir, appRoot, installerPath}, null, 2) + '\n')
+          fs.writeFileSync(path.join(buildInfo, 'pkg-paths.json'), JSON.stringify({stageDir, appRoot, installerPath}, null, 2) + '\n')
+
+          // PDF synthetic probe on original staging appRoot with before/after pdfjs snapshot
+          const pdfDir = path.join(appRoot, 'node_modules', 'pdfjs-dist')
+          const pdfBefore = hashTree(pdfDir)
+          const pdfEv = path.join(rt, 'pdf-evidence')
+          fs.rmSync(pdfEv, {recursive: true, force: true})
+          fs.mkdirSync(pdfEv, {recursive: true})
+          const pdfRun = spawnSync(process.execPath, ['scripts/verify-packaged-pdf-synthetic.mjs', '--app-root', appRoot, '--project', ws, '--evidence', pdfEv], {cwd: ws, encoding: 'utf8', timeout: 300000, maxBuffer: 16 * 1024 * 1024})
+          console.log('> verify-packaged-pdf-synthetic status=' + pdfRun.status)
+          if (pdfRun.stdout) process.stdout.write(pdfRun.stdout)
+          if (pdfRun.stderr) process.stderr.write(pdfRun.stderr)
+          assert.equal(pdfRun.status, 0, 'pdf synthetic probe exit nonzero')
+          assert.equal(pdfRun.error, undefined)
+          const pdfRes = JSON.parse(fs.readFileSync(path.join(pdfEv, 'pdf-synthetic-result.json'), 'utf8'))
+          assert.equal(pdfRes.passed, true)
+          assert.match(pdfRes.workerHash, /^[0-9a-f]{64}$/)
+          assert.ok(pdfRes.checkedResourceHashes >= 201)
+          assert.equal(pdfRes.pageCount, 2)
+          assert.equal(pdfRes.renderedPages, 2)
+          assert.ok(Array.isArray(pdfRes.inkByPage) && pdfRes.inkByPage.length === 2 && pdfRes.inkByPage.every(v => v > 1000))
+          assert.deepEqual(pdfRes.pdfjsUnexpectedFiles, [])
+          assert.equal(pdfRes.negativeMissingRejected, true)
+          assert.equal(pdfRes.negativeCorruptRejected, true)
+          assert.equal(pdfRes.restoredRenderPassed, true)
+          const requireFromWs = createRequire(join(ws, 'package.json'))
+          const sharp = requireFromWs('sharp')
+          for (const pngName of ['synthetic-page-1.png', 'synthetic-page-2.png']) {
+            const p = path.join(pdfEv, pngName)
+            assert.ok(fs.existsSync(p) && fs.statSync(p).size > 0)
+            const meta = await sharp(p).metadata()
+            assert.ok(meta.width > 0 && meta.height > 0, 'invalid PNG metadata for ' + pngName)
+          }
+          const pdfAfter = hashTree(pdfDir)
+          assert.deepEqual(pdfAfter, pdfBefore, 'original pdfjs tree modified by probe')
+
+          // Static package report gates
+          const staticReport = JSON.parse(fs.readFileSync(path.join(stageDir, staticName), 'utf8'))
+          const keptLocales = staticReport.locales.kept
+          assert.deepEqual(keptLocales, ['en-US.pak', 'zh-CN.pak'])
+          const prunedFilesBytes = staticReport.runtimeDependencies.prunedFiles.reduce((s, f) => s + f.bytes, 0)
+          assert.ok(prunedFilesBytes >= 73400320, 'prunedFilesBytes below 70 MiB: ' + prunedFilesBytes)
+
+          let muslInfo = null
+          let appImageXz = null
+          if (isLinux) {
+            assert.equal(staticReport.runtimeDependencies.libc.applied, true)
+            assert.equal(staticReport.runtimeDependencies.libc.reason, 'applied')
+            const skipped = staticReport.runtimeDependencies.skipped
+            assert.ok(Array.isArray(skipped) && skipped.every(x => typeof x === 'string'))
+            const topSkipped = skipped.filter(p => !skipped.some(other => other !== p && p.startsWith(other + '/')))
+            assert.ok(topSkipped.length > 0)
+            assert.equal(new Set(topSkipped).size, topSkipped.length)
+            let muslSkippedBytes = 0
+            for (const p of topSkipped) {
+              const found = staticReport.runtimeDependencies.removedPackages.find(x => x.path === p)
+              assert.ok(found, 'topSkipped missing in removedPackages: ' + p)
+              muslSkippedBytes += found.bytes
+            }
+            assert.ok(muslSkippedBytes >= 41943040, 'muslSkippedBytes below 40 MiB: ' + muslSkippedBytes)
+            const {muslPackageName} = await imp('scripts/packaging-slimming.mjs')
+            for (const sub of ['@img', '@napi-rs']) {
+              const dir = path.join(appRoot, 'node_modules', sub)
+              const names = fs.existsSync(dir) ? fs.readdirSync(dir) : []
+              const muslLower = names.filter(n => n.toLowerCase().includes('musl'))
+              assert.deepEqual(muslLower, [], 'musl dirs remain in ' + sub)
+              assert.deepEqual(names.filter(n => muslPackageName(n)), [], 'muslPackageName matched in ' + sub)
+            }
+            const fd = fs.openSync(installerPath, 'r')
+            const headBuf = Buffer.alloc(4 * 1024 * 1024)
+            let readBytes = 0
+            try { readBytes = fs.readSync(fd, headBuf, 0, headBuf.length, 0) } finally { fs.closeSync(fd) }
+            assert.equal(readBytes, headBuf.length)
+            const {evaluateAppImageXzHeader} = await imp('scripts/release-guest-accept.mjs')
+            appImageXz = evaluateAppImageXzHeader(headBuf)
+            assert.equal(appImageXz.passed, true)
+            assert.equal(appImageXz.compression, 4)
+            assert.equal(appImageXz.blockSize, 1048576)
+            muslInfo = {muslSkippedBytes, topSkipped}
+          } else {
+            assert.equal(staticReport.runtimeDependencies.libc.applied, false)
+          }
+
+          // Fresh dependency closure & packaged dependency execution gates
+          const {verifyRuntimeDependencies} = await imp('scripts/runtime-dependencies.mjs')
+          const {verifyPackagedDependencies, verifyProjectResources, verifyPackagedLocales} = await imp('scripts/inspect-packaged-app.mjs')
+          const freshDeps = await verifyRuntimeDependencies(appRoot)
+          assert.deepEqual(freshDeps.removed, [])
+          assert.deepEqual(freshDeps.skipped, [])
+          assert.ok(freshDeps.kept.length > 0)
+          assert.equal(freshDeps.libc.applied, isLinux)
+
+          const locCheck = await verifyPackagedLocales(path.join(stageDir, unpackedDirName), expectedPlatform)
+          assert.deepEqual(locCheck.kept, ['en-US.pak', 'zh-CN.pak'])
+
+          const deps = await verifyPackagedDependencies(appRoot)
+          assert.equal(deps.exitCode, 0)
+          assert.equal(deps.forcedTermination, false)
+          assert.equal(deps.pgliteClosed, true)
+          assert.equal(deps.queryResult, 42)
+          assert.equal(deps.compilerWasmMagic, '0061736d')
+          assert.ok(deps.sharp && deps.sharp.format === 'png' && deps.sharp.width === 2 && deps.sharp.height === 3)
+
+          // Project resources positive + 3 fresh-copy negative mutations
+          await verifyProjectResources(ws, appRoot)
+          const negResults = []
+          async function runNegative(label, mutate) {
+            const tmp = fs.mkdtempSync(path.join(realpathSync(os.tmpdir()), 'slim-neg-'))
+            try {
+              const copyApp = path.join(tmp, 'app')
+              fs.cpSync(appRoot, copyApp, {recursive: true})
+              const realCopy = realpathSync(copyApp)
+              mutate(realCopy)
+              await assert.rejects(() => verifyProjectResources(ws, realCopy), undefined, 'negative must reject: ' + label)
+              negResults.push({label, rejected: true})
+            } finally {
+              fs.rmSync(tmp, {recursive: true, force: true, maxRetries: 3})
+            }
+          }
+          await runNegative('extra-unsealed-query-compiler', copyReal => {
+            const p = path.join(copyReal, 'node_modules', '@prisma', 'client', 'runtime', 'query_compiler_fast_bg.mysql.wasm-base64.js')
+            assert.ok(!fs.existsSync(p), 'negative seed file unexpectedly already present')
+            fs.writeFileSync(p, 'fake query compiler mutation\n')
+          })
+          await runNegative('delete-kept-query-compiler', copyReal => {
+            const rdir = path.join(copyReal, 'node_modules', '@prisma', 'client', 'runtime')
+            const candidates = fs.readdirSync(rdir).filter(n => n.startsWith('query_compiler_') && n.endsWith('.wasm-base64.js')).sort()
+            assert.ok(candidates.length > 0)
+            fs.rmSync(path.join(rdir, candidates[0]))
+          })
+          await runNegative('extra-unsealed-pdfjs-file', copyReal => {
+            const p = path.join(copyReal, 'node_modules', 'pdfjs-dist', 'build', 'pdf.mjs')
+            fs.mkdirSync(path.dirname(p), {recursive: true})
+            fs.writeFileSync(p, 'export default {}\n')
+          })
+          const pdfFinal = hashTree(pdfDir)
+          assert.deepEqual(pdfFinal, pdfBefore, 'pdfjs tree changed after negative tests')
+
+          fs.copyFileSync(path.join(stageDir, staticName), path.join(buildInfo, staticName))
+          fs.cpSync(pdfEv, path.join(buildInfo, 'pdf-evidence'), {recursive: true})
+          const summary = {
+            passed: true,
+            target,
+            stageDir,
+            prunedFilesBytes,
+            prunedFilesCount: staticReport.runtimeDependencies.prunedFiles.length,
+            localesKept: keptLocales,
+            freshRemovedCount: freshDeps.removed.length,
+            freshSkippedCount: freshDeps.skipped.length,
+            libc: staticReport.runtimeDependencies.libc,
+            pdfWorkerHash: pdfRes.workerHash,
+            pdfCheckedResourceHashes: pdfRes.checkedResourceHashes,
+            pdfInkByPage: pdfRes.inkByPage,
+            negativeCompilerAndPdfRejected: negResults,
+            ...(muslInfo || {}),
+            ...(appImageXz ? {appImageXz} : {}),
+          }
+          fs.writeFileSync(path.join(buildInfo, 'slimming-static.json'), JSON.stringify(summary, null, 2) + '\n')
+          console.log(JSON.stringify({passed: true, slimmingStatic: summary}))
+          EOF_MJS
+          cd "$GITHUB_WORKSPACE"
+          set +e
+          node "$RUNNER_TEMP/check-win-pkg.mjs" > "$RUNNER_TEMP/build-info/static-check.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/build-info/static-check.log"
+          exit "$rc"
+      - name: Collect installer and artifact metadata
+        id: collect
+        env:
+          BUILD_COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/release-vm-artifact.mjs collect win-x64 release/.staging candidate
+      - name: Assert candidate directory exact contents
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/check-candidate.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import {readFileSync, readdirSync} from 'node:fs'
+
+          const target = process.argv[2]
+          const expectedName = target === 'win-x64' ? 'ShakeInk-0.2.0-win-x64.exe' : 'ShakeInk-0.2.0-linux-x86_64.AppImage'
+          assert.deepEqual(readdirSync('candidate').sort(), [expectedName, 'artifact.json'].sort())
+          const meta = JSON.parse(readFileSync('candidate/artifact.json', 'utf8'))
+          assert.equal(meta.sourceCommit, process.env.EXPECTED_COMMIT)
+          assert.equal(meta.target, target)
+          assert.equal(meta.version, '0.2.0')
+          assert.match(meta.sha256, /^[0-9a-f]{64}$/)
+          assert.ok(Number.isInteger(meta.size) && meta.size > 0)
+          console.log(JSON.stringify({candidateOk: true, ...meta}))
+          EOF_MJS
+          node "$RUNNER_TEMP/check-candidate.mjs" win-x64
+      - name: Upload package artifact for VM verify
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: package-win-x64
+          path: candidate/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+      - name: Split installer and push immutable output branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TMPROOT="$(mktemp -d)"
+          trap 'rm -rf "$TMPROOT"' EXIT
+          STAGE="$TMPROOT/stageOut"
+          mkdir -p "$STAGE/parts"
+          cp "candidate/ShakeInk-0.2.0-win-x64.exe" "$TMPROOT/installer-src"
+          cp candidate/artifact.json "$STAGE/artifact.json"
+          cp -R "$RUNNER_TEMP/build-info" "$STAGE/build-info"
+          cat > "$TMPROOT/split-check.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import {readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, existsSync} from 'node:fs'
+          import {join} from 'node:path'
+          import {createHash} from 'node:crypto'
+
+          const installerPath = process.argv[2]
+          const stageDir = process.argv[3]
+          const CHUNK = 41943040
+          const meta = JSON.parse(readFileSync(join(stageDir, 'artifact.json'), 'utf8'))
+          const partsDir = join(stageDir, 'parts')
+          mkdirSync(partsDir, {recursive: true})
+          const buf = readFileSync(installerPath)
+          assert.equal(buf.length, meta.size)
+          assert.equal(createHash('sha256').update(buf).digest('hex'), meta.sha256)
+          let n = 0
+          for (let off = 0; off < buf.length; off += CHUNK) {
+            const slice = buf.subarray(off, Math.min(off + CHUNK, buf.length))
+            writeFileSync(join(partsDir, 'part-' + String(n).padStart(3, '0')), slice)
+            n++
+          }
+          assert.ok(n > 0)
+          writeFileSync(join(stageDir, 'SHA256SUMS.txt'), meta.sha256 + '  ' + meta.name + '\n')
+
+          // Self-check reassembled hashes, sizes and continuous numbering
+          const entries = readdirSync(partsDir).sort()
+          assert.deepEqual(entries, Array.from({length: n}, (_, i) => 'part-' + String(i).padStart(3, '0')))
+          const hash = createHash('sha256')
+          let total = 0
+          for (const name of entries) {
+            const st = statSync(join(partsDir, name))
+            assert.ok(st.isFile() && st.size > 0 && st.size <= CHUNK)
+            const b = readFileSync(join(partsDir, name))
+            hash.update(b)
+            total += b.length
+          }
+          assert.equal(total, meta.size)
+          assert.equal(hash.digest('hex'), meta.sha256)
+          assert.equal(readFileSync(join(stageDir, 'SHA256SUMS.txt'), 'utf8'), meta.sha256 + '  ' + meta.name + '\n')
+          assert.deepEqual(readdirSync(stageDir).sort(), ['SHA256SUMS.txt', 'artifact.json', 'build-info', 'parts'].sort())
+          console.log(JSON.stringify({partsOk: true, count: n, size: total, sha256: meta.sha256}))
+          EOF_MJS
+          node "$TMPROOT/split-check.mjs" "$TMPROOT/installer-src" "$STAGE"
+          push_orphan_dir()
+          (
+            set -u
+            set -o pipefail
+            stage="$1"; branch="$2"
+            case "$branch" in release-020-*) ;; *) exit 2 ;; esac
+            tmpd="$(mktemp -d)" || exit 1
+            trap 'rm -rf "$tmpd"' EXIT
+            find "$stage" -type f -print || exit 1
+            export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+            export GIT_AUTHOR_NAME='github-actions[bot]' GIT_COMMITTER_NAME='github-actions[bot]'
+            export GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com' GIT_COMMITTER_EMAIL='41898282+github-actions[bot]@users.noreply.github.com'
+            git -c core.hooksPath=/dev/null -c credential.helper= init -q "$tmpd/repo" || exit 1
+            cp -R "$stage"/. "$tmpd/repo/" || exit 1
+            cd "$tmpd/repo" || exit 1
+            git -c core.hooksPath=/dev/null -c credential.helper= add -- . || exit 1
+            git -c core.hooksPath=/dev/null -c credential.helper= commit -q -m "Release 020 $branch" || exit 1
+            local_sha="$(git rev-parse HEAD)" || exit 1
+            existing="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
+            [ -z "$existing" ] || exit 1
+            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' GIT_CONFIG_VALUE_0="Authorization: Bearer $GH_TOKEN" \
+              git -c core.hooksPath=/dev/null -c credential.helper= push -q https://github.com/${GITHUB_REPOSITORY}.git HEAD:refs/heads/"$branch" || exit 1
+            remote_sha="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
+            [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
+            exit 0
+          )
+          push_orphan_dir "$STAGE" "release-020-out-20261225a-win-x64" || exit 1
+  package-linux:
+    name: package-linux
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    needs:
+      - preflight
+    if: ${{ success() && contains(github.event.head_commit.message, '[sr020b-20261225a]') }}
+    permissions:
+      contents: write
+      actions: read
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NODE_OPTIONS: '--max-old-space-size=6144'
+      npm_config_registry: https://registry.npmjs.org/
+      npm_config_replace_registry_host: always
+    steps:
+      - name: Checkout Cb
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Setup Node 24.18.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.18.0
+      - name: Install dependencies and build package
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 022
+          cd "$GITHUB_WORKSPACE"
+          npm ci --no-audit --no-fund
+          node node_modules/electron/install.js
+          npm run generate:test
+          npm run package
+      - name: Package static, slimming and synthetic PDF gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/build-info" "$RUNNER_TEMP/pdf-evidence"
+          cat > "$RUNNER_TEMP/check-linux-pkg.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import crypto from 'node:crypto'
+          import os from 'node:os'
+          import {spawnSync} from 'node:child_process'
+          import {createRequire} from 'node:module'
+          import {join} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import {realpathSync} from 'node:fs'
+
+          const ws = realpathSync(process.env.GITHUB_WORKSPACE)
+          const imp = rel => import(pathToFileURL(join(ws, rel)).href)
+          assert.equal(realpathSync(process.cwd()), ws)
+          const rt = process.env.RUNNER_TEMP
+          const isLinux = true
+          const target = isLinux ? 'linux-x64' : 'win-x64'
+          const unpackedDirName = isLinux ? 'linux-unpacked' : 'win-unpacked'
+          const staticName = isLinux ? 'package-static-linux-x64.json' : 'package-static-win32-x64.json'
+          const installerName = isLinux ? 'ShakeInk-0.2.0-linux-x86_64.AppImage' : 'ShakeInk-0.2.0-win-x64.exe'
+          const expectedPlatform = isLinux ? 'linux' : 'win32'
+
+          const buildInfo = path.join(rt, 'build-info')
+          fs.mkdirSync(buildInfo, {recursive: true})
+
+          function sha256(b) { return crypto.createHash('sha256').update(b).digest('hex') }
+          function hashTree(dir) {
+            const out = {}
+            function walk(cur, rel) {
+              for (const name of fs.readdirSync(cur).sort()) {
+                const full = path.join(cur, name)
+                const st = fs.lstatSync(full)
+                const r = rel ? rel + '/' + name : name
+                assert.ok(!st.isSymbolicLink(), 'symlink in pdfjs tree: ' + r)
+                if (st.isDirectory()) walk(full, r)
+                else if (st.isFile()) out[r] = sha256(fs.readFileSync(full))
+                else throw new Error('unexpected entry in pdfjs tree: ' + r)
+              }
+            }
+            walk(dir, '')
+            return out
+          }
+
+          const stageRoot = path.join(ws, 'release', '.staging')
+          const stageEntries = fs.readdirSync(stageRoot).filter(n => n.startsWith('local-x64-'))
+          assert.equal(stageEntries.length, 1, 'expected exactly one local-x64 staging dir')
+          const stageDir = path.join(stageRoot, stageEntries[0])
+          const appRoot = path.join(stageDir, unpackedDirName, 'resources', 'app')
+          assert.ok(fs.existsSync(path.join(appRoot, 'package.json')))
+          const installerPath = path.join(stageDir, installerName)
+          assert.ok(fs.lstatSync(installerPath).isFile())
+          fs.writeFileSync(path.join(rt, 'pkg-paths.json'), JSON.stringify({stageDir, appRoot, installerPath}, null, 2) + '\n')
+          fs.writeFileSync(path.join(buildInfo, 'pkg-paths.json'), JSON.stringify({stageDir, appRoot, installerPath}, null, 2) + '\n')
+
+          // PDF synthetic probe on original staging appRoot with before/after pdfjs snapshot
+          const pdfDir = path.join(appRoot, 'node_modules', 'pdfjs-dist')
+          const pdfBefore = hashTree(pdfDir)
+          const pdfEv = path.join(rt, 'pdf-evidence')
+          fs.rmSync(pdfEv, {recursive: true, force: true})
+          fs.mkdirSync(pdfEv, {recursive: true})
+          const pdfRun = spawnSync(process.execPath, ['scripts/verify-packaged-pdf-synthetic.mjs', '--app-root', appRoot, '--project', ws, '--evidence', pdfEv], {cwd: ws, encoding: 'utf8', timeout: 300000, maxBuffer: 16 * 1024 * 1024})
+          console.log('> verify-packaged-pdf-synthetic status=' + pdfRun.status)
+          if (pdfRun.stdout) process.stdout.write(pdfRun.stdout)
+          if (pdfRun.stderr) process.stderr.write(pdfRun.stderr)
+          assert.equal(pdfRun.status, 0, 'pdf synthetic probe exit nonzero')
+          assert.equal(pdfRun.error, undefined)
+          const pdfRes = JSON.parse(fs.readFileSync(path.join(pdfEv, 'pdf-synthetic-result.json'), 'utf8'))
+          assert.equal(pdfRes.passed, true)
+          assert.match(pdfRes.workerHash, /^[0-9a-f]{64}$/)
+          assert.ok(pdfRes.checkedResourceHashes >= 201)
+          assert.equal(pdfRes.pageCount, 2)
+          assert.equal(pdfRes.renderedPages, 2)
+          assert.ok(Array.isArray(pdfRes.inkByPage) && pdfRes.inkByPage.length === 2 && pdfRes.inkByPage.every(v => v > 1000))
+          assert.deepEqual(pdfRes.pdfjsUnexpectedFiles, [])
+          assert.equal(pdfRes.negativeMissingRejected, true)
+          assert.equal(pdfRes.negativeCorruptRejected, true)
+          assert.equal(pdfRes.restoredRenderPassed, true)
+          const requireFromWs = createRequire(join(ws, 'package.json'))
+          const sharp = requireFromWs('sharp')
+          for (const pngName of ['synthetic-page-1.png', 'synthetic-page-2.png']) {
+            const p = path.join(pdfEv, pngName)
+            assert.ok(fs.existsSync(p) && fs.statSync(p).size > 0)
+            const meta = await sharp(p).metadata()
+            assert.ok(meta.width > 0 && meta.height > 0, 'invalid PNG metadata for ' + pngName)
+          }
+          const pdfAfter = hashTree(pdfDir)
+          assert.deepEqual(pdfAfter, pdfBefore, 'original pdfjs tree modified by probe')
+
+          // Static package report gates
+          const staticReport = JSON.parse(fs.readFileSync(path.join(stageDir, staticName), 'utf8'))
+          const keptLocales = staticReport.locales.kept
+          assert.deepEqual(keptLocales, ['en-US.pak', 'zh-CN.pak'])
+          const prunedFilesBytes = staticReport.runtimeDependencies.prunedFiles.reduce((s, f) => s + f.bytes, 0)
+          assert.ok(prunedFilesBytes >= 73400320, 'prunedFilesBytes below 70 MiB: ' + prunedFilesBytes)
+
+          let muslInfo = null
+          let appImageXz = null
+          if (isLinux) {
+            assert.equal(staticReport.runtimeDependencies.libc.applied, true)
+            assert.equal(staticReport.runtimeDependencies.libc.reason, 'applied')
+            const skipped = staticReport.runtimeDependencies.skipped
+            assert.ok(Array.isArray(skipped) && skipped.every(x => typeof x === 'string'))
+            const topSkipped = skipped.filter(p => !skipped.some(other => other !== p && p.startsWith(other + '/')))
+            assert.ok(topSkipped.length > 0)
+            assert.equal(new Set(topSkipped).size, topSkipped.length)
+            let muslSkippedBytes = 0
+            for (const p of topSkipped) {
+              const found = staticReport.runtimeDependencies.removedPackages.find(x => x.path === p)
+              assert.ok(found, 'topSkipped missing in removedPackages: ' + p)
+              muslSkippedBytes += found.bytes
+            }
+            assert.ok(muslSkippedBytes >= 41943040, 'muslSkippedBytes below 40 MiB: ' + muslSkippedBytes)
+            const {muslPackageName} = await imp('scripts/packaging-slimming.mjs')
+            for (const sub of ['@img', '@napi-rs']) {
+              const dir = path.join(appRoot, 'node_modules', sub)
+              const names = fs.existsSync(dir) ? fs.readdirSync(dir) : []
+              const muslLower = names.filter(n => n.toLowerCase().includes('musl'))
+              assert.deepEqual(muslLower, [], 'musl dirs remain in ' + sub)
+              assert.deepEqual(names.filter(n => muslPackageName(n)), [], 'muslPackageName matched in ' + sub)
+            }
+            const fd = fs.openSync(installerPath, 'r')
+            const headBuf = Buffer.alloc(4 * 1024 * 1024)
+            let readBytes = 0
+            try { readBytes = fs.readSync(fd, headBuf, 0, headBuf.length, 0) } finally { fs.closeSync(fd) }
+            assert.equal(readBytes, headBuf.length)
+            const {evaluateAppImageXzHeader} = await imp('scripts/release-guest-accept.mjs')
+            appImageXz = evaluateAppImageXzHeader(headBuf)
+            assert.equal(appImageXz.passed, true)
+            assert.equal(appImageXz.compression, 4)
+            assert.equal(appImageXz.blockSize, 1048576)
+            muslInfo = {muslSkippedBytes, topSkipped}
+          } else {
+            assert.equal(staticReport.runtimeDependencies.libc.applied, false)
+          }
+
+          // Fresh dependency closure & packaged dependency execution gates
+          const {verifyRuntimeDependencies} = await imp('scripts/runtime-dependencies.mjs')
+          const {verifyPackagedDependencies, verifyProjectResources, verifyPackagedLocales} = await imp('scripts/inspect-packaged-app.mjs')
+          const freshDeps = await verifyRuntimeDependencies(appRoot)
+          assert.deepEqual(freshDeps.removed, [])
+          assert.deepEqual(freshDeps.skipped, [])
+          assert.ok(freshDeps.kept.length > 0)
+          assert.equal(freshDeps.libc.applied, isLinux)
+
+          const locCheck = await verifyPackagedLocales(path.join(stageDir, unpackedDirName), expectedPlatform)
+          assert.deepEqual(locCheck.kept, ['en-US.pak', 'zh-CN.pak'])
+
+          const deps = await verifyPackagedDependencies(appRoot)
+          assert.equal(deps.exitCode, 0)
+          assert.equal(deps.forcedTermination, false)
+          assert.equal(deps.pgliteClosed, true)
+          assert.equal(deps.queryResult, 42)
+          assert.equal(deps.compilerWasmMagic, '0061736d')
+          assert.ok(deps.sharp && deps.sharp.format === 'png' && deps.sharp.width === 2 && deps.sharp.height === 3)
+
+          // Project resources positive + 3 fresh-copy negative mutations
+          await verifyProjectResources(ws, appRoot)
+          const negResults = []
+          async function runNegative(label, mutate) {
+            const tmp = fs.mkdtempSync(path.join(realpathSync(os.tmpdir()), 'slim-neg-'))
+            try {
+              const copyApp = path.join(tmp, 'app')
+              fs.cpSync(appRoot, copyApp, {recursive: true})
+              const realCopy = realpathSync(copyApp)
+              mutate(realCopy)
+              await assert.rejects(() => verifyProjectResources(ws, realCopy), undefined, 'negative must reject: ' + label)
+              negResults.push({label, rejected: true})
+            } finally {
+              fs.rmSync(tmp, {recursive: true, force: true, maxRetries: 3})
+            }
+          }
+          await runNegative('extra-unsealed-query-compiler', copyReal => {
+            const p = path.join(copyReal, 'node_modules', '@prisma', 'client', 'runtime', 'query_compiler_fast_bg.mysql.wasm-base64.js')
+            assert.ok(!fs.existsSync(p), 'negative seed file unexpectedly already present')
+            fs.writeFileSync(p, 'fake query compiler mutation\n')
+          })
+          await runNegative('delete-kept-query-compiler', copyReal => {
+            const rdir = path.join(copyReal, 'node_modules', '@prisma', 'client', 'runtime')
+            const candidates = fs.readdirSync(rdir).filter(n => n.startsWith('query_compiler_') && n.endsWith('.wasm-base64.js')).sort()
+            assert.ok(candidates.length > 0)
+            fs.rmSync(path.join(rdir, candidates[0]))
+          })
+          await runNegative('extra-unsealed-pdfjs-file', copyReal => {
+            const p = path.join(copyReal, 'node_modules', 'pdfjs-dist', 'build', 'pdf.mjs')
+            fs.mkdirSync(path.dirname(p), {recursive: true})
+            fs.writeFileSync(p, 'export default {}\n')
+          })
+          const pdfFinal = hashTree(pdfDir)
+          assert.deepEqual(pdfFinal, pdfBefore, 'pdfjs tree changed after negative tests')
+
+          fs.copyFileSync(path.join(stageDir, staticName), path.join(buildInfo, staticName))
+          fs.cpSync(pdfEv, path.join(buildInfo, 'pdf-evidence'), {recursive: true})
+          const summary = {
+            passed: true,
+            target,
+            stageDir,
+            prunedFilesBytes,
+            prunedFilesCount: staticReport.runtimeDependencies.prunedFiles.length,
+            localesKept: keptLocales,
+            freshRemovedCount: freshDeps.removed.length,
+            freshSkippedCount: freshDeps.skipped.length,
+            libc: staticReport.runtimeDependencies.libc,
+            pdfWorkerHash: pdfRes.workerHash,
+            pdfCheckedResourceHashes: pdfRes.checkedResourceHashes,
+            pdfInkByPage: pdfRes.inkByPage,
+            negativeCompilerAndPdfRejected: negResults,
+            ...(muslInfo || {}),
+            ...(appImageXz ? {appImageXz} : {}),
+          }
+          fs.writeFileSync(path.join(buildInfo, 'slimming-static.json'), JSON.stringify(summary, null, 2) + '\n')
+          console.log(JSON.stringify({passed: true, slimmingStatic: summary}))
+          EOF_MJS
+          cd "$GITHUB_WORKSPACE"
+          set +e
+          node "$RUNNER_TEMP/check-linux-pkg.mjs" > "$RUNNER_TEMP/build-info/static-check.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/build-info/static-check.log"
+          exit "$rc"
+      - name: Collect installer and artifact metadata
+        id: collect
+        env:
+          BUILD_COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/release-vm-artifact.mjs collect linux-x64 release/.staging candidate
+      - name: Assert candidate directory exact contents
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/check-candidate.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import {readFileSync, readdirSync} from 'node:fs'
+
+          const target = process.argv[2]
+          const expectedName = target === 'win-x64' ? 'ShakeInk-0.2.0-win-x64.exe' : 'ShakeInk-0.2.0-linux-x86_64.AppImage'
+          assert.deepEqual(readdirSync('candidate').sort(), [expectedName, 'artifact.json'].sort())
+          const meta = JSON.parse(readFileSync('candidate/artifact.json', 'utf8'))
+          assert.equal(meta.sourceCommit, process.env.EXPECTED_COMMIT)
+          assert.equal(meta.target, target)
+          assert.equal(meta.version, '0.2.0')
+          assert.match(meta.sha256, /^[0-9a-f]{64}$/)
+          assert.ok(Number.isInteger(meta.size) && meta.size > 0)
+          console.log(JSON.stringify({candidateOk: true, ...meta}))
+          EOF_MJS
+          node "$RUNNER_TEMP/check-candidate.mjs" linux-x64
+      - name: Upload package artifact for VM verify
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: package-linux-x64
+          path: candidate/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+      - name: Split installer and push immutable output branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TMPROOT="$(mktemp -d)"
+          trap 'rm -rf "$TMPROOT"' EXIT
+          STAGE="$TMPROOT/stageOut"
+          mkdir -p "$STAGE/parts"
+          cp "candidate/ShakeInk-0.2.0-linux-x86_64.AppImage" "$TMPROOT/installer-src"
+          cp candidate/artifact.json "$STAGE/artifact.json"
+          cp -R "$RUNNER_TEMP/build-info" "$STAGE/build-info"
+          cat > "$TMPROOT/split-check.mjs" <<'EOF_MJS'
+          import assert from 'node:assert/strict'
+          import {readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, existsSync} from 'node:fs'
+          import {join} from 'node:path'
+          import {createHash} from 'node:crypto'
+
+          const installerPath = process.argv[2]
+          const stageDir = process.argv[3]
+          const CHUNK = 41943040
+          const meta = JSON.parse(readFileSync(join(stageDir, 'artifact.json'), 'utf8'))
+          const partsDir = join(stageDir, 'parts')
+          mkdirSync(partsDir, {recursive: true})
+          const buf = readFileSync(installerPath)
+          assert.equal(buf.length, meta.size)
+          assert.equal(createHash('sha256').update(buf).digest('hex'), meta.sha256)
+          let n = 0
+          for (let off = 0; off < buf.length; off += CHUNK) {
+            const slice = buf.subarray(off, Math.min(off + CHUNK, buf.length))
+            writeFileSync(join(partsDir, 'part-' + String(n).padStart(3, '0')), slice)
+            n++
+          }
+          assert.ok(n > 0)
+          writeFileSync(join(stageDir, 'SHA256SUMS.txt'), meta.sha256 + '  ' + meta.name + '\n')
+
+          // Self-check reassembled hashes, sizes and continuous numbering
+          const entries = readdirSync(partsDir).sort()
+          assert.deepEqual(entries, Array.from({length: n}, (_, i) => 'part-' + String(i).padStart(3, '0')))
+          const hash = createHash('sha256')
+          let total = 0
+          for (const name of entries) {
+            const st = statSync(join(partsDir, name))
+            assert.ok(st.isFile() && st.size > 0 && st.size <= CHUNK)
+            const b = readFileSync(join(partsDir, name))
+            hash.update(b)
+            total += b.length
+          }
+          assert.equal(total, meta.size)
+          assert.equal(hash.digest('hex'), meta.sha256)
+          assert.equal(readFileSync(join(stageDir, 'SHA256SUMS.txt'), 'utf8'), meta.sha256 + '  ' + meta.name + '\n')
+          assert.deepEqual(readdirSync(stageDir).sort(), ['SHA256SUMS.txt', 'artifact.json', 'build-info', 'parts'].sort())
+          console.log(JSON.stringify({partsOk: true, count: n, size: total, sha256: meta.sha256}))
+          EOF_MJS
+          node "$TMPROOT/split-check.mjs" "$TMPROOT/installer-src" "$STAGE"
+          push_orphan_dir()
+          (
+            set -u
+            set -o pipefail
+            stage="$1"; branch="$2"
+            case "$branch" in release-020-*) ;; *) exit 2 ;; esac
+            tmpd="$(mktemp -d)" || exit 1
+            trap 'rm -rf "$tmpd"' EXIT
+            find "$stage" -type f -print || exit 1
+            export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+            export GIT_AUTHOR_NAME='github-actions[bot]' GIT_COMMITTER_NAME='github-actions[bot]'
+            export GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com' GIT_COMMITTER_EMAIL='41898282+github-actions[bot]@users.noreply.github.com'
+            git -c core.hooksPath=/dev/null -c credential.helper= init -q "$tmpd/repo" || exit 1
+            cp -R "$stage"/. "$tmpd/repo/" || exit 1
+            cd "$tmpd/repo" || exit 1
+            git -c core.hooksPath=/dev/null -c credential.helper= add -- . || exit 1
+            git -c core.hooksPath=/dev/null -c credential.helper= commit -q -m "Release 020 $branch" || exit 1
+            local_sha="$(git rev-parse HEAD)" || exit 1
+            existing="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
+            [ -z "$existing" ] || exit 1
+            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' GIT_CONFIG_VALUE_0="Authorization: Bearer $GH_TOKEN" \
+              git -c core.hooksPath=/dev/null -c credential.helper= push -q https://github.com/${GITHUB_REPOSITORY}.git HEAD:refs/heads/"$branch" || exit 1
+            remote_sha="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
+            [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
+            exit 0
+          )
+          push_orphan_dir "$STAGE" "release-020-out-20261225a-linux-x64" || exit 1

@@ -12,7 +12,7 @@ import { chromium, type Browser, type Page } from "playwright-core"
 // message data and unrelated AI/backend lifecycle are isolated. The input is
 // an isolated interaction probe, not full composer or native-window acceptance.
 const source = ts.createSourceFile("ChatPanel.tsx", readFileSync("src/components/layout/ChatPanel.tsx", "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
-let caption = "", host = "", scroller = "", root = "", thinking = "", timer = ""
+let caption = "", host = "", scroller = "", root = "", thinking = "", timer = "", dropOverlay = ""
 function literalClasses(node: ts.JsxElement) {
   const attribute = node.openingElement.attributes.properties.find(p => ts.isJsxAttribute(p) && p.name.getText(source) === "className")
   if (!attribute || !ts.isJsxAttribute(attribute) || !attribute.initializer) return []
@@ -30,6 +30,7 @@ function inspect(node: ts.Node) {
   if (ts.isJsxElement(node)) {
     const opening = node.openingElement, text = opening.getText(source)
     if (literalClasses(node).includes("chatpane")) root = text
+    if (text.includes('data-testid="chat-image-drop"') && ts.isJsxExpression(node.parent.parent)) dropOverlay = node.parent.parent.getText(source)
     if (text.includes('className="desktop-drag flex h-11')) caption = node.getText(source)
     // Locate the actual owning message host via its direct viewport child;
     // it now stays mounted for empty-state business controls as well.
@@ -39,12 +40,14 @@ function inspect(node: ts.Node) {
   ts.forEachChild(node, inspect)
 }
 inspect(source)
-assert(root && caption && host && scroller && thinking && timer, "Original caption/message JSX and ThinkingRow must be available")
+assert(root && caption && host && scroller && thinking && timer && dropOverlay, "Original caption/message JSX, image drop overlay and ThinkingRow must be available")
 const cssPath = resolve("src/app/globals.css")
 const stylesheet = postcss([tailwindcss()]).process(readFileSync(cssPath, "utf8"), { from: cssPath }).then(result => result.css + "\n" + readFileSync("src/app/desktop.css", "utf8"))
 const bundle = build({ stdin: { loader: "tsx", resolveDir: process.cwd(), contents: `
 import React,{useState,useEffect,useRef} from 'react';import {createRoot} from 'react-dom/client';import {flushSync} from 'react-dom';
-import {Brain,ChevronDown,ChevronRight,MessageSquare,PanelLeft,PanelRight} from 'lucide-react';
+import {Brain,ChevronDown,ChevronRight,MessageSquare,PanelLeft,PanelRight,ImageIcon} from 'lucide-react';
+import {useChatImageImport} from './src/components/chat/use-chat-image-import';
+import {MAX_CHAT_IMAGES} from './src/lib/chat-images';
 import {NavigationLabel} from './src/components/layout/NavigationLabel';
 import {Collapse} from './src/components/chat/Collapse';import {formatDuration} from './src/lib/duration';import {cn} from './src/lib/utils';
 import {MentionPopup} from './src/components/chat/MentionPopup';
@@ -56,11 +59,12 @@ window.mountMessageCaption=()=>{
  const canSend=true,showWelcome=false,progressVisible=false,PROGRESS_GUTTER_CLASS='';
  function App(){const [width,setWidth]=useState(600),[zoom,setZoom]=useState(1),[showRestores,setRestores]=useState(false),[showFloating,setFloating]=useState(false);resize=setWidth;appearance=setZoom;restores=setRestores;floating=setFloating;
  const scrollRef=useRef(null),handleScroll=()=>{},handleMessageAreaClick=()=>{};
+ const editor=useRef(null),chatImages=useChatImageImport(editor);
  const desktopBootstrap={platform:'win32',settings:{appearance:{zoom}}};const sidebarHidden=showRestores,contentHidden=showRestores;
  const onShowSidebar=()=>calls.push('sidebar'),onShowContent=()=>calls.push('content');
- return <div id='fixture-chat' style={{width,height:500,marginLeft:200}}>${root}${caption}${host}${scroller}
+ return <div id='fixture-chat' style={{width,height:500,marginLeft:200}}>${root}${dropOverlay}${caption}${host}${scroller}
  <div className='mx-auto flex w-full max-w-[960px] flex-col gap-4'>{messages.map((m,i)=><div key={m.id} data-thinking-message={i}><ThinkingRow thinking={{active:false,text:'独立思考内容',durationSec:2}}/><p>{'合成消息用于换行和纵向滚动。'.repeat(12)}</p></div>)}</div>
- </div></div><div data-composer className='shrink-0'><div contentEditable suppressContentEditableWarning aria-label='隔离输入区'>合成草稿</div><button onClick={()=>calls.push('composer')}>隔离操作</button>
+ </div></div><div data-composer className='shrink-0'><div ref={editor} contentEditable suppressContentEditableWarning aria-label='隔离输入区'>合成草稿</div><button onClick={()=>calls.push('composer')}>隔离操作</button>
  {showFloating&&<><div style={{position:'fixed',left:220,top:420,width:300}}><MentionPopup groups={[{key:'character',label:'合成角色',items:Array.from({length:20},(_,i)=>({key:'probe-'+i,kind:'character',name:'合成引用 '+i,insert:'合成引用 '+i}))}]} activeIndex={0} onActiveChange={()=>{}} onSelect={item=>{calls.push('mention:'+item.key);setFloating(false)}}/></div><div role='tooltip' data-floating-probe className='fixed' style={{left:550,top:12,width:150,height:60}}><button onClick={()=>calls.push('floating')}>隔离浮层动作</button></div></>}
  </div></div></div>;
  }
@@ -79,10 +83,35 @@ async function scenario(run: (page: Page) => Promise<void>) {
     await page.route("**/*", route => route.abort()); await page.setContent('<div id="app"></div>')
     await page.addStyleTag({ content: await stylesheet }); await page.addScriptTag({ content: await bundle })
     await page.evaluate(() => (window as any).mountMessageCaption()); await frames(page)
+    assert.deepEqual(errors, [])
     assert.equal(await page.locator('[data-thinking-message="0"]').isVisible(), true, "The real message host and viewport must remain visible")
     await run(page); assert.deepEqual(errors, [])
   } finally { await page.close() }
 }
+
+test("AIDRAG-08 the real image drop overlay leaves the caption in place and hit-testable", () => scenario(async page => {
+  const caption = page.locator(".chatpane > .desktop-drag")
+  const before = await caption.boundingBox(); assert.ok(before)
+  const pane = page.locator(".chatpane")
+  const transfer = await page.evaluateHandle(() => {
+    const data = new DataTransfer()
+    data.items.add(new File(["fixture"], "test.png", { type: "image/png" }))
+    return data
+  })
+  await pane.dispatchEvent("dragenter", { dataTransfer: transfer })
+  const overlay = page.getByTestId("chat-image-drop")
+  const box = await overlay.boundingBox(); assert.ok(box)
+  assert.ok(box.y >= before.y + before.height)
+  assert.equal(await overlay.evaluate(el => getComputedStyle(el).pointerEvents), "none")
+  assert.deepEqual(await caption.boundingBox(), before)
+  assert.equal(await caption.evaluate(el => {
+    const r = el.getBoundingClientRect()
+    return el.contains(document.elementFromPoint(r.left + 20, r.top + r.height / 2))
+  }), true)
+  await pane.dispatchEvent("dragleave", { dataTransfer: transfer })
+  await overlay.waitFor({state: "detached"})
+  await transfer.dispose()
+}))
 
 test("AIDRAG-05 vertically clipped real ThinkingRow buttons do not exclude the caption icon or first character", () => scenario(async page => {
   for (const zoom of [.75, 1, 1.25, 1.5, 2]) for (const width of [600, 320, 720]) {

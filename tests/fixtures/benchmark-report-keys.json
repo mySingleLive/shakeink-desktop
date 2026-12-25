@@ -1,0 +1,30 @@
+{
+  "top": [
+    "scope",
+    "executable",
+    "platform",
+    "arch",
+    "node",
+    "runs",
+    "medians"
+  ],
+  "medians": [
+    "readyMs",
+    "workingSetKiB",
+    "scriptBytes",
+    "longTaskMs"
+  ],
+  "run": [
+    "index",
+    "errors",
+    "readyMs",
+    "processes",
+    "workingSetKiB",
+    "renderer",
+    "parsedScripts",
+    "scriptBytes",
+    "longTaskMs",
+    "exit",
+    "passed"
+  ]
+}

@@ -10,7 +10,7 @@ import {Arch} from 'builder-util'
 import {inspectLocalRuntime} from './packaging-runtime.mjs'
 import {preparePackageResources} from './prepare-package-resources.mjs'
 import {installMacMenuLocalization} from './macos-menu-localization.mjs'
-import {inspectPackagedApp,verifyPackagedDependencies} from './inspect-packaged-app.mjs'
+import {inspectPackagedApp,verifyPackagedDependencies,verifyPackagedLocales} from './inspect-packaged-app.mjs'
 import {runChecked} from './macos-release.mjs'
 import {assertAdhocHost,createAdhocConfiguration,signAdhocApp,verifyAdhocDmg} from './macos-adhoc.mjs'
 import {prunePackagedDependencies,createPruneSession} from './runtime-dependencies.mjs'
@@ -46,6 +46,7 @@ if(mode==='preflight'){
       const app=join(context.appOutDir,`${context.packager.appInfo.productFilename}.app`)
       await prunePackagedDependencies(project,join(app,'Contents/Resources/app'),pruneSession)
       await installMacMenuLocalization(app)
+      await verifyPackagedLocales(app,process.platform)
       await inspectPackagedApp(project,app)
       await verifyPackagedDependencies(join(app,'Contents/Resources/app'))
     },

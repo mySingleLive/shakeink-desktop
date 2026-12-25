@@ -1,4 +1,5 @@
-import {readFile,writeFile,readdir,lstat,realpath,rm,mkdir,copyFile} from 'node:fs/promises'
+import {readFile,writeFile,readdir,lstat,realpath,rm,rmdir,mkdir,copyFile} from 'node:fs/promises'
+import {slimmingRules,keepsOptionalPackage,detectHostLibc,libcDecision,compilerKeepSet,unexpectedCompilerFiles,unexpectedPdfjsFiles} from './packaging-slimming.mjs'
 import {join,dirname,relative,resolve,sep} from 'node:path'
 import {createHash} from 'node:crypto'
 import {createRequire,isBuiltin} from 'node:module'
@@ -156,17 +157,30 @@ async function assertDependencyTree(directory){
  }
 }
 
-export async function verifyRuntimeDependencies(applicationRoot){
+/**
+ * @param {string} applicationRoot
+ * @param {{targetPlatform?: string, hostLibc?: string}} [options]
+ */
+export async function verifyRuntimeDependencies(applicationRoot,options={}){
+ const targetPlatform=options.targetPlatform??process.platform,hostLibc=options.hostLibc??detectHostLibc(),decision=libcDecision({targetPlatform,hostLibc})
  const appRoot=await realpath(applicationRoot)
  await plainChain(appRoot,join(appRoot,'node_modules'))
- const manifest=await manifestFor(appRoot),kept=new Map(),roots=new Set()
+ const manifest=await manifestFor(appRoot),kept=new Map(),roots=new Set(),skipped=[]
  async function visit(item){
   if(!item||kept.has(item.path))return
   kept.set(item.path,item.metadata)
   const metadata=item.metadata,optional=metadata.optionalDependencies??{}
   const required={...metadata.dependencies,...Object.fromEntries(Object.entries(metadata.peerDependencies??{}).filter(([name])=>!metadata.peerDependenciesMeta?.[name]?.optional))}
   for(const name of Object.keys(required).sort())if(!Object.hasOwn(optional,name))await visit(await packageAt(appRoot,item.path,name))
-  for(const name of Object.keys(optional).sort())await visit(await packageAt(appRoot,item.path,name,true))
+  let keptOptional=0,skippedOptional=0
+  for(const name of Object.keys(optional).sort()){
+   const candidate=await packageAt(appRoot,item.path,name,true)
+   if(!candidate)continue
+   if(!keepsOptionalPackage(candidate.metadata,{targetPlatform,hostLibc})){skippedOptional++;skipped.push(slash(relative(appRoot,candidate.path)));continue}
+   keptOptional++;await visit(candidate)
+  }
+  // A parent that keeps no variant of an optional dependency cannot run here.
+  if(skippedOptional>0&&keptOptional===0)throw Error(`No usable optional dependency variant remains for ${metadata.name}`)
  }
  const imports=[]
  for(const entry of manifest.entries)for(const value of entry.externals){
@@ -187,7 +201,63 @@ export async function verifyRuntimeDependencies(applicationRoot){
  }
  const all=await packageDirectories(appRoot)
  await assertDependencyTree(join(appRoot,'node_modules'))
- return {roots:[...roots].sort(),kept:[...kept.keys()].map(path=>slash(relative(appRoot,path))).sort(),removed:all.filter(path=>!kept.has(path)).map(path=>slash(relative(appRoot,path))).sort()}
+ return {roots:[...roots].sort(),kept:[...kept.keys()].map(path=>slash(relative(appRoot,path))).sort(),removed:all.filter(path=>!kept.has(path)).map(path=>slash(relative(appRoot,path))).sort(),skipped:skipped.sort(),libc:{targetPlatform,hostLibc,applied:decision.applied,reason:decision.reason}}
+}
+
+async function treeBytes(path){
+ let total=0
+ for(const name of await readdir(path)){
+  const target=join(path,name),stat=await lstat(target)
+  if(stat.isDirectory())total+=await treeBytes(target)
+  else if(stat.isFile())total+=stat.size
+ }
+ return total
+}
+
+/** Validate the kept query compilers, then list every other compiler file.
+ * Nothing is deleted here; the caller deletes only after all rules validated. */
+async function planCompilerPrune(appRoot,manifest){
+ const keep=compilerKeepSet(manifest)
+ if(!keep.length)return []
+ const base=join(appRoot,'node_modules/@prisma/client/runtime')
+ await plainChain(appRoot,base)
+ const names=await readdir(base)
+ for(const name of keep){
+  const target=join(base,name),stat=await lstat(target).catch(()=>null)
+  if(!stat||!stat.isFile()||stat.isSymbolicLink()||stat.size===0||await realpath(target)!==target)throw Error(`Missing or invalid packaged query compiler: ${name}`)
+ }
+ const removed=[]
+ for(const name of unexpectedCompilerFiles(names,manifest)){
+  const target=join(base,name),stat=await lstat(target)
+  if(!stat.isFile()||stat.isSymbolicLink())throw Error(`Unexpected packaged query compiler entry: ${name}`)
+  removed.push({path:`node_modules/@prisma/client/runtime/${name}`,bytes:stat.size})
+ }
+ return removed
+}
+
+/** Verify every sealed PDF resource against the locked profile, then list the
+ * files that are neither sealed nor licence text. */
+async function planPdfjsPrune(appRoot,pdfProfile){
+ const base=join(appRoot,'node_modules/pdfjs-dist')
+ await plainChain(appRoot,base)
+ const files=[]
+ async function walk(directory,prefix){
+  for(const name of (await readdir(directory)).sort()){
+   const target=join(directory,name),path=prefix?`${prefix}/${name}`:name,stat=await lstat(target)
+   if(stat.isSymbolicLink())throw Error(`PDF resource symbolic link: ${path}`)
+   if(stat.isDirectory())await walk(target,path)
+   else if(stat.isFile())files.push({path,bytes:stat.size})
+  }
+ }
+ await walk(base,'')
+ const present=new Set(files.map(file=>file.path))
+ for(const [path,expected] of Object.entries(pdfProfile.files)){
+  if(!present.has(path))throw Error(`Missing sealed PDF resource: ${path}`)
+  const bytes=await readFile(join(base,path))
+  if(bytes.length>12*1024*1024||digest(bytes)!==expected)throw Error(`Sealed PDF resource mismatch: ${path}`)
+ }
+ const sizes=new Map(files.map(file=>[file.path,file.bytes]))
+ return unexpectedPdfjsFiles(files.map(file=>file.path),pdfProfile).map(path=>({path:`node_modules/pdfjs-dist/${path}`,bytes:sizes.get(path)}))
 }
 
 /** Called before signing/archiving, only for a newly built output under release.
@@ -196,7 +266,13 @@ export async function verifyRuntimeDependencies(applicationRoot){
  * @param {string} applicationRoot
  * @param {object} [session]
  */
-export async function prunePackagedDependencies(project,applicationRoot,session=undefined){
+/**
+ * @param {string} project
+ * @param {string} applicationRoot
+ * @param {object} [session]
+ * @param {{targetPlatform?: string, hostLibc?: string}} [options]
+ */
+export async function prunePackagedDependencies(project,applicationRoot,session=undefined,options=undefined){
  project=await realpath(project)
  const capability=pruneSessions.get(session),appRoot=resolve(applicationRoot)
  if(!capability||capability.used||capability.project!==project||!inside(capability.staging,appRoot)||appRoot===capability.staging)throw Error('Refusing to prune without this build staging capability')
@@ -206,6 +282,8 @@ export async function prunePackagedDependencies(project,applicationRoot,session=
  const inputManifest=await regularBytes(project,'dist/runtime-dependencies.json')
  if(!inputManifest.equals(capability.manifest)||!(await regularBytes(appRoot,'dist/runtime-dependencies.json')).equals(inputManifest))throw Error('Runtime manifest differs from build input')
  // Builder strips descriptive metadata from dependency package.json files.
+ // This restores one known transformation before any validation; it is the
+ // only write that precedes the validations and never touches older output.
  // PDF's offline resource profile seals the official original bytes. Restore
  // only that known transformation in this new capability-bound build output;
  // any other metadata change still fails before pruning or packaging.
@@ -219,13 +297,43 @@ export async function prunePackagedDependencies(project,applicationRoot,session=
   if(JSON.stringify(actual)!==JSON.stringify(source))throw Error('Unexpected packaged PDF metadata transformation')
   await writeFile(join(appRoot,pdfMetadataPath),pdfMetadata)
  }
- const result=await verifyRuntimeDependencies(appRoot)
+ const result=await verifyRuntimeDependencies(appRoot,options)
+ // Every slimming rule validates completely before the first delete below.
+ const rules=slimmingRules(),manifest=JSON.parse(await regularBytes(appRoot,'dist/runtime-dependencies.json')),prunedFiles=[]
+ if(rules.queryCompilers)prunedFiles.push(...await planCompilerPrune(appRoot,manifest))
+ if(rules.pdfjsUnsealed)prunedFiles.push(...await planPdfjsPrune(appRoot,pdfProfile))
+ // Skipped libc variants can be nested, where packageDirectories does not look;
+ // top-level ones appear in both lists, so the union is taken once.
+ const removedPackages=[]
+ for(const path of [...new Set([...result.removed,...result.skipped])]){
+  const stat=await lstat(join(appRoot,path)).catch(()=>null)
+  removedPackages.push({path,bytes:stat?await treeBytes(join(appRoot,path)):0})
+ }
  const metadataPath=join(appRoot,'package.json'),metadata=JSON.parse(await regularBytes(appRoot,'package.json'))
  const dependencies={}
  for(const name of result.roots){const dependency=await packageAt(appRoot,appRoot,name);dependencies[name]=dependency.metadata.version??metadata.dependencies?.[name]??'*'}
  capability.used=true
  for(const path of result.removed){await plainChain(capability.staging,join(appRoot,'node_modules'));await rm(join(appRoot,path),{recursive:true})}
+ for(const path of result.skipped)await rm(join(appRoot,path),{recursive:true,force:true})
+ for(const file of prunedFiles)await rm(join(appRoot,file.path),{force:true})
+ // Directories that only held removed PDF files must not stay behind empty.
+ const pdfjsBase=join(appRoot,'node_modules/pdfjs-dist'),pdfjsStat=await lstat(pdfjsBase).catch(()=>null)
+ const prunedDirectories=rules.pdfjsUnsealed&&pdfjsStat?.isDirectory()&&!pdfjsStat.isSymbolicLink()?await removeEmptyDirectories(pdfjsBase):0
  metadata.dependencies=dependencies;delete metadata.devDependencies
  await writeFile(metadataPath,JSON.stringify(metadata,null,2)+'\n')
- return result
+ return {...result,prunedFiles,removedPackages,prunedDirectories}
+}
+
+async function removeEmptyDirectories(base){
+ let removed=0
+ const walk=async directory=>{
+  for(const name of (await readdir(directory)).sort()){
+   const target=join(directory,name),stat=await lstat(target)
+   if(!stat.isDirectory()||stat.isSymbolicLink())continue
+   await walk(target)
+   if((await readdir(target)).length===0){await rmdir(target);removed++}
+  }
+ }
+ await walk(base)
+ return removed
 }

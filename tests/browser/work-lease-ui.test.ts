@@ -1,24 +1,24 @@
 import assert from "node:assert/strict"
 import {test} from "node:test"
-import {readFile,readdir} from "node:fs/promises"
+import {compiledDesktopCss} from "../helpers/desktop-browser-css"
 import {build} from "esbuild"
 import {chromium,type Browser,type Page} from "playwright-core"
 
 // Current React, WorkLeasePendingDialog, DesktopApp, original BaseUI Dialog/Button
 // and compiled application CSS. Other workspace children and the main bridge
 // are controlled; no native prompt, filesystem repair, Electron or OS claim.
-const css=readdir(".next/static/chunks").then(async files=>(await Promise.all(files.filter(file=>file.endsWith(".css")).sort().map(file=>readFile(".next/static/chunks/"+file,"utf8")))).join("\n"))
+const css=compiledDesktopCss()
 const mocks:Record<string,string>={
  "@/components/layout/DashboardShell":`import React from 'react';export function DashboardShell(){return <main><input aria-label='旧工作台正文' defaultValue='原草稿'/></main>}`,
  "next-themes":`const setTheme=()=>{};export const useTheme=()=>({setTheme})`,
  "@tanstack/react-query":`const client={invalidateQueries:async()=>{}};export const useQueryClient=()=>client`,
- "@/stores/chat":`const state={pendingRequest:null,isGenerating:false};export const useChatStore={getState:()=>state,setState(){}}`,
+ "@/stores/chat":`const state={pendingRequest:null,isGenerating:false};export const useChatStore={getState:()=>state,setState(){},subscribe:()=>()=>{}}`,
  "@/stores/tabs":`export const useTabsStore={getState:()=>({activeTabId:'chapter'})}`,
  "@/lib/desktop/transport":`export const installDesktopTransport=()=>{}`,
  "@/lib/desktop/appearance":`export const desktopFontFamily=()=> 'sans-serif'`,
  "@/lib/desktop/chat-defaults":`export const inheritedChatChoices=()=>({})`,
  "@/lib/desktop/command-runtime":`export const setDesktopCatalogStatus=()=>{}`,
- "@/lib/desktop/monaco-commands":`export const initializeMonacoCommandCatalog=async()=>()=>{}`,
+ "@/lib/desktop/startup-command-catalog":`export const initializeStartupCommandCatalog=()=>()=>{}`,
  "@/lib/desktop/use-command-target":`export const useDesktopCommands=commands=>{globalThis.commands=commands}`,
  "@/lib/desktop/draft-session":`export class DesktopDraftSession{constructor(bridge,save,options){this.options=options}async initialize(){}async flush(){}async handle(event){if(event.type==='close-cancelled')this.options.closing(false);else this.options.closing(true)}dispose(){}}`,
  "@/lib/desktop/save-coordinator":`export const desktopSaveCoordinator={}`,
@@ -33,7 +33,13 @@ const mocks:Record<string,string>={
 // Startup onboarding is a separate workspace child: defaultState opens its
 // theme dialog after remount. Keep this lease fixture's existing null boundary,
 // without calling onExit or fabricating completed onboarding or a repair reply.
-const emptyChildren:Record<string,string>={"./WindowControls":"WindowsMenuControl","./SettingsDialog":"SettingsDialog","./ModelRequiredDialog":"ModelRequiredDialog","./DesktopCommandController":"DesktopCommandController","./DesktopNavigation":"DesktopNavigation","./RecoveryDialog":"RecoveryDialog","./TemplateManagementDialog":"TemplateManagementDialog","./OnboardingController":"OnboardingController"}
+// Import and creation surfaces are siblings of the actual pending dialog.
+const emptyChildren:Record<string,string>={
+ "./NovelImportDialog":"NovelImportDialog",
+ "./NovelImportSourcePickerDialog":"NovelImportSourcePickerDialog",
+ "./WorkEntryDialog":"WorkEntryDialog",
+ "@/components/desktop/ImportImageQueue":"ImportImageQueue",
+ "./WindowControls":"WindowsMenuControl","./SettingsDialog":"SettingsDialog","./ModelRequiredDialog":"ModelRequiredDialog","./DesktopCommandController":"DesktopCommandController","./DesktopNavigation":"DesktopNavigation","./RecoveryDialog":"RecoveryDialog","./TemplateManagementDialog":"TemplateManagementDialog","./OnboardingController":"OnboardingController"}
 const bundle=build({stdin:{loader:"tsx",resolveDir:process.cwd(),contents:`
 import React from 'react';import{createRoot}from'react-dom/client';import{flushSync}from'react-dom';
 import{WorkLeasePendingDialog}from'./src/components/desktop/WorkLeasePendingDialog';import DesktopApp from'./src/components/desktop/DesktopApp';
@@ -41,7 +47,7 @@ import{useDesktopStore}from'./src/stores/desktop';import{defaultState}from'./des
 globalThis.mountLeaseUI=(mode='dialog',options={})=>{
  const calls=[],repairs=[],listeners=[],messages=[];globalThis.messages=messages;
  const state={...structuredClone(defaultState),revision:0,platform:'darwin',version:'0.2.0',dataRoot:'/controlled/local',draftSessionId:'b0000000-0000-4000-8000-000000000001',systemDark:false};
- useDesktopStore.setState({bootstrap:null});let bootResolve;const bridge={bootstrap:()=>options.holdBootstrap?new Promise(resolve=>{bootResolve=resolve}):Promise.resolve(state),subscribe:listener=>{listeners.push(listener);return()=>listeners.splice(listeners.indexOf(listener),1)},repairWorkLease:action=>{calls.push({api:'repair',...action});return new Promise((resolve,reject)=>repairs.push({resolve,reject}))},replyClose:async()=>true};
+ useDesktopStore.setState({bootstrap:null});let bootResolve;const bridge={prompts:async()=>[],replyPrompt:async()=>{throw Error("Unexpected prompt reply")},bootstrap:()=>options.holdBootstrap?new Promise(resolve=>{bootResolve=resolve}):Promise.resolve(state),subscribe:listener=>{listeners.push(listener);return()=>listeners.splice(listeners.indexOf(listener),1)},repairWorkLease:action=>{calls.push({api:'repair',...action});return new Promise((resolve,reject)=>repairs.push({resolve,reject}))},replyClose:async()=>true};
  if(options.missingRepair)delete bridge.repairWorkLease;window.desktop=new Proxy(bridge,{get(target,key){if(/backup|restoreWork|restoreApplication/i.test(String(key)))throw Error('retired bridge accessed '+String(key));return target[key]}});
  const root=createRoot(document.getElementById('app'));flushSync(()=>root.render(mode==='dialog'?<WorkLeasePendingDialog open={true}/>:<DesktopApp/>));
  return{calls,messages,repairs,repair:(value,index=0)=>repairs[index].resolve(value),repairFail:(index=0)=>repairs[index].reject(Error('private-native-path-key')),emit:event=>listeners.slice().forEach(listener=>listener(event)),boot:()=>bootResolve(state),unmount:()=>flushSync(()=>root.unmount())};

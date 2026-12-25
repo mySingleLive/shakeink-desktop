@@ -1,5 +1,5 @@
 import type { FilePart, ModelMessage } from "ai"
-import sharp from "sharp"
+import { loadSharp } from "@desktop/shared/sharp"
 import { getDatabaseContext, LOCAL_AUTHOR_ID } from "@desktop/service/context"
 import { currentWorkAssets } from "@desktop/service/image-assets"
 import { localImageRequest, MAX_WORK_IMAGE_PIXELS } from "@desktop/shared/local-images"
@@ -42,6 +42,7 @@ export async function loadChatImages(
   for (const reference of checked.data) {
     try {
       const asset = await readAttachment(userId, reference)
+      const sharp = await loadSharp()
       const decoder = sharp(asset.bytes, { limitInputPixels: MAX_WORK_IMAGE_PIXELS, failOn: "warning" })
       const info = await decoder.metadata()
       if (!["png", "jpeg", "webp", "gif"].includes(info.format) || asset.mime !== `image/${info.format}`) throw unavailable()

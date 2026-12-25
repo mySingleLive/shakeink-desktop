@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { setImmediate } from "node:timers/promises"
-import sharp from "sharp"
+import { loadSharp } from "../shared/sharp"
 import { z } from "zod"
 import { MAX_EXPORT_BYTES } from "../shared/file-export"
 import type { PreviewImageResult } from "../shared/ipc"
@@ -47,6 +47,7 @@ function suggestedName(name: string, extension: string) {
 // The OS may re-encode PNGs and discard invisible RGB. Compare the displayed
 // pixels in premultiplied sRGB, keeping only their digest between operations.
 async function pixelDigest(png: Buffer) {
+  const sharp = await loadSharp()
   const { data, info } = await sharp(png, { failOn: "warning", limitInputPixels: MAX_WORK_IMAGE_PIXELS })
     .toColourspace("srgb").ensureAlpha().raw().toBuffer({ resolveWithObject: true })
   const digest = createHash("sha256").update(`${info.width}x${info.height}:`)
@@ -114,6 +115,7 @@ export class PreviewImageActions {
       const bytes = Buffer.from(parsed.data.bytes)
       const format = signature(bytes)
       if (!format || mime !== "image/" + format) return "failed"
+      const sharp = await loadSharp()
       const image = sharp(bytes, { failOn: "warning", limitInputPixels: MAX_WORK_IMAGE_PIXELS })
       const meta = await image.metadata()
       const pages = meta.pages ?? 1

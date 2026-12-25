@@ -29,6 +29,19 @@ async function walk(root, directory = root, files = []) {
   return files
 }
 
+async function relativeFiles(root) {
+  const names = []
+  const walk = async (directory, prefix) => {
+    for (const name of (await readdir(directory)).sort()) {
+      const path = join(directory, name), stat = await lstat(path)
+      if (stat.isDirectory()) await walk(path, prefix ? `${prefix}/${name}` : name)
+      else if (stat.isFile()) names.push(prefix ? `${prefix}/${name}` : name)
+    }
+  }
+  try { await walk(root, '') } catch (error) { if (error.code !== 'ENOENT') throw error; return null }
+  return names
+}
+
 export async function verifyProjectResources(project, appRoot) {
   const root = await realpath(appRoot)
   const packaged = (await walk(root)).map(file => relative(root, file.path).split(sep).join('/'))
@@ -56,6 +69,19 @@ export async function verifyProjectResources(project, appRoot) {
   const font=await readFile(join(root,'out/fonts/noto-sans-sc/NotoSansSC-Regular.ttf.gz'))
   if(hash(font)!==pdf.fontGzipHash||hash(gunzipSync(font,{maxOutputLength:12*1024*1024}))!==pdf.fontHash)throw new Error('PDF 离线字体身份不一致')
   if(JSON.parse(await readFile(join(root,'node_modules/@napi-rs/canvas/package.json'),'utf8')).version!==pdf.canvasVersion)throw new Error('PDF 原生渲染依赖版本不一致')
+  // Slimming negatives (docs/703). A disabled rule is recorded instead of rejected.
+  const {slimmingRules,unexpectedCompilerFiles,missingCompilerFiles,unexpectedPdfjsFiles}=await import('./packaging-slimming.mjs')
+  const rules=slimmingRules(),runtimeManifest=JSON.parse(await readFile(join(root,'dist/runtime-dependencies.json'),'utf8'))
+  const compilerNames=await readdir(join(root,'node_modules/@prisma/client/runtime')).catch(()=>null)
+  if(rules.queryCompilers&&compilerNames){
+   const unexpected=unexpectedCompilerFiles(compilerNames,runtimeManifest),missing=missingCompilerFiles(compilerNames,runtimeManifest)
+   if(unexpected.length||missing.length)throw new Error(`包中查询编译器与运行清单不一致：${[...unexpected.map(name=>`多出 ${name}`),...missing.map(name=>`缺失 ${name}`)].join('、')}`)
+  }
+  const pdfNames=await relativeFiles(join(root,'node_modules/pdfjs-dist'))
+  if(rules.pdfjsUnsealed&&pdfNames){
+   const unexpected=unexpectedPdfjsFiles(pdfNames,pdf)
+   if(unexpected.length)throw new Error(`包中含未封存的 PDF 资源：${unexpected.join('、')}`)
+  }
   return {projectResources: expected.length, packaged}
 }
 
@@ -97,7 +123,10 @@ export async function inspectPackagedApp(project, appPath) {
       externalModules.push({entry, name, path: relative(appRoot, modulePath)})
     }
   }
-  for (const name of ['@electric-sql/pglite/dist/pglite.wasm', '@electric-sql/pglite/dist/pglite.data', '@prisma/client/runtime/query_compiler_fast_bg.postgresql.wasm-base64.js', 'sharp/LICENSE', '@electric-sql/pglite/LICENSE']) {
+  const {compilerKeepSet} = await import('./packaging-slimming.mjs')
+  const runtimeManifest = JSON.parse(await readFile(join(appRoot, 'dist/runtime-dependencies.json'), 'utf8'))
+  const compilers = compilerKeepSet(runtimeManifest).filter(name => name.endsWith('.wasm-base64.js')).map(name => `@prisma/client/runtime/${name}`)
+  for (const name of ['@electric-sql/pglite/dist/pglite.wasm', '@electric-sql/pglite/dist/pglite.data', ...compilers, 'sharp/LICENSE', '@electric-sql/pglite/LICENSE']) {
     if (!(await readFile(join(appRoot, 'node_modules', name))).length) throw new Error(`生产依赖资源空缺：${name}`)
   }
   const binaryPaths = [join(app, 'Contents/MacOS', info.CFBundleExecutable)]
@@ -118,13 +147,25 @@ export async function inspectPackagedApp(project, appPath) {
   return {format: 'shakeink-macos-static-package-check', schemaVersion: 1, scope: 'Static .app contents and dependencies only; no Electron execution/native acceptance', checkedAt: new Date().toISOString(), app, version: metadata.version, bundleId: info.CFBundleIdentifier, nativeMenu, arch: process.arch, projectResources: resources.projectResources, productionModulesIncludeNextAndPrisma: resources.packaged.includes('node_modules/next/package.json') && resources.packaged.includes('node_modules/prisma/package.json'), externalModules, architectures, files}
 }
 
+/** Electron's own locale directories must match the configured language list.
+ * macOS keeps them inside the framework; Windows and Linux use a locales folder. */
+export async function verifyPackagedLocales(application, platform) {
+  const {unexpectedLocaleFiles} = await import('./packaging-slimming.mjs')
+  const directory = platform === 'darwin' ? join(application, 'Contents/Frameworks/Electron Framework.framework/Versions/A/Resources') : join(application, 'locales')
+  const names = (await readdir(directory)).filter(name => name.endsWith(platform === 'darwin' ? '.lproj' : '.pak'))
+  const unexpected = unexpectedLocaleFiles(names, {platform})
+  if (unexpected.length) throw new Error(`包中含多余语言包：${unexpected.join('、')}`)
+  return {platform, kept: names.sort()}
+}
+
 export async function verifyPackagedDependencies(appRoot) {
   // Native mount helpers may return macOS /var aliases. Seal the chosen app
   // root first; resource-file and in-app dependency link checks remain strict.
   appRoot=await realpath(appRoot)
   await readDatabaseSeed(join(appRoot,'prisma/empty-database.json'),join(appRoot,'node_modules/@electric-sql/pglite'))
   const temporary = await mkdtemp(join(tmpdir(), 'shakeink-package-resources-'))
-  const environment = {...process.env}
+  const {slimmingRules} = await import('./packaging-slimming.mjs')
+  const environment = {...process.env, SHAKEINK_SLIMMING_RULES: JSON.stringify(slimmingRules())}
   delete environment.NODE_PATH
   let passed = false
   try {

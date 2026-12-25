@@ -2,7 +2,8 @@ import { constants } from "node:fs"
 import { open, mkdir, lstat, realpath, rename, unlink } from "node:fs/promises"
 import { randomUUID } from "node:crypto"
 import { isAbsolute, join, resolve, sep } from "node:path"
-import sharp from "sharp"
+import type { OutputInfo } from "sharp"
+import { loadSharp } from "../shared/sharp"
 import type { StoreOptions } from "../core/versioned-store"
 
 export interface AvatarAssetOptions extends Pick<StoreOptions, "withWrite"> {
@@ -165,8 +166,9 @@ export class AvatarAssetService {
         if (!Buffer.isBuffer(source)) error("INVALID_IMAGE")
         if (source.length > MAX_INPUT) error("INPUT_TOO_LARGE")
         if (!supportedSignature(source)) error("INVALID_IMAGE")
-        let normalized: { data: Buffer; info: sharp.OutputInfo }
+        let normalized: { data: Buffer; info: OutputInfo }
         try {
+          const sharp = await loadSharp()
           // Header-only metadata permits a precise pixel-limit error. Actual
           // decoding separately enforces the same cap, and strips metadata.
           const metadata = await sharp(source, { limitInputPixels: false, failOn: "warning" }).metadata()

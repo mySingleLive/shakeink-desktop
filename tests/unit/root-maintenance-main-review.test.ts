@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {readFileSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
+import {EventEmitter} from 'node:events'
 import ts from 'typescript'
 import {transformSync} from 'esbuild'
 import {BusinessGate} from '../../desktop/main/business-gate'
@@ -10,6 +11,9 @@ import {CloseCoordinator,type CloseServices} from '../../desktop/main/close-coor
 import {ApplicationMetadataGate} from '../../desktop/main/application-metadata-gate'
 import {ConversationDirectoryAuthorizations} from '../../desktop/main/conversation-directory-authorizations'
 import {nativeWindowAppearance} from '../../desktop/main/window-appearance'
+import {createLoadRecovery} from '../../desktop/main/window-load-recovery'
+import {attachWindowLoadRecovery} from '../../desktop/main/window-load-wiring'
+import {guardProtocolHandler} from '../../desktop/main/protocol-guard'
 const nativeOrder:Record<string,string[]>={'仍有创作任务运行':['cancel','stop'],'作品锁修复交接尚未完成':['retry','cancel'],'尚不能关闭':['retry','export','cancel'],'修复异常退出锁':['cancel','repair'],'作品锁恢复结果':['ok'],'迁移应用数据':['cancel','migrate'],'修复导入保存目录的异常退出锁':['cancel','repair']}
 // Prompts now render in the workbench; route them through each test's former native stub (same response indexes).
 const promptsVia=(dialog:{showMessageBox:(...args:any[])=>any})=>({ask:async(options:any,extra:{signal?:AbortSignal}={})=>{const order=nativeOrder[options.title]??options.buttons.map((b:any)=>b.value),result=await dialog.showMessageBox({},{type:options.tone,title:options.title,message:options.message,detail:options.detail,buttons:order,signal:extra.signal});return order[result?.response]??options.cancelValue}})
@@ -54,7 +58,14 @@ test('M71-01: native file-open cannot bypass the closed business gate after a mi
 test('M71-02: image protocol reads belong to the same drain and cannot reopen a worker database after close',async()=>{
  const gate=new BusinessGate(),release=Promise.withResolvers<void>(),entered=Promise.withResolvers<void>();let drained=false,rpcs=0
  const code=expression((node):node is ts.CallExpression=>ts.isCallExpression(node)&&node.expression.getText(main)==='protocol.handle'&&node.arguments[0]?.getText(main)==='"shakeink"')
- const read=evaluate<(request:Request)=>Promise<Response>>(`return ${code}`,{
+ const guards:string[]=[]
+ function visit(node:ts.Node){
+  if(ts.isVariableDeclaration(node)&&['guardedShakeink','guardedFailure'].includes(node.name.getText(main)))guards.push(`const ${node.getText(main)}`)
+  ts.forEachChild(node,visit)
+ }
+ visit(main);assert.equal(guards.length,2)
+ const read=evaluate<(request:Request)=>Promise<Response>>(`${guards.join(';')}\nreturn ${code}`,{
+  guardProtocolHandler,testFailureHooks:{outer:()=>false,inner:()=>false},recordDiagnostic:()=>assert.fail('unexpected protocol error'),
   businessGate:gate,businessClosed:false,localImageRequest,service:{async call(){rpcs++;entered.resolve();await release.promise;return{bytes:new Uint8Array([137,80,78,71]),mime:'image/png'}}},
   avatarAssets:{readAsset:async()=>{throw Error('not a global avatar')}},staticUiResponse:async()=>new Response(null,{status:404}),
  })
@@ -63,7 +74,7 @@ test('M71-02: image protocol reads belong to the same drain and cannot reopen a 
  try{
   await new Promise(setImmediate);assert.equal(drained,false,'an admitted asset RPC must finish before the source is declared drained')
   const late=await read(request());assert.ok(late.status>=400,'new asset RPC after close must be denied');assert.equal(rpcs,1)
- }finally{release.resolve();await work;await close}
+ }finally{release.resolve();const response=await work;await close;assert.equal(response.status,200);assert.deepEqual([...new Uint8Array(await response.arrayBuffer())],[137,80,78,71])}
 })
 
 test('M71-03: asynchronous release remains part of the single close flight and never becomes an early close acknowledgement',async()=>{
@@ -142,17 +153,20 @@ test('M71-09: an already-open native file picker is drained but its late selecti
 
 async function reopenRig(overrides:Record<string,unknown>={}){
  const gate=new BusinessGate();await gate.close();let created=0,loads=0
+ const contents=Object.assign(new EventEmitter(),{id:71,setZoomFactor(){},setIgnoreMenuShortcuts(){},setWindowOpenHandler(){}})
  class Window{
-  webContents={id:71,setZoomFactor(){},setIgnoreMenuShortcuts(){},setWindowOpenHandler(){},on(){}};constructor(_options:unknown){created++}
+  webContents=contents;constructor(_options:unknown){created++}
   on(){}once(){}setMenu(){}show(){}async loadURL(){loads++}
  }
  const run=evaluate<()=>Promise<{closed:boolean;businessClosed:boolean}>>(`let window=null,businessClosed=true;
  ${declaration('restoreBusiness')}\nfunction applyWindowButtonPosition(){}\nfunction trafficLightPosition(){return null}\n${declaration('createWindow')}
  return async()=>{await createWindow();return{closed:businessGate.closed,businessClosed}}
  `,{worker:{threadId:1},workLease:null,workRestore:null,workBackups:undefined,resumeWorkBackups:async()=>{},businessGate:gate,modelService:{resume(){}},repository:{read:async()=>({settings:{appearance:{theme:'paper',zoom:1}}})},nativeTheme:{shouldUseDarkColors:false},nativeWindowAppearance,BrowserWindow:Window,join:(...args:string[])=>args.join('/'),__dirname:'/bundle/main',refreshMenus(){},send(){},
+  process:{platform:'darwin'},createLoadRecovery,attachWindowLoadRecovery,recordDiagnostic(){},testLoadFailureChoice:'quit',askLoadFailure:async()=>'quit',
+  workEntry:{revokeOwner(){}},appPrompts:{cancelAll(){}},
   closeChannel:{cancel(){}},recoveryExports:{cancelWindow(){},flush:async()=>{}},fileExports:{cancelWindow(){},flush:async()=>{}},configurationFiles:{cancelWindow(){}},authority:{revokeOwner(){}},modelConfiguration:{cancelOwner(){}},avatarAssets:{cancelOwner(){}},responseOwners:new Map(),draftSession:null,closePermits:new WeakSet(),quitting:false,closingFlow:null,migrationHandoff:null,beginClose(){},draftJournal:{activate:()=>()=>{}},randomUUID,...overrides,
  })
- return{run,gate,counts:()=>({created,loads})}
+ return{run,gate,contents,counts:()=>({created,loads})}
 }
 
 test('M71-10: reopening the normal macOS workbench after a committed window-only close restores the business gate for its new bootstrap',async()=>{
@@ -163,4 +177,24 @@ test('M71-11: reopening cannot bypass an active close, retained pending migratio
  for(const barrier of [{closingFlow:Promise.resolve(false)},{migrationHandoff:{pending:true}},{quitting:true}]){
   const r=await reopenRig(barrier);await assert.rejects(r.run());assert.equal(r.gate.closed,true);assert.deepEqual(r.counts(),{created:0,loads:0})
  }
+})
+
+test('M71-12: only the current failed, unready main document can close without a renderer receipt',async()=>{
+ const url='shakeink://app/',owner={owner:71,sessionId:randomUUID()}
+ const session={owner:owner.owner,id:owner.sessionId,ready:false,release(){}}
+ let requests=0
+ const closeChannel={cancel(){},async request(){requests++;return {status:'unmodified'}}}
+ const r=await reopenRig({draftSession:session,closeChannel});await r.run()
+ const flush=evaluate<(owner:CloseOwner)=>Promise<void>>(`${declaration('flushDraftForClose')}\nreturn flushDraftForClose`,{draftSession:session,closeChannel})
+ r.contents.emit('did-navigate',{},url,200)
+ r.contents.emit('did-fail-load',{},-9,'ERR_UNEXPECTED',url,false)
+ r.contents.emit('did-navigate',{},url+'asset',404)
+ await flush(owner);assert.equal(requests,1,'normal unready boot still needs confirmation')
+ r.contents.emit('did-navigate',{},url,404)
+ await flush(owner);assert.equal(requests,1,'a static document error has no React host')
+ await assert.rejects(flush({...owner,sessionId:randomUUID()}),/窗口/)
+ session.ready=true
+ const before=requests
+ r.contents.emit('did-fail-load',{},-9,'ERR_UNEXPECTED',url,true)
+ await assert.rejects(flush(owner),/保存/);assert.equal(requests,before+1,'an active draft still needs a saved receipt')
 })

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import sharp from "sharp"
+import { loadSharp } from "../shared/sharp"
 import { MAX_WORK_IMAGE_PIXELS } from "../shared/local-images"
 
 // Content-derived UUIDv8 gives identical imports the same immutable local URL
@@ -28,6 +28,7 @@ export async function normalizeChatAttachment(bytes: Buffer, storageLimit: numbe
   const format = rasterFormat(bytes)
   if (!format) throw Error("图片格式不支持")
   try {
+    const sharp = await loadSharp()
     const input = sharp(bytes, { limitInputPixels: MAX_WORK_IMAGE_PIXELS, failOn: "warning" })
     const meta = await input.metadata()
     if (meta.format !== format || !meta.width || !meta.height ||
