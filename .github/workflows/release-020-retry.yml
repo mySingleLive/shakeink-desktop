@@ -15,6 +15,15 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      mac_arm64_runs_on: ${{ steps.route.outputs.mac_arm64_runs_on }}
+      mac_x64_runs_on: ${{ steps.route.outputs.mac_x64_runs_on }}
+      win_x64_runs_on: ${{ steps.route.outputs.win_x64_runs_on }}
+      linux_x64_runs_on: ${{ steps.route.outputs.linux_x64_runs_on }}
+      run_mac_arm64: ${{ steps.route.outputs.run_mac_arm64 }}
+      run_mac_x64: ${{ steps.route.outputs.run_mac_x64 }}
+      run_win_x64: ${{ steps.route.outputs.run_win_x64 }}
+      run_linux_x64: ${{ steps.route.outputs.run_linux_x64 }}
     steps:
       - name: Checkout retry input
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -29,6 +38,7 @@ jobs:
         with:
           node-version: 24.18.0
       - name: Validate retry input and emit routing outputs
+        id: route
         shell: bash
         run: |
           set -euo pipefail
