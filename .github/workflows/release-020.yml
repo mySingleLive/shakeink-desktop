@@ -43,9 +43,10 @@ jobs:
             git -c core.hooksPath=/dev/null -c credential.helper= add -- . || exit 1
             git -c core.hooksPath=/dev/null -c credential.helper= commit -q -m "Release 020 $branch" || exit 1
             local_sha="$(git rev-parse HEAD)" || exit 1
+            b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')" || exit 1
             existing="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
             [ -z "$existing" ] || exit 1
-            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' GIT_CONFIG_VALUE_0="Authorization: Bearer $GH_TOKEN" \
+            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' GIT_CONFIG_VALUE_0="Authorization: basic $b64" \
               git -c core.hooksPath=/dev/null -c credential.helper= push -q https://github.com/${GITHUB_REPOSITORY}.git HEAD:refs/heads/"$branch" || exit 1
             remote_sha="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
             [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
@@ -435,9 +436,10 @@ jobs:
             git -c core.hooksPath=/dev/null -c credential.helper= add -- . || exit 1
             git -c core.hooksPath=/dev/null -c credential.helper= commit -q -m "Release 020 $branch" || exit 1
             local_sha="$(git rev-parse HEAD)" || exit 1
+            b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')" || exit 1
             existing="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
             [ -z "$existing" ] || exit 1
-            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' GIT_CONFIG_VALUE_0="Authorization: Bearer $GH_TOKEN" \
+            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' GIT_CONFIG_VALUE_0="Authorization: basic $b64" \
               git -c core.hooksPath=/dev/null -c credential.helper= push -q https://github.com/${GITHUB_REPOSITORY}.git HEAD:refs/heads/"$branch" || exit 1
             remote_sha="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
             [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
@@ -817,9 +819,10 @@ jobs:
             git -c core.hooksPath=/dev/null -c credential.helper= add -- . || exit 1
             git -c core.hooksPath=/dev/null -c credential.helper= commit -q -m "Release 020 $branch" || exit 1
             local_sha="$(git rev-parse HEAD)" || exit 1
+            b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')" || exit 1
             existing="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
             [ -z "$existing" ] || exit 1
-            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' GIT_CONFIG_VALUE_0="Authorization: Bearer $GH_TOKEN" \
+            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' GIT_CONFIG_VALUE_0="Authorization: basic $b64" \
               git -c core.hooksPath=/dev/null -c credential.helper= push -q https://github.com/${GITHUB_REPOSITORY}.git HEAD:refs/heads/"$branch" || exit 1
             remote_sha="$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git "refs/heads/$branch" | awk '{print $1}')" || exit 1
             [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
