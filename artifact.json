@@ -1,0 +1,8 @@
+{
+  "name": "ShakeInk-0.2.0-linux-x86_64.AppImage",
+  "size": 173622050,
+  "sha256": "11396295bbc7e83721fe82eacc12aab563a1a7626be3c6be18f948732482401e",
+  "target": "linux-x64",
+  "version": "0.2.0",
+  "sourceCommit": "f4246ec36c24bb1958e77c8f20582ae7528b333d"
+}

@@ -1,0 +1,34 @@
+{
+  "nodeVersion": "v24.18.0",
+  "startedAt": "2026-12-25T20:44:48.333Z",
+  "cpuCount": 4,
+  "totalmemBytes": 16765358080,
+  "freememBytes": 15076233216,
+  "osType": "Linux",
+  "osRelease": "6.8.0-1077-azure",
+  "arch": "x64",
+  "platform": "linux",
+  "osArchNote": null,
+  "osReleaseParsed": {
+    "PRETTY_NAME": "Ubuntu 22.04.5 LTS",
+    "NAME": "Ubuntu",
+    "VERSION_ID": "22.04",
+    "VERSION": "22.04.5 LTS (Jammy Jellyfish)",
+    "VERSION_CODENAME": "jammy",
+    "ID": "ubuntu",
+    "ID_LIKE": "debian",
+    "HOME_URL": "https://www.ubuntu.com/",
+    "SUPPORT_URL": "https://help.ubuntu.com/",
+    "BUG_REPORT_URL": "https://bugs.launchpad.net/ubuntu/",
+    "PRIVACY_POLICY_URL": "https://www.ubuntu.com/legal/terms-and-policies/privacy-policy",
+    "UBUNTU_CODENAME": "jammy"
+  },
+  "unameMachine": "x86_64",
+  "meminfo": {
+    "memTotalKiB": 16372420,
+    "memAvailableKiB": 14722884,
+    "swapTotalKiB": 3145724,
+    "swapFreeKiB": 3145724
+  },
+  "usernsUnshareOk": true
+}

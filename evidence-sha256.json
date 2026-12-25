@@ -1,0 +1,54 @@
+{
+  "artifact.json": {
+    "size": 263,
+    "sha256": "8263cf77c4fff1cb4e50a332df18994cf442cf3e42049082358af6c618665366"
+  },
+  "guest-accept.json": {
+    "size": 13019,
+    "sha256": "ba052899eea9e80a72512ca5b2a5b4cfe5cbb2c0fe17b5a5d207d9a0bd11c9e4"
+  },
+  "guest-run.exit": {
+    "size": 2,
+    "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+  },
+  "guest-run.log": {
+    "size": 31,
+    "sha256": "9f86dfcc7341773aa0eaecd34ba358bd0a94e73d1d4edd11abf856e06fba969d"
+  },
+  "install-check.json": {
+    "size": 210,
+    "sha256": "84974e07ed8a94e2411ab6d1b43198503bad7f6133df36a1d59fb982cb540193"
+  },
+  "os-info.json": {
+    "size": 983,
+    "sha256": "d641d6605ff3724d757fa3f6e3d1d28dd6ee95be97a14dbd34e384144874ff65"
+  },
+  "os-release.txt": {
+    "size": 386,
+    "sha256": "594d5ddd35aedb47f00d9c34d140017907a5b9f93c975aba125fc924daac5c07"
+  },
+  "paths.json": {
+    "size": 287,
+    "sha256": "1e002fccdd181355e0aebf3dab6328ce52a5f08df6664a010de6f79d96406d5e"
+  },
+  "pre-check.exit": {
+    "size": 2,
+    "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+  },
+  "pre-checks.log": {
+    "size": 9852,
+    "sha256": "c3bdf0f9d7040eb305910184283fece9c7afa596cd9a44daa73802266be8152c"
+  },
+  "verify-input.json": {
+    "size": 939,
+    "sha256": "0fcfa41df733164a987f1e998e96c1ba97c314cc91442c3abc0f716f2c216ad2"
+  },
+  "vm-first.png": {
+    "size": 429102,
+    "sha256": "65d26559812ab16763109df461c4d665fb72a87de226da438d0f4aa845c97c03"
+  },
+  "vm-reopen.png": {
+    "size": 418464,
+    "sha256": "4f19a45901f4fcccb0619ed53397a00fdd31c8d5c83774662fdc865c035d0b83"
+  }
+}
