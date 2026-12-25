@@ -140,7 +140,8 @@ async function runChild(options) {
   const mappedNodes = (process.report.getReport().sharedObjects || []).filter(p => /\.node$/.test(p))
   assert.ok(mappedNodes.length > 0, 'expected native canvas .node mapped in process')
   for (const p of mappedNodes) {
-    const rp = realpathSync(p)
+    const cleanedP = String(p).startsWith('file:') ? fileURLToPath(p) : resolve(p)
+    const rp = realpathSync.native(cleanedP)
     assert.ok(rp.startsWith(appCopy + sep), `native module outside appCopy: ${rp}`)
   }
 

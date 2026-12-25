@@ -11,7 +11,7 @@ jobs:
     name: retry-select
     runs-on: ubuntu-22.04
     timeout-minutes: 5
-    if: ${{ contains(github.event.head_commit.message, '[sr020r-20261225b]') }}
+    if: ${{ contains(github.event.head_commit.message, '[sr020r-20261225c]') }}
     permissions:
       contents: read
       actions: read
@@ -107,7 +107,7 @@ jobs:
     timeout-minutes: 15
     needs:
       - retry-select
-    if: ${{ success() && contains(github.event.head_commit.message, '[sr020r-20261225b]') }}
+    if: ${{ success() && contains(github.event.head_commit.message, '[sr020r-20261225c]') }}
     permissions:
       contents: write
       actions: read
@@ -316,14 +316,14 @@ jobs:
             [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
             exit 0
           )
-          BRANCH="release-020-evidence-20261225b-${ROUND}-gate"
-          [[ "$BRANCH" =~ ^release-020-evidence-20261225b-r[2-9][0-9]*-gate$ ]] || exit 1
+          BRANCH="release-020-evidence-20261225c-${ROUND}-gate"
+          [[ "$BRANCH" =~ ^release-020-evidence-20261225c-r[2-9][0-9]*-gate$ ]] || exit 1
           push_orphan_dir "$RUNNER_TEMP/gate-evidence" "$BRANCH" || exit 1
       - name: Upload gate evidence backup artifact
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: retry-gate-evidence-20261225b-${{ steps.inp.outputs.round }}
+          name: retry-gate-evidence-20261225c-${{ steps.inp.outputs.round }}
           path: ${{ runner.temp }}/gate-evidence
           retention-days: 7
       - name: Final gate conclusion verification
@@ -354,7 +354,7 @@ jobs:
     needs:
       - retry-select
       - retry-gate
-    if: ${{ success() && needs.retry-select.outputs.run_mac_arm64 == 'true' && contains(github.event.head_commit.message, '[sr020r-20261225b]') }}
+    if: ${{ success() && needs.retry-select.outputs.run_mac_arm64 == 'true' && contains(github.event.head_commit.message, '[sr020r-20261225c]') }}
     permissions:
       contents: write
       actions: read
@@ -781,14 +781,14 @@ jobs:
             [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
             exit 0
           )
-          BR="release-020-evidence-20261225b-${ROUND}-mac-arm64"
-          [[ "$BR" =~ ^release-020-evidence-20261225b-r[2-9][0-9]*-mac-arm64$ ]] || exit 1
+          BR="release-020-evidence-20261225c-${ROUND}-mac-arm64"
+          [[ "$BR" =~ ^release-020-evidence-20261225c-r[2-9][0-9]*-mac-arm64$ ]] || exit 1
           push_orphan_dir "$EV" "$BR" || exit 1
       - name: Upload evidence backup artifact
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: evidence-mac-arm64-20261225b-${{ steps.inp.outputs.round }}
+          name: evidence-mac-arm64-20261225c-${{ steps.inp.outputs.round }}
           path: ${{ runner.temp }}/evidence
           compression-level: 0
           retention-days: 7
@@ -841,7 +841,7 @@ jobs:
     needs:
       - retry-select
       - retry-gate
-    if: ${{ success() && needs.retry-select.outputs.run_mac_x64 == 'true' && contains(github.event.head_commit.message, '[sr020r-20261225b]') }}
+    if: ${{ success() && needs.retry-select.outputs.run_mac_x64 == 'true' && contains(github.event.head_commit.message, '[sr020r-20261225c]') }}
     permissions:
       contents: write
       actions: read
@@ -1268,14 +1268,14 @@ jobs:
             [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
             exit 0
           )
-          BR="release-020-evidence-20261225b-${ROUND}-mac-x64"
-          [[ "$BR" =~ ^release-020-evidence-20261225b-r[2-9][0-9]*-mac-x64$ ]] || exit 1
+          BR="release-020-evidence-20261225c-${ROUND}-mac-x64"
+          [[ "$BR" =~ ^release-020-evidence-20261225c-r[2-9][0-9]*-mac-x64$ ]] || exit 1
           push_orphan_dir "$EV" "$BR" || exit 1
       - name: Upload evidence backup artifact
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: evidence-mac-x64-20261225b-${{ steps.inp.outputs.round }}
+          name: evidence-mac-x64-20261225c-${{ steps.inp.outputs.round }}
           path: ${{ runner.temp }}/evidence
           compression-level: 0
           retention-days: 7
@@ -1328,7 +1328,7 @@ jobs:
     needs:
       - retry-select
       - retry-gate
-    if: ${{ success() && needs.retry-select.outputs.run_win_x64 == 'true' && contains(github.event.head_commit.message, '[sr020r-20261225b]') }}
+    if: ${{ success() && needs.retry-select.outputs.run_win_x64 == 'true' && contains(github.event.head_commit.message, '[sr020r-20261225c]') }}
     permissions:
       contents: write
       actions: read
@@ -1694,14 +1694,14 @@ jobs:
             [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
             exit 0
           )
-          BR="release-020-evidence-20261225b-${ROUND}-win-x64"
-          [[ "$BR" =~ ^release-020-evidence-20261225b-r[2-9][0-9]*-win-x64$ ]] || exit 1
+          BR="release-020-evidence-20261225c-${ROUND}-win-x64"
+          [[ "$BR" =~ ^release-020-evidence-20261225c-r[2-9][0-9]*-win-x64$ ]] || exit 1
           push_orphan_dir "$EV" "$BR" || exit 1
       - name: Upload evidence backup artifact
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: evidence-win-x64-20261225b-${{ steps.inp.outputs.round }}
+          name: evidence-win-x64-20261225c-${{ steps.inp.outputs.round }}
           path: ${{ runner.temp }}/evidence
           compression-level: 0
           retention-days: 7
@@ -1754,7 +1754,7 @@ jobs:
     needs:
       - retry-select
       - retry-gate
-    if: ${{ success() && needs.retry-select.outputs.run_linux_x64 == 'true' && contains(github.event.head_commit.message, '[sr020r-20261225b]') }}
+    if: ${{ success() && needs.retry-select.outputs.run_linux_x64 == 'true' && contains(github.event.head_commit.message, '[sr020r-20261225c]') }}
     permissions:
       contents: write
       actions: read
@@ -2117,14 +2117,14 @@ jobs:
             [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
             exit 0
           )
-          BR="release-020-evidence-20261225b-${ROUND}-linux-x64"
-          [[ "$BR" =~ ^release-020-evidence-20261225b-r[2-9][0-9]*-linux-x64$ ]] || exit 1
+          BR="release-020-evidence-20261225c-${ROUND}-linux-x64"
+          [[ "$BR" =~ ^release-020-evidence-20261225c-r[2-9][0-9]*-linux-x64$ ]] || exit 1
           push_orphan_dir "$EV" "$BR" || exit 1
       - name: Upload evidence backup artifact
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: evidence-linux-x64-20261225b-${{ steps.inp.outputs.round }}
+          name: evidence-linux-x64-20261225c-${{ steps.inp.outputs.round }}
           path: ${{ runner.temp }}/evidence
           compression-level: 0
           retention-days: 7

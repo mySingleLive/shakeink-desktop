@@ -11,7 +11,7 @@ jobs:
     name: gate
     runs-on: ubuntu-22.04
     timeout-minutes: 15
-    if: ${{ contains(github.event.head_commit.message, '[sr020v-20261225b]') }}
+    if: ${{ contains(github.event.head_commit.message, '[sr020v-20261225c]') }}
     permissions:
       contents: write
       actions: read
@@ -206,12 +206,12 @@ jobs:
             [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
             exit 0
           )
-          push_orphan_dir "$RUNNER_TEMP/gate-evidence" "release-020-evidence-20261225b-r1-gate" || exit 1
+          push_orphan_dir "$RUNNER_TEMP/gate-evidence" "release-020-evidence-20261225c-r1-gate" || exit 1
       - name: Upload gate evidence backup artifact
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: gate-evidence-20261225b
+          name: gate-evidence-20261225c
           path: ${{ runner.temp }}/gate-evidence
           retention-days: 7
       - name: Final gate conclusion verification
@@ -241,7 +241,7 @@ jobs:
     timeout-minutes: 45
     needs:
       - gate
-    if: ${{ success() && contains(github.event.head_commit.message, '[sr020v-20261225b]') }}
+    if: ${{ success() && contains(github.event.head_commit.message, '[sr020v-20261225c]') }}
     permissions:
       contents: write
       actions: read
@@ -667,12 +667,12 @@ jobs:
             [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
             exit 0
           )
-          push_orphan_dir "$EV" "release-020-evidence-20261225b-r1-mac-arm64" || exit 1
+          push_orphan_dir "$EV" "release-020-evidence-20261225c-r1-mac-arm64" || exit 1
       - name: Upload evidence backup artifact
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: evidence-mac-arm64-20261225b-r1
+          name: evidence-mac-arm64-20261225c-r1
           path: ${{ runner.temp }}/evidence
           compression-level: 0
           retention-days: 7
@@ -724,7 +724,7 @@ jobs:
     timeout-minutes: 45
     needs:
       - gate
-    if: ${{ success() && contains(github.event.head_commit.message, '[sr020v-20261225b]') }}
+    if: ${{ success() && contains(github.event.head_commit.message, '[sr020v-20261225c]') }}
     permissions:
       contents: write
       actions: read
@@ -1150,12 +1150,12 @@ jobs:
             [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
             exit 0
           )
-          push_orphan_dir "$EV" "release-020-evidence-20261225b-r1-mac-x64" || exit 1
+          push_orphan_dir "$EV" "release-020-evidence-20261225c-r1-mac-x64" || exit 1
       - name: Upload evidence backup artifact
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: evidence-mac-x64-20261225b-r1
+          name: evidence-mac-x64-20261225c-r1
           path: ${{ runner.temp }}/evidence
           compression-level: 0
           retention-days: 7
@@ -1207,7 +1207,7 @@ jobs:
     timeout-minutes: 35
     needs:
       - gate
-    if: ${{ success() && contains(github.event.head_commit.message, '[sr020v-20261225b]') }}
+    if: ${{ success() && contains(github.event.head_commit.message, '[sr020v-20261225c]') }}
     permissions:
       contents: write
       actions: read
@@ -1572,12 +1572,12 @@ jobs:
             [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
             exit 0
           )
-          push_orphan_dir "$EV" "release-020-evidence-20261225b-r1-win-x64" || exit 1
+          push_orphan_dir "$EV" "release-020-evidence-20261225c-r1-win-x64" || exit 1
       - name: Upload evidence backup artifact
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: evidence-win-x64-20261225b-r1
+          name: evidence-win-x64-20261225c-r1
           path: ${{ runner.temp }}/evidence
           compression-level: 0
           retention-days: 7
@@ -1629,7 +1629,7 @@ jobs:
     timeout-minutes: 35
     needs:
       - gate
-    if: ${{ success() && contains(github.event.head_commit.message, '[sr020v-20261225b]') }}
+    if: ${{ success() && contains(github.event.head_commit.message, '[sr020v-20261225c]') }}
     permissions:
       contents: write
       actions: read
@@ -1991,12 +1991,12 @@ jobs:
             [ -n "$local_sha" ] && [ "$local_sha" = "$remote_sha" ] || exit 1
             exit 0
           )
-          push_orphan_dir "$EV" "release-020-evidence-20261225b-r1-linux-x64" || exit 1
+          push_orphan_dir "$EV" "release-020-evidence-20261225c-r1-linux-x64" || exit 1
       - name: Upload evidence backup artifact
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: evidence-linux-x64-20261225b-r1
+          name: evidence-linux-x64-20261225c-r1
           path: ${{ runner.temp }}/evidence
           compression-level: 0
           retention-days: 7

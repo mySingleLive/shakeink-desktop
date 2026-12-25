@@ -171,3 +171,21 @@ test('PDFS-U05 child token guard rejects with status 2 without touching target d
     await rm(root, {recursive: true, force: true})
   }
 })
+
+test('PDFS-U06 Windows-compatible native realpath and pdfjs trailing-slash resource URLs', async () => {
+  const scriptSrc = await readFile(join(project, 'scripts/verify-packaged-pdf-synthetic.mjs'), 'utf8')
+  assert.ok(scriptSrc.includes('const cleanedP = String(p).startsWith(\'file:\') ? fileURLToPath(p) : resolve(p)'), 'mappedNodes loop must normalize verbatim/file paths before native realpath')
+  assert.ok(scriptSrc.includes('realpathSync.native(cleanedP)'), 'mappedNodes loop must use realpathSync.native for NT verbatim paths')
+  assert.ok(!scriptSrc.includes('const rp = realpathSync(p)'), 'mappedNodes loop must not call non-native realpathSync directly on sharedObjects paths')
+
+  const resSrc = await readFile(join(project, 'desktop/main/novel-import-pdf-resources.ts'), 'utf8')
+  assert.ok(!resSrc.includes('+sep'), 'pdfjs factory URLs must not use platform sep (Windows backslash fails pdfjs trailing-slash check)')
+
+  const {loadPdfResources} = await import('../../desktop/main/novel-import-pdf-resources')
+  const r = await loadPdfResources(project)
+  for (const key of ['cMapUrl', 'standardFontDataUrl', 'wasmUrl'] as const) {
+    assert.ok(typeof r[key] === 'string' && r[key].endsWith('/'), `${key} must end with forward slash for pdfjs getFactoryUrlProp`)
+  }
+  const cmapBytes = await readFile(`${r.cMapUrl}GBK-EUC-H.bcmap`)
+  assert.ok(cmapBytes.length > 0)
+})
