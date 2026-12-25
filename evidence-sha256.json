@@ -1,0 +1,26 @@
+{
+  "gate-check.exit": {
+    "size": 2,
+    "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+  },
+  "gate-check.log": {
+    "size": 18,
+    "sha256": "9bae7048dd27df8b74e3de2ba07988fd3119d6c592f440bcc941f08219eeb394"
+  },
+  "gate-result.json": {
+    "size": 115,
+    "sha256": "3ca983719fb4f089d33b4d34be9a8fd90abcde7b1c85a85003d8f1707e165097"
+  },
+  "mac-dmg-check.json": {
+    "size": 437,
+    "sha256": "1123b9ca4805fc37d51e235d1601b4b0022fed148552468cdb62cc96cdcbbb28"
+  },
+  "producer-gate.json": {
+    "size": 616,
+    "sha256": "7dc353e9fc883e695b860908992025acfbb9f075113de745c38e8557b28a5703"
+  },
+  "retry-input.json": {
+    "size": 1134,
+    "sha256": "828ef05d433371e9eaf7495e32bc5abc50162be75d0f9673a4a008b79ef905f2"
+  }
+}
