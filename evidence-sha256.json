@@ -1,0 +1,42 @@
+{
+  "artifact.json": {
+    "size": 251,
+    "sha256": "d5543ceafa0b28bc2e3412a25a58802f2ec4f90fa9cb7eb0bada15f2f3819c8c"
+  },
+  "guest-accept.json": {
+    "size": 2304,
+    "sha256": "a7241bf94f8aae67a4ac77c3ada7ffde0be3efe33fa31442f4e4dd22d8f81af7"
+  },
+  "guest-run.exit": {
+    "size": 2,
+    "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+  },
+  "guest-run.log": {
+    "size": 31,
+    "sha256": "9f86dfcc7341773aa0eaecd34ba358bd0a94e73d1d4edd11abf856e06fba969d"
+  },
+  "install-check.json": {
+    "size": 272,
+    "sha256": "7d2111276a90632c4b43cb0974c2ea15911d196332a2470740d65f7694a717a3"
+  },
+  "os-info.json": {
+    "size": 635,
+    "sha256": "90b4e848bd52799eb6ee4b3fa80caa3b49e59c5543f525c60d9636230faf1a14"
+  },
+  "paths.json": {
+    "size": 265,
+    "sha256": "56890de744c65f7cd0d771255f8443df1e26715304661dd9669dcc80855c0784"
+  },
+  "pre-check.exit": {
+    "size": 2,
+    "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+  },
+  "pre-checks.log": {
+    "size": 1726,
+    "sha256": "e1bb0adaf7296f493fbca3da8d181eb5d6a8fe32c11e7e96e810e1992148d2e4"
+  },
+  "verify-input.json": {
+    "size": 965,
+    "sha256": "cfbfd908c3ba38559c72c85f509c36b28e875a74551168842c235e7462595d9d"
+  }
+}
