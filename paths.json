@@ -1,0 +1,7 @@
+{
+  "installerPath": "/Users/runner/work/_temp/pkg/ShakeInk-0.2.0-mac-x64.dmg",
+  "executablePath": "/Users/runner/work/_temp/new-app/玄印写作.app/Contents/MacOS/玄印写作",
+  "baselineExecutablePath": "/Users/runner/work/_temp/base-app/玄印写作.app/Contents/MacOS/玄印写作",
+  "baselineAppPath": "/Users/runner/work/_temp/base-app/玄印写作.app",
+  "expectedSha256": "fb7c63f1d231b19396d66f7950e1ebbb4d760e97e837a67ea670042ccb5bad4b"
+}

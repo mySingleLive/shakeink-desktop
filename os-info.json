@@ -1,0 +1,23 @@
+{
+  "nodeVersion": "v24.18.0",
+  "startedAt": "2026-12-25T20:46:03.256Z",
+  "cpuCount": 4,
+  "totalmemBytes": 15032385536,
+  "freememBytes": 5600690176,
+  "osType": "Darwin",
+  "osRelease": "24.6.0",
+  "arch": "x64",
+  "platform": "darwin",
+  "osArchNote": null,
+  "swVers": "ProductName:\t\tmacOS\nProductVersion:\t\t15.8.3\nBuildVersion:\t\t24H241\n",
+  "unameMachine": "x86_64",
+  "procTranslated": {
+    "status": 0,
+    "signal": null,
+    "stdout": "",
+    "stderr": ""
+  },
+  "cpuVendor": "GenuineIntel",
+  "hwNcpu": "4",
+  "hwMemsize": "15032385536"
+}
