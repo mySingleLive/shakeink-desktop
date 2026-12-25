@@ -1,0 +1,9 @@
+{
+  "swVers": "ProductName:\t\tmacOS\nProductVersion:\t\t15.8.3\nBuildVersion:\t\t24H241\n",
+  "machine": "x86_64",
+  "hwNcpu": "4",
+  "hwMemsize": "15032385536",
+  "vendorOrArchOrFlag": "GenuineIntel",
+  "procTranslatedStatus": 0,
+  "procTranslatedStdout": ""
+}
