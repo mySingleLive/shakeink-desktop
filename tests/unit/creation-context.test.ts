@@ -65,7 +65,13 @@ test("CC05: actual xianxia wizard draft, fixed creation prompts and real tool sc
   const tools = createAgentTools({ userId: "local-author", novelId: "isolated-budget" })
   assert.ok(await estimateToolTokens(tools) > 16000)
   const compact = compactCreationTools(tools, 16000)
+  assert.ok(compact.activeTools().includes("loadCreationTools"))
+  await compact.prepare()
+  assert.ok(compact.activeTools().includes("loadCreationTools"))
   assert.ok(await estimateToolTokens(compact.activeSet()) < 16000)
+  const lazyCompact = compactCreationTools(tools, 4000, 16, { lazyCatalog: true })
+  assert.ok(lazyCompact.activeTools().includes("listCreationTools"))
+  assert.ok(lazyCompact.activeTools().includes("loadCreationTools"))
   const conversation = { id: "isolated-chat", summary: "", summarizedThroughId: null, lastFirstStepInputTokens: null, lastPromptEstimate: null } as Conversation
   const run = async (model: PublicModel) => {
     const modelRecord = localModelRecord(model)
