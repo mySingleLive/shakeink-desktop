@@ -1,0 +1,49 @@
+﻿编号,轮次,来源档,定位数,定位字数,保护回退,变化单元,编号及判定,首次位置,首次选择,首次解盲,反序选择,反序解盲,初稿摘要,初稿处理,初稿严格合格,初稿关键合格,初稿降幅,仅等价摘要,仅等价处理,仅等价严格合格,仅等价关键合格,仅等价降幅,分级摘要,分级处理,分级严格合格,分级关键合格,分级降幅,交付摘要,交付处理,交付严格合格,交付关键合格,交付降幅
+A1,1,high,2,115,1,1,5/pass,X,X,accept,Y,accept,37981f4d6e46,draft,1,1,,37981f4d6e46,strict,1,1,48.3,37981f4d6e46,passAll,1,1,48.3,37981f4d6e46,accept,1,1,48.3
+A1,2,grey,3,144,0,3,5/unclear 9/reject 14/soft,Y,Y,accept,X,accept,c90379decbd7,draft,0,1,,0b5364724116,strictReturn,0,0,0,90bd640847d9,partial,0,1,0,90bd640847d9,accept,0,1,0
+A2,1,high,3,104,0,3,4/reject 13/pass 18/soft,Y,Y,accept,X,accept,2de5bb4c5255,draft,0,1,,34ee5855dc27,strict,0,0,49.6,eca335eb8ebb,partial,0,1,50,eca335eb8ebb,accept,0,1,50
+A2,2,high,3,115,0,2,15/reject 18/soft,X,X,accept,Y,accept,96aac2985013,draft,0,1,,d596d34f2357,strictReturn,0,0,0,8db3aeae917f,partial,0,1,49.8,8db3aeae917f,accept,0,1,49.8
+A3,1,high,1,28,0,1,15/soft,X,X,accept,Y,accept,52dea7afd8d5,draft,0,1,,d313092e3f04,strictReturn,0,0,0,52dea7afd8d5,passAll,0,1,0,52dea7afd8d5,accept,0,1,0
+A3,2,high,2,50,0,2,9/pass 16/pass,Y,Y,accept,X,accept,5c2451246d0c,draft,0,0,,5c2451246d0c,strict,0,0,0,5c2451246d0c,passAll,0,0,0,5c2451246d0c,accept,0,0,0
+A4,1,low,3,197,0,2,5/soft 16/pass,Y,Y,accept,X,accept,b7c0ed49ab9a,draft,0,1,,3f73f819d03a,strict,0,0,0,b7c0ed49ab9a,passAll,0,1,0,b7c0ed49ab9a,accept,0,1,0
+A4,2,low,3,167,0,2,5/reject 16/unclear,,,,,,3459952a90f3,draft,0,0,,fec850a5f9f6,strictReturn,0,0,0,fec850a5f9f6,rejectAll,0,0,0,fec850a5f9f6,rejectAll,0,0,0
+A5,1,high,3,155,1,2,10/pass 14/reject,X,TIE,tie,Y,accept,353b58d25b1a,draft,0,0,,033de63c5213,strict,0,0,0,033de63c5213,partial,0,0,0,7b200ca1c0d5,tie,0,0,0
+A5,2,high,2,70,0,2,9/pass 10/pass,Y,X,original,X,accept,1d45b7977b7f,draft,0,0,,1d45b7977b7f,strict,0,0,0,1d45b7977b7f,passAll,0,0,0,7b200ca1c0d5,original,0,0,0
+A6,1,high,2,70,0,2,10/soft 11/pass,Y,Y,accept,X,accept,2f972f0d20dc,draft,0,1,,5d04de2ab66e,strict,1,1,-41.6,2f972f0d20dc,passAll,0,1,-0.4,2f972f0d20dc,accept,0,1,-0.4
+A6,2,high,2,70,,,,,,,,,385f791864cc,draftFail,0,0,,385f791864cc,draftFail,0,0,0.0,385f791864cc,draftFail,0,0,0.0,385f791864cc,draftFail,0,0,0.0
+A7,1,grey,3,168,0,3,2/pass 4/pass 5/soft,X,X,accept,X,original,182fd9d095b6,draft,0,1,,8f18e698f9a9,strict,0,0,0.0,182fd9d095b6,passAll,0,1,0,182fd9d095b6,accept,0,1,0
+A7,2,high,2,76,0,2,2/pass 4/pass,Y,Y,accept,X,accept,8f18e698f9a9,draft,0,0,,8f18e698f9a9,strict,0,0,0.0,8f18e698f9a9,passAll,0,0,0.0,8f18e698f9a9,accept,0,0,0.0
+A8,1,high,,,,,,,,,,,02b173f3599f,exprFail,0,0,,02b173f3599f,exprFail,0,0,0,02b173f3599f,exprFail,0,0,0,02b173f3599f,exprFail,0,0,0
+A8,2,high,2,69,0,1,10/reject,,,,,,656a5beef163,draft,0,1,,02b173f3599f,strictReturn,0,0,0,02b173f3599f,rejectAll,0,0,0,02b173f3599f,rejectAll,0,0,0
+A9,1,high,2,125,0,2,4/reject 7/soft,X,X,accept,Y,accept,e67029b74ce0,draft,0,0,,96e3186db409,strictReturn,0,0,0,3c79720eeea6,partial,0,0,0,3c79720eeea6,accept,0,0,0
+A9,2,high,1,32,0,1,4/pass,Y,Y,accept,X,accept,134137fa959d,draft,0,0,,134137fa959d,strict,0,0,43,134137fa959d,passAll,0,0,43,134137fa959d,accept,0,0,43
+A10,1,high,1,50,0,1,11/reject,,,,,,9c7c8caa189e,draft,0,0,,0a3c06fcf573,strictReturn,0,0,0,0a3c06fcf573,rejectAll,0,0,0,0a3c06fcf573,rejectAll,0,0,0
+A10,2,grey,2,92,0,2,10/soft 13/soft,X,X,accept,Y,accept,74f40d48d089,draft,0,0,,0a3c06fcf573,strictReturn,0,0,0,74f40d48d089,passAll,0,0,41.1,74f40d48d089,accept,0,0,41.1
+A11,1,high,2,158,0,2,4/pass 10/soft,X,X,accept,X,original,4956fd135c64,draft,0,1,,baafacfa63ce,strict,1,1,0,4956fd135c64,passAll,0,1,44.2,4956fd135c64,accept,0,1,44.2
+A11,2,high,3,144,0,1,2/unclear,,,,,,9d6427f12c37,draft,0,0,,bb5c914b33f0,strictReturn,0,0,0,bb5c914b33f0,rejectAll,0,0,0,bb5c914b33f0,rejectAll,0,0,0
+A12,1,high,2,53,1,1,5/pass,Y,X,original,Y,original,36af530089a4,draft,0,0,,36af530089a4,strict,0,0,0.0,36af530089a4,passAll,0,0,0.0,65014ca559c0,original,0,0,0
+A12,2,high,3,86,1,2,3/soft 5/pass,X,X,accept,Y,accept,5b1196e47ac4,draft,0,0,,36af530089a4,strict,0,0,0.0,5b1196e47ac4,passAll,0,0,0,5b1196e47ac4,accept,0,0,0
+A13,1,low,2,119,0,2,9/reject 17/pass,X,Y,original,Y,accept,7a980d422d62,draft,0,0,,bb800f59af38,strict,0,0,-50.0,bb800f59af38,partial,0,0,-50.0,9a687e5564df,original,0,0,0.0
+A13,2,high,1,69,0,1,9/unclear,,,,,,04dcdc223d8f,draft,0,1,,9a687e5564df,strictReturn,0,0,0.0,9a687e5564df,rejectAll,0,0,0.0,9a687e5564df,rejectAll,0,0,0.0
+A14,1,high,2,126,0,2,2/reject 12/soft,Y,Y,accept,X,accept,aa959ec24c4a,draft,0,0,,40e573931fc9,strictReturn,0,0,0,6eefb7f111e5,partial,0,1,0,6eefb7f111e5,accept,0,1,0
+A14,2,high,2,126,0,2,2/reject 12/soft,X,Y,original,TIE,tie,23ab367b1f5d,draft,0,0,,40e573931fc9,strictReturn,0,0,0,164e9d5d7422,partial,0,0,0,40e573931fc9,original,0,0,0
+A15,1,high,2,91,0,3,11/reject 12/reject 13/reject,,,,,,ef425c39bb10,draft,0,1,,541367e71c48,strictReturn,0,0,0.0,541367e71c48,rejectAll,0,0,0.0,541367e71c48,rejectAll,0,0,0.0
+A15,2,high,2,91,0,3,11/soft 12/unclear 13/unclear,Y,Y,accept,X,accept,b2e6df9215bf,draft,0,1,,541367e71c48,strictReturn,0,0,0.0,95563b68e3f1,partial,0,1,-58.7,95563b68e3f1,accept,0,1,-58.7
+A16,1,high,2,24,0,2,10/soft 12/soft,Y,Y,accept,X,accept,762561c121b4,draft,0,0,,6234417ae3cf,strictReturn,0,0,0,762561c121b4,passAll,0,0,0,762561c121b4,accept,0,0,0
+A16,2,high,1,85,,,,,,,,,6234417ae3cf,draftFail,0,0,,6234417ae3cf,draftFail,0,0,0,6234417ae3cf,draftFail,0,0,0,6234417ae3cf,draftFail,0,0,0
+A17,1,grey,2,157,0,1,6/pass,X,X,accept,TIE,tie,70c442035093,draft,0,0,,70c442035093,strict,0,0,0,70c442035093,passAll,0,0,0,70c442035093,accept,0,0,0
+A17,2,high,2,176,1,1,9/reject,,,,,,ed8157880140,draft,0,0,,e03fd1f16256,strictReturn,0,0,0,e03fd1f16256,rejectAll,0,0,0,e03fd1f16256,rejectAll,0,0,0
+A18,1,grey,2,207,0,2,4/soft 5/soft,Y,Y,accept,X,accept,4fbf2c3e7f07,draft,0,1,,8a7d5f3993c4,strictReturn,0,0,0.0,4fbf2c3e7f07,passAll,0,1,-27.95,4fbf2c3e7f07,accept,0,1,-27.95
+A18,2,low,2,207,0,2,4/soft 5/pass,X,X,accept,Y,accept,9a5e93a25504,draft,0,1,,e303fb0a2c36,strict,1,1,-4.45,9a5e93a25504,passAll,0,1,-4.55,9a5e93a25504,accept,0,1,-4.55
+A19,1,grey,2,109,0,0,,,,,,,3c1f8df863ba,noChange,0,0,,3c1f8df863ba,noChange,0,0,0,3c1f8df863ba,noChange,0,0,0,3c1f8df863ba,noChange,0,0,0
+A19,2,high,1,39,0,1,4/pass,Y,X,original,X,accept,5995ac00065e,draft,0,0,,5995ac00065e,strict,0,0,0,5995ac00065e,passAll,0,0,0,3c1f8df863ba,original,0,0,0
+A20,1,high,2,142,0,2,8/soft 13/soft,Y,Y,accept,X,accept,85b6ab1a405f,draft,0,1,,99b10c27457d,strictReturn,0,0,0,85b6ab1a405f,passAll,0,1,0,85b6ab1a405f,accept,0,1,0
+A20,2,high,3,228,0,3,2/soft 8/unclear 14/reject,X,X,accept,Y,accept,6f0e937f7efd,draft,0,0,,99b10c27457d,strictReturn,0,0,0,d4c43a1a5ea2,partial,0,1,0,d4c43a1a5ea2,accept,0,1,0
+A21,1,high,3,143,0,3,5/pass 8/reject 10/reject,X,X,accept,Y,accept,86416b89a1e1,draft,0,0,,04e9eae97c8c,strict,1,1,0,04e9eae97c8c,partial,1,1,0,04e9eae97c8c,accept,1,1,0
+A21,2,high,3,105,0,3,5/pass 8/pass 11/soft,Y,Y,accept,X,accept,07dcccba7ea2,draft,0,1,,cf7855c1a2a5,strict,0,1,0,07dcccba7ea2,passAll,0,1,0,07dcccba7ea2,accept,0,1,0
+A22,1,high,1,58,0,1,9/soft,Y,Y,accept,TIE,tie,47a9831b38d9,draft,0,1,,38b8f17f8552,strictReturn,0,0,,47a9831b38d9,passAll,0,1,,47a9831b38d9,accept,0,1,
+A22,2,high,0,0,,,,,,,,,38b8f17f8552,noTarget,0,0,,38b8f17f8552,noTarget,0,0,,38b8f17f8552,noTarget,0,0,,38b8f17f8552,noTarget,0,0,
+A23,1,high,2,104,0,2,2/pass 7/pass,X,X,accept,Y,accept,395ed21a4cf0,draft,0,1,,395ed21a4cf0,strict,0,1,0,395ed21a4cf0,passAll,0,1,0,395ed21a4cf0,accept,0,1,0
+A23,2,high,2,104,0,2,2/pass 7/reject,Y,Y,accept,X,accept,f76ff5db1b54,draft,0,1,,2dc11b05a236,strict,0,0,,2dc11b05a236,partial,0,0,,2dc11b05a236,accept,0,0,
+A24,1,grey,2,143,0,2,8/pass 15/reject,Y,Y,accept,X,accept,6ff0fc583f16,draft,0,1,,fa9db02ed7f9,strict,1,1,,fa9db02ed7f9,partial,1,1,,fa9db02ed7f9,accept,1,1,
+A24,2,grey,1,37,0,1,8/pass,X,X,accept,Y,accept,fa9db02ed7f9,draft,1,1,,fa9db02ed7f9,strict,1,1,,fa9db02ed7f9,passAll,1,1,,fa9db02ed7f9,accept,1,1,

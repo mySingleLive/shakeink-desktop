@@ -1,3 +1,5 @@
+import { textPlanFor } from "../shared/model-plans"
+import { validStoredAccess } from "./model-access"
 import { createHash, randomUUID } from "node:crypto"
 import { CommitDurabilityError, RevisionConflict, VersionedStore, type Snapshot, type StoreOptions } from "../core/versioned-store"
 import { defaultState, stateSchema, publicState, settingsSchema, modelSchema, type AppState, type StoredModel, type Settings } from "../core/settings"
@@ -96,6 +98,7 @@ export class ModelRepository {
       // A changed scope never inherits the prior Key; only an unchanged scope keeps it.
       encryptedKey: key ? this.encrypt(key) : (prior && !changedScope ? prior.encryptedKey : ""),
       keyMask: "••••••••" })
+    if (!validStoredAccess(next)) throw new Error("接入方式与接口地址、协议或模型 ID 不匹配，请重新选择")
     if (next.defaultThinking !== "default" && !next.thinkingLevels.includes(next.defaultThinking)) throw new Error("模型默认思考档位不在支持列表中")
     if (next.thinkingLevels.some(level => !level || level.length > 30) || new Set(next.thinkingLevels).size !== next.thinkingLevels.length) throw new Error("模型思考档位列表无效")
     if (current.models.some(model => model.id !== next.id && model.provider === next.provider && model.endpoint === next.endpoint && model.kind === next.kind && model.modelId === next.modelId)) throw new Error("这个模型已经添加")
@@ -110,9 +113,16 @@ export class ModelRepository {
     const saved = await this.commit(revision, { ...current.value, settings, models: [...current.value.models.filter(model => model.id !== next.id), next] })
     return { revision: saved.revision, ...publicState(saved.value) }
   }
+  // Only retain opaque local IDs. Old conversations must never switch from a
+  // deleted subscription to a paid API via normal stale-reference recovery.
+  async wasPlanRemoved(id: string) {
+    return (await this.store.read()).value.removedPlanIds?.includes(id) ?? false
+  }
   async removeModel(revision: number, id: string) {
     const current = await this.store.read()
-    if (!current.value.models.some(model => model.id === id)) throw new Error("模型不存在，请重新读取")
+    const removed = current.value.models.find(model => model.id === id)
+    if (!removed) throw new Error("模型不存在，请重新读取")
+    if (textPlanFor(removed)) current.value.removedPlanIds = [...new Set([...(current.value.removedPlanIds ?? []), id])]
     const settings = structuredClone(current.value.settings)
     for (const key of ["textModelId", "reviewModelId", "imageModelId"] as const) if (settings.agent[key] === id) settings.agent[key] = null
     if (current.value.settings.agent.textModelId === id) settings.agent.thinking = "default"

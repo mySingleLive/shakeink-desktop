@@ -1,4 +1,10 @@
 /** Renderer-safe wizard constants and types (no Node imports). */
+/** Additional attempts after the initial request. Split budgets count splits. */
+export const IMPORT_AUTO_RETRIES=5
+/** Some stages cap all attempts, including the first one, or consecutive failed rounds. */
+export const IMPORT_ATTEMPTS=5
+export const LINE_CONTENT_FILTERED='模型服务因内容过滤未返回本批结果，已保留其他结果。'
+
 /** The 27 wizard steps in the approved import-resilience v4 design. */
 export const WIZARD_STEPS=['entry','files','work','kinds','detect-struct','tree','import-struct','import-body','detect-char','import-char','detect-scene','import-scene','detect-item','import-item','detect-world','import-world','import-theme','import-style','import-goldenFinger','import-thrill','import-tear','worldline','narrative','outline','foreshadow','verify','done'] as const
 export type WizardStep=typeof WIZARD_STEPS[number]

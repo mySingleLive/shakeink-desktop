@@ -278,10 +278,22 @@ test("E-WU90 narrow panel: at the 470px content width beside chat, table cards k
   await expect(page.getByRole("tree", { name: "事件目录" })).toBeVisible()
   await page.getByRole("tree", { name: "事件目录" }).getByRole("treeitem", { name: /^星图指向南方群岛 / }).click()
   await expect(page.getByRole("button", { name: "显示或隐藏事件目录" })).toHaveAttribute("aria-pressed", "false")
-  await page.locator("[data-event-table] [data-event-card][data-selected] h3").dblclick()
-  // docs/599: importance is chosen in the card's 重要程度 picker.
-  await page.getByRole("button", { name: "重要程度" }).click()
-  await page.getByRole("menuitem", { name: "关键", exact: true }).click()
+  const title = page.locator("[data-event-table] [data-event-card][data-selected] h3")
+  await expect(title).toHaveText("星图指向南方群岛")
+  await expect(title).toBeInViewport()
+  await title.dblclick()
+  // docs/599: expanding the card can leave the picker below the fold. Scroll before
+  // opening it, since MenuSurface correctly closes on a scroll outside the menu.
+  const importance = page.getByRole("button", { name: "重要程度", exact: true })
+  await importance.scrollIntoViewIfNeeded()
+  await expect(importance).toBeInViewport({ ratio: 1 })
+  await expect(importance).toHaveText("关键")
+  for (const name of ["重要", "关键"]) {
+    await importance.click()
+    await page.getByRole("menuitem", { name, exact: true }).click()
+    await expect(importance).toHaveAttribute("aria-expanded", "false")
+    await expect(importance).toHaveText(name)
+  }
   await tab(page, "时间线")
   assert.ok(await page.locator("[data-timeline-plane] [data-event-card]").count() > 0)
   const mm = (await page.getByRole("slider", { name: /全局缩略/ }).boundingBox())!, lane = (await page.locator("[data-timeline-lane]").boundingBox())!

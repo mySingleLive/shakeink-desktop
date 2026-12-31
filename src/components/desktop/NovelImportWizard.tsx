@@ -5,12 +5,13 @@ import {AlertTriangle,Check,ChevronDown,ChevronsDownUp,ChevronsUpDown,Images,Sea
 import {Button} from '@/components/ui/button'
 import {Dialog,DialogContent,DialogTitle,DialogDescription,DialogFooter} from '@/components/ui/dialog'
 import {IMPORT_KINDS,IMPORT_LABELS,IMPORT_TARGETS,type ImportFileView,type ImportKind,type ImportTarget,type ImportView,type ImportWizardView} from '@desktop/shared/novel-import'
-import {WIZARD_SETTING_STEPS,type WizardTropeKind,WIZARD_STEP_TITLES,WIZARD_IMAGE_KINDS,WIZARD_IMAGE_OWNER,type WizardCandidate,type WizardImageKind,type WizardStep} from '@desktop/shared/novel-import-wizard'
-import {mutateNovelImport,readNovelImportWizardImage} from '@/lib/desktop/novel-import'
-import {WIZARD_ENTITY_LABELS,WIZARD_IMAGE_LABELS,wizardAnalyzeButton,wizardImageOptionNote,wizardCandidateMatches,wizardImportButton,wizardProgressText,wizardState,wizardTreeRows,wizardTaskSummary,type DisplayTaskState,wizardVolumeToggle,type WizardEntityKind} from '@/lib/desktop/novel-import-wizard'
+import {IMPORT_AUTO_RETRIES,LINE_CONTENT_FILTERED,WIZARD_SETTING_STEPS,type WizardTropeKind,WIZARD_STEP_TITLES,WIZARD_IMAGE_KINDS,WIZARD_IMAGE_OWNER,type WizardCandidate,type WizardImageKind,type WizardStep} from '@desktop/shared/novel-import-wizard'
+import {mutateNovelImport,mutateNovelRecognition,readNovelImportWizardImage} from '@/lib/desktop/novel-import'
+import {WIZARD_ENTITY_LABELS,WIZARD_IMAGE_LABELS,wizardAnalyzeButton,wizardImageOptionNote,wizardCandidateMatches,wizardImportButton,wizardProgressText,wizardState,wizardTreeRows,wizardTaskSummary,type DisplayTaskState,wizardChapterTree,wizardLeafUnit,wizardHasPreface,type WizardEntityKind} from '@/lib/desktop/novel-import-wizard'
 import {InfoRow,candidateInfo,Reader,PreviewButton,type PreviewItem} from './NovelImportPreview'
 import {ImportCount} from './NovelImportFrame'
 import {NovelImportSources} from './NovelImportSources'
+import {NovelImportRecognition} from './NovelImportRecognition'
 import {SceneIdentityDetails} from './SceneIdentityDetails'
 import {SelectField} from '@/components/ui/select-field'
 import {getTabIcon} from '@/stores/tabs'
@@ -26,18 +27,29 @@ const worldIcon=(c?:WizardCandidate)=>c?.kind==='world-setting'&&c.settingType?g
 const worldTag=(c:WizardCandidate)=>c.kind==='world'?'世界':SETTING_LABELS[c.settingType??'']??''
 const SETTING_LABELS:Record<string,string>={LEVEL_SYSTEM:'等级体系',POWER_SYSTEM:'力量体系',CONCEPT:'概念',MAP:'地图',FACTION:'势力',SOCIETY:'社会环境',CULTURE:'人文环境',GEOGRAPHY:'地理',WORLD_HISTORY:'世界历史'}
 
-type Props={view:ImportView&{wizard:ImportWizardView};busy:boolean;onStop():void;onRevise():void;onReviewPdf(file:ImportFileView):void}
+type Props={view:ImportView&{wizard:ImportWizardView};busy:boolean;onStop():void;onClose():void;onRevise():void;onReviewPdf(file:ImportFileView):void;onRecognitionPending(pending:boolean):void}
+function bodyUnit(view:Props['view']){
+ const chapters=view.chapters.length?view.chapters:view.wizard.structure??[]
+ return wizardHasPreface(chapters)?'项':wizardLeafUnit(chapters)
+}
 const act=(type:string,extra:Record<string,unknown>={})=>mutateNovelImport({type,...extra} as never)
 function Footer({children,note}:{children:ReactNode;note?:ReactNode}){return <footer className="ni-footer">{note!==undefined&&<span aria-live="polite">{note}</span>}{children}</footer>}
 function Notice({title,children,alert}:{title:ReactNode;children?:ReactNode;alert?:boolean}){return <div className="ni-notice" role={alert?'alert':undefined}><strong>{title}</strong>{children&&<p>{children}</p>}</div>}
 
-function Progress({done,total,label}:{done:number;total:number;label:string}){return <div className="ni-w-prog"><div className="ni-w-bar" role="progressbar" aria-label="导入进度" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}><i style={{width:`${total?done/total*100:0}%`}}/></div><span id="ni-w-live" aria-live="polite">{label}</span></div>}
+function Progress({done,total,label}:{done:number;total:number;label:string}){return <div className="ni-w-prog"><div className="ni-w-bar" role="progressbar" aria-label="导入进度" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-valuetext={label}><i style={{width:`${total?done/total*100:0}%`}}/></div><span id="ni-w-live" aria-live="polite">{label}</span></div>}
+const pendingWorldStop='上次请求尚未确认停止。确认后可重试，也可以跳过此步骤或停止导入。'
+function pendingLineStop(w:ImportWizardView){
+ if(w.step==='worldline'&&w.worldProgress?.uncertain)return pendingWorldStop
+ if(w.lineStopPending&&(w.step==='narrative'||w.step==='outline')){
+  return `上次${w.step==='narrative'?'叙事线':'细纲'}请求尚未确认停止。请等待确认后再继续，也可以跳过此步骤或停止导入。`
+ }
+}
 /** Permission is never given silently on resume: the author sees what is sent and to which model (05 §3). */
 export function ResumeConsent({view}:{view:Props['view']}){
  const reason=view.error&&/重新允许/u.test(view.error)?view.error:undefined
- if(view.phase!=='paused'&&!reason)return null
+ if(pendingLineStop(view.wizard)||view.phase!=='paused'&&!reason)return null
  const images=/图片/u.test(reason??''),structure=/卷章/u.test(reason??'')
- return <Notice title={reason?'继续导入需要授权':'导入已暂停'}>{images?`继续导入即允许把外观描述发送给图像模型 ${view.models.image?.name??'（未配置）'}。`:structure?`继续导入即允许把来源发送给文本模型 ${view.models.text?.name??'（未配置）'}识别卷章。`:view.models.text?`继续导入即允许把所选章节正文及资料发送给文本模型 ${view.models.text.name}${view.models.review?`与审核模型 ${view.models.review.name}`:''}。`:'继续导入只拷贝资料，不向模型发送内容。'}{reason&&view.phase!=='paused'&&<> <Button size="sm" variant="outline" onClick={()=>void act('resume',images?{consent:true,imageConsent:true}:{consent:true})}>允许并继续</Button></>}</Notice>
+ return <Notice title={reason?'继续导入需要授权':'导入已暂停'}>{images?`继续导入即允许把外观描述发送给图像模型 ${view.models.image?.name??'（未配置）'}。`:structure?`继续导入即允许把来源发送给文本模型 ${view.models.text?.name??'（未配置）'}识别卷章。`:view.models.text?`继续导入即允许把所选正文及资料发送给文本模型 ${view.models.text.name}${view.models.review?`与审核模型 ${view.models.review.name}`:''}。`:'继续导入只拷贝资料，不向模型发送内容。'}{reason&&view.phase!=='paused'&&<> <Button size="sm" variant="outline" onClick={()=>void act('resume',images?{consent:true,imageConsent:true}:{consent:true})}>允许并继续</Button></>}</Notice>
 }
 function SkipStep({view,busy,label='跳过此步骤',count,primary=false}:Pick<Props,'view'|'busy'>&{label?:string;count?:number;primary?:boolean}){
  const [open,setOpen]=useState(false),[skipping,setSkipping]=useState(false)
@@ -58,12 +70,13 @@ function SkipStep({view,busy,label='跳过此步骤',count,primary=false}:Pick<P
 }
 function RunningFooter({view,busy,onStop,onRevise,extra,resume,count}:Props&{extra?:ReactNode;resume?:Record<string,unknown>;count?:number}){
  const paused=view.phase==='paused'||!!view.error&&/重新允许/u.test(view.error),images=/图片/u.test(view.error??'')
+ const resumeDisabled=busy||!!pendingLineStop(view.wizard)
  return <footer className="ni-footer ni-running">
   <Button variant="ghost" disabled={busy} onClick={onStop} title="停止会删除这次导入">停止导入</Button>
   <Button variant="ghost" disabled={busy} onClick={onRevise}>返回修改选择</Button>
   <div className="ni-actions">{extra}
-   {paused?<Button variant="outline" disabled={busy} onClick={()=>void act('resume',images?{consent:true,imageConsent:true}:{consent:true})}><Play/>允许并继续导入</Button>
-    :resume?<Button variant="outline" disabled={busy} onClick={()=>void act('resume',resume)}><Play/>继续导入</Button>
+   {paused?<Button variant="outline" disabled={resumeDisabled} onClick={()=>void act('resume',images?{consent:true,imageConsent:true}:{consent:true})}><Play/>允许并继续导入</Button>
+    :resume?<Button variant="outline" disabled={resumeDisabled} onClick={()=>void act('resume',resume)}><Play/>继续导入</Button>
     :['running','recognizing'].includes(view.phase)?<Button variant="outline" disabled={busy} onClick={()=>void act('pause')}><Pause/>暂停</Button>:null}
    <SkipStep view={view} busy={busy} label="跳过剩余并继续" count={count} primary/>
   </div>
@@ -84,7 +97,15 @@ function WorkStep({view,busy}:Props){
   <p>作品在全部导入并校验通过后才写入此目录；中途停止会删除这次导入，原始文件不会更改。</p></div>
   <Footer><Button variant="ghost" disabled={busy} onClick={async()=>{if(await save())await act('wizard-back')}}>上一步</Button><Button disabled={busy||!title.trim()||!view.targetLabel} onClick={async()=>{if(await save())await act('wizard-next')}}>继续</Button></Footer></>
 }
-function KindsStep({view,busy}:Props){
+function KindsStep({view,busy,onRecognitionPending}:Props){
+ const submitting=useRef(false)
+ const recheck=async()=>{
+  if(busy||submitting.current||!view.localProseNotice||!view.models.text||!view.recognitionModelKey)return
+  submitting.current=true
+  onRecognitionPending(true)
+  try{await mutateNovelRecognition(view,{type:'classify',mode:'ai',consent:true})}
+  finally{submitting.current=false;onRecognitionPending(false)}
+ }
  const body=view.selected.includes('body'),model=!!view.models.text,eligible=body&&model&&!!view.models.review,can=eligible&&view.infer,analyze=can&&view.targets.length>0
  const tropeKinds=view.wizard.tropeKinds??(['thrill','tear'] as WizardTropeKind[])
  const inference=(infer:boolean,targets=view.targets)=>mutateNovelImport(v=>({type:'select',selected:v.selected,targets,infer,tropeKinds}))
@@ -101,22 +122,35 @@ function KindsStep({view,busy}:Props){
  const toggleSource=(kind:ImportKind,checked:boolean)=>mutateNovelImport(v=>({type:'select',selected:checked?[...v.selected,kind]:v.selected.filter(k=>k!==kind),targets:v.targets,infer:v.infer,tropeKinds}))
  const toggleTarget=(kind:ImportTarget,checked:boolean)=>mutateNovelImport(v=>({type:'select',selected:v.selected,targets:checked?[...v.targets,kind]:v.targets.filter(k=>k!==kind),infer:true,tropeKinds}))
  // The body's volume and chapter headings are its outline; importing the body always brings them along.
- const chapters=view.chapters.filter(c=>c.title!=='正文序言'&&c.title!=='未分章正文'),volumes=new Set(chapters.map(c=>c.volume).filter(Boolean)).size,structure=body&&chapters.length>0
- const foundText=(kind:ImportKind)=>kind==='outline'&&structure?`识别到 ${volumes?`${volumes} 卷 `:''}${chapters.length} 章`:view.found[kind]?`识别到 ${view.found[kind]} 处`:'未识别到'
- return <><div className="ni-body"><h3>从文件导入</h3><p>已在文件中识别到的内容默认勾选。</p><div className="ni-direct-options">{IMPORT_KINDS.filter(kind=>view.found[kind]||kind==='outline'&&structure).map(kind=><div className={`ni-direct-option ${view.found[kind]?'':'ni-muted'}`} key={kind}><label><input type="checkbox" disabled={busy||!view.found[kind]||kind==='outline'&&structure} checked={view.selected.includes(kind)} onChange={event=>void toggleSource(kind,event.target.checked)}/><strong>{IMPORT_LABELS[kind]}</strong></label><span>{foundText(kind)}{kind==='outline'&&structure&&' · 随正文导入卷章结构'}</span></div>)}</div>
+ const chapters=view.chapters.filter(c=>c.title!=='正文序言'&&c.title!=='未分章正文'),structure=body&&chapters.length>0
+ const foundText=(kind:ImportKind)=>kind==='body'&&view.wholeBody?'手动确认 · 1 个文件':kind==='outline'&&structure?`识别到 ${wizardChapterTree(chapters).totals.join(' ')}`:view.found[kind]?`识别到 ${view.found[kind]} 处`:'未识别到'
+ return <><div className="ni-body"><h3>从文件导入</h3>
+  {view.localProseNotice?<Notice title="本机已逐章核验正文和章节">
+   {view.localProseNotice}可以继续导入。补充设定与剧情需要可用的模型。
+   {view.models.text&&view.recognitionModelKey&&<><br/>复核会向「{view.models.text.name}」发送部分片段或纳入文件的全部内容，可能产生费用。{' '}
+    <Button size="sm" variant="outline" disabled={busy} onClick={()=>void recheck()}>允许模型复核</Button>
+   </>}
+  </Notice>:<p role="status">{view.wholeBody?'已将整篇文件设为正文。未识别出卷章时，将保留连续正文。':'已在文件中识别到的内容默认勾选。'}</p>}
+  <div className="ni-direct-options">{IMPORT_KINDS.filter(kind=>view.found[kind]||kind==='outline'&&structure).map(kind=>{
+   const includedWithBody=kind==='outline'&&structure
+   return <div className="ni-direct-option" key={kind}>
+    <label><input type="checkbox" disabled={busy||includedWithBody} checked={includedWithBody||view.selected.includes(kind)} onChange={event=>void toggleSource(kind,event.target.checked)}/><strong>{IMPORT_LABELS[kind]}</strong></label>
+    <span>{foundText(kind)}{includedWithBody&&' · 随正文导入卷章结构'}</span>
+   </div>
+  })}</div>
   <section className="ni-inference">
    <div className="ni-row">
     <label className="ni-check-line"><input type="checkbox" disabled={busy||!eligible} checked={can} onChange={e=>void inference(e.target.checked)}/><b>根据正文补充设定与剧情</b></label>
     {can&&<Button variant="ghost" size="sm" disabled={busy} onClick={()=>void inference(true,view.targets.length===IMPORT_TARGETS.length?[]:[...IMPORT_TARGETS])}>{view.targets.length===IMPORT_TARGETS.length?'全不选':'全选'}</Button>}
    </div>
-   <p>{!body?'未选择正文，无法推断。':!model?'尚未配置文本模型，仅拷贝已选资料。':!view.models.review?'尚未配置审核模型，仅拷贝已选资料。':analyze?'缺少的内容根据所选章节推断。资料与正文矛盾时由你决定。':'仅拷贝已选资料，不向模型发送正文。'}</p>
+   <p>{!body?'未选择正文，无法推断。':!model?'尚未配置文本模型，仅拷贝已选资料。':!view.models.review?'尚未配置审核模型，仅拷贝已选资料。':analyze?'缺少的内容根据所选正文推断。资料与正文矛盾时由你决定。':'仅拷贝已选资料，不向模型发送正文。'}</p>
    <div className="ni-target-options">{IMPORT_TARGETS.map(kind=><label key={kind} className={`ni-target-card ${view.targets.includes(kind)&&can?'ni-checked':''} ${can?'':'ni-disabled'}`}><input type="checkbox" disabled={busy||!can} checked={can&&view.targets.includes(kind)} onChange={event=>void toggleTarget(kind,event.target.checked)}/><span><strong>{IMPORT_LABELS[kind]}</strong></span></label>)}</div></section>
   {(view.selected.includes('trope')||can&&view.targets.includes('trope'))&&<fieldset className="ni-w-genopts"><legend>选择导入的情节效果</legend>
    {(['thrill','tear'] as const).map(kind=><label key={kind}><input type="checkbox" checked={tropeKinds.includes(kind)} disabled={busy||tropeKinds.length===1&&tropeKinds.includes(kind)} onChange={e=>void toggleTrope(kind,e.target.checked)}/>{kind==='thrill'?'爽点':'泪点'}</label>)}
   </fieldset>}
   {analyze&&<Notice title="使用模型分析">如本地无法确定卷章，点击识别卷章将向文本模型 {view.models.text?.name} 发送来源进行识别。确认卷章后，才将所选正文与资料发给文本模型和审核模型 {view.models.review?.name}。调用可能产生费用。</Notice>}
-  {!view.sourceReady&&<div className="ni-error-text"  role="status">仍有未分类的片段，请允许识别或返回核对。</div>}</div>
-  <Footer><Button variant="ghost" disabled={busy} onClick={()=>void act('wizard-back')}>上一步</Button>{!view.sourceReady&&model&&<Button variant="outline" disabled={busy} onClick={()=>void act('classify',{mode:'ai',consent:true})}>允许识别</Button>}<Button disabled={busy||!view.selected.length||!view.sourceReady} onClick={()=>void next()}>{body?'识别卷章':'开始导入'}</Button></Footer></>
+  </div>
+  <Footer><Button variant="ghost" disabled={busy} onClick={()=>void act('wizard-back')}>上一步</Button><Button disabled={busy||!view.selected.length||!view.sourceReady} onClick={()=>void next()}>{body?'识别卷章':'开始导入'}</Button></Footer></>
 }
 
 /** Search input that filters only after IME composition ends. */
@@ -173,55 +207,60 @@ function ListDialog({title,children,onClose,trigger}:{title:string;children:Reac
 }
 function TreeStep({view,busy}:Props){
  const w=view.wizard,structure=w.structure??[],selected=new Set(w.chapterSelection??[]),[query,setQuery]=useState('')
- const {closed,flip,control}=useFolds<number>(query),scroll=useListTop<HTMLUListElement>(query)
+ const q=query.trim(),{closed,flip,control}=useFolds<string>(q),scroll=useListTop<HTMLUListElement>(q)
  const [range,setRange]=useState<HTMLButtonElement|null>(null)
- const groups=structure.reduce<{name?:string;items:number[]}[]>((list,c,i)=>{const last=list.at(-1);if(last&&last.name===c.volume)last.items.push(i);else list.push({name:c.volume,items:[i]});return list},[])
- const write=(next:Set<number>)=>void act('wizard-select-chapters',{indices:[...next].sort((a,b)=>a-b)})
- const n=selected.size,volumes=groups.filter(g=>g.items.some(i=>selected.has(i))).length,model=!!view.models.text&&!!view.models.review&&view.infer&&view.targets.length>0
- const previews=structure.map(({title,volume},index)=>({name:title,group:volume,index,status:selected.has(index)?'已选 · 待导入':'未选择'}))
+ const {nodes,leaves,unheaded,unit,groups,preface,totals}=wizardChapterTree(structure,selected)
+ const counts=preface?totals:groups
+ const rows=wizardTreeRows(nodes,closed,q?node=>node.title.includes(q):undefined,true,true)
+ const scopeIndices=rows.filter(row=>row.depth===0).flatMap(row=>row.leaves.map(Number))
+ const onCount=(indices:number[])=>indices.filter(i=>selected.has(i)).length
+ const checked=onCount(scopeIndices)
+ const branches=nodes.filter(node=>node.index===undefined)
+ const n=selected.size,model=!!view.models.text&&!!view.models.review&&view.infer&&view.targets.length>0
+ const previews=leaves.map(leaf=>({...leaf,status:selected.has(leaf.index)?'已选 · 待导入':'未选择'}))
  const [reading,setReading]=useState<number|null>(null)
  const change=(scope:number[],checked:boolean)=>{
   if(busy)return
   const next=new Set(selected)
   for(const i of scope)if(checked)next.add(i);else next.delete(i)
-  write(next)
+  void act('wizard-select-chapters',{indices:[...next].sort((a,b)=>a-b)})
  }
- const scope=model?`发送范围：所选 ${n} 章正文及资料文件 · 文本模型 ${view.models.text?.name} 与审核模型 ${view.models.review?.name??'（未配置）'}`:`仅拷贝所选 ${n} 章正文、卷章结构和资料文件中的设定，不向模型发送内容。`
+ const prose=unheaded?'所选正文':preface?'所选正文（'+totals.join('、')+'）':`所选 ${n} ${unit}正文`
+ const scope=model?`发送范围：${prose}及资料文件 · 文本模型 ${view.models.text?.name} 与审核模型 ${view.models.review?.name??'（未配置）'}`:`仅拷贝${prose}${unheaded?'':'、卷章结构'}和资料文件中的设定，不向模型发送内容。`
  return <>
-  <ImportCount>已选 <b>{n}</b> / {structure.length} 章 · {volumes} 卷</ImportCount>
+  <ImportCount>{unheaded?n?'已选择正文':'未选择正文':<>已选 <b>{n}</b> / {structure.length} {preface?'项':unit}{counts.length>0&&' · '+counts.join(' · ')}</>}</ImportCount>
   <div className="ni-body ni-catalog ni-list-page">
-   <div className="ni-w-toolbar">
-    <label className="ni-check-line"><TriBox state={n===structure.length?'checked':n?'mixed':'unchecked'} label="全选章节" disabled={busy} onChange={checked=>write(new Set(checked?structure.map((_,i)=>i):[]))}/>全选</label>
-    <SearchBox value={query} onChange={setQuery} label="搜索章名"/>
-    {query&&<small>卷复选框仅作用于匹配章节</small>}
-    {control(groups.keys())}
-   </div>
-   <ul ref={scroll} tabIndex={0} className="ni-w-tree" aria-label="卷章">
-    {query&&!structure.some(c=>c.title.includes(query.trim()))&&<li>没有匹配的条目</li>}
-    {groups.map((g,k)=>{
-    const visible=wizardVolumeToggle(g.items.map(i=>({title:structure[i].title,i})),query),scope=visible.map(v=>v.i),on=scope.filter(i=>selected.has(i)).length,open=!closed.has(k)
-    if(!visible.length)return null
-    const name=g.name??'未分卷'
-    return <li key={k}>
-     <InfoRow className="ni-w-node ni-w-vol" name={name} info={visible.slice(0,3).map(x=>x.title).join(' · ')} status={on+' / '+scope.length+' 章已选'} activate={()=>flip(k)}>
-      <button type="button" className="ni-w-tw" aria-expanded={open} aria-label={(open?'收起 ':'展开 ')+name} onClick={()=>flip(k)}><ChevronDown/></button>
-      <TriBox state={on===scope.length?'checked':on?'mixed':'unchecked'} label={(query?'选择匹配的章节：':'选择 ')+name} disabled={busy} onChange={checked=>change(scope,checked)}/>
-      <span className="ni-row-name">{name}</span>{!g.name&&<span className="ni-w-tag">无卷标题</span>}
-      <span className="ni-w-sub">{on} / {scope.length} 章</span><PreviewButton name={name} onClick={()=>setReading(scope[0])}/>
-     </InfoRow>
-     {open&&<ul>{visible.map(({i})=><li key={i}>
-      <InfoRow className={`ni-w-node ni-w-ch ${selected.has(i)?'':'ni-muted'}`} name={structure[i].title} info={name} preview={previews[i]} status={previews[i].status} activate={()=>change([i],!selected.has(i))}>
-       <input type="checkbox" aria-label={'选择 '+structure[i].title} checked={selected.has(i)} disabled={busy} onChange={event=>change([i],event.target.checked)}/>
-       <span className="ni-row-name">{structure[i].title}</span><PreviewButton name={structure[i].title} onClick={()=>setReading(i)}/>
+   {!unheaded&&<div className="ni-w-toolbar">
+    <label className="ni-check-line"><TriBox state={!checked?'unchecked':checked===scopeIndices.length?'checked':'mixed'} label={q?'全选匹配项':'全选章节'} disabled={busy||!scopeIndices.length} onChange={checked=>change(scopeIndices,checked)}/>全选</label>
+    <SearchBox value={query} onChange={setQuery} label={unit==='章'?'搜索章名':'搜索标题'}/>
+    {q&&<small>仅选择匹配项</small>}
+    {!!branches.length&&control(branches.map(node=>node.id))}
+   </div>}
+   <ul ref={scroll} tabIndex={0} className="ni-w-tree ni-chapter-tree" aria-label={unheaded?'正文':'卷章'}>
+    {q&&!rows.length&&<li>没有匹配的条目</li>}
+    {rows.map(({node,depth,leaves,open})=>{
+     const {id,title:name,index:i}=node
+     if(i!==undefined)return <li key={id} data-depth={depth}>
+      <InfoRow className={`ni-w-node ni-w-ch ${selected.has(i)?'':'ni-muted'}`} name={name} info={previews[i].group||'正文'} preview={previews[i]} status={previews[i].status} activate={()=>change([i],!selected.has(i))}>
+       <input type="checkbox" aria-label={'选择 '+name} checked={selected.has(i)} disabled={busy} onChange={event=>change([i],event.target.checked)}/>
+       <span className="ni-row-name">{name}</span><PreviewButton name={name} onClick={()=>setReading(i)}/>
       </InfoRow>
-     </li>)}</ul>}
-    </li>
-   })}</ul>
+     </li>
+     const scope=leaves.map(Number),on=onCount(scope)
+     return <li key={id} data-depth={depth}>
+      <InfoRow className="ni-w-node ni-w-vol" name={name} info={scope.slice(0,3).map(i=>previews[i].name).join(' · ')} status={on+' / '+scope.length+' '+unit+'已选'} activate={()=>flip(id)}>
+       <button type="button" className="ni-w-tw" aria-expanded={open} aria-label={(open?'收起 ':'展开 ')+name} onClick={()=>flip(id)}><ChevronDown/></button>
+       <TriBox state={on===scope.length?'checked':on?'mixed':'unchecked'} label={(q?'选择匹配的章节：':'选择 ')+name} disabled={busy} onChange={checked=>change(scope,checked)}/>
+       <span className="ni-row-name">{name}</span>
+       <span className="ni-w-sub">{on} / {scope.length} {unit}</span><PreviewButton name={name} onClick={()=>setReading(scope[0])}/>
+      </InfoRow>
+     </li>
+    })}</ul>
   </div>
-  {reading!==null&&<Reader items={previews} start={reading} onClose={()=>setReading(null)}/>}
-  {range&&<ListDialog title="发送范围" trigger={range} onClose={()=>setRange(null)}><p>{scope}</p>未选中的卷章，其正文、细纲、推断设定与伏笔均不导入。</ListDialog>}
+  {reading!==null&&<Reader items={previews} unit={unheaded?null:unit} start={reading} onClose={()=>setReading(null)}/>}
+  {range&&<ListDialog title="发送范围" trigger={range} onClose={()=>setRange(null)}><p>{scope}</p>{!unheaded&&'未选中的卷章，其正文、细纲、推断设定与伏笔均不导入。'}</ListDialog>}
   <Footer><Button variant="ghost" disabled={busy} onClick={()=>void act('wizard-back')}>上一步</Button>
-   {n?<button type="button" className="ni-see ni-scope" onClick={e=>setRange(e.currentTarget)} title={scope}><Info/><span>{scope}</span></button>:<span>请至少选择一章</span>}
+   {n?<button type="button" className="ni-see ni-scope" onClick={e=>setRange(e.currentTarget)} title={scope}><Info/><span>{scope}</span></button>:<span>{unheaded?'请选择正文':'请至少选择一'+(preface?'项':unit)}</span>}
    <SkipStep busy={busy} view={view} label="跳过正文"/><Button disabled={busy||!n} onClick={()=>void act('wizard-next',{consent:model})}>{wizardAnalyzeButton(model)}</Button></Footer></>
 }
 
@@ -241,8 +280,8 @@ function RosterStep(props:Props&{kind:WizardEntityKind}){
  const visible=kind==='world'?list:list.filter(c=>(!pendingOnly||c.sceneIdentityState==='unresolved')&&wizardCandidateMatches(c,query)),n=leaves.filter(c=>c.selected).length
  const ready=kind==='scene'&&sceneSummary?n-unresolved:n,skipScenes=!!unresolved&&!ready
  const select=(ids:string[],selected:boolean)=>void act('wizard-select-candidates',{kind,ids,selected})
- if(!list.length)return <><div className="ni-body">{notices}<Notice title={`未识别到${WIZARD_ENTITY_LABELS[kind]}`}>所选章节和资料中没有找到可导入的{WIZARD_ENTITY_LABELS[kind]}。</Notice></div><Footer><Button variant="ghost" onClick={onRevise}>返回修改选择</Button>{!incomplete&&<Button variant="outline" disabled={busy} onClick={()=>void act('wizard-redetect')}>重新识别</Button>}<Button disabled={busy} onClick={()=>void act('wizard-next')}>{incomplete?'接受遗漏并继续':'跳过'}</Button></Footer></>
- const c=details&&list.find(row=>row.id===details.id)
+ if(!list.length)return <><div className="ni-body">{notices}<Notice title={`未识别到${WIZARD_ENTITY_LABELS[kind]}`}>所选正文和资料中没有找到可导入的{WIZARD_ENTITY_LABELS[kind]}。</Notice></div><Footer><Button variant="ghost" onClick={onRevise}>返回修改选择</Button>{!incomplete&&<Button variant="outline" disabled={busy} onClick={()=>void act('wizard-redetect')}>重新识别</Button>}<Button disabled={busy} onClick={()=>void act('wizard-next')}>{incomplete?'接受遗漏并继续':'跳过'}</Button></Footer></>
+ const c=details&&list.find(row=>row.id===details.id),unit=bodyUnit(view)
  return <>
  <ImportCount>已选 <b>{n}</b> / {leaves.length}</ImportCount>
  <div className="ni-body ni-list-page">
@@ -256,9 +295,9 @@ function RosterStep(props:Props&{kind:WizardEntityKind}){
     <Images/><span>图片生成　{wanted.length?'已选 '+wanted.length+' 项':'关闭'}</span><ChevronDown/>
    </Button>}
   </div>
-  {kind==='world'?<WorldTree list={list} busy={busy} select={select} query={query} folds={folds}/>:<div ref={scroll} role="region" aria-label={WIZARD_ENTITY_LABELS[kind]+'列表'} tabIndex={0} className="ni-w-list">
+  {kind==='world'?<WorldTree unit={unit} list={list} busy={busy} select={select} query={query} folds={folds}/>:<div ref={scroll} role="region" aria-label={WIZARD_ENTITY_LABELS[kind]+'列表'} tabIndex={0} className="ni-w-list">
    {!visible.length&&<p>没有匹配的条目</p>}
-   {visible.map(c=><div key={c.id}><InfoRow name={c.name} info={candidateInfo(c)} status={c.selected?c.sceneIdentityState==="unresolved"?"归属待确认":"已选 · 待导入":"未选择"} activate={()=>{if(!busy)select([c.id],!c.selected)}} className={`ni-w-node ${kind==='scene'&&c.parentId?'ni-w-ch':''} ${c.selected?'':'ni-muted'}`}>
+   {visible.map(c=><div key={c.id}><InfoRow name={c.name} info={candidateInfo(c,unit)} status={c.selected?c.sceneIdentityState==="unresolved"?"归属待确认":"已选 · 待导入":"未选择"} activate={()=>{if(!busy)select([c.id],!c.selected)}} className={`ni-w-node ${kind==='scene'&&c.parentId?'ni-w-ch':''} ${c.selected?'':'ni-muted'}`}>
    <input type="checkbox" aria-label={`选择 ${c.name}`} checked={c.selected} disabled={busy} onChange={event=>select([c.id],event.target.checked)}/>
    <span className="ni-row-name">{c.name}</span>
    {kind==='character'&&c.roleType&&(editing===c.id?<RoleTypeSelect label={`${c.name} 类型`} value={c.roleType} onChange={value=>{setEditing(null);void act('wizard-set-role',{candidateId:c.id,roleType:value})}} onBlur={()=>setEditing(null)} />:<button type="button" className="ni-w-tag" data-role={c.roleType} aria-label={`${c.name}：${ROLE_LABELS[c.roleType]}，点击修改类型`} onClick={()=>setEditing(c.id)}>{ROLE_LABELS[c.roleType]}</button>)}
@@ -269,7 +308,7 @@ function RosterStep(props:Props&{kind:WizardEntityKind}){
    <button type="button" className="ni-see" aria-haspopup="dialog" onClick={event=>setDetails({id:c.id,trigger:event.currentTarget})}>详情<ChevronRight/></button>
    </InfoRow></div>)}</div>}
   {c&&<ListDialog title={c.name} trigger={details?.trigger} onClose={()=>setDetails(undefined)}>
-   {sceneSummary?<SceneIdentityDetails view={view} identityId={c.id} busy={busy}/>:<div className="ni-w-detail">{[c.aliases.length?'别名：'+c.aliases.join('、'):'',`出场 ${c.chapterCount} 章`,'来源：'+c.sources.map(s=>s==='source'?'资料':'正文').join(' + ')].filter(Boolean).join(' · ')}{kind==='character'&&list.length>1&&!incomplete&&<MergeInto candidate={c} list={list} busy={busy}/>}</div>}
+   {sceneSummary?<SceneIdentityDetails view={view} identityId={c.id} busy={busy}/>:<div className="ni-w-detail">{[c.aliases.length?'别名：'+c.aliases.join('、'):'',unit?`出场 ${c.chapterCount} ${unit}`:'','来源：'+c.sources.map(s=>s==='source'?'资料':'正文').join(' + ')].filter(Boolean).join(' · ')}{kind==='character'&&list.length>1&&!incomplete&&<MergeInto candidate={c} list={list} busy={busy}/>}</div>}
   </ListDialog>}
   {options&&<ListDialog title="图片生成设置" trigger={options} onClose={()=>setOptions(null)}>
    <fieldset className="ni-w-genopts"><legend>导入后自动生成</legend>{images.map(k=>{const Icon=IMAGE_ICON[k];return <label key={k} className={imageModel?'':'ni-muted'}><input type="checkbox" checked={w.images[k]} disabled={busy||!imageModel&&!w.images[k]} onChange={event=>void act('wizard-set-images',{[k]:event.target.checked})}/><Icon/>生成{WIZARD_IMAGE_LABELS[k]}</label>})}
@@ -294,7 +333,7 @@ function toggleBranch<T>(closed:Set<T>,id:T){
 function treeIndent(depth:number,branch:boolean){
  return `calc(10px + ${Math.min(6,depth)+(branch?0:1)} * var(--ni-indent,25px))`
 }
-function WorldTree({list,busy,select,query,folds}:{folds:ReturnType<typeof useFolds<string>>;list:WizardCandidate[];busy:boolean;query:string;select(ids:string[],selected:boolean):void}){
+function WorldTree({list,busy,select,query,folds,unit}:{unit:string|null;folds:ReturnType<typeof useFolds<string>>;list:WizardCandidate[];busy:boolean;query:string;select(ids:string[],selected:boolean):void}){
  const scroll=useListTop<HTMLUListElement>(query)
  const rows=wizardTreeRows(list,folds.closed,query?c=>wizardCandidateMatches(c,query):undefined,true,true)
  const chosen=new Set(list.filter(c=>c.selected).map(c=>c.id))
@@ -303,7 +342,7 @@ function WorldTree({list,busy,select,query,folds}:{folds:ReturnType<typeof useFo
   const label=world?'选择 '+c.name+' 及其下全部设定':'选择 '+worldTag(c)+'：'+c.name
   const toggle=(checked:boolean)=>{if(!busy)select(query&&leaves.length?leaves:[c.id],checked)}
   return <li key={c.id}>
-   <InfoRow className={'ni-w-node '+(world?'ni-w-vol':'')} name={c.name} status={c.selected?'已选 · 待导入':'未选择'} info={worldTag(c)+' · '+candidateInfo(c)}
+   <InfoRow className={'ni-w-node '+(world?'ni-w-vol':'')} name={c.name} status={c.selected?'已选 · 待导入':'未选择'} info={worldTag(c)+' · '+candidateInfo(c,unit)}
     style={{paddingLeft:treeIndent(depth,branch)}} activate={()=>toggle(leaves.length?on!==leaves.length:!c.selected)}>
     {branch&&<button className="ni-w-tw" type="button" aria-expanded={open} aria-label={(open?'收起 ':'展开 ')+c.name} onClick={()=>folds.flip(c.id)}><ChevronDown/></button>}
     <TriBox label={label} state={leaves.length?on===leaves.length?'checked':on?'mixed':'unchecked':c.selected?'checked':'unchecked'} disabled={busy} onChange={toggle}/>
@@ -333,22 +372,23 @@ function RetryClock({task}:{task:Task}){
   return ()=>clearInterval(timer)
  },[task.retryAt])
  const left=Math.ceil(((task.retryAt??now)-now)/1000)
- return <>{left>0?left+' 秒后重试':'等待重试'} · {task.autoRetries}/3</>
+ return <>{left>0?left+' 秒后重试':'等待重试'} · {task.autoRetries}/{IMPORT_AUTO_RETRIES}</>
 }
 function TaskStatus({task,paused}:{task:Task;paused:boolean}){
  const state=wizardState(task)
  return <span className="ni-w-st" data-display={state}>
   {noResult(task)?'未发现':state==='done'?<><Check className="ni-w-ok"/>已完成</>:paused&&['running','retryWait','retrying'].includes(state)?'已暂停'
    :state==='retryWait'?<RetryClock task={task}/>
-   :state==='running'||state==='retrying'?<><LoaderCircle className="ni-spinner"/><span className="ni-w-rm">{state==='retrying'?'重试 '+task.autoRetries+'/3':'导入中'}</span></>
+   :state==='running'||state==='retrying'?<><LoaderCircle className="ni-spinner"/><span className="ni-w-rm">{state==='retrying'?'重试 '+task.autoRetries+'/'+IMPORT_AUTO_RETRIES:'导入中'}</span></>
    :statusLabel[state]}
  </span>
 }
-function TaskActions({task,busy}:{task:Task;busy:boolean}){
+function TaskActions({task,busy,itemSelection}:{task:Task;busy:boolean;itemSelection?:boolean}){
  if(task.state!=='failed')return null
  return <span className="ni-w-acts">
   <span className="ni-error-text">{task.error}</span>
   <Button size="sm" variant="outline" disabled={busy} onClick={()=>void act('wizard-task',{taskId:task.id,op:'retry'})}><RotateCcw/>重试</Button>
+  {itemSelection&&task.kind==='entity'&&task.canKeepExcerpt===true&&<Button size="sm" variant="outline" disabled={busy} title="本机摘录，不重试此物品的资料生成。后续校验仍按已授权范围进行。" onClick={()=>void act('wizard-item-excerpt',{taskId:task.id})}>保留原文摘录</Button>}
   <Button size="sm" variant="ghost" disabled={busy} onClick={()=>void act('wizard-task',{taskId:task.id,op:'skip'})}>跳过</Button>
  </span>
 }
@@ -365,7 +405,8 @@ function batchSummary(tasks:Task[],summary:ReturnType<typeof wizardTaskSummary>,
  return {active,running,ready}
 }
 function ImportStep(props:Props&{kind?:WizardEntityKind}){
- const {view,busy,kind}=props,w=view.wizard,list=kind?w.candidates[kind]??[]:[]
+ const {view,busy,kind}=props,w=view.wizard,list=kind?w.candidates[kind]??[]:[],unit=bodyUnit(view)
+ const itemSelection=w.step==='import-item'&&view.phase==='select'
  const settings=WIZARD_SETTING_STEPS[w.step],byCandidate=new Map(list.map(c=>[c.id,c]))
  const tasks=w.tasks.filter(t=>settings?t.kind==='settings'&&t.settingsKind===settings:t.kind!=='settings'&&!!t.candidateId&&byCandidate.has(t.candidateId))
  const nameOf=(t:Task)=>settingLabel(t)||(byCandidate.get(t.candidateId!)?.name??'')+(t.imageKind?' · '+WIZARD_IMAGE_LABELS[t.imageKind]:'')
@@ -428,7 +469,7 @@ function ImportStep(props:Props&{kind?:WizardEntityKind}){
     {shown.map(({node:{id,c,t,name},depth,branch,open})=>{
      const Icon=kind==='world'?worldIcon(c):kind?ENTITY_ICON[kind]:Sparkles
      const state=wizardState(t)
-     const description=c?candidateInfo(c):name+' · 根据已选正文和资料整理'
+     const description=c?candidateInfo(c,unit):name+' · 根据已选正文和资料整理'
      const preview=hasPreview(t)?{candidateId:id,name,status:'已导入'}:undefined
      const activate=()=>{
       if(preview)return show(id)
@@ -443,7 +484,7 @@ function ImportStep(props:Props&{kind?:WizardEntityKind}){
         {c?.sceneHint&&<span className="ni-w-sub">{c.sceneHint}</span>}
        </div>
        <TaskStatus task={t} paused={paused}/>
-       <TaskActions task={t} busy={busy}/>
+       <TaskActions task={t} busy={busy} itemSelection={itemSelection}/>
        {preview?<PreviewButton name={name} onClick={activate}/>:<button type="button" className="ni-see" aria-haspopup="dialog" onClick={activate}>详情<ChevronRight/></button>}
        {images.has(t.id)&&<div className="ni-w-chips">{images.get(t.id)!.map(i=>{
         const Image=IMAGE_ICON[i.imageKind!]
@@ -456,10 +497,10 @@ function ImportStep(props:Props&{kind?:WizardEntityKind}){
     {!shown.length&&<p>{tasks.length?'没有匹配的条目':stuck?'该步骤未处理完成，可继续或跳过':'正在准备导入清单'}</p>}
    </div>
    {detail&&<ListDialog title={detail.name} trigger={details?.trigger} onClose={()=>setDetails(undefined)}>
-    <p>{detail.c?candidateInfo(detail.c):detail.name+' · 根据已选正文和资料整理'}</p>
+    <p>{detail.c?candidateInfo(detail.c,unit):detail.name+' · 根据已选正文和资料整理'}</p>
     <p>{taskLabel(detail.t)} · 已尝试 {detail.t.attempts} 次</p>
     {detail.t.error&&detail.t.state!=='failed'&&<p className="ni-error-text">{detail.t.error}</p>}
-    <TaskActions task={detail.t} busy={busy}/>
+    <TaskActions task={detail.t} busy={busy} itemSelection={itemSelection}/>
    </ListDialog>}
    {reader&&<Reader {...reader} onClose={()=>setReader(undefined)}/>}
   </div>
@@ -467,10 +508,96 @@ function ImportStep(props:Props&{kind?:WizardEntityKind}){
    extra={failed?<Button variant="outline" disabled={busy} onClick={()=>void act('wizard-task',{op:'retry-failed'})}><RotateCcw/>重试失败项（{failed}）</Button>:undefined}/>
  </>
 }
+const worldStages={extract:'提取世界线事件',gaps:'补查遗漏事件',timeline:'按故事时间排序',grouping:'归组并分级',commit:'合并世界线结果'}
+
+function WorldStageTimer({startedAt}:{startedAt:number}){
+ const [now,setNow]=useState(Date.now)
+ useEffect(()=>{
+  const timer=window.setInterval(()=>setNow(Date.now()),1000)
+  return ()=>window.clearInterval(timer)
+ },[])
+ const elapsed=Math.max(0,Math.floor((now-startedAt)/1000))
+ const digits=(n:number)=>String(n).padStart(2,'0')
+ return <small role="timer">本阶段用时 {digits(Math.floor(elapsed/60))}:{digits(elapsed%60)}</small>
+}
+
+function LineRetry({wizard}:{wizard:ImportWizardView}){
+ const {step,stepState}=wizard
+ if(stepState[step]!=='running'&&stepState[step]!=='waiting')return null
+ const retry=step==='worldline'?wizard.worldProgress?.retry:step==='narrative'?wizard.lineRetry:undefined
+ if(!retry||!Number.isInteger(retry)||retry<1||retry>IMPORT_AUTO_RETRIES)return null
+ return <p role="status">第 {retry} 次自动重试（最多 {IMPORT_AUTO_RETRIES} 次），可能重复计费。</p>
+}
+const lineGaps=(w:ImportWizardView)=>(w.dropped??[]).filter(d=>d.kind==='lineGap')
+function LineGapSummary({gaps}:{gaps:ImportWizardView['dropped']}){
+ const [first]=gaps
+ if(!first)return null
+ return <p className="ni-w-found" aria-live="polite">{first.label} · {first.reason}
+  {gaps.length>1&&<>（另有 {gaps.length-1} 条缺口记录，可在校验时查看）</>}
+ </p>
+}
+function WorldProgress({view,unit,failed}:{view:Props['view'];unit:string|null;failed:boolean}){
+ const {worldProgress:p,lineProgress:chapters,stepState}=view.wizard
+ const active=!failed&&view.phase==='running'&&!p?.uncertain&&(stepState.worldline==='running'||stepState.worldline==='waiting')
+ const filteredUnits=p?.stage==='extract'||p?.stage==='gaps'?p.filteredUnits??0:0
+ const filtered=filteredUnits>0&&<p className="ni-w-found" aria-live="polite">{filteredUnits} 个正文单元因模型过滤暂未处理。
+  {!!chapters?.done&&<>已保留现有结果{active&&!p?.retry?'，正在继续处理其他内容。':'。'}</>}
+  {!!chapters?.done&&active&&!!p?.retry&&<>若仍有部分内容受限，将标出缺口并自动继续处理已核验的结果。</>}
+ </p>
+ const gaps=<LineGapSummary gaps={lineGaps(view.wizard)}/>
+ const extracted=chapters&&chapters.total>0&&unit&&<Progress {...chapters} label={`已提取 ${chapters.done} / ${chapters.total} ${unit}`}/>
+ if(failed)return <>{p?.stage==='extract'&&extracted}{filtered}{gaps}</>
+ const extracting=(!p||p.stage==='extract')&&chapters&&chapters.total>0&&chapters.done<chapters.total
+ const stage=p&&p.stage!=='extract'?worldStages[p.stage]:!chapters||extracting?'提取世界线事件':'整理提取结果'
+ const segmented=p&&(p.stage==='timeline'||p.stage==='grouping')
+ return <div className="ni-progress-hero ni-world-progress">
+  {p?.uncertain?<CircleAlert/>:active?<LoaderCircle className="ni-spinner"/>:<Pause/>}
+  <p role="status">{p?.uncertain?pendingWorldStop:(active?'正在':'已暂停 · ')+stage}</p>
+  {extracting&&extracted}
+  {filtered}
+  {segmented&&p.total>0&&<Progress done={p.done} total={p.total} label={`已处理 ${p.done} / ${p.total} 个事件`}/>}
+  {segmented&&p.batches>0&&<p className="ni-w-found">已完成 {p.completed} / {p.batches} 批{active&&p.active>0&&` · ${p.active} 批处理中`}</p>}
+  {gaps}
+  {active&&p&&<>
+   {p.resized&&<p className="ni-w-found">已将未完成的批次拆小，继续处理</p>}
+   <LineRetry wizard={view.wizard}/>
+   <WorldStageTimer key={p.startedAt} startedAt={p.startedAt}/>
+  </>}
+ </div>
+}
+function StoryProgress({view,step,unit,failed,filtered}:{view:Props['view'];step:'narrative'|'outline';unit:string|null;failed:boolean;filtered:boolean}){
+ const {stepState,worldTimeline,worldGrouped,lineProgress}=view.wizard
+ const fromBody=view.infer&&view.selected.includes('body')
+ const worldDone=step==='narrative'&&fromBody&&view.targets.includes('worldline')&&stepState.worldline==='done'&&worldTimeline&&worldTimeline.events>0
+ const gaps=lineGaps(view.wizard),partialWorld=gaps.some(d=>d.label.startsWith('世界线'))
+ const progress=fromBody&&view.targets.includes(step)?lineProgress:undefined
+ const label=step==='narrative'?'叙事线':'细纲',pending=pendingLineStop(view.wizard),active=view.phase==='running'
+ const status=step==='narrative'?'正在整理叙事线':'正在补充细纲'
+ return <div className="ni-progress-hero ni-world-progress">
+  {!failed&&<>{pending?<CircleAlert/>:active?<LoaderCircle className="ni-spinner"/>:<Pause/>}
+   <p role="status">{pending??(active?status:label+'已暂停')}</p>
+  </>}
+  {progress&&progress.total>0&&unit&&<Progress {...progress} label={`${label}已处理 ${progress.done} / ${progress.total} ${unit}`}/>}
+  {!failed&&active&&!pending&&<LineRetry wizard={view.wizard}/>}
+  {!filtered&&worldDone&&<p>{partialWorld?'世界线有缺口，':'世界线已完成。'}已排序 {worldTimeline.events} 个事件{worldGrouped?.parents.length?`，另生成 ${worldGrouped.parents.length} 个父事件`:''}。</p>}
+  <LineGapSummary gaps={gaps}/>
+  {step==='narrative'&&failed&&!filtered&&!pending&&progress&&progress.done<progress.total&&<p className="ni-w-found">重试时只处理叙事线未完成的部分。</p>}
+ </div>
+}
 function LineStep(props:Props){
- const {view}=props,w=view.wizard,failed=w.stepState[w.step]==='failed'||view.phase==='failed'
- return <><div className="ni-body"><h3>{WIZARD_STEP_TITLES[w.step]}</h3>{failed?<Notice alert title={<><CircleAlert/>{WIZARD_STEP_TITLES[w.step]}失败</>}>{w.stepError}</Notice>:<div className="ni-progress-hero"><LoaderCircle className="ni-spinner"/><p>{view.phase==='paused'?'已暂停':'正在处理所选章节'}</p>{w.lineProgress&&<Progress done={w.lineProgress.done} total={w.lineProgress.total} label={`已完成 ${w.lineProgress.done} / ${w.lineProgress.total} 章`}/>}{w.foreshadowFound!==undefined&&<p className="ni-w-found" aria-live="polite">已处理 {w.foreshadowFound} 个伏笔</p>}</div>}</div>
-  {failed?<Footer><Button variant="ghost" onClick={props.onRevise}>返回修改选择</Button><SkipStep view={view} busy={props.busy}/><Button onClick={()=>void act(w.step==='detect-struct'?'retry':'wizard-redetect',w.step==='detect-struct'?{consent:true}:{})}>重试</Button></Footer>:<RunningFooter {...props}/>}</>
+ const {view}=props,w=view.wizard,unit=bodyUnit(view),failed=w.stepState[w.step]==='failed'||view.phase==='failed'
+ const world=w.step==='worldline'?w.worldProgress:undefined,pending=pendingLineStop(w)
+ const filtered=failed&&(w.step==='worldline'||w.step==='narrative')&&w.stepError===LINE_CONTENT_FILTERED
+ return <><div className="ni-body"><h3>{WIZARD_STEP_TITLES[w.step]}</h3>
+  {failed&&<Notice alert title={<><CircleAlert/>{world?worldStages[world.stage]:WIZARD_STEP_TITLES[w.step]}失败</>}>
+   {pending??w.stepError}
+   {filtered&&!pending&&<> 重试会再次发送未完成的内容，模型可能仍会拒绝。也可以保留已有结果，跳过此步骤。</>}
+   {!!world?.completed&&world.batches>0&&<> 已处理 {world.completed} / {world.batches} 批。</>}
+  </Notice>}
+  {w.step==='narrative'||w.step==='outline'?<StoryProgress view={view} step={w.step} unit={unit} failed={failed} filtered={filtered}/>
+   :w.step==='worldline'?<WorldProgress view={view} unit={unit} failed={failed}/>
+   :failed?null:<div className="ni-progress-hero"><LoaderCircle className="ni-spinner"/><p>{view.phase==='paused'?'已暂停':'正在处理所选正文'}</p>{w.lineProgress&&<Progress done={w.lineProgress.done} total={w.lineProgress.total} label={unit?`已完成 ${w.lineProgress.done} / ${w.lineProgress.total} ${unit}`:w.lineProgress.done?'正文处理完成':'正文处理中'}/>}{w.foreshadowFound!==undefined&&<p className="ni-w-found" aria-live="polite">已处理 {w.foreshadowFound} 个伏笔</p>}</div>}</div>
+  {failed?<Footer><Button variant="ghost" onClick={props.onRevise}>返回修改选择</Button><SkipStep view={view} busy={props.busy}/><Button disabled={props.busy||!!pending} onClick={()=>void act(w.step==='detect-struct'?'retry':'wizard-redetect',w.step==='detect-struct'?{consent:true}:{})}>重试</Button></Footer>:<RunningFooter {...props}/>}</>
 }
 function VerifyStep(props:Props){
  const {view,busy}=props,w=view.wizard,checks=w.checks??[],bad=checks.some(c=>!c.ok),running=w.stepState.verify==='running'&&view.phase!=='paused',v=w.verify
@@ -480,14 +607,16 @@ function VerifyStep(props:Props){
  const [more,setMore]=useState<{label:string;trigger:HTMLButtonElement;items:string[]}>()
  const report=useRef<HTMLDivElement>(null),position=useRef(0)
  useEffect(()=>{if(!catalog&&report.current)report.current.scrollTop=position.current},[catalog])
- if(catalog)return <ResultCatalog wizard={w} expanded toggle={()=>setCatalog(false)}/>
+ if(catalog)return <ResultCatalog unit={bodyUnit(view)} wizard={w} expanded toggle={()=>setCatalog(false)}/>
  const changes=w.dropped.filter(d=>['parent','relationship','missingTarget'].includes(d.kind))
+ const gaps=lineGaps(w)
  const retry:Record<string,WizardEntityKind|undefined>={relationships:'character',worlds:'world'}
  return <><div ref={report} className="ni-body"><ul className="ni-w-checks">{checks.map(c=><li key={c.key}>{c.ok?<CircleCheck className="ni-w-good"/>:<AlertTriangle className="ni-w-bad"/>}<span>{({chapters:'卷章与正文完整',scope:'所选范围一致',relationships:'角色关系引用',worlds:'世界观归属',lines:'世界线与叙事线引用',outlines:'细纲覆盖',touches:'伏笔触点',consistency:'一致性复核'} as Record<string,string>)[c.key]}<span className="ni-w-sr">{c.ok?'，通过':'，有问题'}</span></span><span className="ni-w-sub">{c.detail}</span>
    {!c.ok&&repair(c.key)&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>void act('wizard-verify-repair')}><RotateCcw/>修复</Button>}
    {!c.ok&&c.key==='consistency'&&view.conflicts.some(x=>x.status==='pending')&&<Button size="sm" variant="outline" disabled={running} onClick={()=>window.dispatchEvent(new CustomEvent('novel-import:conflicts'))}>处理矛盾</Button>}
    {!c.ok&&retry[c.key]&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>void act('wizard-retry-kind',{kind:retry[c.key]})}><RotateCcw/>重试导入{WIZARD_ENTITY_LABELS[retry[c.key]!]}</Button>}</li>)}</ul>
   {running&&<div className="ni-progress-hero"><LoaderCircle className="ni-spinner"/><p>{checks.length?'正在复核与修复':'检查中'}</p></div>}
+  {gaps.length>0&&<Notice title="部分剧情未获模型确认">{gaps.map((g,i)=><span key={i}>{i>0&&<br/>}{g.label} · {g.reason}</span>)}</Notice>}
   {!!v?.fixed.length&&<Notice title={`已自动修复 ${v.fixed.length} 处设定`}>{v.fixed.slice(0,30).map(f=>`${f.label}·${f.field}`).join('、')}{v.fixed.length>30?' 等':''}。以正文为准修改。</Notice>}
   {!!v?.droppedConflicts&&<Notice title={`复核丢弃 ${v.droppedConflicts} 条格式无效的矛盾`}>这些条目无法对应已导入的资料或原文。</Notice>}
   {(w.dropped??[]).some(d=>d.kind==='verify')&&<Notice title="部分结构引用已修正">{(w.dropped??[]).filter(d=>d.kind==='verify').map(d=>`${d.label}：${d.reason}`).join('；')}。</Notice>}
@@ -500,9 +629,9 @@ function VerifyStep(props:Props){
   </ListDialog>}
   {!running&&!checks.length&&!w.tasks.length&&!view.chapters.length&&<p role="status">没有可保存的内容。可返回修改选择，或结束本次导入。</p>}
   {(w.dropped??[]).some(d=>d.kind==='settings')&&<Notice title="部分设定条目已修正">{(w.dropped??[]).filter(d=>d.kind==='settings').map(d=>`${d.label}：${d.reason}`).join('；')}。</Notice>}
-  <ResultCatalog wizard={w} expanded={false} toggle={()=>{position.current=report.current?.scrollTop??0;setCatalog(true)}}/>
+  <ResultCatalog unit={bodyUnit(view)} wizard={w} expanded={false} toggle={()=>{position.current=report.current?.scrollTop??0;setCatalog(true)}}/>
   {(w.dropped??[]).some(d=>d.kind==='lines')&&<Notice title="部分剧情关联已修正">{(w.dropped??[]).filter(d=>d.kind==='lines').map(d=>`${d.label}：${d.reason}`).join('；')}。</Notice>}</div>
-  <Footer note={checks.length&&!running?bad?v?'仍有未通过项，保存时只保留已成功导入的内容':'请先处理标出的问题':'全部通过':''}><Button variant="ghost" onClick={props.onRevise}>返回修改选择</Button>
+  <Footer note={checks.length&&!running?bad?v?'仍有未通过项，保存时只保留已成功导入的内容':'请先处理标出的问题':gaps.length?'仅保存已核验的剧情结果':'全部通过':''}><Button variant="ghost" onClick={props.onRevise}>返回修改选择</Button>
    {!view.targetReady&&<Button variant="outline" disabled={busy||running} onClick={()=>void act('choose-target')}>重新选择目录</Button>}
    {view.phase==='paused'&&<Button variant="outline" disabled={busy} onClick={()=>void act('resume',{consent:true})}>允许并继续复核</Button>}
    {view.phase==='failed'&&w.stepState.verify==='failed'&&<Button variant="outline" disabled={busy} onClick={()=>void act('wizard-redetect')}>重试校验</Button>}
@@ -516,6 +645,9 @@ export function NovelImportReading(){
   <Footer><Button disabled>继续</Button></Footer></>
 }
 export function NovelImportWizard(props:Props){
+ if(props.view.wizard.step==='kinds'&&(props.view.recognition||props.view.recognitionNeedsStructure||!props.view.sourceReady)){
+  return <NovelImportRecognition key={props.view.id} view={props.view} busy={props.busy} onClose={props.onClose} onPending={props.onRecognitionPending}/>
+ }
  // The final step only saves; nothing is sent to a model, so no send permission is shown (docs/560).
  return <>{props.view.wizard.step!=='done'&&<ResumeConsent view={props.view}/>}<WizardStep key={props.view.wizard.step} {...props}/></>
 }
@@ -543,7 +675,7 @@ function WizardStep(props:Props){
 }
 
 /** Completed steps can advance on their own. Keep every finished item reachable on the final review. */
-function ResultCatalog({wizard:w,expanded,toggle}:{wizard:ImportWizardView;expanded:boolean;toggle():void}){
+function ResultCatalog({wizard:w,expanded,toggle,unit}:{unit:string|null;wizard:ImportWizardView;expanded:boolean;toggle():void}){
  const [reader,setReader]=useState<{items:PreviewItem[];start:number}>()
  const [query,setQuery]=useState(''),[type,setType]=useState('all')
  const scroll=useListTop<HTMLDivElement>(query,type),folds=useFolds<string>(query,type==='all'?undefined:type)
@@ -573,7 +705,7 @@ function ResultCatalog({wizard:w,expanded,toggle}:{wizard:ImportWizardView;expan
      {!shown.length&&<p>没有匹配的条目</p>}
      {shown.map(({node:{name,id,c,t},depth,branch,open:expanded})=>{
      const start=itemIndex.get(id)??-1
-     return <InfoRow key={id} className="ni-w-node" name={name} info={c?candidateInfo(c):name} status={taskLabel(t)} preview={items[start]}
+     return <InfoRow key={id} className="ni-w-node" name={name} info={c?candidateInfo(c,unit):name} status={taskLabel(t)} preview={items[start]}
       style={{paddingLeft:treeIndent(depth,branch)}} activate={()=>{if(start>=0)setReader({items,start})}}>
       {branch&&<button className="ni-w-tw" aria-label={(expanded?'收起 ':'展开 ')+name} aria-expanded={expanded} onClick={()=>folds.flip(id)}><ChevronDown/></button>}
       <span className="ni-row-name">{name}</span><span className="ni-w-tag">{category(c,t)}</span><TaskStatus task={t} paused={false}/>{start>=0&&<PreviewButton name={name} onClick={()=>setReader({items,start})}/>}
@@ -630,15 +762,15 @@ export function NovelImportCompletion({view,wizard:w,queued}:{view:ImportView;wi
  for(const scene of deferred)missing.push({name:scene.name,reason:'场景归属待确认'})
  const missed=missing.length+unlisted
  const chapters=saved&&view.selected.includes('body')?view.chapters:[]
- const volumes=new Set(chapters.map(ch=>ch.volume).filter(Boolean)).size
  const summary=view.summary
  const totals=[
-  ...(chapters.length?[['正文',(volumes?volumes+' 卷 · ':'')+chapters.length+' 章']]:[]),
+  ...(chapters.length?[['正文',wizardChapterTree(chapters).totals.join(' · ')]]:[]),
   ...Array.from(counts,([name,count])=>[name,count+' 项']),
   ...(saved&&summary&&!counts.size&&summary.source+summary.inferred?[['设定及剧情',summary.source+summary.inferred+' 项']]:[]),
  ]
  const changed=w.dropped??[]
- const partial=skipped.size>0||missed>0||changed.some(d=>d.kind==='missingTarget')
+ const hasGaps=lineGaps(w).length>0
+ const partial=hasGaps||skipped.size>0||missed>0||changed.some(d=>d.kind==='missingTarget')
  const details=[...skipped.values(),...missing,...changed.map(d=>({name:d.label,reason:d.reason}))]
  return <div className={open?"ni-body ni-completion ni-list-page":"ni-body ni-completion"}>
   <div className="ni-progress-hero">
@@ -647,8 +779,8 @@ export function NovelImportCompletion({view,wizard:w,queued}:{view:ImportView;wi
   </div>
   {!!totals.length&&<dl className="ni-receipt">{totals.map(([name,count])=><div key={name}><dt>{name}</dt><dd>{count}</dd></div>)}</dl>}
   <section className="ni-report" data-partial={partial}>
-   <div><b>{partial?'部分内容已略过':'本次处理记录'}</b>
-    <span>已跳过 {skipped.size} 项</span><span>未导入 {missed} 项</span>
+   <div><b>{hasGaps?'部分剧情未获模型确认':partial?'部分内容已略过':'本次处理记录'}</b>
+    {(!hasGaps||skipped.size>0)&&<span>已跳过 {skipped.size} 项</span>}{(!hasGaps||missed>0)&&<span>未导入 {missed} 项</span>}
     {changed.length>0&&<span>步骤与关联记录 {changed.length} 条</span>}
     <button type="button" className="ni-see" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'收起明细':'查看明细'}<ChevronDown/></button>
    </div>

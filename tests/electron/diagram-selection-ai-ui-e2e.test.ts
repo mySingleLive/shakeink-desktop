@@ -157,7 +157,11 @@ test('every diagram toolbar function of the built app reaches the real service',
     for (const item of cases) {
       await ui.reset()
       await ui.selectCard(item.card)
-      const titles = await page.evaluate(() => [...document.querySelectorAll('.selection-ai-float.selection-ai-toolbar button')].map(b => b.title).filter(Boolean))
+      const titles = await page.evaluate(() => [...document.querySelectorAll('.selection-ai-float.selection-ai-toolbar button')].map(button => {
+        if (!(button instanceof HTMLButtonElement)) throw Error('Expected a toolbar button')
+        return button.title
+      }))
+      assert.ok(titles.length > 0, `${item.action}: toolbar buttons are present`)
       assert.equal(titles.includes(NO_MODEL), false, `${item.action}: the toolbar is enabled (a model is configured)`)
       const before = (await ui.sent()).length
       await item.run(ui)

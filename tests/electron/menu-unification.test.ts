@@ -3,7 +3,7 @@ import { test as nodeTest } from "node:test"
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { _electron as electron } from "playwright-core"
+import { _electron as electron, type Page } from "playwright-core"
 
 // 真实 Electron + 真实主进程与渲染层；数据根、userData、单实例锁与日志目录全部隔离在临时目录。
 // 不触碰用户数据，不使用真实模型与 Key。覆盖 docs/644 用例 MU-100/103/105 的可自动化部分。
@@ -19,6 +19,23 @@ async function launch() {
     timeout: 150_000,
   })
   return { app, root }
+}
+
+async function openProfile(page:Page, ink = false) {
+  // The first painted text can precede the onboarding dialog. Wait for the
+  // real controls and the persisted selection before advancing the workflow.
+  const dialog = page.getByRole("dialog", { name: "选择主题", exact: true })
+  await dialog.waitFor({ state: "visible", timeout: 30_000 })
+  if (ink) {
+    const radio = dialog.getByRole("radio", { name: "玄墨", exact: true })
+    await dialog.locator("label").filter({ has: page.getByRole("radio", { name: "玄墨", exact: true }) }).click()
+    await page.waitForFunction(() => document.documentElement.classList.contains("ink"), undefined, { timeout: 30_000 })
+    assert.equal(await radio.isChecked(), true)
+  }
+  await dialog.getByRole("button", { name: "继续", exact: true }).click()
+  const penName = page.getByRole("dialog", { name: "填写用户信息", exact: true }).locator('[aria-label="笔名"]')
+  await penName.waitFor({ state: "visible", timeout: 30_000 })
+  return penName
 }
 
 test("E-MU-01 真实 Electron：无原生下拉、文本右键为自绘统一菜单、主进程不弹原生菜单", async () => {
@@ -41,10 +58,7 @@ test("E-MU-01 真实 Electron：无原生下拉、文本右键为自绘统一菜
     })
 
     // 首启引导：进入含「笔名」输入框的一步。
-    const cont = page.getByRole("button", { name: "继续", exact: true })
-    if (await cont.count()) { await cont.first().click(); await page.waitForTimeout(800) }
-    const penName = page.locator('[aria-label="笔名"]').first()
-    await penName.waitFor({ timeout: 30_000 })
+    const penName = await openProfile(page)
 
     assert.equal(await page.evaluate(() => document.querySelectorAll("select, datalist").length), 0, "真实界面不得存在原生下拉")
 
@@ -109,12 +123,7 @@ test("E-MU-02 真实 Electron · 玄墨主题：同一菜单使用玄墨令牌",
     await page.waitForFunction(() => (document.body?.innerText ?? "").length > 0, undefined, { timeout: 120_000 })
     await mkdir(evidence, { recursive: true })
 
-    const ink = page.locator('[aria-label="玄墨"]').first()
-    if (await ink.count()) { await ink.click({ force: true }); await page.waitForTimeout(400) }
-    const cont = page.getByRole("button", { name: "继续", exact: true })
-    if (await cont.count()) { await cont.first().click(); await page.waitForTimeout(800) }
-    const penName = page.locator('[aria-label="笔名"]').first()
-    await penName.waitFor({ timeout: 30_000 })
+    const penName = await openProfile(page, true)
 
     await penName.click({ button: "right" })
     await page.waitForSelector('[data-text-context-menu="true"]', { timeout: 10_000 })

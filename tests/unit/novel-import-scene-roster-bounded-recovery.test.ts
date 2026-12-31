@@ -3,7 +3,7 @@ import {test} from 'node:test'
 import {z} from 'zod'
 import {MockLanguageModelV4} from 'ai/test'
 import type {LanguageModelV4StreamPart} from '@ai-sdk/provider'
-import {generateJSON,generateText,StructuredGenerationError,type GenerateUsage} from '../../src/lib/ai/generate'
+import {generateImportSceneRosterJSON,generateJSON,generateText,StructuredGenerationError,type GenerateUsage} from '../../src/lib/ai/generate'
 import {runImportAi,generateImportAiJson,sceneRosterGenerationSchema} from '../../desktop/service/novel-import-ai'
 import {localModelRecord} from '../../desktop/service/models'
 import {LOCAL_AUTHOR_ID} from '../../desktop/service/context'
@@ -64,19 +64,57 @@ test('BR03: four typed generations remain one atomic transaction and discard sup
  const actual=await bridge((prompt,index)=>{if(index===1)return{value:bad()};plans.push(JSON.stringify(plan(prompt)));if(index===4){assert.equal(prompt.includes(marker2),false);assert.ok(prompt.includes(marker3));assert.ok(dataFrames(prompt).some(frame=>JSON.stringify(frame.value)===JSON.stringify(bad())));return{value:explicitTargetedRosterReply(prompt,good(),request().units)}}const reply=explicitTargetedRosterReply(prompt,good(),request().units) as any;reply.repairs[0].replacement.context[0].label=index===2?marker2:marker3;return{value:reply}})
  assert.equal(actual.error,undefined);assert.equal(actual.options.length,4);assert.equal(new Set(plans).size,1);assert.deepEqual(actual.result,sceneRosterGenerationSchema(request()).parse(good()));assert.equal(actual.rows.length,4)
 })
-test('BR01/03: persistent malformed or invalid typed replies fail after exactly four real SDK generations',async t=>{
+test('R4: the fifth roster repair can succeed with the original evidence and frozen transaction',async()=>{
+ let original:unknown
+ const actual=await bridge((prompt,index)=>{
+  if(index===1)return{value:bad()}
+  const current=plan(prompt)
+  if(index===2)original=structuredClone(current)
+  assert.deepEqual(current,original)
+  assert.ok(dataFrames(prompt).some(frame=>JSON.stringify(frame.value)===JSON.stringify(bad())))
+  return index===6?{value:explicitTargetedRosterReply(prompt,good(),request().units)}:{raw:malformed}
+ })
+ assert.equal(actual.options.length,6)
+ assert.equal(actual.error,undefined)
+ assert.deepEqual(actual.result,sceneRosterGenerationSchema(request()).parse(good()))
+ assert.equal(actual.assertions,2)
+ assert.equal(actual.checks,6)
+ assert.equal(actual.rows.length,6)
+ assert.deepEqual(actual.model.doStreamCalls.map(call=>call.responseFormat?.type==='json'?call.responseFormat.schema?.required:undefined),[['roster'],...Array(5).fill(['answers'])])
+})
+test('R4: cancellation, quota and authorization still stop the final roster generation',async()=>{
+ for(const fault of ['abortAt','quotaAt','finalAuth'] as const){
+  const failure=Error('synthetic failure')
+  const actual=await bridge((_prompt,index)=>index===6?{value:good()}:{raw:malformed},{failure,[fault]:fault==='finalAuth'?true:6})
+  assert.equal(actual.error,failure)
+  assert.equal(actual.options.length,6)
+  assert.equal(actual.result,undefined)
+  assert.equal(actual.model.doStreamCalls.length,fault==='finalAuth'?6:5)
+ }
+})
+test('R4: the import-only allowance cannot override a stricter budget or apply to unrelated generation',async()=>{
+ let calls=0
+ const deps={generateText:async()=>{calls++;return{text:'not-json',promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'}}}
+ const options={userId:'synthetic',action:'novel.import.analyze',prompt:'synthetic',schema:z.object({ok:z.boolean()}),repair:()=>''}
+ await assert.rejects(generateImportSceneRosterJSON({...options,action:'outline.generate'},deps),/场景清单纠错请求无效/u)
+ await assert.rejects(generateImportSceneRosterJSON({...options,maxGenerations:7},deps),/次数预算/u)
+ assert.equal(calls,0)
+ await assert.rejects(generateImportSceneRosterJSON({...options,maxGenerations:1},deps),StructuredGenerationError)
+ assert.equal(calls,1)
+})
+test('BR01/03: persistent malformed or invalid typed replies fail after exactly six real SDK generations',async t=>{
  for(const typed of [false,true])await t.test(typed?'frozen typed':'unparsed and empty output',async()=>{
-  for(const empty of typed?[false]:[false,true]){const actual=await bridge((prompt,index)=>!typed?{raw:empty?' ':malformed}:index===1?{value:bad()}:(()=>{const reply=explicitTargetedRosterReply(prompt,good(),request().units) as any;reply.repairs[0].replacement.context[0].label='始终没有来源';return{value:reply}})());assert.ok(actual.error instanceof StructuredGenerationError);assert.equal(actual.error.kind,typed?'invalid_schema':'invalid_json');assert.equal(actual.result,undefined);assert.equal(actual.options.length,4);assert.equal(actual.model.doStreamCalls.length,4);assert.equal(actual.checks,4);assert.equal(actual.rows.length,4)}
+  for(const empty of typed?[false]:[false,true]){const actual=await bridge((prompt,index)=>!typed?{raw:empty?' ':malformed}:index===1?{value:bad()}:(()=>{const reply=explicitTargetedRosterReply(prompt,good(),request().units) as any;reply.repairs[0].replacement.context[0].label='始终没有来源';return{value:reply}})());assert.ok(actual.error instanceof StructuredGenerationError);assert.equal(actual.error.kind,typed?'invalid_schema':'invalid_json');assert.equal(actual.result,undefined);assert.equal(actual.options.length,6);assert.equal(actual.model.doStreamCalls.length,6);assert.equal(actual.checks,6);assert.equal(actual.rows.length,6)}
  })
 })
 test('BR04: source, original full windows, ownership groups and relationship gates reject every repeated invalid proposal',async t=>{
  const changes:[string,(value:any)=>void][]=[['delete verified mention',row=>row.mentions.shift()],['shorten original whole window',(row)=>{row.mentions[0].evidence=row.context[0].evidence[0]}],['delete original context',row=>row.context=[]],['delete original link',row=>row.links=[]],['invent ungrounded context',row=>row.context[0].label='不在原文的限定'],['dangling link',row=>row.links[0].targetIndex=999],['bridge a different owner',(row)=>row.mentions.push({literal:'乙室',evidence:row.links[0].evidence[1]})]]
- for(const [label,change]of changes)await t.test(label,async()=>{const actual=await bridge((prompt,index)=>{if(index===1)return{value:bad()};const reply=explicitTargetedRosterReply(prompt,good(),request().units) as any;change(reply.repairs[0].replacement);return{value:reply}});assert.ok(actual.error instanceof StructuredGenerationError);assert.equal(actual.result,undefined);assert.equal(actual.options.length,4)})
- await t.test('good rows cannot be added to the closed repair set',async()=>{const actual=await bridge((prompt,index)=>index===1?{value:bad()}:{value:{repairs:[...(explicitTargetedRosterReply(prompt,good(),request().units) as any).repairs,{repairRef:'rr'+'0'.repeat(16),disposition:'reject'}]}});assert.ok(actual.error instanceof StructuredGenerationError);assert.equal(actual.options.length,4)})
+ for(const [label,change]of changes)await t.test(label,async()=>{const actual=await bridge((prompt,index)=>{if(index===1)return{value:bad()};const reply=explicitTargetedRosterReply(prompt,good(),request().units) as any;change(reply.repairs[0].replacement);return{value:reply}});assert.ok(actual.error instanceof StructuredGenerationError);assert.equal(actual.result,undefined);assert.equal(actual.options.length,6)})
+ await t.test('good rows cannot be added to the closed repair set',async()=>{const actual=await bridge((prompt,index)=>index===1?{value:bad()}:{value:{repairs:[...(explicitTargetedRosterReply(prompt,good(),request().units) as any).repairs,{repairRef:'rr'+'0'.repeat(16),disposition:'reject'}]}});assert.ok(actual.error instanceof StructuredGenerationError);assert.equal(actual.options.length,6)})
 })
 test('BR05: only extra-root objects gain recovery while other wrong roots and non-stop completions remain immediate failures',async t=>{
  for(const value of [null,[],{},'not a roster',{roster:null},{roster:Array.from({length:2001},()=>({}))}])await t.test('non-recoverable parser candidate '+(value===null?'null':Array.isArray(value)?'array':typeof value),async()=>{const actual=await bridge(()=>({value}));assert.ok(actual.error instanceof Error);assert.equal(actual.options.length,1)})
- await t.test('extra-root objects with a roster array remain strictly rejected through four first-schema generations',async()=>{const value={roster:[],extra:true};assert.equal(sceneRosterGenerationSchema(request()).safeParse(value).success,false);const actual=await bridge(()=>({value}));assert.ok(actual.error instanceof StructuredGenerationError);assert.equal(actual.error.kind,'invalid_schema');assert.equal(actual.result,undefined);assert.equal(actual.options.length,4);for(const call of actual.model.doStreamCalls)assert.deepEqual(call.responseFormat?.type==='json'?call.responseFormat.schema?.required:undefined,['roster']);for(const options of actual.options){assert.ok('prompt'in options);assert.ok(!options.prompt.includes('<scene-roster-targeted-repair>'))}})
+ await t.test('extra-root objects with a roster array remain strictly rejected through six first-schema generations',async()=>{const value={roster:[],extra:true};assert.equal(sceneRosterGenerationSchema(request()).safeParse(value).success,false);const actual=await bridge(()=>({value}));assert.ok(actual.error instanceof StructuredGenerationError);assert.equal(actual.error.kind,'invalid_schema');assert.equal(actual.result,undefined);assert.equal(actual.options.length,6);for(const call of actual.model.doStreamCalls)assert.deepEqual(call.responseFormat?.type==='json'?call.responseFormat.schema?.required:undefined,['roster']);for(const options of actual.options){assert.ok('prompt'in options);assert.ok(!options.prompt.includes('<scene-roster-targeted-repair>'))}})
  for(const finish of ['length','content-filter'] as const)await t.test('complete JSON finish '+finish,async()=>{const actual=await bridge(()=>({value:good(),finish}));assert.ok(actual.error instanceof StructuredGenerationError);assert.equal(actual.error.kind,'incomplete');assert.equal(actual.error.finishReason,finish);assert.equal(actual.options.length,1)})
  for(const finishReason of [undefined,'unknown'])await t.test((finishReason??'missing')+' result finish cannot silently accept a complete roster',async()=>{let calls=0;await assert.rejects(runImportAi(request(),new AbortController().signal,{resolve:async()=>pub,assert:async()=>{},generate:async(input,_m,signal,prompt)=>generateImportAiJson(input,{userId:'synthetic',resolvedModel:{} as ResolvedModel},signal,prompt,{generateText:async()=>{calls++;return{text:JSON.stringify(good()),promptTokens:0,completionTokens:0,cost:0,finishReason}}})}),error=>error instanceof StructuredGenerationError&&error.kind==='incomplete'&&error.finishReason==='unknown');assert.equal(calls,1)})
  await t.test('active typed non-stop terminates before any further recovery',async()=>{const actual=await bridge((prompt,index)=>index===1?{value:bad()}:{value:explicitTargetedRosterReply(prompt,good(),request().units),finish:'length'});assert.ok(actual.error instanceof StructuredGenerationError);assert.equal(actual.error.kind,'incomplete');assert.equal(actual.error.finishReason,'length');assert.equal(actual.options.length,2)})
@@ -84,9 +122,9 @@ test('BR05: only extra-root objects gain recovery while other wrong roots and no
  for(const fault of ['quotaAt','usageAt','transportAt','abortAt'] as const)await t.test('original '+fault+' exception',async()=>{const failure=new Error('BR-SYNTHETIC-FAILURE'),actual=await bridge(()=>({raw:malformed}),{failure,[fault]:1});assert.equal(actual.error,failure);assert.equal(actual.options.length,1)})
  await t.test('final authority still rejects a successful roster',async()=>{const failure=new Error('BR-FINAL-AUTH'),actual=await bridge(()=>({value:good()}),{failure,finalAuth:true});assert.equal(actual.error,failure);assert.equal(actual.options.length,1)})
 })
-test('BR06: actual second, third and fourth prompts count precisely one wrapper, their actual schema, original draft and current failure',async t=>{
- for(const target of [2,3,4])await t.test('generation '+target,async()=>{
-  const reply=(prompt:string,index:number):Spec=>{if(index===1)return target===2?{raw:malformed}:{value:bad()};if(index===target)return{value:index===2?good():explicitTargetedRosterReply(prompt,good(),request().units)};const value=explicitTargetedRosterReply(prompt,good(),request().units) as any;value.repairs[0].replacement.context[0].label='无据限定'+(index===3?'第三次当前回复更长'.repeat(8):'第二次');return{value}}
+test('BR06: actual second through sixth prompts count precisely one wrapper, their actual schema, original draft and current failure',async t=>{
+ for(const target of [2,3,4,5,6])await t.test('generation '+target,async()=>{
+  const reply=(prompt:string,index:number):Spec=>{if(index===1)return target===2?{raw:malformed}:{value:bad()};if(index===target)return{value:index===2?good():explicitTargetedRosterReply(prompt,good(),request().units)};const value=explicitTargetedRosterReply(prompt,good(),request().units) as any;value.repairs[0].replacement.context[0].label='无据限定'+'本次错误'.repeat((index-1)*7);return{value}}
   const baseline=await bridge(reply);assert.equal(baseline.error,undefined);const options=baseline.options[target-1];assert.ok('prompt'in options);const capacity=Buffer.byteLength(options.prompt+JSON.stringify(options.jsonOutputSchema),'utf8')+6000
   const exact=await bridge(reply,{capacity});assert.equal(exact.error,undefined);assert.equal(exact.options.length,target);const exactOptions=exact.options[target-1];assert.ok('prompt'in exactOptions);assert.equal(exactOptions.prompt,options.prompt)
   const tooSmall=await bridge(reply,{capacity:capacity-1});assert.ok(tooSmall.error instanceof Error);assert.match(tooSmall.error.message,/预算/u);assert.equal(tooSmall.options.length,target-1)
@@ -97,6 +135,6 @@ test('BR06: original fixed reserve rejects N+1 full failed replies without clipp
  for(const extra of [0,1]){const raw=malformed+'x'.repeat(room+extra),actual=await bridge((_prompt,index)=>index===1?{raw}:{value:good()});if(extra){assert.ok(actual.error instanceof Error);assert.match(actual.error.message,/预算/u);assert.equal(actual.options.length,1)}else{assert.equal(actual.error,undefined);assert.equal(actual.options.length,2);assert.ok('prompt'in actual.options[1]);assert.ok(dataFrames(actual.options[1].prompt).some(frame=>frame.format==='text'&&frame.value===raw))}}
 })
 test('BR07: invalid generation limits fail before generation and the generic default stays two',async()=>{
- for(const limit of [0,-1,1.5,5,NaN,Infinity,'4']){let calls=0;await assert.rejects(generateJSON({userId:'br',action:'invalid-limit',prompt:'synthetic',schema:z.object({ok:z.boolean()}),...{maxGenerations:limit}} as Parameters<typeof generateJSON>[0],{generateText:async()=>{calls++;return{text:'{"ok":true}',promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'}}}),/次数预算/u);assert.equal(calls,0)}
+ for(const limit of [0,-1,1.5,5,6,7,NaN,Infinity,'4']){let calls=0;await assert.rejects(generateJSON({userId:'br',action:'invalid-limit',prompt:'synthetic',schema:z.object({ok:z.boolean()}),...{maxGenerations:limit}} as Parameters<typeof generateJSON>[0],{generateText:async()=>{calls++;return{text:'{"ok":true}',promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'}}}),/次数预算/u);assert.equal(calls,0)}
  for(const limit of [undefined,1,3,4]){let calls=0;await assert.rejects(generateJSON({userId:'br',action:'bounded',prompt:'synthetic',schema:z.object({ok:z.boolean()}),...(limit===undefined?{}:{maxGenerations:limit})},{generateText:async options=>{calls++;assert.ok(!Object.hasOwn(options,'maxGenerations'));return{text:'not-json',promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'}}}),error=>error instanceof StructuredGenerationError);assert.equal(calls,limit??2)}
 })

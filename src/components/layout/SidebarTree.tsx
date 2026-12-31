@@ -10,7 +10,7 @@ import { ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-
 import type { UnavailableWork } from "@desktop/shared/work-list"
 import {requestNovelImport} from '@/lib/desktop/novel-import'
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react"
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react"
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   AlertCircle,
@@ -96,7 +96,7 @@ import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { isTentativeNovelTitle } from "@/lib/novel-title"
 import { TentativeBadge } from "@/components/ui/tentative-badge"
-import { manuscriptTitle } from "@/lib/manuscript-export"
+import { manuscriptChapterLabel, manuscriptGroups, manuscriptVolumeLabel } from "@/lib/manuscript-hierarchy"
 import { useChatStore } from "@/stores/chat"
 import {
   buildTabId,
@@ -1087,8 +1087,28 @@ function WorldSubtree({
   return <>{forest.roots.map((w) => renderWorld(w, depth))}</>
 }
 
+function useManuscriptDetail(novelId: string, enabled = true) {
+  return useQuery<{ novel: NovelDetail }>({
+    queryKey: ["novels", novelId],
+    enabled,
+    queryFn: async () => {
+      const res = await fetch(`/api/novels/${novelId}`)
+      if (!res.ok) throw new Error("加载小说详情失败")
+      return res.json()
+    },
+  })
+}
+
+function ContentRootMenu({ novel }: { novel: NovelSummary }) {
+  // Observe the subtree's existing query, without loading every collapsed work.
+  const { data } = useManuscriptDetail(novel.id, false)
+  const volumes = data?.novel.volumes
+  const flatVolume = volumes?.length === 1 && volumes[0].parents?.length === 0 ? volumes[0] : undefined
+  return <OutlineTreeMenu novel={novel} kind="content" appendTo={flatVolume?.id} />
+}
+
 /**
- * 「大纲」/「正文」分组的卷→章子树（复用小说详情查询，含卷章结构）。
+ * 「大纲」/「正文」分组的卷章子树（复用小说详情查询，含卷章结构）。
  * kind=outline 时章节点打开 chapter-outline tab；kind=content 时打开 chapter-content tab。
  */
 function OutlineSubtree({
@@ -1109,15 +1129,15 @@ function OutlineSubtree({
   const openTab = useTabsStore((s) => s.openTab)
   const activeTabId = useTabsStore((s) => s.activeTabId)
 
-  const { data, isLoading, isError, error, refetch } = useQuery<{ novel: NovelDetail }>({
-    queryKey: ["novels", novel.id],
-    queryFn: async () => {
-      const res = await fetch(`/api/novels/${novel.id}`)
-      if (!res.ok) throw new Error("加载小说详情失败")
-      return res.json()
-    },
-  })
-  useEffect(() => { if (data) pruneExpanded?.(`${novel.id}:${kind}:volume:`, data.novel.volumes.map(volume => `${novel.id}:${kind}:volume:${volume.id}`)) }, [data, novel.id, kind, pruneExpanded])
+  const { data, isLoading, isError, error, refetch } = useManuscriptDetail(novel.id)
+  const prefix = `${novel.id}:${kind}:volume:`
+  const groups = useMemo(() => manuscriptGroups(data?.novel.volumes ?? []), [data?.novel.volumes])
+  useEffect(() => {
+    if (!data) return
+    const keys = data.novel.volumes.map(volume => prefix + volume.id)
+    for (const group of groups) if (group.type === "group") keys.push(prefix + group.key)
+    pruneExpanded?.(prefix, keys)
+  }, [data, groups, prefix, pruneExpanded])
   if (isError) return <div role="alert" className="px-5 py-2 text-xs text-destructive">{error.message}<Button variant="outline" size="sm" onClick={() => void refetch()}>重试正文</Button></div>
 
   if (isLoading) {
@@ -1128,8 +1148,7 @@ function OutlineSubtree({
     )
   }
 
-  const volumes = data?.novel.volumes ?? []
-  if (volumes.length === 0) {
+  if (groups.length === 0) {
     if (kind === "content") return <TreeNode icon={FileText} iconTone="content" label="暂无正文" depth={depth} dimmed />
     return (
       <TreeNode
@@ -1151,76 +1170,99 @@ function OutlineSubtree({
 
   const tabType = kind === "outline" ? "chapter-outline" : "chapter-content"
   const volumeIcon = kind === "outline" ? ListTree : FileText
+  const section = kind === "outline" ? "大纲" : "正文"
+  const renderVolume = (volume: NovelDetail["volumes"][number], level: number) => {
+    const volumeKey = prefix + volume.id
+    const label = manuscriptVolumeLabel(volume)
+    const visible = label !== undefined
+    const volumeExpanded = !visible || (expanded[volumeKey] ?? true)
+    return (
+      <div key={volume.id}>
+        {visible && (
+          <TreeNode
+            icon={volumeIcon}
+            iconTone={kind}
+            label={label}
+            depth={level}
+            expandable
+            expanded={volumeExpanded}
+            onToggle={() => toggle(volumeKey)}
+            onClick={() => toggle(volumeKey)}
+            action={<OutlineTreeMenu novel={novel} volume={volume} kind={kind} />}
+            hoverCard={() => {
+              const words = volume.chapters.reduce((m, c) => m + c.wordCount, 0)
+              return (
+                <SidebarHoverCard
+                  data={{
+                    title: label,
+                    subtitle: volume.parents ? section : "卷" + section,
+                    icon: volumeIcon,
+                    meta: [
+                      `${volume.chapters.length} ${volume.parents ? "个章节" : "章"}`,
+                      ...(words > 0 ? [`共 ${words.toLocaleString()} 字`] : []),
+                    ],
+                  }}
+                />
+              )
+            }}
+          />
+        )}
+        {volumeExpanded && volume.chapters.map((chapter) => {
+          const title = manuscriptChapterLabel(volume, chapter)
+          const id = buildTabId(tabType, novel.id, { refId: chapter.id })
+          return (
+            <TreeNode
+              key={chapter.id}
+              icon={CHAPTER_STATUS_ICONS[chapter.status]}
+              label={title}
+              depth={visible ? level + 1 : level}
+              hoverCard={() => (
+                <SidebarHoverCard
+                  data={{
+                    title,
+                    subtitle: volume.parents ? section : "章" + section,
+                    icon: CHAPTER_STATUS_ICONS[chapter.status],
+                    meta: [
+                      CHAPTER_STATUS_LABELS[chapter.status],
+                      ...(chapter.wordCount > 0 ? [`${chapter.wordCount.toLocaleString()} 字`] : []),
+                    ],
+                  }}
+                />
+              )}
+              active={activeTabId === id}
+              onClick={() => openTab({
+                id,
+                type: tabType,
+                novelId: novel.id,
+                refId: chapter.id,
+                title: volume.parents ? title : chapter.title,
+              })}
+            />
+          )
+        })}
+      </div>
+    )
+  }
+
   return (
     <>
-      {volumes.map((volume) => {
-        const volumeKey = `${novel.id}:${kind}:volume:${volume.id}`
-        const volumeExpanded = expanded[volumeKey] ?? true
+      {groups.map(group => {
+        if (group.type === "volume") return renderVolume(group.volume, depth)
+        const key = prefix + group.key
+        const isOpen = expanded[key] ?? true
         return (
-          <div key={volume.id}>
+          <div key={key}>
             <TreeNode
               icon={volumeIcon}
-              iconTone={kind === "content" ? "content" : "outline"}
-              label={manuscriptTitle(volume.index, volume.title, "卷")}
+              iconTone={kind}
+              label={group.title}
               depth={depth}
               expandable
-              expanded={volumeExpanded}
-              onToggle={() => toggle(volumeKey)}
-              onClick={() => toggle(volumeKey)}
-              action={<OutlineTreeMenu novel={novel} volume={volume} kind={kind} />}
-              hoverCard={() => {
-                const words = volume.chapters.reduce((m, c) => m + c.wordCount, 0)
-                return (
-                  <SidebarHoverCard
-                    data={{
-                      title: manuscriptTitle(volume.index, volume.title, "卷"),
-                      subtitle: kind === "outline" ? "卷大纲" : "卷正文",
-                      icon: volumeIcon,
-                      meta: [
-                        `${volume.chapters.length} 章`,
-                        ...(words > 0 ? [`共 ${words.toLocaleString()} 字`] : []),
-                      ],
-                    }}
-                  />
-                )
-              }}
+              expanded={isOpen}
+              onToggle={() => toggle(key)}
+              onClick={() => toggle(key)}
             />
-            {volumeExpanded &&
-              volume.chapters.map((chapter) => (
-                <TreeNode
-                  key={chapter.id}
-                  icon={CHAPTER_STATUS_ICONS[chapter.status]}
-                  label={manuscriptTitle(chapter.index, chapter.title)}
-                  depth={depth + 1}
-                  hoverCard={() => (
-                    <SidebarHoverCard
-                      data={{
-                        title: manuscriptTitle(chapter.index, chapter.title),
-                        subtitle: kind === "outline" ? "章大纲" : "章正文",
-                        icon: CHAPTER_STATUS_ICONS[chapter.status],
-                        meta: [
-                          CHAPTER_STATUS_LABELS[chapter.status],
-                          ...(chapter.wordCount > 0
-                            ? [`${chapter.wordCount.toLocaleString()} 字`]
-                            : []),
-                        ],
-                      }}
-                    />
-                  )}
-                  active={
-                    activeTabId === buildTabId(tabType, novel.id, { refId: chapter.id })
-                  }
-                  onClick={() =>
-                    openTab({
-                      id: buildTabId(tabType, novel.id, { refId: chapter.id }),
-                      type: tabType,
-                      novelId: novel.id,
-                      refId: chapter.id,
-                      title: chapter.title,
-                    })
-                  }
-                />
-              ))}
+            {isOpen && group.volumes.map(volume => renderVolume(volume, depth + 1))}
           </div>
         )
       })}
@@ -2111,7 +2153,7 @@ export function SidebarTree({ user, onToggleSidebar, interactionPaused = false }
             const settingKey = `${novel.id}:setting`
             const characterKey = `${novel.id}:character`
             const contentKey = `${novel.id}:content`
-            if (view !== "works") return <NavigationWorkGroup key={`${scope}:${novel.id}`} id={novel.id} title={novel.title} view={view} collapsed={!!collapsed[novel.id]} onToggle={() => toggleGroup(novel.id)} action={view === "content" ? <OutlineTreeMenu novel={novel} kind="content" /> : undefined}>
+            if (view !== "works") return <NavigationWorkGroup key={`${scope}:${novel.id}`} id={novel.id} title={novel.title} view={view} collapsed={!!collapsed[novel.id]} onToggle={() => toggleGroup(novel.id)} action={view === "content" ? <ContentRootMenu novel={novel} /> : undefined}>
               {view === "settings" ? <>{renderSettings(novel, 1)}{renderSettingExtras(novel)}</> : view === "characters" ? <CharacterSubtree novel={novel} expanded={expanded} toggle={toggle} flat /> : view === "content" ? <OutlineSubtree novel={novel} kind="content" expanded={expanded} toggle={toggle} depth={1} pruneExpanded={pruneExpanded} /> : <ConversationsNode novel={novel} expanded={expanded} toggle={toggle} flat />}
             </NavigationWorkGroup>
             return (
@@ -2211,7 +2253,7 @@ export function SidebarTree({ user, onToggleSidebar, interactionPaused = false }
                       hoverCard={staticHoverCard("正文", FileText, "章节正文写作区，含字数与写作/定稿状态。")}
                       expandable
                       expanded={expanded[contentKey] ?? true}
-                      action={<OutlineTreeMenu novel={novel} kind="content" />}
+                      action={<ContentRootMenu novel={novel} />}
                       onToggle={() => toggle(contentKey)}
                       onClick={() => toggle(contentKey)}
                     />

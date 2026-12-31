@@ -126,7 +126,7 @@ test("SS-06 real business Dialog stays above a still-existing hover card", () =>
           const style = getComputedStyle(modal), rect = modal.getBoundingClientRect()
           if (style.visibility !== "hidden" && style.display !== "none" && Number(style.opacity) > 0 && rect.width > 0) {
             const r = card.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-            resolve({ sameCard: card.isConnected, count: document.querySelectorAll('[role="tooltip"]').length, covered: !!hit && !card.contains(hit) }); return
+            resolve({ sameCard: card.isConnected, count: document.querySelectorAll('[role="tooltip"]').length, covered: !!hit && !card.contains(hit) && !!hit.closest('[data-slot="dialog-overlay"],[data-slot="dialog-content"]') }); return
           }
         }
         if (performance.now() > deadline) { reject(Error("Visible real Dialog frame not observed")); return }
@@ -134,12 +134,14 @@ test("SS-06 real business Dialog stays above a still-existing hover card", () =>
       }
       requestAnimationFrame(inspect)
     })
-    ;(document.querySelector('.create-action') as HTMLElement).click()
-    return observed
+    // docs/646: the single header action now starts chat. file.new still routes through SidebarTree.
+    const opened = await (window as any).sidebarFixture.newWork()
+    return { opened, ...await observed }
   })
+  assert.equal(overlap.opened, true)
   assert.equal(overlap.sameCard, true); assert.equal(overlap.count, 1, "An absent card cannot prove stacking")
   assert.equal(overlap.covered, true, "Modal surface/backdrop must cover the card")
-  // docs/625: the sidebar 创建作品 now opens the 创建作品 dialog first (the wizard follows an empty folder).
+  // docs/625: file.new opens the 创建作品 dialog first (the wizard follows an empty folder).
   await page.getByRole("dialog", { name: "创建作品", exact: true }).waitFor()
 }))
 

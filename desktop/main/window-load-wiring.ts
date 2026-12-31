@@ -49,17 +49,28 @@ function shapeOfUrl(url: string): string {
   try { return pathShapeOf(new URL(url)) } catch { return "other" }
 }
 
-/** 绑定主框架失败事件：导航开始重新武装；失败进入恢复；崩溃只记录。 */
-export function attachWindowLoadRecovery(window: BrowserWindow, recovery: LoadRecovery): void {
+/** A provisional failure may be followed by its terminal event after a reload. */
+export function attachWindowLoadRecovery(window: BrowserWindow, recovery: LoadRecovery, onDocumentFailure?: () => void): void {
   const contents = window.webContents
-  contents.on("did-fail-provisional-load", (_event, code, description, url, isMainFrame) => {
+  let provisional: string | null = null
+  const listener = (kind: "did-fail-provisional-load" | "did-fail-load") =>
+    (_event: Electron.Event, code: number, description: string, url: string, isMainFrame: boolean, processId: number, routingId: number) => {
     if (!isMainFrame) return
-    void recovery.fail({ role: recovery.role, kind: "did-fail-provisional-load", code, description, pathShape: shapeOfUrl(url) })
-  })
-  contents.on("did-fail-load", (_event, code, description, url, isMainFrame) => {
-    if (!isMainFrame) return
-    void recovery.fail({ role: recovery.role, kind: "did-fail-load", code, description, pathShape: shapeOfUrl(url) })
-  })
+    const failure = { role: recovery.role, kind, code, description, pathShape: shapeOfUrl(url) }
+    if (recovery.role === "main") {
+      if (code === -3 || url !== "shakeink://app/") return recovery.note(failure)
+      const key = `${code}:${processId}:${routingId}`
+      if (kind === "did-fail-provisional-load") provisional = key
+      else if (provisional === key) {
+        provisional = null
+        return recovery.note(failure)
+      }
+      onDocumentFailure?.()
+    }
+    void recovery.fail(failure)
+  }
+  contents.on("did-fail-provisional-load", listener("did-fail-provisional-load"))
+  contents.on("did-fail-load", listener("did-fail-load"))
   contents.on("render-process-gone", (_event, details) => {
     void recovery.fail({ role: recovery.role, kind: "render-process-gone", reason: details.reason, exitCode: details.exitCode })
   })

@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import {projectAboutHtml} from '../../desktop/main/project-about'
+import {PROJECT_ABOUT_LINK_ERROR_SCRIPT, projectAboutHtml} from '../../desktop/main/project-about'
 import { chromium } from "playwright-core"
 
 test("TS-ABOUT standalone production About document prevents selecting all UI text", async () => {
@@ -11,7 +11,18 @@ test("TS-ABOUT standalone production About document prevents selecting all UI te
     await page.route("**/*", route => route.abort())
     await page.setContent(template)
     assert.equal(await page.locator("body").evaluate(el => getComputedStyle(el).userSelect), "none")
-    for (const node of await page.locator("h1,p").all()) {
+    // The failure notice is initially hidden. Exercise the same path that
+    // exposes it when opening an external link fails in the main process.
+    const alert = page.locator("#link-error")
+    assert.equal(await alert.getAttribute("hidden"), "")
+    assert.equal(await alert.isVisible(), false)
+    await page.evaluate(PROJECT_ABOUT_LINK_ERROR_SCRIPT)
+    assert.equal(await page.getByRole("alert").isVisible(), true)
+    assert.equal(await page.locator("h1").innerText(), "玄印写作")
+    assert.equal(await page.locator("p").filter({hasText:"0.synthetic"}).count(), 1)
+    for (const node of await page.locator("h1,p,small").all()) {
+      await node.scrollIntoViewIfNeeded()
+      assert.equal(await node.evaluate(el => getComputedStyle(el).userSelect), "none")
       await page.evaluate(() => window.getSelection()?.removeAllRanges())
       const box = await node.boundingBox(); assert.ok(box)
       await page.mouse.move(box.x + 3, box.y + box.height / 2); await page.mouse.down()

@@ -41,7 +41,7 @@ test('SW02: wrappers preserve every bare integer result and reject unsafe shapes
 test('SW03: replacement wrappers still fail the real strict record gate, while diagnostics respect an earlier valid selection wrapper',async()=>{
  const options:Parameters<typeof import('../../src/lib/ai/generate').generateText>[0][]=[],first=good();Object.assign(first.roster[0],{unknown:'SW_REPLACEMENT_FORCE'})
  await assert.rejects(bridgeBound(first,()=>({answers:{'1':{selection:1}}}),{options}),error=>!!error&&typeof error==='object'&&'kind'in error&&error.kind==='invalid_schema')
- assert.equal(options.length,4)
+ assert.equal(options.length,6)
  const tasks=deck().data.tasks,diagnostics=sceneRosterBoundAnswerDiagnostics({answers:[{selection:1},{}]},tasks,()=>false)
  assert.equal(diagnostics.length,1);assert.ok(diagnostics[0].startsWith('第2项replacement'))
  assert.ok(sceneRosterBoundAnswerDiagnostics({answers:[{selection:3},{}]},tasks,()=>false)[0].startsWith('第1项是selection'))

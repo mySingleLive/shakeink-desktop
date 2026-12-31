@@ -13,14 +13,14 @@ const script = join(import.meta.dirname, '../../scripts/release-vm-artifact.mjs'
 const sourceCommit = 'a'.repeat(40)
 const targets = {
   'mac-arm64': 'mac-arm64.dmg', 'mac-x64': 'mac-x64.dmg',
-  'win-x64': 'win-x64.exe', 'linux-x64': 'linux-x86_64.AppImage',
+  'win-arm64': 'win-arm64.exe', 'win-x64': 'win-x64.exe', 'linux-x64': 'linux-x86_64.AppImage',
 }
 type Target = keyof typeof targets
 
 // Header fixtures exercise file selection and hashing only. No executable is run.
 function fixtureBytes(target: Target) {
   const bytes = Buffer.alloc(2048)
-  if (target === 'win-x64') {
+  if (target === 'win-x64' || target === 'win-arm64') {
     bytes.write('MZ')
     bytes.writeUInt32LE(128, 60)
     bytes.write('PE\0\0', 128)
@@ -39,7 +39,7 @@ async function setup(t: TestContext, target: Target) {
   const dir = await mkdtemp(join(tmpdir(), 'shakeink-artifact-'))
   t.after(() => rm(dir, {recursive: true, force: true}))
   const source = join(dir, 'input'), dest = join(dir, 'output'), output = join(dir, 'github-output')
-  const stage = target.startsWith('mac') ? source : join(source, 'local-x64-AB01ab')
+  const stage = target.startsWith('mac') ? source : join(source, target === 'win-arm64' ? 'local-arm64-AB01ab' : 'local-x64-AB01ab')
   const name = `ShakeInk-${version}-${targets[target]}`
   const file = join(stage, name), bytes = fixtureBytes(target)
   await mkdir(stage, {recursive: true})
@@ -118,4 +118,23 @@ test('R02 rejects invalid container bytes for each platform before emitting a ma
     assert.notEqual(f.collect().status, 0)
     await assert.rejects(readFile(join(f.dest, 'artifact.json')), {code: 'ENOENT'})
   }
+})
+
+test('R02 Windows installers reject mismatched staging architecture and non-NSIS ARM bytes', async t => {
+  for (const target of ['win-arm64','win-x64'] as const) {
+    const f = await setup(t, target)
+    const wrong = join(f.source, target === 'win-arm64' ? 'local-x64-other' : 'local-arm64-other')
+    await rename(f.stage, wrong)
+    assert.notEqual(f.collect().status, 0)
+    await rename(wrong, f.stage)
+    f.bytes.fill(0, 1028)
+    await writeFile(f.file, f.bytes)
+    assert.notEqual(f.collect().status, 0)
+  }
+})
+
+test('R02 two local staging architectures cannot attest a single build', async t => {
+  const f = await setup(t, 'win-arm64')
+  await mkdir(join(f.source, 'local-x64-other'))
+  assert.notEqual(f.collect().status, 0)
 })

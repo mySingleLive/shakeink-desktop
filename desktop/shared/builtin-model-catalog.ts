@@ -1,3 +1,4 @@
+import { isExclusivePlanId } from './model-plans'
 import seeds from './verified-model-seeds.json'
 import { officialModel } from './provider-capabilities'
 import type { CatalogEntry, CatalogResult, ConfigurationKind, ConfigurationProviderId } from './model-catalog'
@@ -10,6 +11,7 @@ const tencentRetired = new Set(['qwen3.5-flash', 'qwen3.5-plus'])
 const minimaxRetired = new Set(['MiniMax-M2.7', 'MiniMax-M2.7-highspeed', 'MiniMax-M2.5', 'MiniMax-M2.5-highspeed', 'MiniMax-M2.1', 'MiniMax-M2.1-highspeed', 'MiniMax-M2'])
 export function excludedBuiltinModel(provider: ConfigurationProviderId, kind: ConfigurationKind, id: string, now = Date.now()) {
   const known = officialModel(provider, id)
+  if (isExclusivePlanId(provider, id)) return true
   if (provider === 'minimax' && minimaxRetired.has(id)) return true
   if (provider === 'tencent' && (tencentRetired.has(id) || id === 'glm-5v-turbo' && now >= Date.parse('2026-10-30T00:00:00+08:00'))) return true
   if (provider === 'anthropic' && (kind !== 'TEXT' || anthropicRetired.has(id) || id === 'claude-sonnet-4-5-20250929' && now >= Date.parse('2026-11-30T00:00:00Z'))) return true

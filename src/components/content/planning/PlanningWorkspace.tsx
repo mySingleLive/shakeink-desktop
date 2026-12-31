@@ -129,6 +129,7 @@ function FormSelect({ name, defaultValue, value: controlled, onValueChange, opti
 
 
 type View = {
+  manuscriptPaths?: Record<string, import("@desktop/shared/novel-import").ImportParent[]>;
   version: number;
   data: PlanningData;
   characters: { id: string; name: string; avatarUrl: string | null }[];
@@ -1501,6 +1502,9 @@ function PlanningWorkspace({
   function renderChapters(projection = false) {
     const chapters = data.chapters.filter((c) => c.line === lineId),
       actual = readingCards(data, lineId);
+    const paths = query.data?.manuscriptPaths;
+    const imported = data.volumes.some(v => v.line === lineId && paths?.[v.id]);
+    const showUnfiled = !imported || chapters.some(ch => !ch.volume);
     return (
       <>
         <div className={s.toolbar}>
@@ -1539,37 +1543,36 @@ function PlanningWorkspace({
         </div>
         {[
           ...data.volumes.filter((v) => v.line === lineId),
-          {
-            id: "",
-            title: "未分卷",
-            summary: "",
-            order: Number.MAX_SAFE_INTEGER,
-          },
+          ...(showUnfiled ? [{ id: "", title: "未分卷", summary: "", order: Number.MAX_SAFE_INTEGER }] : []),
         ]
           .sort((a, b) => a.order - b.order)
-          .map((v, volumeIndex) => (
+          .map((v, volumeIndex) => {
+            const path = paths?.[v.id]
+            const title = path?.at(-1)?.title ?? v.title
+            const label = path ? path.map(p => p.title).join(" › ") || "正文"
+              : v.id ? `第${chineseOrdinal(volumeIndex + 1)}卷 · ${v.title}` : v.title
+            const count = chapters.filter(ch => (ch.volume || "") === v.id).length
+            return (
             <section
               key={v.id}
               className={s.volume}
-              aria-label={
-                v.id
-                  ? `第${chineseOrdinal(volumeIndex + 1)}卷 · ${v.title}`
-                  : v.title
-              }
+              aria-label={label}
             >
-              <div className={s.volumeHead}>
+              {(!projection || path?.length !== 0 || v.summary) && <div className={s.volumeHead}>
                 <div>
-                  <span className={s.volumeNumber}>
-                    {v.id ? `第${chineseOrdinal(volumeIndex + 1)}卷` : "待整理"}
-                  </span>
-                  <h2>{v.title}</h2>
+                  {path?.length !== 0 && <>
+                    {path?.length !== 1 && <span className={s.volumeNumber}>
+                      {path ? path[0].title : v.id ? `第${chineseOrdinal(volumeIndex + 1)}卷` : "待整理"}
+                    </span>}
+                    <h2>{title}</h2>
+                  </>}
                   <p className={s.muted}>
-                    {chapters.filter((ch) => (ch.volume || "") === v.id).length}{" "}
-                    章{v.summary && <> · <span data-text-preview>{v.summary}</span></>}
+                    {path?.length !== 0 && (path ? count + " 个条目" : count + " 章")}
+                    {v.summary && <>{path?.length !== 0 && " · "}<span data-text-preview>{v.summary}</span></>}
                   </p>
                 </div>
                 <div className={s.row}>
-                  {!projection && v.id && (
+                  {!projection && v.id && path?.length !== 0 && (
                     <button
                       disabled={readonly}
                       onClick={() => setDialog({ kind: "volume", id: v.id })}
@@ -1588,7 +1591,7 @@ function PlanningWorkspace({
                     </button>
                   )}
                 </div>
-              </div>
+              </div>}
               {chapters
                 .filter(
                   (ch) =>
@@ -1613,7 +1616,7 @@ function PlanningWorkspace({
                       }}
                     >
                       <div className={s.row}>
-                        <h3>{ch.title}</h3>
+                        <h3>{path?.length === 0 && ch.title === "未分章正文" ? "正文" : ch.title}</h3>
                         {!projection && (
                           <button
                             disabled={readonly}
@@ -1710,7 +1713,7 @@ function PlanningWorkspace({
                   );
                 })}
             </section>
-          ))}
+          )})}
         {!projection && (
           <section className={s.chapter}>
             <h3>未分章</h3>
@@ -3348,6 +3351,10 @@ function PlanningWorkspace({
       v = data.volumes.find((v) => v.id === dialog.id),
       p = data.periods.find((p) => p.id === dialog.id),
       connection = data.connections.find((c) => c.id === dialog.id);
+    const lineVolumes = data.volumes.filter(v => v.line === lineId);
+    const paths = query.data?.manuscriptPaths;
+    const singleContainer = lineVolumes.length === 1 && paths?.[lineVolumes[0].id]?.length === 0
+      ? lineVolumes[0].id : undefined;
     if (dialog.kind === "world") {
       const isNew = !dialog.id;
       const fid = (name: string) => `${dialogUid}-${name}`;
@@ -3799,20 +3806,24 @@ function PlanningWorkspace({
           )}
           {dialog.kind === "chapter" && (
             <>
-              <label>
-                所属卷
-                <FormSelect
-                  name="volume"
-                  defaultValue={ch?.volume ?? dialog.volume ?? ""}
-                  placeholder="未分卷"
-                  options={[
-                    { value: "", label: "未分卷" },
-                    ...data.volumes
-                      .filter((v) => v.line === lineId)
-                      .map((v) => ({ value: v.id, label: v.title })),
-                  ]}
-                />
-              </label>
+              {singleContainer ? (
+                <input type="hidden" name="volume" value={singleContainer} />
+              ) : (
+                <label>
+                  {lineVolumes.some(v => paths?.[v.id]) ? "所属分组" : "所属卷"}
+                  <FormSelect
+                    name="volume"
+                    defaultValue={ch?.volume ?? dialog.volume ?? ""}
+                    placeholder="未分卷"
+                    options={[
+                      { value: "", label: "未分卷" },
+                      ...lineVolumes.map(v => ({
+                        value: v.id, label: paths?.[v.id]?.map(p => p.title).join(" › ") || v.title,
+                      })),
+                    ]}
+                  />
+                </label>
+              )}
               <ChapterRangeFields
                 key={ch?.id || "new"}
                 minimum={ch?.wordMin ?? 2000}

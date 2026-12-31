@@ -5,7 +5,9 @@ import { CatalogRepositoryError, type ModelCatalogRepository } from "./model-cat
 import { ModelGateway, ModelAuthorizationError, isCustomTextModel, validateModelEndpoint, type ModelLease } from "../core/model-authorization"
 import { PROVIDER_PRESETS, type CatalogEntry, type CatalogResult, type ConfigurationDraft, type ConfigurationFailure, type ConfigurationErrorCode, type ConnectionTestResult } from "../shared/model-catalog"
 import { discoverAlibaba, discoverTencent, discoverByteDance, testGoogleImage, testAlibabaImage, testTencentImage, testByteDanceImage, parseUsage, ProviderAdapterError, type ProviderAdapterContext } from "./model-provider-adapters"
-import { officialModel, LEGACY_OFFICIAL_ENDPOINTS, OPENAI_LIFECYCLE_SOURCE, testOutputBudget, openaiUsesCompletionLimit } from "../shared/provider-capabilities"
+import { textPlanFor } from "../shared/model-plans"
+import { validPresetAccess } from "./model-access"
+import { officialModel, OPENAI_LIFECYCLE_SOURCE, testOutputBudget, openaiUsesCompletionLimit } from "../shared/provider-capabilities"
 import { excludedBuiltinModel } from "../shared/builtin-model-catalog"
 export interface ModelConfigurationOptions {
   repository: Pick<ModelRepository, "read" | "keyFor">
@@ -101,12 +103,16 @@ export class ModelConfigurationService {
   discover(owner: string, operationId: string, draft: ConfigurationDraft, signal?: AbortSignal): Promise<CatalogResult | ConfigurationFailure> {
     let validated: ConfigurationDraft
     try { validated = this.validateDraft(draft) } catch { return Promise.resolve(fail("INVALID_DRAFT")) }
+    // Subscription plans publish a separate, local ID list. Do not probe
+    // the normal /models API, obtain its cache ticket, or send its credentials.
+    if (textPlanFor(validated)) return Promise.resolve(fail("UNSUPPORTED_DISCOVERY"))
     const ticket = validated.provider === "custom" ? undefined : this.options.catalogs?.begin(validated)
     return this.execute(owner, operationId, validated, signal, op => this.discoverCatalog(op), async (op, result) => {
       if (ticket !== undefined && (result.authoritative === true || result.complete)) await this.options.catalogs!.replace(op.draft, result, () => this.assertCurrent(op), ticket)
     })
   }
   async readCatalog(scope: import("../shared/model-catalog").CatalogScope): Promise<CatalogResult | ConfigurationFailure | null> {
+    if (textPlanFor(scope)) return null
     try { return await this.options.catalogs?.read(scope) ?? null } catch { return fail("CATALOG_READ_FAILED") }
   }
   test(owner: string, operationId: string, draft: ConfigurationDraft, options: { authorizeCharge: boolean }, signal?: AbortSignal): Promise<ConnectionTestResult | ConfigurationFailure> {
@@ -209,16 +215,11 @@ export class ModelConfigurationService {
       }
       // A keyless custom text model on a changed scope has no saved credential to reuse; it is tested as the new keyless scope.
     }
-    if (draft.provider !== "custom") {
-      const preset = PROVIDER_PRESETS.find(p => p.id === draft.provider)!
-      const expected = draft.kind === "TEXT" ? preset.textEndpoint : preset.imageEndpoint
-      // Other addresses use explicit custom credentials. No old record changes.
-      if (!expected || preset.protocol !== draft.protocol || ![expected, ...(LEGACY_OFFICIAL_ENDPOINTS[draft.provider] ?? [])].includes(draft.endpoint.replace(/\/+$/, ""))) throw new ConfigurationError("INVALID_DRAFT")
-    }
+    if (!validPresetAccess(draft)) throw new ConfigurationError("INVALID_DRAFT")
     // Explicit native Google Models mapping outside the TEXT compatibility
     // prefix, on the same documented vendor origin and Key family.
     if (draft.provider === "google") { op.base = "https://generativelanguage.googleapis.com/v1beta"; op.protocol = "google" }
-    if (draft.provider === "alibaba") op.base = "https://dashscope.aliyuncs.com/api/v1"
+    if (draft.provider === "alibaba" && !textPlanFor(draft)) op.base = "https://dashscope.aliyuncs.com/api/v1"
     this.useGateway(op, op.base, op.protocol)
   }
   private async authorizedKey(op: Operation): Promise<string> {
@@ -275,7 +276,7 @@ export class ModelConfigurationService {
     const suppliedDefault = effort?.default_level ?? capabilities?.default_reasoning_effort ?? metadata?.defaultThinking; const defaultThinking = typeof suppliedDefault === "string" && (thinkingLevels?.includes(suppliedDefault) || suppliedDefault === "default") ? suppliedDefault : undefined
     const entry: CatalogEntry = { id, name, kind: op.draft.kind, permission, source, ...(metadata?.notes ? { notes: [...metadata.notes] } : {}), ...(contextWindow ? { contextWindow } : {}), ...(maxOutputTokens ? { maxOutputTokens } : {}), ...(thinkingLevels?.length ? { thinkingLevels } : {}), ...(defaultThinking ? { defaultThinking } : {}) }
     if (metadata?.subscriptionOnly) entry.available = permission === "listed-unverified" && op.subscription === true
-    if (op.draft.provider === "moonshot" && id === "kimi-k3") { entry.thinkingLevels = ["low", "high", "max"]; entry.defaultThinking = "max" }
+    if (op.draft.provider === "moonshot" && (id === "kimi-k3" || id === "kimi-k3.2-flash")) { entry.thinkingLevels = ["low", "high", "max"]; entry.defaultThinking = "max" }
     if (op.draft.provider === "zai" && id === "glm-5.3") { entry.thinkingLevels = ["low", "high", "max"]; entry.defaultThinking = "max" }
     return entry
   }
@@ -369,9 +370,13 @@ export class ModelConfigurationService {
       const responses = ["openai", "custom"].includes(provider) && protocol === "openai" && capability?.wire === "responses"
       const budget = testOutputBudget(provider, modelId!)
       path = responses ? "/responses" : protocol === "anthropic" ? (new URL(endpoint).pathname.replace(/\/+$/, "").endsWith("/v1") ? "/messages" : "/v1/messages") : "/chat/completions"
+      const plan = textPlanFor(op.draft)
+      const effort = plan?.provider === "moonshot" ? "low" : capability?.testEffort
       const totalOutputLimit = provider === "openai" ? openaiUsesCompletionLimit(modelId!) : ["moonshot", "xiaomi", "alibaba", "minimax"].includes(provider) || (provider === "bytedance" && modelId !== "doubao-seed-translation-250915")
       body = responses ? { model: modelId, input: "Reply only with OK.", max_output_tokens: budget, store: false, background: false, ...(capability?.testEffort ? { reasoning: { effort: capability.testEffort } } : {}), ...(capability?.accessProgram ? { access_programs: { cyber: capability.accessProgram } } : {}) }
-        : { model: modelId, messages: [{ role: "user", content: "Reply only with OK." }], stream: false, ...(totalOutputLimit ? { max_completion_tokens: budget } : { max_tokens: budget }), ...(capability?.testEffort ? { reasoning_effort: capability.testEffort } : {}) }
+        : { model: modelId, messages: [{ role: "user", content: "Reply only with OK." }], stream: false,
+          ...(protocol === "anthropic" ? { max_tokens: budget, ...(plan?.provider === "minimax" ? { output_config: { effort: "low" } } : {}) }
+            : { ...(totalOutputLimit && (!plan || provider === "moonshot") ? { max_completion_tokens: budget } : { max_tokens: budget }), ...(effort ? { reasoning_effort: effort } : {}) }) }
     } else {
       if (protocol !== "openai" || !["openai", "xai", "zai", "minimax", "custom"].includes(provider)) throw new ConfigurationError("UNSUPPORTED_TEST")
       if ((provider === "minimax" && modelId !== "image-01") || (provider === "zai" && !["glm-image", "cogview-4-250304", "cogview-3-flash"].includes(modelId!))) throw new ConfigurationError("UNSUPPORTED_TEST")

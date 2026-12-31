@@ -17,6 +17,7 @@ import { mkdirSync,realpathSync } from "node:fs"
 import { z } from "zod"
 import { ModelService } from "./model-service"
 import { ModelConfigurationService } from "./model-configuration"
+import { ZhuqueService } from "./zhuque"
 import { AvatarAssetService } from "./avatar-assets"
 import { modelFailureNotice } from "./model-guidance"
 import { settingsSchema, type Settings } from "../core/settings"
@@ -131,6 +132,7 @@ if(startupPaths){
 let window: BrowserWindow | null = null
 let modelService: ModelService
 let modelConfiguration: ModelConfigurationService
+let zhuque: ZhuqueService
 /** docs/613: downloaded reader fonts in <dataRoot>/reader-fonts */
 let readerFonts: ReaderFontStore
 let avatarAssets: AvatarAssetService
@@ -156,7 +158,7 @@ let businessClosed=false
 let migrationHandoff:RootMigrationHandoff|null=null
 let workLease:WorkLeaseHandoff|null=null
 let draftJournal:DraftJournal
-let draftSession:{owner:number;id:string;ready:boolean;release:()=>void}|null=null
+let draftSession:{owner:number;id:string;ready:boolean;closeReceiverReady:boolean;documentState?:"loaded"|"failed";release:()=>void}|null=null
 let ordinaryWorkerExited=false
 let ordinaryWorkerReady=false
 let failedRootCode:string|null=null
@@ -305,7 +307,7 @@ async function repairNovelImportTarget(session:ImportSession){
     if(!selection)throw Error('已取消重新授权保存目录')
     if(selection.path!==session.target.path||selection.device!==session.target.device||selection.inode!==session.target.inode)throw Error('请重新选择原导入保存目录')
     const active=await service.call<{active:number}>('task-status');assertCurrent()
-    if(active.active||modelService.activeCount||modelConfiguration.activeCount||responseOwners.size)throw Error('请先停止其他创作任务再修复导入保存目录')
+    if(active.active||modelService.activeCount||modelConfiguration.activeCount||zhuque.activeCount||responseOwners.size)throw Error('请先停止其他创作任务再修复导入保存目录')
     novelImport?.cancelPdfWork?.();novelImportSourcePicker.cancel();await novelImport?.drainPdfWork?.();if(readerFonts)await readerFonts.cancelAll();await businessGate.close();assertCurrent()
     const drained=await service.call<{active:number}>('task-status');assertCurrent()
     if(drained.active||responseOwners.size)throw Error('本地任务尚未排空，请稍后重试')
@@ -379,8 +381,16 @@ function beginClose(intent:CloseIntent){
   void work.finally(()=>{if(closingFlow===work)closingFlow=null})
 }
 async function flushDraftForClose(owner:CloseOwner,retry:boolean){
-  const reply=await closeChannel.request(owner,"flush",retry)
   if(!draftSession||draftSession.owner!==owner.owner||draftSession.id!==owner.sessionId)throw new Error("草稿所属窗口已变化")
+  const current=draftSession
+  // The static error document has no React close listener. Preserve the old
+  // journal, including when the failure arrives while the request is in flight.
+  const failedBeforeReady=()=>draftSession===current&&!current.ready&&current.documentState==="failed"
+  if(failedBeforeReady())return
+  let reply
+  try{reply=await closeChannel.request(owner,"flush",retry,!current.ready && current.closeReceiverReady===false)}
+  catch(error){if(failedBeforeReady())return;throw error}
+  if(draftSession!==current||draftSession.owner!==owner.owner||draftSession.id!==owner.sessionId)throw new Error("草稿所属窗口已变化")
   if(reply.status==="unmodified"&&!draftSession.ready)return
   if(reply.status!=="saved"||!draftSession.ready)throw new Error("尚未保存")
   await draftJournal.confirm(String(owner.owner),reply.receipt)
@@ -518,6 +528,8 @@ async function launch() {
   await repository.initialize()
   modelService = new ModelService(repository, gateway)
   modelConfiguration = new ModelConfigurationService({ repository, gateway, fetch: globalThis.fetch, catalogs: new ModelCatalogRepository(join(dataRoot, "model-catalogs.json"), metadataWrites) })
+  // Isolate the device-bound enterprise credential from work exports and backups.
+  zhuque = new ZhuqueService(join(bootstrapPath, "zhuque.json"), safeStorage, metadataWrites)
   avatarAssets = new AvatarAssetService({ root: dataRoot,...metadataWrites })
   onboardingService = new OnboardingService({ repository, avatarAssets })
   configurationFiles=new ConfigurationFiles({repository,catalogs:trustedCommandCatalogs,protectedRoots:async()=>[dataRoot,bootstrapPath,...await service.call<string[]>("protected-directories")],assertOwner:owner=>{
@@ -589,12 +601,13 @@ async function launch() {
   registerIpc()
   closeCoordinator=new CloseCoordinator({
     current:()=>window&&draftSession?{owner:window.webContents.id,sessionId:draftSession.id}:null,
-    busy:async()=>{const status=await service.call<{active:number}>("task-status");return status.active>0||modelService.activeCount>0||modelConfiguration.activeCount>0||!!novelImport?.active},
+    busy:async()=>{const status=await service.call<{active:number}>("task-status");return status.active>0||modelService.activeCount>0||modelConfiguration.activeCount>0||zhuque.activeCount>0||!!novelImport?.active},
     confirmStop:async()=>await appPrompts.ask({tone:"question",title:"仍有创作任务运行",message:"停止正在执行的任务后关闭？",detail:"已保存的内容和待确认草稿会保留。",buttons:[{value:"cancel",label:"取消关闭",variant:"outline"},{value:"stop",label:"停止任务并继续",variant:"destructive"}],defaultValue:"cancel",cancelValue:"cancel"})==="stop",
     stopTasks:async()=>{
       novelImport?.cancelPdfWork?.()
       novelImportSourcePicker.cancel()
       if(window)modelConfiguration.cancelOwner(String(window.webContents.id))
+      if(window)zhuque.cancelOwner(String(window.webContents.id))
       const timeout=Promise.withResolvers<never>(),timer=setTimeout(()=>timeout.reject(new Error("停止任务超时，窗口与草稿已保留")),10000)
       try{await Promise.race([(async()=>{await novelImport?.pauseAll();await Promise.all([modelService.close(),service.call("stop-tasks")])})(),timeout.promise])}
       finally{clearTimeout(timer)}
@@ -606,6 +619,7 @@ async function launch() {
       await novelImport?.drainPdfWork?.()
       await novelImport?.close()
       if(readerFonts)await readerFonts.cancelAll()
+      if(window)zhuque.cancelOwner(String(window.webContents.id))
       if(window){recoveryExports.cancelWindow(`${window.webContents.id}:`);fileExports.cancelWindow(`${window.webContents.id}:`);configurationFiles.cancelWindow(`${window.webContents.id}:`);modelConfiguration.cancelOwner(String(window.webContents.id));avatarAssets.cancelOwner(String(window.webContents.id))}
       const drained=businessGate.close()
       conversationDirectories.revokeAll()
@@ -617,7 +631,10 @@ async function launch() {
       await migrationHandoff?.armClosed()
     },
     closedHandoffPending:()=>!!workLease?.requiresRestart,
-    afterClose:async()=>{await workLease?.finishClosed()},
+    afterClose:async()=>{
+      await workLease?.finishClosed()
+      try{if(windowDiagnostics)await windowDiagnostics.flush()}catch{ /* 日志故障不阻断关闭 */ }
+    },
     failed:async()=>{
       if(workLease?.requiresRestart)return await appPrompts.ask({tone:"warning",title:"作品锁修复交接尚未完成",message:"作品锁修复状态尚未确认保存。",detail:"原文件与恢复草稿已保留。工作台暂不接受修改，请重试完成交接后重新启动。",buttons:[{value:"cancel",label:"稍后重试",variant:"outline"},{value:"retry",label:"重试交接",variant:"default"}],defaultValue:"cancel",cancelValue:"cancel"})==="retry"?"retry":"cancel"
       const choice=await appPrompts.ask({tone:"warning",title:"尚不能关闭",message:"部分修改尚未确认保存。",detail:"窗口和原草稿已保留。可以重试、导出恢复草稿，或返回继续处理。选择“关闭”将放弃未保存的修改并删除恢复草稿。",buttons:[{value:"cancel",label:"取消关闭",variant:"outline"},{value:"export",label:"导出草稿",variant:"outline"},{value:"discard",label:"关闭",variant:"destructive"},{value:"retry",label:"重试",variant:"default"}],defaultValue:"cancel",cancelValue:"cancel"})
@@ -896,6 +913,12 @@ function registerIpc() {
     trusted(event)
     const current=draftSession
     if(!current||current.owner!==event.sender.id)throw new Error("草稿所属窗口已变化")
+    // DesktopApp installs the close listener in the same turn in which it
+    // invokes bootstrap. This signal says nothing about restored draft data.
+    if(current.closeReceiverReady===false&&current.documentState==="loaded"){
+      current.closeReceiverReady=true
+      closeChannel.receiverReady({owner:current.owner,sessionId:current.id})
+    }
     const state=await repository.read();trusted(event)
     if(draftSession!==current)throw new Error("草稿所属窗口已变化")
     // Bootstrap.platform carries the real host platform: "linux" is a
@@ -906,6 +929,18 @@ function registerIpc() {
     return {...state,platform:process.platform,version:displayAppVersion(app.getVersion()),dataRoot,draftSessionId:current.id,systemDark:nativeTheme.shouldUseDarkColors}
   })
   businessHandle("desktop:directory", async (event, purpose) => { trusted(event); return chooseDirectory(directoryPurpose.parse(purpose), String(event.sender.id)) })
+  businessHandle("desktop:zhuque", (event, input) => {
+    trusted(event)
+    const current = window, owner = draftSession
+    return zhuque.handle(String(event.sender.id), input, () => Boolean(
+      current && !current.isDestroyed() && current === window && owner?.ready && owner === draftSession &&
+      owner.owner === event.sender.id && !closingFlow && !quitting && !businessGate.closed &&
+      !migrationHandoff?.pending && !workLease?.pending))
+  })
+  ipcMain.handle("desktop:zhuque-cancel", (event, id) => {
+    trusted(event)
+    zhuque.cancel(String(event.sender.id), z.uuid().parse(id))
+  })
   businessHandle("desktop:model-discover", async (event, id, draft) => { trusted(event); return modelConfiguration.discover(String(event.sender.id), z.uuid().parse(id), draft) })
   businessHandle("desktop:model-catalog-read", async (event, input) => {
     trusted(event)
@@ -1196,6 +1231,7 @@ async function createWindow() {
     if(draftSession?.owner===ownerId){void workLease?.cancel().catch(()=>{});draftSession.release();draftSession=null}
     authority.revokeOwner(String(ownerId))
     modelConfiguration.cancelOwner(String(ownerId))
+    zhuque.cancelOwner(String(ownerId))
     avatarAssets.cancelOwner(String(ownerId))
     for (const response of responseOwners.values()) if (response.owner === ownerId) void response.cancel().catch(() => undefined)
   }
@@ -1205,7 +1241,20 @@ async function createWindow() {
     const mainFrame=details.isMainFrame??legacyMainFrame,sameDocument=details.isSameDocument??legacySameDocument
     // Hydration/history updates retain this document's task capabilities. Only
     // a new (or unknown) main document revokes them and creates a fresh session.
-    if(mainFrame!==false&&sameDocument!==true){releaseOwner();if((details.url??legacyUrl)==="shakeink://app/")draftSession={owner:ownerId,id:randomUUID(),ready:false,release:draftJournal.activate(String(ownerId))}}
+    if(mainFrame!==false&&sameDocument!==true){releaseOwner();if((details.url??legacyUrl)==="shakeink://app/")draftSession={owner:ownerId,id:randomUUID(),ready:false,closeReceiverReady:false,release:draftJournal.activate(String(ownerId))}}
+  })
+  const unreadyDocument=()=>window===current&&!current.isDestroyed()&&draftSession?.owner===ownerId&&!draftSession.ready?draftSession:null
+  const failDocument=()=>{
+    const session=unreadyDocument()
+    if(!session||session.documentState==="failed")return
+    session.documentState="failed"
+    closeChannel.cancel()
+  }
+  current.webContents.on("did-navigate",(_event,url,status)=>{
+    const session=unreadyDocument()
+    if(!session||url!=="shakeink://app/")return
+    if(status===404||status===500)failDocument()
+    else session.documentState="loaded"
   })
   current.on("closed", () => { releaseOwner(); if (window === current) window = null; appPrompts.cancelAll({force:true}) })
   // docs/623：主框架加载失败不自动重载（会取消作品锁交接、重建草稿会话、中断 AI 响应）；记录 + 原生对话框由用户决定
@@ -1215,17 +1264,27 @@ async function createWindow() {
     reopen: () => { if (!current.isDestroyed()) current.webContents.reload() },
     quit: () => { beginClose("quit") },
     record: recordDiagnostic,
-    shouldSkip: () => !!(closingFlow || quitting || migrationHandoff?.pending || workLease?.pending),
+    currentDocument: () => draftSession,
+    shouldSkip: () => window!==current || current.isDestroyed() || !!draftSession?.ready || draftSession?.documentState==="loaded" ||
+      !!(closingFlow || quitting || migrationHandoff?.pending || workLease?.pending),
   })
-  attachWindowLoadRecovery(current, recovery)
+  attachWindowLoadRecovery(current, recovery,()=>{
+    if(!unreadyDocument()?.documentState)failDocument()
+  })
   current.on("close",event=>{if(quitting||closePermits.delete(current))return;event.preventDefault();beginClose(process.platform==="darwin"?"window":"quit")})
   refreshMenus(state)
   if (process.platform === "win32") current.setMenu(null)
   current.once("ready-to-show", () => current.show())
+  // The first navigation may start after loadURL has returned its promise.
+  // Capture its session after the navigation listener above activates it.
+  const initial:{session:typeof draftSession}={session:null}
+  current.webContents.once("did-start-navigation",()=>{initial.session=unreadyDocument()})
   try { await current.loadURL("shakeink://app/") }
   catch (error) {
     // 加载被拒绝（例如协议未注册时没有 did-fail-load）：走同一恢复入口，应用保持存活
     const failure = { role: "main" as const, kind: "load-url-rejected" as const, code: (error as { code?: number }).code, description: "LOAD_URL_REJECTED", pathShape: "doc" }
+    if(failure.code===-3||initial.session&&initial.session!==unreadyDocument())return recovery.note(failure)
+    if(initial.session&&!initial.session.documentState)failDocument()
     await recovery.fail(failure)
   }
 }

@@ -1,0 +1,1087 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>玄印写作 · AI 味 ｜ 交互审阅稿</title>
+<style>
+:root{
+ --desk:#ebe6da; --bg:#f6f1e5; --ink:#302a23; --card:#fcf9f1; --red:#b5382c; --onred:#fffaf4;
+ --sub:#73695b; --line:#dfd6c5; --light:#eee7d8; --side:#f2ecdf; --paper:#fcf8ee; --hover:#604a260d;
+ --panel:#f8f4eb; --surface:#fffdf8; --lift:0 2px 5px #60432307; --raised:#fff9f2;
+ --shadow:#3c2d1424; --a:#8f6116; --pear:#faeaba; --g:#31675a; --active:#ad392111;
+ --alert-fill:#ffe4dd; --alert-focus:#ffd0c5; --alert-line:#e48774; --alert-ink:#592821;
+ --human-fill:#e9eff4; --human-ink:#446882; --human-text:#27343b;
+ --human-tag:#d7e6ed; --alert-tag:#ffc8bb; --tag-ink:#942f24;
+ --low:#247254; --medium:#91630b; --high:#c04c0c; --extreme:#b5213d;
+ --tint:#e6eee0; --wash:#fffbee; --ui:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+ --song:"Songti SC","STSong","Noto Serif CJK SC","SimSun",serif; color-scheme:light
+}
+.ink{
+ --desk:#090807; --bg:#0d0b0a; --ink:#ece7e1; --card:#191513; --red:#e07a5f; --onred:#1d110b;
+ --sub:#b3a69d; --line:#3c332d; --light:#2c2520; --side:#161210; --paper:#100d0c; --hover:#fff7ef0e;
+ --panel:#181513; --surface:#221e1b; --lift:0 2px 5px #0001; --raised:#2d201c;
+ --shadow:#0009; --a:#e4b46e; --pear:#47341e; --g:#91ceaf; --active:#e07a5f1a;
+ --alert-fill:#502421; --alert-focus:#713129; --alert-line:#d16e5c; --alert-ink:#ffebe3;
+ --human-fill:#182127; --human-ink:#a4c3d5; --human-text:#e1e6e8;
+ --human-tag:#293c47; --alert-tag:#813c32; --tag-ink:#ffdfd7;
+ --low:#7cd9ac; --medium:#efcb63; --high:#ff9959; --extreme:#ff7788;
+ --tint:#192d25; --wash:#201b18; color-scheme:dark
+}
+*{box-sizing:border-box;scrollbar-color:var(--line) transparent;scrollbar-width:thin}
+body{margin:0;background:var(--desk);color:var(--ink);font:13px/1.6 var(--ui);height:100dvh;display:flex;flex-direction:column;padding:0 18px 18px}
+button,select{background:none;border:0;color:inherit;cursor:pointer;font:inherit;white-space:nowrap;outline-offset:2px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:6px;padding:5px 9px;line-height:1.5}
+button:hover:not(:disabled),[data-hit]:hover{background-color:var(--hover)}
+select{padding:4px 7px;background:var(--card);border:1px solid var(--line);border-radius:6px;max-width:100%}
+button:disabled{opacity:.48;cursor:default}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+svg{width:16px;height:16px;flex:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none;vertical-align:middle}
+h1,h2,h3,p{margin:0}b,strong{font-weight:600}
+.row{display:flex;align-items:center;gap:8px;min-width:0}.grow{flex:1;min-width:0}.sub{color:var(--sub);font-size:12px}
+.icon{width:28px;height:28px;color:var(--sub);padding:0}.icon:hover{color:var(--ink)}
+.btn,.primary{height:33px;padding:0 12px;border:1px solid var(--line);font-weight:500;background:var(--card)}
+.primary{color:var(--onred);border-color:var(--red);background:var(--red)}
+.primary:hover:not(:disabled){background:var(--red);filter:brightness(1.09)}
+.link{color:var(--red);font-size:12px;padding:4px 6px}.accent{color:var(--red)}
+#bar,#app{width:100%;max-width:1540px;margin:0 auto}
+#bar{padding:11px 1px;display:flex;align-items:center;flex-wrap:wrap;gap:6px 13px;font-size:12px;flex-shrink:0}
+#bar strong{font-size:14px}#bar label{display:inline-flex;gap:8px;align-items:center}#bar button{height:28px;font-size:12px;padding:3px 7px}#bar select{font-size:12px}
+#bar .on{color:var(--red);background:var(--card)}
+#app{background:var(--bg);border:1px solid var(--line);border-radius:11px;box-shadow:0 4px 18px var(--shadow);overflow:hidden;display:flex;flex:1;min-height:0;flex-direction:column;position:relative;container:screen / inline-size}
+body.slim #app{max-width:456px}body.slim #bar{max-width:890px}
+nav{display:flex;align-items:stretch;background:var(--side);border-bottom:1px solid var(--line);overflow:auto;scrollbar-width:none;flex:none}
+nav button{border-radius:0;border-right:1px solid var(--line);font-size:12.5px;height:37px;color:var(--sub);padding-inline:16px}
+nav button[aria-current=true]{background:var(--card);color:var(--ink);box-shadow:inset 0 2px var(--red);font-weight:550}
+nav button[aria-current=true] svg{color:var(--red)}nav svg{width:15px;height:15px}
+header{display:flex;gap:10px;align-items:center;padding:10px 17px;background:var(--card);border-bottom:1px solid var(--line);position:relative;z-index:4}
+.crumb{display:flex;align-items:center;min-width:0;gap:9px}
+.crumb strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.badge{font-size:11px;border-radius:12px;background:var(--light);color:var(--sub);padding:1px 9px;white-space:nowrap}
+.saved{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.saved svg{width:14px;height:14px}.saved:not(.dirty) svg{color:var(--g)}
+#ai{
+ flex:none;font-weight:550;padding-inline:10px;gap:6px;height:32px;border:1px solid var(--line);
+ color:var(--sub);background:color-mix(in srgb,var(--light) 30%,var(--card))
+}
+#ai[aria-pressed=false]:hover{background:var(--light);color:var(--ink)}
+#ai[aria-pressed=true]{color:var(--onred);background:var(--red);border-color:var(--red);box-shadow:0 1px 2px var(--shadow)}
+#ai[aria-pressed=true]:hover{filter:brightness(1.07)}
+#ai:active:not(:disabled){filter:brightness(.93)}
+main{display:flex;flex:1;min-height:0;position:relative}
+#page{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;container:article / inline-size}
+#sheet{min-height:0;overflow:auto;flex:1;padding:0 16px 24px}
+.chapter #sheet{padding:24px clamp(26px,5.6cqw,74px) 38px;background:var(--paper)}
+.chapter h1,.world h1{font:700 24px/1.6 var(--song);letter-spacing:.07em;text-align:center;margin:6px 0 25px}
+.chapter h1:after,.world h1:after{content:"";display:block;margin:10px auto 0;width:100px;height:7px;
+ background:linear-gradient(90deg,transparent,var(--line) 38%,transparent 38% 62%,var(--line) 62%,transparent) center / 100% 1px no-repeat,
+ radial-gradient(circle,var(--red) 2px,transparent 2.5px) center / 7px 7px no-repeat}
+.chapter p,.world p{font:500 17px/2 var(--song);letter-spacing:.02em;margin:0 0 12px}
+.chapter p{text-indent:2em;line-height:2.1}
+.caption{min-height:34px;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:7px;padding:5px 17px;border-top:1px solid var(--line);font-size:11.5px;color:var(--sub)}
+.caption svg{width:13px;height:13px}
+[data-hit]{cursor:pointer}.annotation{background:transparent;color:inherit;border-bottom:1px dashed var(--a);padding:1px 0;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.annotation.current{background:var(--pear);border-color:var(--a);border-bottom-style:solid}
+.annotation.ins{background:var(--tint);border-color:var(--g);color:var(--g);border-bottom-style:solid}
+.annotation.muted{opacity:.68;border-color:var(--sub)}
+.pin{font:600 10px/16px var(--ui);display:inline-block;vertical-align:super;text-align:center;text-indent:0;margin:0 3px;color:var(--a);background:var(--pear);border-radius:50%;width:16px;letter-spacing:0;user-select:none}
+.current .pin{color:var(--card);background:var(--a)}
+.ins .pin{background:var(--g);color:var(--paper)}
+/* Keep the typeset line intact, including when a marked sentence wraps. */
+.chapter p:has(.annotation,.human){text-wrap:pretty}
+.ending{white-space:nowrap}
+.human{
+ background:var(--human-fill);color:var(--human-text);border-radius:3px;padding:1px 3px;
+ background-image:linear-gradient(to bottom,color-mix(in srgb,var(--paper) 65%,transparent),transparent 45%);
+ margin-left:-3px;box-decoration-break:clone;-webkit-box-decoration-break:clone;cursor:pointer
+}
+.human:is(:hover,:focus-visible){background:color-mix(in srgb,var(--human-ink) 9%,var(--human-fill));box-shadow:inset 0 -1px var(--human-ink);outline-color:var(--human-ink)}
+.origin-label,.detail-tag{
+ display:inline-block;vertical-align:2px;white-space:nowrap;letter-spacing:0;text-indent:0;
+ font:550 10.5px/17px var(--ui);user-select:none;margin:0 3px;color:var(--tag-ink);
+ background:var(--alert-tag);padding:0 6px;border-radius:5px
+}
+.human .origin-label,#issue-detail[data-origin=human] .detail-tag{color:var(--human-ink);background:var(--human-tag)}
+.human .origin-label{margin:0 0 0 5px;font-weight:500}
+.chapter .annotation:not(.ins){
+ color:var(--alert-ink);background:var(--alert-fill);border:0;border-radius:4px;padding:3px 4px;margin:0 3px 0 -4px;
+ box-shadow:inset 0 -1px var(--alert-line);text-decoration:none
+}
+.chapter .human + .annotation,.chapter .annotation + .human{margin-left:4px}
+.chapter .annotation:has(.origin-label){margin-right:0}
+.chapter .annotation:not(.ins) .pin{background:var(--alert-tag);color:var(--tag-ink);font-size:10.5px;vertical-align:2px}
+.chapter .annotation .origin-label{margin:0 0 0 5px;border-radius:5px 0 0 5px;padding:0 5px 0 6px}
+.chapter .annotation .origin-label + .pin{
+ margin:0;border-radius:0 5px 5px 0;line-height:17px;width:18px;font-variant-numeric:tabular-nums;
+ box-shadow:inset 1px 0 color-mix(in srgb,currentColor 19%,transparent)
+}
+.chapter .annotation.muted{opacity:1;background:color-mix(in srgb,var(--alert-fill) 48%,transparent);color:inherit}
+.chapter .annotation.current.muted{box-shadow:inset 0 -2px var(--red)}
+.chapter .annotation:not(.ins):is(.current:not(.muted),:hover,:focus-visible){
+ background:var(--alert-focus);box-shadow:inset 0 -2px var(--red)
+}
+.chapter .annotation:not(.ins):is(.current,:hover,:focus-visible) :is(.pin,.origin-label){background:var(--red);color:var(--onred)}
+/* Keep each pair on a single navigation target, with one number shared by both rows. */
+.revision-pair{
+ position:relative;margin:14px -12px 17px;border-radius:9px;
+ font:500 17px/1.85 var(--song);letter-spacing:.02em;
+ box-shadow:0 0 0 1px color-mix(in srgb,var(--line) 65%,transparent)
+}
+.revision-pair:is(.current,:hover){
+ box-shadow:0 0 0 1px color-mix(in srgb,var(--red) 42%,var(--line)),0 2px 7px var(--hover)
+}
+.revision-before,.revision-after.annotation.ins{
+ display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:11px;
+ padding:7px 15px 7px 18px;border:0;text-wrap:pretty;overflow-wrap:anywhere
+}
+.revision-before{
+ position:relative;border-radius:9px 9px 0 0;
+ background:color-mix(in srgb,var(--alert-fill) 65%,var(--paper));
+ color:color-mix(in srgb,var(--alert-ink) 78%,var(--sub))
+}
+.revision-after.annotation.ins{
+ border-radius:0 0 9px 9px;border-top:2px solid var(--paper);background:var(--tint);color:var(--g)
+}
+.revision-label{
+ font:600 11.5px/21px var(--ui);letter-spacing:.04em;margin-top:5px;padding:0 6px;
+ white-space:nowrap;border-radius:5px;color:var(--tag-ink);background:var(--alert-tag);user-select:none
+}
+.revision-after .revision-label{color:var(--g);background:color-mix(in srgb,var(--g) 13%,var(--tint))}
+.revision-pair .pin{
+ position:absolute;top:calc(100% + 1px);left:0;transform:translate(-50%,-50%);margin:0;
+ font:600 11px/19px var(--ui);width:19px;border-radius:6px;
+ color:var(--tag-ink);background:var(--alert-tag);box-shadow:0 0 0 2px var(--paper)
+}
+.revision-pair.current .pin{color:var(--onred);background:var(--red)}
+@container article (max-width:560px){
+ .revision-pair{font-size:15.5px;margin-inline:-6px}
+ .revision-before,.revision-after.annotation.ins{padding:6px 10px 6px 14px;gap:8px}
+ .revision-label{font-size:11px;line-height:20px;margin-top:4px;padding-inline:5px}
+}
+.field{margin:17px 0 0}.field label{display:block;font-size:12px;font-weight:600;margin-bottom:6px}
+.editor{border:1px solid var(--line);background:var(--paper);border-radius:8px;font:500 16px/1.9 var(--song);padding:18px 22px;min-height:106px}
+.editor p+p{margin-top:14px}.world .editor{padding:28px 6cqw;min-height:425px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:14px}.value{border:1px solid var(--line);background:var(--card);padding:6px 10px;border-radius:6px}
+.readonly{color:var(--sub);font-size:12px;display:flex;align-items:center;gap:5px;margin-top:9px}.small{font-size:12px}
+#inspect{width:clamp(366px,32%,436px);display:flex;flex-shrink:0;min-height:0;flex-direction:column;border-left:1px solid var(--line);background:var(--panel);overflow:hidden;box-shadow:-3px 0 12px #55483004}
+.head{padding:16px 19px;border-bottom:1px solid var(--light);background:var(--card)}
+h2{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600}
+h2 svg{width:19px;height:19px;color:var(--red)}
+.head .sub{margin-top:4px}.head .row{gap:8px}
+.head .icon{flex:none;margin-right:-5px}
+.head.preflight{display:flex;align-items:center;gap:12px;padding-block:18px}
+.preflight .scan-icon{display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:12px;background:var(--active);color:var(--red)}
+.scan-icon svg{width:22px;height:22px}
+.preflight .row{gap:10px;flex-wrap:wrap}
+.preflight .sub{margin-top:3px;line-height:1.5}
+.preflight .icon{align-self:flex-start}
+.report-head{padding:13px 18px 14px}
+.report-head .method{color:var(--sub);font-size:12px;border-left:1px solid var(--line);padding-left:9px;line-height:1.2}
+.rescan{font-size:12px;gap:5px;color:var(--sub);padding:4px 6px}
+.rescan svg{width:14px;height:14px}.rescan:hover{color:var(--red)}
+.rate-state{display:inline-flex;align-items:center;gap:6px;font:500 11.5px/20px var(--ui);white-space:nowrap;border-radius:10px;padding:0 8px;color:var(--sub);background:color-mix(in srgb,var(--light) 68%,transparent)}
+.rate-state:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.65}
+.rate-state.detecting{color:var(--red);background:var(--active)}
+.rate-state.detecting:before{width:8px;height:8px;border:1.5px solid currentColor;border-right-color:transparent;background:none;opacity:1;animation:spin .9s linear infinite}
+.rate-state.short{color:var(--a);background:color-mix(in srgb,var(--pear) 63%,transparent)}
+[data-level=low]{--level-color:var(--low)}
+[data-level=medium]{--level-color:var(--medium)}
+[data-level=high]{--level-color:var(--high)}
+[data-level=extreme]{--level-color:var(--extreme)}
+.ai-rate{
+ --gauge-track:color-mix(in srgb,var(--level-color) 9%,var(--light));
+ display:flex;align-items:center;gap:17px;position:relative;margin-top:12px;padding:12px 18px;
+ background:linear-gradient(105deg,color-mix(in srgb,var(--level-color) 5%,var(--surface)),var(--surface) 85%);
+ border:1px solid color-mix(in srgb,var(--level-color) 13%,var(--light));border-radius:12px;
+ font-variant-numeric:tabular-nums
+}
+.rate-gauge{display:grid;place-items:center;position:relative;width:74px;height:74px;flex:none;color:var(--level-color)}
+.rate-line{position:absolute;width:100%;height:100%;inset:0;stroke-width:6px;pointer-events:none}
+.rate-value{font:660 17px/1.2 var(--ui);font-variant-numeric:tabular-nums;letter-spacing:-.035em;color:var(--level-color)}
+.rate-gauge.full .rate-value{font-size:15px}
+.rate-label{display:inline-flex;align-items:center;gap:3px;font-weight:600;font-size:15px;white-space:nowrap}
+.rate-label svg{width:14px;height:14px;color:var(--sub)}
+.rate-band{color:var(--level-color);font-size:11.5px;font-weight:600;white-space:nowrap;padding:1px 9px;border-radius:6px;background:color-mix(in srgb,var(--level-color) 11%,transparent)}
+.rate-desc{display:block;color:var(--sub);font-size:12.5px;line-height:1.5;margin-top:5px}
+.rate-desc b{color:var(--ink);font-weight:600}.dot-sep{margin:0 6px}
+.rate-help{position:relative;cursor:help;display:inline-flex;align-items:center;justify-content:center;width:18px;height:20px;padding:0}
+.rate-explain{display:none;position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:2;background:var(--wash);border:1px solid var(--line);border-radius:7px;box-shadow:0 3px 15px var(--shadow);font-size:12px;padding:9px 11px;color:var(--ink)}
+.ai-rate:has(.rate-help:is(:hover,:focus)) .rate-explain{display:block}
+.body{padding:16px 18px 18px;flex:1;min-height:0;overflow:auto}
+.report-head + .body{padding-top:10px}
+.foot{border-top:1px solid var(--line);padding:12px 18px 16px;background:var(--card)}
+.foot .sub{line-height:1.55;margin-bottom:10px;font-size:12px}
+.foot .row{gap:10px}
+.foot .btn,.foot .primary{height:37px;border-radius:8px;font-size:13.5px}
+.foot .btn{padding-inline:18px}
+.foot .primary{flex:1;font-weight:550;box-shadow:0 2px 4px var(--active)}
+.num{display:inline-flex;align-items:center;justify-content:center;border-radius:6px;width:20px;height:20px;background:var(--active);color:var(--red);font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;flex-shrink:0}
+.issue{
+ margin-top:11px;padding:11px 14px 13px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);
+ border-radius:11px;cursor:pointer;background:var(--surface);position:relative;box-shadow:var(--lift)
+}
+.issue:first-child{margin-top:0}
+.issue:hover{border-color:var(--alert-line)}
+.issue.active{border-color:var(--alert-line);background:var(--raised);box-shadow:inset 3px 0 var(--red),var(--lift)}
+.issue.active .num{color:var(--onred);background:var(--red)}
+.issue .row{gap:8px}.issue .row strong{font-size:14px;line-height:1.45}
+.issue .icon{height:25px;width:25px}.issue .icon:hover{color:var(--red)}
+.issue.off{color:var(--sub);background:var(--card)}
+[data-state=findings] .issue.active.off{color:var(--ink);background:var(--raised)}
+.issue p{font-size:12.5px;color:var(--sub);line-height:1.6;margin-top:7px}
+.issue blockquote{font:500 15px/1.65 var(--song);margin:9px 0 10px;padding-left:10px;border-left:2px solid var(--line)}
+.issue.active blockquote{border-color:var(--alert-line)}
+.issue-hint{display:flex;align-items:flex-end;justify-content:space-between;gap:8px}
+.issue-hint p{margin:0}
+.issue .detail-link{font-size:12px;gap:1px;color:var(--sub);padding:1px 0 1px 4px;flex:none;margin-right:-2px}
+.issue .detail-link svg{width:13px;height:13px}
+.issue:is(:hover,.active,:focus-within) .detail-link{color:var(--red)}
+#issue-detail,#refine-dialog{
+ padding:0;width:min(458px,calc(100vw - 28px));max-height:calc(100dvh - 36px);max-width:none;
+ border:1px solid var(--line);border-radius:14px;color:var(--ink);background:var(--card);
+ box-shadow:0 20px 64px #140f0940,0 3px 14px var(--shadow);overflow:auto
+}
+dialog::backdrop{background:rgba(22,17,14,.4)}
+.ink dialog::backdrop{background:rgba(0,0,0,.66)}
+.detail-head{padding:14px 17px 14px 21px;border-bottom:1px solid var(--light)}
+.detail-head h2{font-size:16px}
+.detail-tag{font-size:11.5px;line-height:20px;padding:0 7px}
+.detail-body{padding:18px 21px 20px}
+.detail-body h3{margin:18px 0 7px;font-size:13px}
+.detail-index{gap:12px}
+.detail-index strong{font-size:14px}
+.detail-index .sub{line-height:1.5;margin-top:2px}
+.detail-score{color:var(--level-color);font:650 31px/1.2 var(--ui);font-variant-numeric:tabular-nums}
+.detail-quote{background:var(--paper);border:1px solid var(--light);border-left:3px solid var(--alert-line);
+ border-radius:3px 8px 8px 3px;font:500 16px/1.95 var(--song);padding:10px 13px;margin:0;overflow-wrap:anywhere}
+.detail-quote mark{border-radius:3px;background:var(--alert-fill);color:var(--alert-ink);padding-block:2px}
+#issue-detail[data-origin=human] .detail-quote{border-left-color:var(--human-ink)}
+#issue-detail[data-origin=human] mark{color:var(--human-text);background:var(--human-fill)}
+.detail-reason{font-size:13.5px;line-height:1.85}
+.detail-body .note{margin-top:16px;border-top:1px solid var(--light);padding-top:13px}
+.issue .draft-tools{margin-top:8px;gap:6px;align-items:center;justify-content:space-between}
+.issue .draft-tools p{margin:0}
+.refine-link{color:var(--red);font-size:12px;font-weight:550;gap:4px;padding:3px 5px;margin-right:-4px;flex:none}
+.refine-link svg,.version-switch svg{width:14px;height:14px}
+.version-switch{display:flex;align-items:center;gap:3px;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
+.version-switch button{padding:4px;border-radius:5px;color:var(--ink)}
+.version-switch button:disabled{opacity:.35}
+.version-count{min-width:56px;text-align:center}
+#refine-dialog{width:min(476px,calc(100vw - 28px))}
+#refine-dialog .detail-head h2 svg{color:var(--red);width:18px;height:18px}
+.refine-current{font:500 16px/1.9 var(--song);color:var(--g);margin:7px 0 17px;border-radius:8px;padding:10px 13px;background:var(--tint);overflow-wrap:anywhere}
+#refine-dialog textarea{width:100%;display:block;resize:vertical;min-height:75px;max-height:28vh;background:var(--surface);
+ font:14px/1.65 var(--ui);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin:7px 0 9px}
+#refine-dialog textarea:focus{outline:none;border-color:var(--alert-line);box-shadow:0 0 0 3px var(--active)}
+#refine-dialog textarea::placeholder{color:var(--sub)}
+.refine-prompts{display:flex;gap:7px;flex-wrap:wrap}
+.refine-prompts button{font-size:12px;border:1px solid var(--line);color:var(--sub);border-radius:15px;padding:3px 10px}
+.refine-prompts button:hover{color:var(--red);border-color:var(--alert-line)}
+.refine-actions{display:flex;gap:9px;align-items:center;justify-content:flex-end;margin-top:17px}
+.refine-actions button{padding-inline:16px;height:35px}
+.refine-actions [role=status]{display:flex;align-items:center;gap:6px;margin-right:auto;color:var(--sub)}
+input[type=checkbox]{
+ appearance:none;display:grid;place-items:center;flex:none;cursor:pointer;
+ width:16px;height:16px;margin:0;border:1px solid var(--sub);border-radius:5px;background:var(--surface)
+}
+input[type=checkbox]:is(:checked,:indeterminate){border-color:var(--red);background:var(--red)}
+input[type=checkbox]:checked:after{content:"";width:7px;height:4px;border-left:1.7px solid var(--onred);border-bottom:1.7px solid var(--onred);transform:translateY(-1px) rotate(-45deg)}
+input[type=checkbox]:indeterminate:after{content:"";width:8px;height:2px;background:var(--onred);border-radius:1px}
+input:disabled{cursor:default}.check{padding:4px;margin-right:-4px;display:flex;cursor:pointer}
+.tools{display:flex;align-items:center;gap:8px;color:var(--sub);font-size:12.5px;min-height:26px;margin-bottom:6px;padding:0 15px 0 2px}
+.tools label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.tools strong{color:var(--ink);font-size:14px}
+.tools strong span{font-size:12px;margin-left:3px;color:var(--sub);font-weight:500}
+.tools .link{gap:4px}.tools .link svg{width:14px;height:14px}
+.segment{display:flex;width:max-content;background:var(--light);padding:3px;border-radius:7px}
+.segment button{font-size:12px;padding:3px 10px;color:var(--sub);flex:1}
+.segment .on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px var(--shadow)}
+.old,.new{display:flex;align-items:flex-start;gap:7px;padding:6px 7px;margin-top:8px;font:500 14.5px/1.7 var(--song);border-radius:5px}
+.old{background:var(--active)}.new{background:var(--tint);color:var(--g);margin-top:4px}
+.old b,.new b{font:550 11px/24px var(--ui);min-width:24px;flex:none}.old b{color:var(--red)}
+.old del{text-decoration-color:var(--red);text-decoration-thickness:1px}.new ins{text-decoration:none}.warn{color:var(--a);background:color-mix(in srgb,var(--pear) 60%,transparent);display:flex;align-items:flex-start;gap:7px;padding:10px 11px;border-radius:6px;font-size:12.5px}
+.warn svg{margin-top:2px}.issue .warn{margin-top:7px}.bad .new{color:var(--red);background:var(--active)}
+.scope-field{position:relative;display:flex;align-items:center}
+.scope-field svg{position:absolute;left:13px;color:var(--sub);pointer-events:none}
+.scope-field svg:last-child{right:13px;left:auto}
+#scope{appearance:none;font-size:13px;height:41px;padding:0 38px;background:var(--surface);border-radius:9px;box-shadow:var(--lift)}
+#scope:hover{border-color:var(--sub)}
+.opt{display:flex;align-items:center;gap:12px;border:1px solid var(--line);background:var(--surface);border-radius:11px;padding:15px 14px;margin-top:10px;cursor:pointer}
+.opt:has(input:checked){border-color:var(--alert-line);background:var(--raised)}
+.opt:hover:not(:has(input:disabled)){border-color:var(--alert-line)}
+.opt:has(input:disabled){cursor:default;opacity:.65}
+.opt input{accent-color:var(--red);margin:0;width:16px;height:16px;flex:none;cursor:pointer}
+.opt b{font-size:14px}.opt .sub{display:block;margin-top:3px;line-height:1.6}
+.method-icon{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:10px;color:var(--sub);background:var(--panel)}
+.method-icon svg{width:18px;height:18px}
+.opt:has(input:checked) .method-icon{background:var(--active);color:var(--red)}
+h3{font-size:14px;font-weight:600;margin:24px 0 10px}h3:first-child{margin-top:0}.wide{width:100%}
+.outline{border:1px solid var(--line);padding:12px;border-radius:7px;margin:9px 0 13px}.outline p{margin-top:6px;color:var(--sub);font-size:12.5px}
+.note{display:flex;gap:6px;align-items:flex-start;color:var(--sub);font-size:12px;margin-top:13px}.note svg{margin-top:2px;width:15px;height:15px}
+.message{height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;gap:10px;padding:6px 14px;min-height:172px}
+.message>svg{width:29px;height:29px;color:var(--red)}.message strong{font-size:15px}.message p{font-size:13px;color:var(--sub)}
+.spin{animation:spin 1.3s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+#toast{position:absolute;bottom:44px;left:50%;transform:translateX(-50%);box-shadow:0 3px 20px var(--shadow);border-radius:9px;background:var(--ink);color:var(--paper);display:flex;align-items:center;padding:7px 12px;gap:10px;z-index:3;max-width:94%;width:max-content}
+#toast button{color:var(--paper);text-decoration:underline}
+#toast button:hover{background:#8882}
+@container article (max-width:560px){.chapter p,.world p,.editor{font-size:15.5px}.chapter h1,.world h1{font-size:20px}.chapter #sheet{padding:14px 22px 25px}.fields{gap:8px}.caption{padding-inline:10px}.editor{padding:14px}.caption .optional{display:none}}
+@container screen (max-width:810px){
+ main{flex-direction:column}#page{height:0}#inspect{width:100%;height:56%;border-left:0;border-top:1px solid var(--line);box-shadow:0 -5px 15px #27150309}
+ .head{padding:8px 13px}.body{padding:9px 13px}.foot{padding:9px 13px}.foot .sub{margin-bottom:6px}
+ .head.preflight{padding-block:10px;gap:9px}.preflight .scan-icon{width:34px;height:34px;border-radius:9px}
+ .preflight .row{gap:7px}
+ .head .sub{margin-top:1px}.issue{padding:10px 12px}.issue blockquote{margin:6px 0 3px}.tools{margin:0 0 4px}
+ .ai-rate{margin-top:7px;padding:7px 12px;gap:12px}
+ .rate-gauge{width:58px;height:58px}.rate-value{font-size:13.5px}.rate-gauge.full .rate-value{font-size:12px}
+ .rate-label{font-size:14px}.rate-desc{font-size:12px;margin-top:2px}.report-head + .body{padding-top:6px}
+ .tools{padding-right:13px}.foot .btn,.foot .primary{height:33px}
+ .opt{padding:9px 12px;margin-top:7px}.head .row{gap:6px}.opt .sub{margin-top:2px}
+ .body h3{margin-bottom:6px}.body h3:not(:first-child){margin-top:13px}
+ #scope{height:36px}.scope-field + .note{margin-top:8px}
+ nav button{padding-inline:11px}.crumb .volume, .crumb .badge, .saved span,header .optional{display:none}header{padding:8px 11px;gap:6px}
+ main:has(#inspect) .caption{display:none}.crumb strong{font-size:14px}
+}
+@media(max-width:760px){body{padding:0 5px 6px}#bar{gap:5px;padding:6px 2px}#bar .optional{display:none}#bar .grow{display:none}#bar strong{font-size:12px;margin-right:auto}#bar select{max-width:136px}}
+@media(max-height:620px){#bar{padding-block:4px}body{padding-bottom:5px}#app{min-height:448px}body{height:auto;min-height:100dvh}main{height:390px;flex:1 1 390px}.body{min-height:85px}.foot .sub{display:none}.head .sub{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}
+</style></head>
+<body>
+<div id="bar">
+<strong>AI 味 · 交互审阅稿</strong><span class="sub optional">示例数据，仅模拟交互，不发送或保存</span>
+<div class="grow"></div>
+<label><span class="optional">演示状态</span><select aria-label="演示状态" id="stage">
+<option value="closed">原文</option><option value="findings">检测结果</option><optgroup label="正文 AI 率">
+<option value="rate-low">低 · 全章</option><option value="rate-medium">中 · 选区</option><option value="rate-high">高 · 选区</option><option value="rate-extreme">极高 · 选区</option>
+</optgroup>
+<option value="setup">检测范围</option><option value="compare">改稿对照</option><option value="short">短文本</option><option value="none">未发现问题</option><option value="nomodel">未配置模型</option><option value="fail">请求失败</option><option value="stale">原文有变</option><option value="blocked">设定冲突</option><option hidden value="price">生成前确认</option><option hidden value="detecting">正在检测</option><option hidden value="writing">正在生成</option><option hidden value="settings">模型设置示意</option></select></label>
+<button id="night" aria-pressed="false">玄墨</button><button id="narrow" class="optional" aria-pressed="false">窄栏</button><button id="restart">重置</button>
+</div>
+<div id="app"></div>
+<dialog id="issue-detail" aria-labelledby="detail-title" aria-describedby="detail-explanation"></dialog>
+<dialog id="refine-dialog" aria-labelledby="refine-title"></dialog>
+<script>
+
+// Offline design sample. No detector, inference or persistence in this file.
+const chapter = [
+  "初七那晚，沈砚替父亲守渡口。账房临走撂下一句话，活人过河收钱，死人过河记名。",
+  "他问怎么分。账房指了指门外。",
+  "“你喊一声。应你的，收钱。”",
+  "雨下到后半夜才歇。沈砚收了笔，正要吹灯，河心响了两下。",
+  "那不是风声，而是桨声。那不是一条船，而是三条。",
+  "头一条船靠岸，没人下来。第二条、第三条，船头都朝着他这间小屋，挨个儿磕在石阶上。",
+  "“过河的，几位？”",
+  "水从三把桨上往下滴。",
+  "沈砚深吸一口气，心中涌起一股难以言喻的恐惧。他把门闩推了两遍，第三遍，手还在抖。",
+  "门外有人叩了两下。",
+  "“阿砚，灯举高些。爹看不见路。”",
+  "他把灯举过头顶。门闩还插着，照得见的只有墙上那本渡船簿。父亲的名字是他上个月亲手填的，墨洇得厉害，末了一笔拖到下一行。",
+  "“爹？”",
+  "“哎。”",
+  "他把父亲的名字从渡船簿上划掉。这一刻，他终于明白了什么叫作真正的告别。",
+  "他摸了摸空空的袖袋，隔着门问：“铜钱带了么？”"
+]
+// Illustrative local explanations, indexed by paragraph in the offline chapter.
+const humanNotes=[
+ [2,'账房用收钱和记名两件具体的事交代渡口规矩，也为最后问铜钱留下了线索。'],
+ [1,'沈砚发问，账房只往门外一指。这个动作把话头留给了下一句。'],
+ [0,'“应你的，收钱。”是账房给守渡人的简短交代，省略的部分可以从上一句读出来。'],
+ [2,'从收笔、吹灯写到河心的声响，视线和听觉的转换紧跟着沈砚的动作。'],
+ [2,'辨认桨声和数船有先后，句子跟着人物的发现往前走。'],
+ [1,'船头朝向小屋，挨个儿磕在石阶上。这两个细节让船靠岸的情形很清楚。'],
+ [0,'这句招呼符合守渡人的身份。问完没有人回答，接下来只听见滴水声。'],
+ [1,'三把桨与前面三条船相照应。滴水声接在问话后，写出了无人应答的停顿。'],
+ [1,'推门闩的次数和手抖的细节已经写出了沈砚的迟疑，读者能从动作里感到他的害怕。'],
+ [1,'两下叩门声呼应先前河心的两声响，直接把注意力带到了门外。'],
+ [2,'来人先叫小名，再让他举灯。称呼和说话的语气点出了两人的关系。'],
+ [2,'灯照到渡船簿，再落到名字末尾洇开的那一笔。视线的移动带出了父亲的往事。'],
+ [0,'一句迟疑的称呼，接住了刚才看到父亲名字的反应。'],
+ [0,'短短一声应答，照应了先前账房交代的过河规矩。'],
+ [1,'划掉名字这个动作改变了渡船簿上的记录，也回应了开头的规矩。'],
+ [1,'摸袖袋和问铜钱紧挨着，回应了开头的渡口规矩，留出了读者自己理解的空间。']
+]
+const sample = [
+  [
+    "罗七是一个内心丰富、性格复杂的人。他替人捎信，从来不接回信。",
+    "罗七替人捎信，从来不接回信。"
+  ],
+  [
+    "这枚铜钱看似平平无奇，实则蕴含着不可思议的力量。它只能在退潮时换一趟船。",
+    "这枚铜钱只能在退潮时换一趟船。"
+  ],
+  [
+    "渡口弥漫着一股说不清道不明的神秘气息。岸上没点灯，水里却亮着三盏。",
+    "渡口岸上没点灯，水里却亮着三盏。"
+  ],
+  [
+    "值得注意的是，过河并非毫无限制。只有退潮时，活人才能过河。",
+    "只有退潮时，活人才能过河。"
+  ],
+  [
+    "第七章，渡船簿少了一页。殊不知，这一切才刚刚开始。第九章才揭晓撕页人。",
+    "第七章，渡船簿少了一页。第九章才揭晓撕页人。"
+  ]
+]
+const lines = [[4,"那不是风声，而是桨声。那不是一条船，而是三条。","细听，是桨声。他以为来了一条船，再一数，三条。"],[8,"沈砚深吸一口气，心中涌起一股难以言喻的恐惧。他把门闩推了两遍，第三遍，手还在抖。","沈砚深吸一口气，把门闩推了两遍。第三遍，手还在抖。"],[14,"他把父亲的名字从渡船簿上划掉。这一刻，他终于明白了什么叫作真正的告别。","他把父亲的名字从渡船簿上划掉。"]]
+
+const works = [
+ {label:'正文',name:'夜渡',icon:'book',scope:'本章正文',fields:[['正文',chapter]],issues:[
+  {i:4, estimate:84,title:'连续两句用了同一转折',rule:'相邻两句都是先否定、再纠正。可以保留辨声的停顿，把第二次转折交给数船的动作。',hint:'保留桨声和三条船，换掉第二次转折。',alt:lines[0][2],local:true},
+  {i:8, estimate:78,title:'动作已经写出了恐惧',rule:'门闩推了三遍，手还在抖。前面再说一次害怕，读者反而晚一步看到他的动作。',hint:'保留呼吸和手抖，删去抽象的情绪标签。',alt:lines[1][2],local:true,quote:'心中涌起一股难以言喻的恐惧。'},
+  {i:14,estimate:91,title:'过早说破了告别',rule:'划掉名字后，他问父亲带钱没有。让这两处挨着，读者就能想起开篇收钱的规矩。',hint:'让划掉名字和最后一句话直接相接。',alt:lines[2][2],local:true,quote:'这一刻，他终于明白了什么叫作真正的告别。'}
+ ],safe:'章名、人物、叙述视角和事件先后不变。'},
+ {label:'角色',name:'罗七',icon:'user',scope:'当前角色',fields:[['角色简介',[sample[0][0],'镇上跑船的人都叫他七叔，沈砚却从来只叫他罗七。']],['性格',['别人托他的事，他先问一句“有回音么”。']],['核心恐惧',['怕再有人托他给家里报丧。']]],issues:[
+ {i:0,estimate:68,title:'评价太笼统',quote:'内心丰富、性格复杂',rule:'换个角色也能套用这句评价。捎信却不接回信，已经写出了罗七的矛盾。',hint:'保留原有举动，不替他解释动机。',alt:sample[0][1]}],safe:'不动姓名、身份、关系和经历。'},
+ {label:'物品',name:'渡钱',icon:'cube',scope:'当前物品',fields:[['介绍',[sample[1][0]]],['外形',['铜钱中间有一道细缝，里面卡着一小截红线。']],['获取方式',['船老大交给当晚的守渡人。']],['功效说明',['一枚只许一人过河。']]],issues:[
+ {i:0,estimate:83,title:'夸饰掩盖了用法',quote:'看似平平无奇，实则蕴含着不可思议的力量。',rule:'“不可思议的力量”没交代怎么用。读者真正需要的是退潮、一次这两项限制。',hint:'留下使用条件和次数。',alt:sample[1][1]}],safe:'不动等级、属性、功效数值与限制。'},
+ {label:'场景',name:'老渡口',icon:'pin',scope:'当前场景',fields:[['外部描写',[sample[2][0]]],['内部描写',['靠河的木墙上钉了一本渡船簿，桌上放着一盏菜油灯。']],['进入方式',['沿着石阶走到底。涨潮后，最后两级没在水里。']]],issues:[
+ {i:0,estimate:71,title:'先把气氛说破了',quote:'一股说不清道不明的神秘气息。',rule:'岸上无灯，水里却亮着三盏。这个反常的景象，比“神秘气息”更能让人停下来。',hint:'保留灯的数量和位置。',alt:sample[2][1],local:true}],safe:'不动层级、坐标、势力和进入条件。'},
+ {label:'世界观',name:'归潮镇',icon:'globe',scope:'世界观介绍',fields:[['世界观介绍',['镇子建在河汊上。每年入夏，河水便漫过码头最矮的两级台阶。',sample[3][0],'活人过河收一枚铜钱，死人过河要在渡船簿上留名。两岸各有一册，初一、十五对账。']]],issues:[
+ {i:1,estimate:63,title:'同一条限制说了两遍',quote:'值得注意的是，过河并非毫无限制。',rule:'“并非毫无限制”没有增加条件。保留后一句，就能说清活人在什么时候可以过河。',hint:'保留“只有”和“才能”，不能放宽限制。',alt:sample[3][1]}],safe:'保留专名、条件、例外和因果关系。',bad:'涨潮时，活人也能过河。'},
+ {label:'设定',name:'渡船簿',icon:'scroll',scope:'当前设定',fields:[['概念解释',['顾名思义，渡船簿是一本有着非凡意义的簿子。守渡人只在簿上登记死者的姓名。']],['使用规则',['上岸时答应了守渡人的呼喊，就能把名字从簿上划去。']]],issues:[
+ {i:0,estimate:76,title:'定义绕了一圈',quote:'顾名思义，渡船簿是一本有着非凡意义的簿子。',rule:'“非凡意义”没有说明簿子用来做什么。直接留下谁登记、登记谁，查设定更快。',hint:'保留登记人和登记范围。',alt:'守渡人只在渡船簿上登记死者的姓名。'}],safe:'概念名、关联项目和规则条件不参与改写。'},
+ {label:'伏笔',name:'消失的一页',icon:'flag',scope:'伏笔内容',fields:[['内容（谜面 / 真相 / 兑现计划）',[sample[4][0]]]],issues:[
+ {i:0,estimate:86,title:'空泛的悬念预告',quote:'殊不知，这一切才刚刚开始。',rule:'“才刚刚开始”没有多留一条线索。删去这句，埋下缺页和揭晓撕页人的时间都还在。',hint:'保留第七章和第九章的揭露顺序。',alt:sample[4][1]}],safe:'备注不参与检测或改写。章序、状态和回收位置不变。'}
+]
+// Alternate readings for the offline study. No prompt or manuscript leaves the page.
+const alternatives=[
+ [
+  ['是桨声。他以为只有一条船，数了数，三条。','听着像风，细辨才知道是桨响。他以为来了一条船，仔细一数，竟有三条。','他起先当是风声。再听，是桨。一条船？他数到三。'],
+  ['沈砚深吸一口气，推了两遍门闩。第三遍，手还抖着。','沈砚深吸一口气。门闩推过两遍了，推第三遍时，他的手还在抖。','沈砚深吸一口气。推一下门闩，又推一下。第三下，手还在抖。'],
+  ['他划掉了渡船簿上父亲的名字。','渡船簿上父亲的名字，他划掉了。','他在渡船簿上找到父亲的名字。划掉了。']
+ ],
+ [['罗七捎信，从不接回信。','罗七替人送信，回信却一封也不接。','信，罗七替人捎。回信，他从来不接。']],
+ [['退潮时方可用这枚铜钱换一趟船。','这枚铜钱能换一趟船，得等到退潮才行。','只能在退潮时用。一枚铜钱，换一趟船。']],
+ [['渡口岸上无灯，水里却亮着三盏。','渡口的岸上一盏灯也没点，水里倒有三盏亮着。','岸上没点灯。渡口的水里，三盏灯亮着。']],
+ [['活人只可在退潮时过河。','对活人来说，过河只限退潮的时候。','活人要过河，只有退潮时才行。']],
+ [['渡船簿只记死者姓名，由守渡人登记。','守渡人登记死者姓名用的册子叫渡船簿，簿上不记活人。','渡船簿由守渡人登记。簿上只记死者的姓名。']],
+ [['第七章渡船簿缺一页，第九章才揭晓撕页人。','渡船簿在第七章少了一页，谁撕的要到第九章才揭晓。','第七章，渡船簿缺了一页。谁撕的？第九章才揭晓。']]
+]
+const icons={
+ book:'M12 6C9 4 5 4 2 5v14c4-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14',
+ user:'M17 8a5 5 0 1 1-10 0 5 5 0 0 1 10 0M4 21c0-5 4-7 8-7s8 2 8 7',
+ cube:'M12 2 2.8 7v10l9.2 5 9.2-5V7L12 2M3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
+ pin:'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+ globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
+ scroll:'M6 3h12q3 0 3 4h-4M17 20V6a3 3 0 0 1 2-3M6 3C2 3 3 8 3 8v9M2 17h11q0 5 4 4H5q-3 0-3-4M7 8h6M7 12h4',
+ flag:'M5 22V4c5-5 9 4 15-1v11c-5 5-10-4-15 1',
+ scan:'M8 3H5q-2 0-2 2v3m13-5h3q2 0 2 2v3M3 16v3q0 2 2 2h3m13-5v3q0 2-2 2h-3M7 9h10M7 13h7M7 17h4',
+ down:'m6 9 6 6 6-6',right:'m9 6 6 6-6 6',left:'m15 6-6 6 6 6',
+ check:'m5 12 4 4L20 5',ok:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7',
+ close:'M6 6l12 12M18 6 6 18',more:'M5 12h.1M12 12h.1M19 12h.1',
+ search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
+ edit:'m16 3 5 5-13 13-6 1 1-6ZM13 6l5 5M3 16l5 5',
+ feather:'M3 21 16 8M6 18v-6l8-8a5 5 0 0 1 7 7l-3 3h-5l2 2-2 2Z',
+ lock:'M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2M7 10V7a5 5 0 0 1 10 0v3M12 14v3',
+ restart:'M3 4v6h6M3 10a9 9 0 1 1 2 8',undo:'M3 9h11a6 6 0 0 1 0 12h-3M8 4 3 9l5 5',
+ alert:'M12 3 2 21h20ZM12 9v5M12 17v.2',
+ cross:'M4 4v16M20 4v16M8 8h8m-8 4h8m-8 4h5',
+ sun:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1 1m14 14 1 1M4 20l1-1M19 5l1-1',
+ moon:'M20 15A10 10 0 0 1 9 3a9.6 9.6 0 1 0 11 12',
+ panel:'M3 4h18v16H3zM14 4v16',computer:'M3 4h18v13H3zM12 17v4m-5 0h10',
+ save:'M4 3h12l5 5v13H3V3zM8 3v6h8V3M7 21v-7h10v7',
+ info:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 7v.5M12 11v6',
+ target:'M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M12 2v5M12 17v5M2 12h5M17 12h5M12 12h.1'
+}
+
+
+const $=selector=>document.querySelector(selector)
+const icon=(key,c='')=>`<svg aria-hidden="true" class="${c}" viewBox="0 0 24 24"><path d="${icons[key]}"/></svg>`
+const act=(action,text,c='btn',dis=false)=>`<button class="${c}" data-do="${action}" ${dis?'disabled':''}>${text}</button>`
+const tool=(action,title,key)=>`<button class="icon" title="${title}" aria-label="${title}" data-do="${action}">${icon(key)}</button>`
+const note=(text,key='info')=>`<div class="note">${icon(key)}<span>${text}</span></div>`
+const warn=text=>`<div class="warn">${icon('alert')}<span>${text}</span></div>`
+const count=text=>Array.from(text.replace(/\s/g,'')).length
+const all=()=>work.issues.map((_,i)=>i)
+let idx=0,work,mode,deep,model,scope,results,chosen,drafts,accepted,selected,showNew,timer,blocked,dirty,oldDirty,applied,toast,lastBatch,reports
+let versions
+const initialVersions=()=>work.issues.map(x=>({texts:[x.alt],index:0}))
+const draftText=k=>versions[k].texts[versions[k].index]
+const panels=new Map()
+const scans=new Map()
+let panelHidden=false
+const panelOpen=()=>mode!=='closed'&&!panelHidden
+// Presets select real paragraphs. The displayed rate always comes from the excerpts.
+const rateScopes={'rate-low':'all','rate-medium':'8','rate-high':'14','rate-extreme':'4'}
+function stageName(){
+ if(!panelOpen())return 'closed'
+ if(blocked&&comparing())return 'blocked'
+ if(idx===0&&mode==='findings'&&scope!=='all')return Object.keys(rateScopes).find(key=>rateScopes[key]===scope)||mode
+ return mode
+}
+
+const allowed=()=>all().filter(k=>(scope==='all'||+scope===work.issues[k].i)&&(deep||work.issues[k].local)&&!applied.has(k))
+const original=k=>work.fields.flatMap(f=>f[1])[work.issues[k].i]
+const highlighted=k=>work.issues[k].quote||original(k)
+const source=()=>work.fields.flatMap(f=>f[1]).map((v,i)=>{
+ const k=work.issues.findIndex(q=>q.i===i)
+ return applied.get(k)??v
+})
+const fieldName=i=>{let n=0;for(let [label,rows] of work.fields){n+=rows.length;if(i<n)return label}}
+const scopeLabel=()=>scope==='all'?work.scope:idx===0?'选中段落':fieldName(+scope)
+const size=()=>count(scope==='all'?source().join(''):source()[+scope])
+const comparing=()=>panelOpen()&&mode==='compare'
+const busy=()=>['detecting','writing'].includes(mode)
+const total=()=>comparing()?accepted.length:chosen.length
+const valid=()=>drafts.filter(k=>!blocked)
+const list=()=>comparing()?drafts:results
+const marked=()=>panelOpen()&&['findings','price','writing','fail','compare','nomodel'].includes(mode)
+const showingReport=()=>['findings','none','short'].includes(mode)
+function rememberReport(){
+ if(showingReport())reports.set(scope,{status:mode,deep,results,chosen,selected})
+}
+function reopenReport(){
+ const saved=reports.get(scope)
+ if(!saved)return false
+ deep=saved.deep;results=saved.results;chosen=saved.chosen;selected=saved.selected;blocked=false
+ openMode(saved.status)
+ return true
+}
+function switchPanel(next){
+ if(next===idx)return
+ rememberReport()
+ const review=mode==='compare'?{deep,results,chosen,drafts,accepted,versions,selected,showNew,blocked,panelHidden}:null
+ panels.set(idx,{scope,reports,applied,dirty,model,panelHidden,review})
+ init(next,'closed',true)
+}
+function init(next,how='closed',resume=false){
+ clearTimeout(timer)
+ panelHidden=false
+ if(!resume){
+  for(const scan of scans.values())clearTimeout(scan.timeout)
+  scans.clear();panels.clear()
+ }
+ reports=new Map()
+ idx=next
+ const demoScope=rateScopes[how]
+ if(demoScope){idx=0;how='findings'}
+ if(how==='blocked')idx=4
+ if(how==='short')idx=2
+ if(how==='none')idx=1
+ if(how==='nomodel')idx=0
+ work=works[idx]; scope=demoScope||'all';deep=how!=='nomodel';model=how!=='nomodel'
+ selected=0;toast='';applied=new Map();versions=initialVersions();dirty=false;showNew=true;blocked=how==='blocked'
+ mode=blocked?'compare':how
+ lastBatch=[]
+ results=allowed();chosen=[...results];drafts=[...results];accepted=valid()
+ if(demoScope)selected=results[0]??0
+ if(mode==='nomodel'&&!results.length)mode='none'
+ if(mode==='short'){scope='0';deep=false;results=[];chosen=[]}
+ if(mode==='none'){deep=false;results=[];chosen=[]}
+ if(['compare','fail','nomodel'].includes(mode))reports.set(scope,{status:'findings',deep,results,chosen,selected})
+ rememberReport()
+ if(panels.has(idx))({scope,reports,applied,dirty,model}=panels.get(idx))
+ if(panels.get(idx)?.review){
+  ({deep,results,chosen,drafts,accepted,versions,selected,showNew,blocked,panelHidden}=panels.get(idx).review)
+  mode='compare'
+ }
+ if(scans.has(idx)){mode='detecting';deep=scans.get(idx).deep;panelHidden=panels.get(idx).panelHidden}
+ if(mode==='setup')deep=false
+ paint(true)
+ if(marked()&&list().length&&(demoScope||$('#app').clientWidth<=810))goto(selected,'page')
+}
+function header(){
+ const title=idx===0?'<span class="row sub volume">第一卷　归潮 '+icon('right')+'</span><strong>第七章　夜渡</strong><span class="badge">已生成</span>':
+ `<span class="sub volume">${work.label}</span><strong>${work.name}</strong>${idx===6?'<span class="badge">已埋</span>':''}`
+ return `<nav aria-label="示例内容面板">${works.map((w,i)=>`<button aria-current="${i===idx}" data-tab="${i}">${icon(w.icon)}${w.label} · ${w.name}</button>`).join('')}</nav>
+ <header><div class="crumb">${title}</div>
+ <div class="saved sub ${dirty?'dirty':''}">${icon(dirty?'edit':'ok')}<span>${dirty?'未保存':'已保存'}</span></div>
+ <div class="grow"></div>
+ <button id="ai" data-do="toggle" aria-pressed="${panelOpen()}" aria-expanded="${panelOpen()}" ${panelOpen()?'aria-controls="inspect"':''} aria-description="点击打开或关闭 AI 味面板">${icon('scan')}AI 味</button>
+ ${idx===6?act('save','保存','btn',!dirty):''}
+ <span class="sub optional" title="原面板其他操作（示意）">•••</span>
+ </header>`
+}
+function withTag(text,tag){
+ const chars=Array.from(text)
+ const ending=chars.splice(-5).join('')
+ return chars.join('')+`<span class="ending">${ending}${tag}</span>`
+}
+function humanText(text,start=0){
+ if(!text)return ''
+ return `<span class="human" tabindex="0" role="button" aria-haspopup="dialog" aria-label="查看人工片段详情，${text}" data-start="${start}" data-end="${start+text.length}">${withTag(text,'<span class="origin-label">人工</span>')}</span>`
+}
+function revisionPair(k,before){
+ const i=work.issues[k].i,alt=draftText(k)
+ return `<div data-p="${i}" data-hit="${k}" class="revision-pair ${selected===k?'current':''}" tabindex="0" role="button" aria-label="定位第 ${k+1} 处改稿，原文为${before} 改稿为${alt}">
+  <div class="revision-before"><span class="revision-label">原文</span><span class="revision-text">${before}</span><span class="pin" aria-hidden="true">${k+1}</span></div>
+  <div class="revision-after annotation ins"><span class="revision-label">改稿</span><span class="revision-text">${alt}</span></div>
+ </div>`
+}
+function manuscript(){
+ let i=0
+ const prose=idx===0
+ const field=(a,b)=>`<div class="field"><label>${a}</label><div class="value">${b}</div></div>`
+ const details={1:['身份','渡口捎信人','称呼','七叔'],2:['名称','渡钱','标签','渡口信物'],3:['场景路径','归潮镇 / 老渡口','坐标','镇西 · 河汊南岸'],6:['预期回收位置','第一卷 · 第九章','预期回收章序号','9']}[idx]
+ const pair=details?`<div class="fields">${field(...details.slice(0,2))}${field(...details.slice(2))}</div>`:''
+ const rows=source()
+ const previewCount=rows.reduce((n,row,i)=>{
+   const k=work.issues.findIndex(q=>q.i===i)
+   return n+count(comparing()&&showNew&&accepted.includes(k)?draftText(k):row)
+ },0)
+ const show=marked()?list():[]
+ function paragraph(){
+  const n=i++,k=work.issues.findIndex(v=>v.i===n)
+  const tagOrigins=panelOpen()&&prose&&(mode==='findings'||mode==='none')&&(scope==='all'||+scope===n)
+  let text=rows[n]
+  if(show.includes(k)){
+   const x=work.issues[k], active=selected===k
+   const check=(comparing()?accepted:chosen).includes(k)
+   const preview=comparing()&&showNew&&check&&!blocked
+   if(prose&&preview)return revisionPair(k,text)
+   const quote=comparing()?text:highlighted(k)
+   const tag=tagOrigins?'<span class="origin-label">疑似AI</span>':''
+   const excerpt=withTag(preview?draftText(k):quote,tag+`<span class="pin" aria-hidden="true">${k+1}</span>`)
+   const intent=tagOrigins?'查看疑似 AI 片段详情，':'定位'
+   const markedText=`<span tabindex="0" role="button" ${tagOrigins?'aria-haspopup="dialog"':''} aria-label="${intent}第 ${k+1} 处，${x.title}" data-hit="${k}" class="annotation ${active?'current':''} ${preview?'ins':''} ${check?'':'muted'}">${excerpt}</span>`
+   const at=text.indexOf(quote)
+   const end=at+quote.length
+   text=tagOrigins?humanText(text.slice(0,at))+markedText+humanText(text.slice(end),end):text.replace(quote,markedText)
+  }else if(tagOrigins)text=humanText(text)
+  return `<p data-p="${n}">${text}</p>`
+ }
+ const content=work.fields.map(([label,ps])=>{
+   const inner=ps.map(paragraph).join('')
+   if(prose)return `<h1>第七章　夜渡</h1>${inner}`
+   return `<div class="field"><label>${label}</label><div class="editor">${idx===4?'<h1>归潮镇</h1>':''}${inner}</div></div>`
+ }).join('')
+ return `<section id="page" class="${prose?'chapter':idx===4?'world':'material'}">
+ <div id="sheet">${idx!==6?pair:''}${content}${idx===6?pair+'<div class="field"><label>备注（写作备忘，不进 AI 上下文）</label><div class="editor">留到对账时再查。</div></div><div class="readonly">'+icon('lock')+'备注不参与 AI 味检测和改写</div>':''}</div>
+ <div class="caption"><span>${comparing()&&showNew&&!blocked?'改稿预览':prose?'正文':work.label}　${previewCount} 字</span>
+ <span class="row optional">${comparing()?icon('info')+'预览期间不会更改原文':panelOpen()&&prose&&['findings','none'].includes(mode)?icon('target')+'点击标记查看检测详情':marked()?icon('target')+'点击标记查看对应建议':icon('book')+work.name}</span></div></section>`
+}
+function setup(){
+ let scopeOpts=`<option value="all">${work.scope} · ${count(source().join(''))} 字</option>`
+ if(idx===0){
+  for(const [row,name] of [[8,'门闩'],[14,'告别'],[4,'桨声']])scopeOpts+=`<option value="${row}">示例选区 · ${name} · ${count(source()[row])} 字</option>`
+ }
+ else if(work.fields.length>1){
+  let pos=0
+  for(const [name,lines] of work.fields){if(lines.length===1)scopeOpts+=`<option value="${pos}">${name} · ${count(source()[pos])} 字</option>`;pos+=lines.length}
+ }
+ const choice=(d,title,desc)=>`<label class="opt">
+  <span class="method-icon">${icon(d?'book':'computer')}</span>
+  <span class="grow"><b>${title}</b><span class="sub">${desc}</span></span>
+  <input type="radio" name="method" value="${d?'deep':'local'}" ${d===deep?'checked':''} ${d&&!model?'disabled':''}>
+ </label>`
+ return ['检测 AI 味','仅给出建议，原文保持不变。',
+ `<h3>检测范围</h3><div class="scope-field">${icon(work.icon)}<select id="scope" aria-label="检测范围" class="wide">${scopeOpts}</select>${icon('down')}</div>${scope!=='all'?`<div class="outline">${source()[+scope]}</div>`:''}${note(work.safe,'lock')}
+ <h3>检测方式</h3>${choice(false,'本机检查','检查重复句式、套话和节奏，文字留在本机。')}
+ ${choice(true,'本机检查 + 模型精读',model?'结合上下文，检查语气、叙述和冗余。':'请先在设置中添加文本模型。')}
+ ${deep?modelBox(false):''}`,
+ buttons('取消','close',icon('scan')+'开始检测','detect',deep?'预计 1 次模型请求，可能产生费用。':'本机检查不消耗模型额度。')]
+}
+function modelBox(edit){
+ return `<h3>文本模型</h3><div class="outline"><div class="row">${icon('computer')}<b>当前模型（演示）</b></div><p>${edit?'发送勾选的原句、相邻文字和相关设定。':'发送所选范围的文字，以及必要的上下文。'}${idx===6?'不发送备注。':''}</p></div>`
+}
+function buttons(back,backId,go,goId,desc='',disable=false){
+ return `${desc?`<div class="sub">${desc}</div>`:''}<div class="row">${back?act(backId,back):''}${act(goId,go,'primary',disable)}</div>`
+}
+function msg(sym,title,text){return `<div class="message">${icon(sym,busy()?'spin':'')}<strong>${title}</strong><p>${text}</p></div>`}
+function diff(a,b){
+ let l=0,r=0
+ while(l<Math.min(a.length,b.length)&&a[l]===b[l])l++
+ while(r<Math.min(a.length,b.length)-l&&a[a.length-r-1]===b[b.length-r-1])r++
+ function parts(t,tag){
+  let end=t.length-r, change=t.slice(l,end)
+  return t.slice(0,l)+(change?'<' + tag + '>'+change+'</' + tag + '>':'')+t.slice(end)
+ }
+ return `<div class="old"><b>原文</b><span>${parts(a,'del')}</span></div><div class="new"><b>改稿</b><span>${parts(b,'ins')}</span></div>`
+}
+function draftTools(k){
+ const {texts,index}=versions[k]
+ const step=(forward,disabled)=>`<button aria-label="${forward?'下一稿':'上一稿'}" data-do="version-${forward?'next':'prev'}" ${disabled?'disabled':''}>${icon(forward?'right':'left')}</button>`
+ const history=texts.length>1?`<div class="version-switch" role="group" aria-label="第 ${k+1} 处改稿版本">
+  ${step(false,index===0)}<span class="version-count" aria-live="polite">第 ${index+1} / ${texts.length} 稿</span>${step(true,index===texts.length-1)}
+ </div>`:''
+ const hint=`<p>${work.issues[k].hint}</p>`
+ return (history?hint:'')+`<div class="row draft-tools">${history||hint}
+  <button class="refine-link" data-do="refine" aria-label="继续优化第 ${k+1} 处" aria-haspopup="dialog" aria-controls="refine-dialog">${icon('feather')}继续优化</button>
+ </div>`
+}
+function card(k){
+ const x=work.issues[k], review=comparing(),checked=(review?accepted:chosen).includes(k)
+ const label=review?'采用':'改写'
+ const detail=review?'':`<button data-do="detail" class="detail-link" aria-haspopup="dialog" aria-controls="issue-detail" aria-label="查看第 ${k+1} 处详情">详情${icon('right')}</button>`
+ const check=`<label class="check"><input type="checkbox" data-check="${k}" aria-label="${label}第 ${k+1} 处" ${checked?'checked':''} ${review&&blocked?'disabled':''}></label>`
+ const localHint=idx===0?['两句连续转折，可保留一次来突出辨声的停顿。','试着删去情绪标签，让推门闩的动作传达恐惧。','划掉名字已写出告别，可以给读者留些余地。'][k]:'后面的灯火已写出反常之处，可以省去概括。'
+ return `<article data-card="${k}" ${review?'':`tabindex="0" aria-label="选中第 ${k+1} 处，${x.title}"`} aria-current="${selected===k}" class="issue ${selected===k?'active':''} ${checked?'':'off'} ${review&&blocked?'bad':''}">
+ <div class="row issue-title"><b class="num">${k+1}</b><strong class="grow">${x.title}</strong>${review?tool('locate','定位原文','target'):''}${check}</div>
+ ${!review?`<blockquote>${highlighted(k)}</blockquote>
+ <div class="issue-hint"><p>${deep?x.hint:localHint}</p>${detail}</div>`:
+ diff(original(k),blocked?work.bad:draftText(k))+(blocked?warn('过河条件被改反了。原设定仅允许退潮时过河，这条改稿无法采用。'):draftTools(k))}
+ </article>`
+}
+
+const refineDialog=$('#refine-dialog')
+function openRefine(k){
+ selectIssue(k)
+ const version=versions[k]
+ const prompts=idx===0?['更精炼','换个说法','多用短句']:['更精炼','换个说法','分句说明']
+ refineDialog.innerHTML=`<div class="detail-head row">
+  <h2 id="refine-title" class="grow">${icon('feather')}继续优化</h2>
+  <span class="sub">第 ${k+1} 处 · 第 ${version.index+1} 稿</span>${tool('refine-cancel','关闭','close')}
+ </div>
+ <div class="detail-body">
+  <strong>${work.issues[k].title}</strong>
+  <blockquote class="refine-current">${draftText(k)}</blockquote>
+  <label for="instruction"><strong>修改要求</strong> <span class="sub">（可选）</span></label>
+  <textarea id="instruction" autofocus rows="3" placeholder="说说想保留或调整的地方，留空可直接换一稿"></textarea>
+  <div class="refine-prompts">${prompts.map(p=>act('prompt',p,'')).join('')}</div>
+  ${note('只优化这一处，保留已有版本。将向当前模型发送本处原文、当前稿、修改要求及必要上下文。'+(idx===6?'不含伏笔备注。':'')+'预计请求 1 次。','lock')}
+  <div class="refine-actions">${act('refine-cancel','取消')+act('refine-generate','生成新稿','primary')}</div>
+ </div>`
+ const input=$('#instruction')
+ let pending
+ function cancel(){
+  clearTimeout(pending)
+  refineDialog.close()
+ }
+ refineDialog.oncancel=event=>{event.preventDefault();cancel()}
+ refineDialog.onclick=event=>{
+  const button=event.target.closest('button'),op=button?.dataset.do
+  if(op==='refine-stop'||op==='refine-cancel'||(event.target===refineDialog&&!pending)){cancel();return}
+  if(op==='prompt'){
+   const text=input.value.trim()
+   if(!text.includes(button.textContent))input.value=text+(text&&!/[。！？]$/.test(text)?'，':'')+button.textContent
+   input.focus()
+  }
+  if(op!=='refine-generate'||pending)return
+  input.disabled=true
+  refineDialog.querySelectorAll('.refine-prompts button').forEach(b=>b.disabled=true)
+  refineDialog.querySelector('.refine-actions').innerHTML=`<span role="status">${icon('restart','spin')}正在生成第 ${k+1} 处新稿</span>${act('refine-stop','停止')}`
+  pending=setTimeout(()=>{
+   const options=alternatives[idx][k]
+   const preferred=/短句|分句/.test(input.value)?2:/换个说法|换种/.test(input.value)?1:0
+   const ordered=options.slice(preferred).concat(options.slice(0,preferred))
+   const next=ordered.find(t=>!version.texts.includes(t))||ordered.find(t=>t!==draftText(k))
+   version.texts.push(next)
+   refineDialog.close()
+   previewVersion(k,version.texts.length-1)
+  },900)
+ }
+ refineDialog.showModal()
+ refineDialog.scrollTop=0
+}
+function previewVersion(k,index,focus='refine'){
+ const version=versions[k]
+ if(index<0||index>=version.texts.length)return
+ version.index=index
+ selected=k
+ if(accepted.includes(k))showNew=true
+ if(focus==='version-prev'&&index===0)focus='version-next'
+ if(focus==='version-next'&&index===version.texts.length-1)focus='version-prev'
+ paint(false,'[data-card="'+k+'"] [data-do="'+focus+'"]')
+ goto(k,'page');goto(k,'card')
+}
+
+const detailDialog=$('#issue-detail')
+function openDetail(k,trigger){
+ const x=work.issues[k],text=original(k),excerpt=highlighted(k),start=text.indexOf(excerpt)
+ showDetail(trigger,{text,start,end:start+excerpt.length,estimate:x.estimate,reason:x.rule,position:'第 '+(k+1)+' 处'})
+}
+function openHumanDetail(trigger){
+ const paragraph=Number(trigger.closest('[data-p]').dataset.p)
+ const text=source()[paragraph],start=Number(trigger.dataset.start),end=Number(trigger.dataset.end)
+ const [estimate,reason]=paragraph===8&&end<text.length?
+  [3,'“深吸一口气”在这里是推门闩之前的短暂停顿。单看这个动作，没有足够依据判断它是套话。']:humanNotes[paragraph]
+ showDetail(trigger,{text,start,end,estimate,reason,position:'第 '+(paragraph+1)+' 段',human:true})
+}
+function showDetail(trigger,{text,start,end,estimate,reason,position,human=false}){
+ const quote=text.slice(0,start)+'<mark>'+text.slice(start,end)+'</mark>'+text.slice(end)
+ detailDialog.dataset.origin=human?'human':'suspect'
+ detailDialog.innerHTML=`<div class="detail-head row">
+  <h2 id="detail-title">${icon('scan')}检测详情</h2>
+  <span class="sub grow">${work.label} · ${position}</span>
+  <span class="detail-tag">${human?'人工':'疑似AI'}</span>
+  ${tool('close-detail','关闭详情','close')}
+ </div>
+ <div class="detail-body">
+  <div class="row detail-index" data-level="${levelOf(estimate)}">
+   <div class="grow"><strong>AI 指数</strong><p class="sub">模型预估标记片段由 AI 生成的概率</p></div>
+   <b class="detail-score">${estimate}%</b>
+  </div>
+  <h3>文字原文</h3><blockquote class="detail-quote">${quote}</blockquote>
+  <h3>检测说明</h3><p class="detail-reason" id="detail-explanation">${reason}</p>
+  ${note('指数为模拟估值，仅供参考，不能据此认定文字来源。')}
+ </div>`
+ trigger.focus({preventScroll:true})
+ detailDialog.showModal()
+ detailDialog.scrollTop=0
+}
+detailDialog.addEventListener('click',e=>{
+ if(e.target===detailDialog||e.target.closest('[data-do="close-detail"]'))detailDialog.close()
+})
+const levelOf=value=>value<20?'low':value<50?'medium':value<80?'high':'extreme'
+const levelLabel={low:'低',medium:'中',high:'高',extreme:'极高'}
+
+// Each fixture has at most one highlighted excerpt per paragraph.
+// Count all findings in the scanned scope, independently of the rewrite checkboxes.
+function rateHeader(){
+ if(!['findings','none'].includes(mode))return ''
+ const length=size()
+ if(!length)return ''
+ const flagged=results.reduce((sum,k)=>sum+count(highlighted(k)),0)
+ const rate=(100*flagged/length).toFixed(1)
+ const level=levelOf(Number(rate))
+ return `<div class="ai-rate ${flagged?'':'empty'}" data-level="${level}">
+  <div class="rate-gauge ${flagged===length?'full':''}">
+   <svg class="rate-line" aria-hidden="true" viewBox="0 0 80 80">
+    <circle cx="40" cy="40" r="35" stroke="var(--gauge-track)"/>
+    ${flagged?`<circle cx="40" cy="40" r="35" stroke="currentColor" pathLength="100" stroke-dasharray="${rate} 100" transform="rotate(-90 40 40)"/>`:''}
+   </svg>
+   <strong class="rate-value">${rate}%</strong>
+  </div>
+  <div class="rate-copy">
+   <div class="row"><span class="rate-label">AI 率<button class="rate-help" type="button" aria-label="AI 率计算说明" aria-describedby="rate-tip">${icon('info')}</button></span>
+    <span class="rate-band">${levelLabel[level]}</span></div>
+   <span class="rate-desc">${scopeLabel()}<span class="dot-sep">·</span>疑似 AI <b>${flagged}</b> / ${length} 字</span>
+  </div>
+  <div class="rate-explain" role="tooltip" id="rate-tip">AI 率为疑似 AI 片段占本次检测字数的比例，忽略空白。低于 20% 为低，达到 20%、50%、80% 分别为中、高、极高。${idx===0?'「人工」表示本次未标为疑似 AI。':''}检测结果不能证明文字来源。</div>
+ </div>`
+}
+function inspectorHead(title,meta){
+ const status={setup:'AI 率待测',detecting:'AI 率计算中',short:'AI 率暂不可用'}[mode]
+ const close=busy()?'':tool('close','关闭面板','close')
+ if(mode==='findings'||mode==='none')return `<div class="head report-head">
+  <div class="row"><h2>${icon('scan')}${title}</h2>
+   <span class="method">${deep?'模型精读':'本机检查'}</span><div class="grow"></div>
+   ${act('start',icon('restart')+'重新检测','rescan')}${close}
+  </div>
+  ${rateHeader()}
+ </div>`
+ if(status)return `<div class="head preflight">
+  <span class="scan-icon">${icon('scan')}</span>
+  <div class="grow">
+   <div class="row"><h2>${title}</h2><span role="status" class="rate-state ${mode}">${status}</span></div>
+   <div class="sub">${meta}</div>
+  </div>
+  ${close}
+ </div>`
+ return `<div class="head"><div class="row"><h2 class="grow">${icon(comparing()?'feather':'scan')}${title}</h2>${close}</div><div class="sub" role="status">${meta}</div>${rateHeader()}</div>`
+}
+function inspector(){
+ const title=scopeLabel()+' · '+size()+' 字'
+
+ if(mode==='setup')return setup()
+ if(mode==='detecting')return ['检测 AI 味',title,msg('restart',deep?'正在结合上下文精读':'正在本机检查','检测期间原文保持不变。'),act('stop','停止检测','btn wide')]
+ if(mode==='writing')return ['去除 AI 味',title,msg('restart','正在生成 '+chosen.length+' 处改稿','只改勾选的文字，完成后可以逐处比较。'),act('stop','停止生成','btn wide')]
+ if(mode==='fail')return ['去除 AI 味',title,msg('alert','这次没能生成改稿','模型请求超时。已保留检测结果和选择，原文没有改动。'),buttons('返回结果','report','重新生成','price','再次请求可能产生费用。')]
+ if(mode==='nomodel')return ['去除 AI 味',title,msg('computer','还没有可用的文本模型','可以根据本机提示手动修改，或先在设置中添加文本模型。'),buttons('返回结果','report','查看模型设置','settings')]
+ if(mode==='settings')return ['模型设置','仅供演示',msg('computer','设置 › 模型','正式使用时在这里添加文本模型。演示稿不会读取或修改本机设置。'),act('report','返回检测结果','btn wide')]
+ if(mode==='stale')return ['去除 AI 味',title,msg('alert','原文已更新','上一次检测对应的是旧稿。为保留刚才的编辑，请根据当前内容重新检测。'),buttons('关闭','close','重新检测','start')]
+ if(mode==='none'||mode==='short'){
+  const short=mode==='short',expand=short&&scope!=='all'
+  return ['检测结果',title,msg(short?'info':'ok',short?'文字较短，难以判断节奏':deep?'暂未发现需要改写的地方':'本机未发现明显的句式问题',expand?'没有足够的重复样本。可结合整个条目再看一次。':short?'没有足够的重复样本。可保留原文，或结合上下文精读。':deep?'建议保留原文。':'本机只检查句式和用词。人物口吻和叙述是否自然，还需要结合上下文判断。'),
+  expand?buttons('关闭','close','检测整个条目','start'):deep||!model?
+   (short?buttons('关闭','close','重新检测','start'):act('close','关闭','btn wide')):
+   buttons('关闭','close','试试模型精读','deep','由你确认后才会发送文字。')]
+ }
+ if(mode==='price')return ['去除 AI 味',title,
+ `<h3>只改勾选的 ${chosen.length} 处</h3><div class="outline">${chosen.map(k=>`<div class="row"><span class="num">${k+1}</span>${work.issues[k].title}</div>`).join('<div style="height:9px"></div>')}</div>
+ ${note(work.safe,'lock')}${modelBox(true)}${note('先预览差异，采用后才会更改原文。')}`,
+ buttons('返回','report','生成改稿','write','预计 1 次模型请求，可能产生费用。')]
+ const review=comparing(), ids=review?valid():results, n=total()
+ const revisedSize=size()+accepted.reduce((sum,k)=>sum+count(draftText(k))-count(original(k)),0)
+ const selectAll=`<label>全选${review?'改稿':''}<input id="all" type="checkbox" ${ids.length===n?'checked':''} ${!ids.length?'disabled':''}></label>`
+ const more=deep?'':model?act('deep',icon('book')+'模型精读','link'):act('settings','未配置模型','link')
+ const tools=`<div class="tools">
+ ${review?`<div class="segment" role="group" aria-label="阅读模式">${act('original','看原文',showNew?'':'on')+act('preview','看改稿',showNew?'on':'')}</div>`:
+ `<strong>修改建议 <span>${ids.length}</span></strong>${more}`}
+ <div class="grow"></div>${selectAll}</div>`
+ const body=(blocked&&review?'':tools)+list().map(card).join('')+(!review&&idx===6?note(work.safe,'lock'):'')
+ const footer=review?
+  `<div class="sub">${blocked?'保留原文，可重新生成。':idx===6?'仅更新伏笔草稿，仍需点击「保存」。':idx===0?'采用后记录版本，可撤销本次修改。':'采用后按当前面板的方式保存，可撤销。'}</div>
+  <div class="row">${act('report','放弃')+act('price',drafts.length>1?'整批重试':'重试')+act('apply',icon('check')+'采用 '+n+' 处','primary',!n)}</div>`:
+  buttons('关闭','close',icon('feather')+'去除 AI 味'+(n?'（'+n+' 处）':''),'price',model?'只改勾选的片段，预览后再决定是否采用。':'本机检查已完成。生成改稿需要文本模型。',!n)
+ return [review?'改稿对照':'检测结果',review?title+(blocked?' · 1 处冲突':' → '+revisedSize+' 字 · 原文未改动'):scopeLabel(),body,footer]
+}
+function paint(reset=false,focus=''){
+ const pageY=reset?0:($('#sheet')?.scrollTop||0), asideY=reset?0:($('.body')?.scrollTop||0),navX=$('nav')?.scrollLeft||0
+ let html=''
+ if(panelOpen()){
+  const [title,meta,body,foot]=inspector()
+  html=`<aside id="inspect" aria-label="AI 味">${inspectorHead(title,meta)}<div class="body">${body}</div><div class="foot">${foot}</div></aside>`
+ }
+ $('#app').innerHTML=header()+'<main>'+manuscript()+html+'</main>'+(toast?`<div id="toast" role="status">${icon('ok')}<span>${toast}</span>${lastBatch.length?act('undo','撤销','link'):''}${tool('dismiss','关闭提示','close')}</div>`:'')
+ if($('#scope'))$('#scope').value=scope
+ if($('#all'))$('#all').indeterminate=total()>0&&total()<(comparing()?valid():results).length
+ $('#sheet').scrollTop=pageY
+ if($('.body'))$('.body').scrollTop=asideY
+ $('nav').scrollLeft=navX
+ $('nav [aria-current=true]').scrollIntoView({inline:'nearest',block:'nearest'})
+ if(focus)$(focus)?.focus({preventScroll:true})
+ $('#stage').value=stageName()
+ document.querySelector('#app').dataset.state=panelOpen()?mode:'closed'
+}
+function selectIssue(k){
+ selected=k
+ document.querySelectorAll('[data-card]').forEach(c=>{
+  const current=+c.dataset.card===k
+  c.classList.toggle('active',current)
+  c.setAttribute('aria-current',String(current))
+ })
+ document.querySelectorAll('[data-hit]').forEach(c=>c.classList.toggle('current',+c.dataset.hit===k))
+}
+function goto(k,where){
+ selectIssue(k)
+ const node=where==='page'?$('section [data-hit="'+k+'"]'):$('[data-card="'+k+'"]')
+ if(node){
+  let box=where==='page'?$('#sheet'):$('.body')
+  const rect=node.getBoundingClientRect(),wrap=box.getBoundingClientRect()
+  if(rect.top<wrap.top+6||rect.bottom>wrap.bottom-6||where==='page'){
+   box.scrollTop+=rect.top-wrap.top-Math.max(8,(box.clientHeight-rect.height)/2)
+  }
+ }
+}
+function openMode(next){
+ mode=next;toast=''
+ rememberReport()
+ paint()
+ if($('.body'))$('.body').scrollTop=0
+ if(marked()&&list().length)goto(selected,'page')
+}
+function detect(){
+ if(busy()||scans.has(idx))return
+ blocked=false
+ // Capture this fixture's scope before switching tabs can change the active work.
+ const panel=idx,cache=reports,key=scope,hits=allowed()
+ const status=hits.length?'findings':!deep&&size()<45?'short':'none'
+ const report={status,deep,results:hits,chosen:[...hits],selected:hits[0]??0}
+ const timeout=setTimeout(()=>{
+  scans.delete(panel)
+  cache.set(key,report)
+  if(idx===panel)reopenReport()
+ },deep?1250:770)
+ scans.set(panel,{timeout,deep})
+ openMode('detecting')
+}
+function run(action){
+ const prev=mode
+ rememberReport()
+ if(action==='toggle'){
+  if(panelOpen()){run('close');return}
+  if(panelHidden){
+   panelHidden=false
+   openMode(mode)
+  }else if(!reopenReport()){
+   deep=false;blocked=false
+   openMode('setup')
+  }
+  $('#ai').focus({preventScroll:true})
+  return
+ }
+ if(action==='start'||action==='deep'){
+  panelHidden=false
+  if(action==='deep')deep=true
+  else if(prev==='closed'||prev==='short'||prev==='stale'||prev==='none'){
+   scope='all';deep=false
+  }
+  blocked=false;openMode('setup');return
+ }
+ if(action==='detect'){detect();return}
+ if(action==='stop'){
+  if(prev==='detecting'){clearTimeout(scans.get(idx)?.timeout);scans.delete(idx)}
+  else clearTimeout(timer)
+  openMode(prev==='writing'?'findings':'setup');return
+ }
+ if(action==='price'&&reports.has(scope)&&chosen.length){openMode(model?'price':'nomodel');return}
+ if(action==='settings'){openMode('settings');return}
+ if(action==='write'&&reports.has(scope)&&chosen.length&&prev==='price'){
+  openMode('writing')
+  timer=setTimeout(()=>{
+   blocked=false;drafts=[...chosen].sort((a,b)=>a-b);accepted=[...drafts];versions=initialVersions();showNew=true
+   selected=drafts[0];openMode('compare')
+  },1350);return
+ }
+ if(action==='report'){blocked=false;selected=results[0]??0;openMode(results.length?'findings':'none');return}
+ if(action==='original'||action==='preview'){showNew=action==='preview';paint(false,'[data-do="'+action+'"]');return}
+ if(action==='apply'&&prev==='compare'&&reports.has(scope)&&accepted.length&&!blocked){
+  oldDirty=dirty
+  lastBatch=[...accepted];for(const k of accepted)applied.set(k,draftText(k))
+  reports.clear()
+  dirty=idx===6;mode='closed'
+  toast=dirty?'已更新伏笔草稿，尚未保存':'已采用 '+accepted.length+' 处改稿'
+  paint(false,'#ai');return
+ }
+ if(action==='undo'){
+  for(const k of lastBatch)applied.delete(k)
+  lastBatch=[];dirty=idx===6?oldDirty||!dirty:false
+  toast='已撤销本次修改';reports.clear();paint();return
+ }
+ if(action==='save'){dirty=false;toast='伏笔已保存';paint();return}
+ if(action==='dismiss'){toast='';paint();return}
+ if(action==='close'){
+  // Only an explicit stop cancels work. Completed drafts stay available for review.
+  panelHidden=busy()||comparing()
+  if(!panelHidden)mode='closed'
+  paint(false,'#ai');return
+ }
+}
+$('#app').addEventListener('click',e=>{
+ const tab=e.target.closest('[data-tab]')
+ if(tab){switchPanel(+tab.dataset.tab);return}
+ const op=e.target.closest('[data-do]')?.dataset.do
+ if(e.target.closest('label'))return
+ const human=e.target.closest('.human'),hit=e.target.closest('[data-hit]'),item=e.target.closest('[data-card]')
+ if(human){openHumanDetail(human);return}
+ if(hit){
+  const k=+hit.dataset.hit
+  goto(k,'card')
+  if(idx===0&&mode==='findings')openDetail(k,hit)
+  return
+ }
+ if(item){
+  const k=+item.dataset.card
+  if(mode==='findings'){
+   if(op==='detail')openDetail(k,e.target.closest('[data-do="detail"]'))
+   else selectIssue(k)
+  }else if(op==='refine'){
+   openRefine(k)
+  }else if(op==='version-prev'||op==='version-next'){
+   previewVersion(k,versions[k].index+(op==='version-prev'?-1:1),op)
+  }else{
+   goto(k,'page');goto(k,'card')
+  }
+  return
+ }
+ if(op)run(op)
+})
+$('#app').addEventListener('change',e=>{
+ const el=e.target
+ if(el.name==='method'){deep=el.value==='deep';paint(false,'[value="'+el.value+'"][name=method]');return}
+ if(el.id==='scope'){scope=el.value;paint(false,'#scope');$('#sheet').scrollTop=0;if(scope!=='all')$('[data-p="'+scope+'"]')?.scrollIntoView({block:'center'});return}
+ if(el.matches('#all,[data-check]')){
+  const k=+el.dataset.check
+  const entries=comparing()?accepted:chosen
+  const next=el.id==='all'?(el.checked?[...(comparing()?valid():results)]:[]):(el.checked?[...entries,k].sort((a,b)=>a-b):entries.filter(x=>x!==k))
+  if(comparing())accepted=next;else chosen=next
+  paint(false,el.id==='all'?'#all':'[data-check="'+k+'"]')
+  if(comparing()&&el.id!=='all'){goto(k,'page');goto(k,'card')}
+ }
+})
+document.addEventListener('keydown',e=>{
+ if(detailDialog.open||refineDialog.open)return
+ if(e.key==='Escape'){
+  if(!panelOpen())run('dismiss')
+  else if(busy())run('stop')
+  else run('close')
+ }else if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-hit],.human,[data-card][tabindex]')){e.preventDefault();e.target.click()}
+})
+$('#stage').addEventListener('change',e=>init(idx,e.target.value))
+$('#restart').onclick=()=>init(0)
+function chrome(){
+ for(const [id,name,on,off,image] of [['night','ink','宣纸','玄墨',document.body.classList.contains('ink')?'sun':'moon'],['narrow','slim','宽栏','窄栏','panel']]){
+  const b=$('#'+id),active=document.body.classList.contains(name)
+  b.classList.toggle('on',active)
+  b.setAttribute('aria-pressed',active)
+  b.innerHTML=icon(image)+(active?on:off)
+  b.onclick=()=>{document.body.classList.toggle(name);chrome();if(marked())goto(selected,'page')}
+ }
+ $('#restart').innerHTML=icon('restart')+'重置'
+}
+chrome()
+init(0)
+</script>
+</body>
+</html>

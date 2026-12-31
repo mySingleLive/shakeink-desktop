@@ -35,6 +35,8 @@ import { getTabIcon, useTabsStore } from "@/stores/tabs"
 import { useStagedChangesStore } from "@/stores/staged-changes"
 
 import { apiGet, apiSend } from "./api"
+import { worldMaterial } from "./ai-flavor-material"
+import { MaterialFlavorLayout, useMaterialFlavor } from "./MaterialFlavorLayout"
 import { SETTING_TYPE_LABELS, WORLD_SETTING_TYPE_ORDER } from "./labels"
 import type { ContentPanelProps } from "./registry"
 import { SettingEditor, type SettingItem } from "./SettingPanel"
@@ -55,9 +57,7 @@ type Selection =
 /** hidden 不会阻止编辑器查询评论。首次选中才挂载，随后切换时保留草稿和自动保存。 */
 function SettingSlot({ active, children }: { active: boolean; children: ReactNode }) {
   const [opened, setOpened] = useState(active)
-  useEffect(() => {
-    if (active) setOpened(true)
-  }, [active])
+  if (active && !opened) setOpened(true)
   if (!active && !opened) return null
   return <div hidden={!active} className="h-full">{children}</div>
 }
@@ -137,6 +137,20 @@ function WorldDescriptionEditor({
     },
   })
 
+  const updateDescription = (next: string) => {
+    onDirtyChange(true)
+    descriptionRef.current = next
+    setDescription(next)
+    schedule({ name: nameRef.current, description: next })
+  }
+  const flavor = useMaterialFlavor({
+    novelId, objectId: world.id, kind: "world",
+    disabled: !name.trim() || !!conflict || status === "error",
+    material: worldMaterial({ description }),
+    latest: () => worldMaterial({ description: descriptionRef.current }),
+    commit: draft => updateDescription(draft.description),
+  })
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
       {conflict && <div role="alert" className="text-sm text-destructive">{conflict}<Button size="sm" variant="ghost" onClick={() => void retry().catch(error => toast.error(error.message))}>重试原保存</Button>
@@ -169,20 +183,17 @@ function WorldDescriptionEditor({
           className="max-w-64 font-medium"
         />
         <SaveStatusIndicator status={status} />
+        <div className="ml-auto">{flavor.button}</div>
       </div>
-      <div className="min-h-0 flex-1">
+      <MaterialFlavorLayout flavor={flavor}>
         <MarkdownEditor
           value={description}
-          onChange={(next) => {
-            onDirtyChange(true); descriptionRef.current = next
-            setDescription(next)
-            schedule({ name, description: next })
-          }}
+          onChange={updateDescription}
           placeholder="写下这个世界的基本面貌：时代、地理、规则、基调……"
           commentsTarget={{ novelId, targetType: "WORLD", targetId: world.id }}
           {...panelMarkdownProps(novelId, "world")}
         />
-      </div>
+      </MaterialFlavorLayout>
     </div>
   )
 }

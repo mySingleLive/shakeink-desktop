@@ -1609,13 +1609,14 @@ const collides = (y: number, f: FamilyBox, o: PackedFamily) => {
 if (POINT_HEIGHT + POINT_CARD_GAP > CARD_HEIGHT * CARD_SCALE_MIN + FAMILY_V_GAP || POINT_HEIGHT + POINT_GAP > CARD_HEIGHT * CARD_SCALE_MIN + POINT_CARD_GAP)
   throw new Error("worldline packing gaps break the one-pass settle");
 /** Lowest y ≥ from where the family fits beside the placed ones; candidates are `from` and bottoms of overlapping ones. */
-function settle(f: FamilyBox, placed: readonly PackedFamily[], from: number) {
-  // Same result as trying `from` and every column bottom in ascending order, in one pass by column top: y moves down
-  // only to the bottom of a column it hits, and every value it skips hits that column. Once the family fits above a
-  // column, later columns start lower still, so y is final. O(c log c) instead of O(c²); every zoom step repacks.
-  const cols = placed.filter((o) => o.box.left < f.right && o.box.right > f.left).sort((a, b) => a.y - b.y);
+function settle(f: FamilyBox, byTop: readonly PackedFamily[], from: number) {
+  // Keep the stable top order across placements. Once even the largest gap fits, no later obstacle can move y.
   let y = from;
-  for (const o of cols) if (collides(y, f, o)) y = o.y + o.box.h + gapOf(f, o.box);
+  const maxGap = f.point ? Math.max(POINT_GAP, POINT_CARD_GAP) : Math.max(POINT_CARD_GAP, FAMILY_V_GAP);
+  for (const o of byTop) {
+    if (y + f.h + maxGap <= o.y) break;
+    if (o.box.left < f.right && o.box.right > f.left && collides(y, f, o)) y = o.y + o.box.h + gapOf(f, o.box);
+  }
   return y;
 }
 /**
@@ -1630,15 +1631,22 @@ export function packFamilies(
 ): PackedLayout {
   const full = !prev || prev.scale !== options.scale || prev.width !== options.width;
   const current = new Set(families.map((f) => f.id));
-  const placed: PackedFamily[] = [];
+  const byTop: PackedFamily[] = [];
   const out = new Map<string, PackedFamily>();
   const put = (p: PackedFamily) => {
-    placed.push(p);
+    // Upper bound preserves placement order for equal tops, including retained and pinned families.
+    let lo = 0, hi = byTop.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (byTop[mid].y <= p.y) lo = mid + 1;
+      else hi = mid;
+    }
+    byTop.splice(lo, 0, p);
     out.set(p.box.id, p);
   };
   if (full) {
     for (const f of [...families].sort((a, b) => a.start - b.start || a.id.localeCompare(b.id))) {
-      const y = settle(f, placed, PLANE_TOP);
+      const y = settle(f, byTop, PLANE_TOP);
       put({ box: f, y, home: y, built: true });
     }
   } else {
@@ -1655,10 +1663,10 @@ export function packFamilies(
     );
     for (const f of known) {
       const home = prev.families.get(f.id)!.home;
-      put({ box: f, y: f.id === pinned ? home : settle(f, placed, home), home, built: true });
+      put({ box: f, y: f.id === pinned ? home : settle(f, byTop, home), home, built: true });
     }
     for (const f of fresh.sort((a, b) => a.start - b.start || a.id.localeCompare(b.id))) {
-      const y = settle(f, placed, PLANE_TOP);
+      const y = settle(f, byTop, PLANE_TOP);
       put({ box: f, y, home: y, built: true });
     }
   }

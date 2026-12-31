@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
+import ts from 'typescript'
 import {RendererPrompts} from '../../desktop/main/renderer-prompts'
 import type {AppPrompt,PromptInput} from '../../desktop/shared/prompt'
 
@@ -49,8 +50,41 @@ test('RP-08: list returns copies that cannot alter pending prompts',()=>{
 
 test('RPM-12: native message boxes remain only where no window can show a React prompt',async()=>{
  const {readFile,readdir}=await import('node:fs/promises')
- const found:string[]=[]
- for(const name of await readdir('desktop/main'))if(name.endsWith('.ts')){const text=await readFile(`desktop/main/${name}`,'utf8');for(const line of text.split('\n'))if(/dialog\.show(MessageBox|ErrorBox)\(/u.test(line))found.push(`${name}:${/showErrorBox/u.test(line)?'error':'message'}`)}
+ const found:string[]=[],recoveryCalls:string[]=[],recoveryDialogs:string[]=[]
+ for(const name of await readdir('desktop/main'))if(name.endsWith('.ts')){
+  const text=await readFile(`desktop/main/${name}`,'utf8')
+  if(!/showMessageBox|showErrorBox|askLoadFailure/u.test(text))continue
+  const source=ts.createSourceFile(name,text,ts.ScriptTarget.Latest,true)
+  const visit=(node:ts.Node)=>{
+   if(ts.isCallExpression(node)){
+    const callee=node.expression.getText(source)
+    // docs/623 explicitly permits the two parent/no-parent branches of
+    // askLoadFailure. Its only callers must be the recovery decision callbacks.
+    if(callee==='askLoadFailure'){
+     const callback=node.parent
+     assert.ok(ts.isArrowFunction(callback)&&ts.isPropertyAssignment(callback.parent))
+     assert.equal(callback.parent.name.getText(source),'ask')
+     const recovery=callback.parent.parent.parent
+     assert.ok(ts.isCallExpression(recovery)&&recovery.expression.getText(source)==='createLoadRecovery')
+     const role=node.arguments[0];assert.ok(ts.isStringLiteral(role))
+     recoveryCalls.push(`${name}:${role.text}`)
+    }
+    if(callee==='dialog.showMessageBox'&&name==='window-load-wiring.ts'){
+     const owner=ts.findAncestor(node,ts.isFunctionLike)
+     assert.ok(owner&&ts.isFunctionDeclaration(owner)&&owner.name?.text==='askLoadFailure')
+     assert.ok(ts.isAwaitExpression(node.parent)&&ts.isConditionalExpression(node.parent.parent))
+     assert.match(node.parent.parent.condition.getText(source),/^window\s*&&\s*!window\.isDestroyed\(\)$/u)
+     recoveryDialogs.push(node.arguments.map(arg=>arg.getText(source)).join(','))
+    }else if(callee==='dialog.showMessageBox'||callee==='dialog.showErrorBox'){
+     found.push(`${name}:${callee==='dialog.showErrorBox'?'error':'message'}`)
+    }
+   }
+   ts.forEachChild(node,visit)
+  }
+  visit(source)
+ }
+ assert.deepEqual(recoveryDialogs,['window,options','options'])
+ assert.deepEqual(recoveryCalls.sort(),['index.ts:main','root-maintenance-window.ts:maintenance','root-relocation-window.ts:relocation'])
  // inbox-lease-recovery runs before any BrowserWindow; index.ts error boxes are fatal startup exits.
  assert.deepEqual([...new Set(found)].sort(),['inbox-lease-recovery-window.ts:message','index.ts:error'])
  const main=await readFile('desktop/main/index.ts','utf8')

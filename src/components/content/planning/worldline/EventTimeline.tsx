@@ -485,7 +485,10 @@ export function EventTimeline({
   // to stop the page scroll and the browser zoom (React's onWheel is passive).
   const live = useRef({ view, width });
   live.current = { view, width };
-  const zoomAnchor = useRef<{ id: string; y: number; px: number; py: number } | null>(null);
+  const zoomAnchor = useRef<{
+    id: string; y: number; px: number; py: number;
+    lane: HTMLDivElement; rect: DOMRect; width: number; span: number;
+  } | null>(null);
   useEffect(() => {
     const el = host.current;
     if (!el) return;
@@ -505,7 +508,10 @@ export function EventTimeline({
         const at = v.start + ratio * v.span;
         // Keep the card under the pointer at its screen y once the new scale is packed (layout effect below).
         const card = document.elementFromPoint(a.x, a.y)?.closest<HTMLElement>("[data-timeline-plane] [data-event-card], [data-timeline-plane] [data-event-point]");
-        zoomAnchor.current = card ? { id: card.dataset.eventId!, y: card.getBoundingClientRect().top, px: a.x, py: a.y } : null;
+        zoomAnchor.current = card ? {
+          id: card.dataset.eventId!, y: card.getBoundingClientRect().top, px: a.x, py: a.y,
+          lane, rect: r, width: w, span,
+        } : null;
         viewport.setWindow({ start: at - ratio * span + (a.pan / Math.max(1, w)) * span, span });
         // At the span bounds nothing changes and nothing re-renders; a stale anchor would later undo a scroll.
         if (viewport.getSnapshot() === v) zoomAnchor.current = null;
@@ -553,7 +559,10 @@ export function EventTimeline({
     // card may have turned into a point (or back); the packed element still knows where it is.
     const drawn = (e: PlaneElement) => e.kind === "card" || e.kind === "point";
     const el = step.elements.find((e) => e.id === a.id && drawn(e));
-    const r = lane.getBoundingClientRect();
+    // The wheel frame already measured the lane before repacking its children. Reading it again here forces
+    // a synchronous layout before the y correction. A replacement lane or a different viewport needs a fresh rect.
+    const r = lane === a.lane && a.width === width && a.span === view.span && !flipped
+      ? a.rect : lane.getBoundingClientRect();
     if (el) viewport.setWindow({ y: viewport.getSnapshot().y - (r.top + el.top + view.y - a.y) });
     else {
       // docs/593 review P1-4: the anchor was hidden by the new level. Follow the drawn event nearest the pointer in x
@@ -695,8 +704,10 @@ export function EventTimeline({
   // docs/596 P3: the marks change with the layout, the minimap or a search, not on a pan frame. Every zoom step repacks
   // (new family y and content height for every mark), so the marks read deferred copies: React redraws them at low
   // priority after the step's frame, and a burst of wheel steps draws them once (CP-07 long tasks).
-  const packedFamilies = useDeferredValue(step.state.packed?.families), built = step.state.build;
-  const markH = useDeferredValue(contentH);
+  const built = step.state.build;
+  const marks = useMemo(() => ({ families: step.state.packed?.families, range: built, height: contentH }),
+    [step.state.packed?.families, built, contentH]);
+  const { families: packedFamilies, range: markRange, height: markH } = useDeferredValue(marks);
   const miniMarks = useMemo(() => {
     const out: React.ReactNode[] = [];
     let hidden = 0;
@@ -709,13 +720,13 @@ export function EventTimeline({
       } else {
         // Outside the build range ("out") or hidden by the zoom level ("hidden"): no laid-out height, so the bottom row.
         // Every root keeps a mark, as before docs/596 (the minimap shows the whole timeline, docs/595).
-        const away = !built || familyEnd(r) < built.lo || r.start! > built.hi;
+        const away = !markRange || familyEnd(r) < markRange.lo || r.start! > markRange.hi;
         if (!away) hidden++;
         out.push(<i key={r.id} data-mini-root={r.id} data-mini-row={away ? "out" : "hidden"} style={{ left: x, top: MINI_TOP + MINI_MH + 4, height: 6, "--ec": ec, opacity: op } as React.CSSProperties} />);
       }
     }
     return { nodes: out, hidden };
-  }, [tree, packedFamilies, built, mini, markH, dimmed]);
+  }, [tree, packedFamilies, markRange, mini, markH, dimmed]);
   // docs/614: 关键 events on the ruler, from the (filtered) tree, whatever the zoom level makes of their cards.
   const keyEvents = useMemo(() => {
     const out: { id: string; start: number; ec: string }[] = [];

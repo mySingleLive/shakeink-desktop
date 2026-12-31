@@ -46,7 +46,7 @@ export const onboardingProgressSchema = z.object({
   receipt: z.object({ id: z.uuid(), type: z.enum(["theme", "next-theme", "profile", "start-models", "model", "image-choice", "back"]), modelId: z.uuid().optional() }).strict().nullable(),
 }).strict().refine(value => value.completed ? !["theme", "profile"].includes(value.step) : value.step !== "welcome", "引导完成标记与步骤不一致")
 export type OnboardingProgress = z.infer<typeof onboardingProgressSchema>
-export const stateSchema = z.object({ settings: settingsSchema, models: z.array(modelSchema).max(1000), onboarding: onboardingProgressSchema.nullable().optional() }).strict()
+export const stateSchema = z.object({ settings: settingsSchema, models: z.array(modelSchema).max(1000), removedPlanIds: z.array(z.uuid()).optional(), onboarding: onboardingProgressSchema.nullable().optional() }).strict()
 export type Settings = z.infer<typeof settingsSchema>
 export type StoredModel = z.infer<typeof modelSchema>
 export type PublicModel = Omit<StoredModel, "encryptedKey">

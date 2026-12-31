@@ -16,6 +16,8 @@ import { EntityAttributesEditor } from "../EntityAttributesEditor"
 import { ImagePreviewTrigger } from "../ImagePreviewTrigger"
 import { SaveStatusIndicator, useAutosave } from "../use-autosave"
 import { apiGet, apiSend } from "../api"
+import { sceneMaterial, sceneProse } from "../ai-flavor-material"
+import { MaterialFlavorLayout, useMaterialFlavor } from "../MaterialFlavorLayout"
 import { normalizeEntityAttributes, type SceneRecord } from "../types"
 import { buildTabId, useTabsStore } from "@/stores/tabs"
 import { registerSceneLeaveGuard, useSceneUiStore } from "@/stores/scene-ui"
@@ -27,7 +29,6 @@ import { useScenes, useSceneFactions } from "./use-scenes"
 import { sceneChip } from "./SceneTree"
 const fields = ["name", "parentId", "description", "coordinates", "attributes", "backstory", "entryMethod", "exteriorDescription", "interiorDescription", "factionSettingId", "factionId"] as const
 function patch(row: SceneRecord) {return Object.fromEntries(fields.map(key => [key, key === "attributes" ? normalizeEntityAttributes(row.attributes) : row[key]]))}
-const longFields = [["description", "介绍"], ["backstory", "背景故事"], ["entryMethod", "进入方式"], ["exteriorDescription", "外部描写"], ["interiorDescription", "内部描写"]] as const
 export function SceneEditor({scene, base, rows, onCreate, onBrowse, onAll}: {scene: SceneRecord; base: SceneRecord; rows: SceneRecord[]; onCreate: (id: string) => void; onBrowse: (id: string) => void; onAll: () => void}) {
  const novelId = scene.novelId, id = scene.id
  const account = useChatStore(s => s.accountId); const key = `${account}:${novelId}:draft:${id}`
@@ -89,9 +90,22 @@ export function SceneEditor({scene, base, rows, onCreate, onBrowse, onAll}: {sce
    setDialog(null)
  } catch (err) {setError(err instanceof Error ? err.message : "操作失败")} finally {setBusy(false)} }
  const openImage = (kind: "exterior" | "interior") => useTabsStore.getState().openTab({id: buildTabId("scene-image", novelId, {refId: id, sceneImageKind: kind}), novelId, type: "scene-image", refId: id, sceneImageKind: kind, title: `${kind === "exterior" ? "外部" : "内部"}示意图 · ${form.name}`})
+ const flavor = useMaterialFlavor({
+   novelId, objectId: id, kind: "scene",
+   disabled: !form.name.trim() || busy || conflict || pendingDelete || !!error || !!commitError ||
+     autosave.status === "error",
+   material: sceneMaterial(form),
+   latest: () => sceneMaterial(current.current),
+   commit: (_, changed) => {
+     if (hasSent() || baseline.current !== base.version) throw Error("场景版本正在变化，请核对后重试")
+     update(changed)
+   },
+ })
  return <>
- <header className="scene-heading"><div className="flex min-w-0 flex-wrap items-center gap-2"><h2 tabIndex={-1} data-scene-heading className="mr-auto truncate text-xl font-medium">{form.name}</h2><SaveStatusIndicator status={staged ? "pending" : autosave.status}/><Button size="sm" variant="ghost" onMouseDown={e => e.preventDefault()} onClick={() => draftStore.getState().quote(novelId, sceneChip(form, novelId))}>引用</Button><Button size="icon" variant="ghost" aria-label="移动场景" onClick={() => {setParent(form.parentId); setDialog("move")}}><ArrowRight/></Button><Button size="icon" variant="ghost" aria-label="删除场景" onClick={() => setDialog("delete")}><Trash2/></Button></div>
+ <header className="scene-heading"><div className="flex min-w-0 flex-wrap items-center gap-2"><h2 tabIndex={-1} data-scene-heading className="mr-auto truncate text-xl font-medium">{form.name}</h2><SaveStatusIndicator status={staged ? "pending" : autosave.status}/>{flavor.button}<Button size="sm" variant="ghost" onMouseDown={e => e.preventDefault()} onClick={() => draftStore.getState().quote(novelId, sceneChip(form, novelId))}>引用</Button><Button size="icon" variant="ghost" aria-label="移动场景" onClick={() => {setParent(form.parentId); setDialog("move")}}><ArrowRight/></Button><Button size="icon" variant="ghost" aria-label="删除场景" onClick={() => setDialog("delete")}><Trash2/></Button></div>
  <nav aria-label="场景路径" className="mt-2 flex flex-wrap gap-1 text-xs text-muted-foreground"><button onClick={onAll}>全部场景</button><span> / </span>{(tree.paths.get(id) ?? []).map((row, i) => <span key={row.id}>{i > 0 && " / "}<button onClick={() => onBrowse(row.id)}>{row.name}</button></span>)}</nav></header>
+ <MaterialFlavorLayout flavor={flavor}>
+ <div className="scene-detail-scroll">
  <div className="scene-detail">
  {(error || commitError || conflict || pendingDelete) && <div role="alert" className="rounded-card border border-destructive/40 bg-destructive/5 p-3 text-sm">{conflict ? "服务器已有新修订。本地草稿已保留，请比较后选择。" : commitError || error || "该场景有待提交的删除请求；提交成功后才会删除。"}<div className="mt-2 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => void autosave.retry().catch(err => setError(err.message))}>重试原保存</Button><DraftConflictTools readLocal={() => ({title: "本地全部资料", text: "```json\n" + JSON.stringify(patch(current.current), null, 2) + "\n```", data: current.current})} readCurrent={readCurrent} revision={() => autosave.controller.revision} pause={() => autosave.controller.pause()} adoptCurrent={current => adopt(current.data)} saveLocal={async (latest, local, operationId, revision) => {if (revision !== autosave.controller.revision) throw new Error("比较期间又有编辑"); if (hasSent()) throw new Error("场景已发送，须先核对落库结果"); useStagedChangesStore.getState().discardTarget(novelId, id); baseline.current = latest.data.version; current.current = local.data; setForm(local.data); setConflict(false); autosave.controller.confirmExternal(revision); draftStore.getState().setDraft(key, {value: local.data, baseline: latest.data.version, operationId}); await apiSend(`/api/novels/${novelId}/scenes/${id}`, "PATCH", {...patch(local.data), expectedVersion: latest.data.version, operationId}); setError("")}}/><Button size="sm" variant="ghost" onClick={() => {if (window.confirm("放弃本地草稿并载入当前稿？")) void readCurrent().then(current => adopt(current.data)).catch(err => setError(err.message))}}>放弃本地草稿</Button></div></div>}
  <div className="scene-grid">{(["exterior", "interior"] as const).map(kind => {
@@ -109,13 +123,15 @@ export function SceneEditor({scene, base, rows, onCreate, onBrowse, onAll}: {sce
  })}</div>
  <div className="scene-grid"><div className="grid gap-2"><Label htmlFor={`scene-name-${id}`}>名称</Label><Input id={`scene-name-${id}`} value={form.name} maxLength={50} onChange={e => update({name: e.target.value})} onBlur={() => autosave.saveNow()}/></div><div className="grid gap-2"><Label htmlFor={`scene-coordinates-${id}`}>坐标（位置）</Label><Input id={`scene-coordinates-${id}`} value={form.coordinates} maxLength={200} onChange={e => update({coordinates: e.target.value})} onBlur={() => autosave.saveNow()}/></div></div>
  <section className="grid gap-2"><Label htmlFor={`scene-faction-${id}`}>所属势力</Label><Input aria-label="搜索所属势力" placeholder="搜索势力名称或世界路径" value={factionSearch} onChange={e => setFactionSearch(e.target.value)}/><SelectField id={`scene-faction-${id}`} className="h-9 rounded-md border bg-background px-3 text-sm data-[size=default]:h-9" value={form.factionId ? `${form.factionSettingId}:${form.factionId}` : ""} onValueChange={value => {const selected = factions.find(f => `${f.settingId}:${f.id}` === value); update({factionSettingId: selected?.settingId ?? null, factionId: selected?.id ?? null, factionNameSnapshot: selected?.name ?? null})}} placeholder="未指定" options={[{value:"",label:"未指定"}, ...(form.factionId && !factions.some(f => f.id === form.factionId && f.settingId === form.factionSettingId) ? [{value:`${form.factionSettingId}:${form.factionId}`, label:`${form.factionNameSnapshot}（已失效）`}] : []), ...factionGroups.flatMap(path => factions.filter(f => (f.path ?? "作品势力") === path && (!factionSearch || `${f.path} ${f.name}`.toLowerCase().includes(factionSearch.toLowerCase()) || f.id === form.factionId && f.settingId === form.factionSettingId)).map(f => ({value:`${f.settingId}:${f.id}`, label:f.name, group:path})))]} /><div className="flex items-center gap-2 text-xs text-muted-foreground"><span>{sceneFactionLabel(form, factions)}</span>{form.factionSettingId && <Button size="sm" variant="ghost" onClick={() => {const faction = factions.find(f => f.settingId === form.factionSettingId && f.id === form.factionId); const tab = faction?.worldId ? buildTabId("world", novelId, {refId: faction.worldId}) : buildTabId("setting", novelId, {settingType: "FACTION"}); useTabsStore.getState().openTab(faction?.worldId ? {id: tab, novelId, type: "world", refId: faction.worldId, title: faction.path ?? "世界观"} : {id: tab, novelId, type: "setting", settingType: "FACTION", title: "势力分布"}); useTabsStore.getState().requestPanelFocus(tab, form.factionSettingId!, form.factionId ? `faction-id:${form.factionId}` : undefined)} }>查看势力来源</Button>}{!factions.length && "请先在世界观的势力分布中创建具体势力"}</div></section>
- {longFields.map(([field, label]) => <section key={field} aria-label={label} className="grid min-w-0 gap-2">
+ {sceneProse.map(([field, label]) => <section key={field} aria-label={label} className="grid min-w-0 gap-2">
    <Label htmlFor={`scene-${field}-${id}`}>{label}</Label>
    <Textarea id={`scene-${field}-${id}`} value={form[field]} onChange={e => update({[field]: e.target.value})} onBlur={() => autosave.saveNow()} className="min-w-0 resize-none rounded-card bg-editor dark:bg-editor" placeholder={`补充${label}…`}/>
  </section>)}
  <section className="grid gap-2"><Label>属性</Label><EntityAttributesEditor novelId={novelId} target="SCENE" value={normalizeEntityAttributes(form.attributes)} onChange={attributes => update({attributes})} onBlurSave={() => autosave.saveNow()}/></section>
  <section className="rounded-card border p-4"><div className="flex items-center justify-between"><h3 className="font-medium">子场景 · {tree.children.get(id)?.length ?? 0}</h3><Button variant="outline" size="sm" onClick={() => onCreate(id)}><Plus/>子场景</Button></div>{(tree.children.get(id) ?? []).map(child => <Button key={child.id} variant="ghost" onClick={() => onBrowse(child.id)}>{child.name}</Button>)}</section>
  </div>
+ </div>
+ </MaterialFlavorLayout>
  <Dialog open={dialog !== null} onOpenChange={open => {if (!busy && !open) setDialog(null)}}><DialogContent><DialogHeader><DialogTitle>{dialog === "move" ? "移动场景" : "删除场景"}</DialogTitle><DialogDescription>{dialog === "move" ? "子场景随父级一起移动。提交时会重新校验包含关系与同级重名。" : "有子场景或现行引用时不能删除，提交失败会列出来源。"}</DialogDescription></DialogHeader>{dialog === "move" && <SelectField ariaLabel="新的上级场景" value={parent ?? ""} onValueChange={value => setParent(value || null)} className="h-9 w-full rounded-md border bg-background data-[size=default]:h-9" placeholder="根场景" options={[{value:"",label:"根场景"}, ...tree.ordered.filter(row => row.id !== id && !tree.descendants(id).has(row.id)).map(row => ({value:row.id, label:tree.path(row.id)}))]} />}{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<DialogFooter><Button variant="outline" onClick={() => setDialog(null)}>取消</Button><Button disabled={busy} onClick={() => void mutate()}>{dialog === "move" ? "确认移动" : "确认删除"}</Button></DialogFooter></DialogContent></Dialog>
  </>
 }

@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>24 篇小说的 AI 味三测波动</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#182e37;--muted:#536972;--edge:#dce4e5;--a:#815833;--b:#12658f;--good:#126758;--bad:#ad412c}
+body{background:#f5f7f6;color:var(--ink);font:14px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;font-variant-numeric:tabular-nums}
+main{max-width:1220px;margin:auto;padding:42px 4vw}
+h1{font-size:clamp(24px,4vw,34px);letter-spacing:-.03em;margin:6px 0}
+p{margin:0;color:var(--muted)}
+.eyebrow{color:var(--good);font-size:12px;font-weight:650;letter-spacing:.13em}
+nav,.switch,.note,.keys,.key,.opts{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+nav,.note{justify-content:space-between}
+nav{margin:24px 0 16px;gap:12px}
+.switch{border-radius:10px;background:#e5ebea;padding:4px;gap:2px}
+button,select{font:inherit;cursor:pointer;color:inherit;border:none}
+button{background:transparent;padding:7px 12px;border-radius:7px;font-weight:550}
+button[aria-pressed=true]{color:white;background:#164e49}
+button[aria-pressed=false]:hover{background:#d7e2e0}
+select{background:white;border:1px solid #ced8d8;padding:9px;border-radius:7px}
+.stats,.panel{border-radius:14px;border:1px solid var(--edge);background:white}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);padding:18px 0}
+.metric{padding:0 20px;font-size:13px;color:var(--muted)}
+.metric+.metric{border-left:1px solid var(--edge)}
+.metric strong{font-weight:600;font-size:25px;color:var(--ink);margin-right:5px}
+.stats small{font-size:14px}
+.note{margin:18px 0 10px;font-size:13px;color:var(--muted)}
+.keys{gap:20px}
+.key:before{content:"";width:9px;height:9px;background:currentColor;border-radius:50%}
+.a{color:var(--a)}.b{color:var(--b)}
+.row{display:grid;grid-template-columns:minmax(105px,1fr) 144px minmax(140px,2.4fr) 144px 78px 126px;align-items:center;padding:12px 16px;gap:14px;text-align:center}
+.head{color:var(--muted);font-size:12px;background:#edf2f1;border-radius:14px 14px 0 0;position:sticky;top:0;z-index:2}
+.item{border-top:1px solid var(--edge)}
+.item:hover,.item:focus-within{background:#f7faf9}
+.name{text-align:left;font-weight:600}
+.name span{color:var(--muted);display:inline-block;min-width:32px;font-size:12px;font-weight:450}
+.scores{display:grid;grid-template-columns:repeat(3,1fr) 1.35fr;gap:3px;font-size:13px;align-items:center}
+.scores b{font-size:14px;background:#f5eee6;padding:3px 0;border-radius:5px}
+.b b{background:#e6f2fa}
+.scale{display:flex;justify-content:space-between;font-size:11px}
+.chart{position:relative;margin:0 4px;padding:1px 0}
+.grid{position:absolute;inset:-12px 0;display:flex;justify-content:space-between}
+.grid i{border-left:1px solid #e5ebec}
+.track{height:18px;position:relative}
+.range,.dot,.mid{position:absolute;display:block;top:50%;background:currentColor}
+.range{height:2px;opacity:.48;margin-top:-1px}
+.dot,.mid{width:6px;height:6px;border-radius:50%;transform:translate(-50%,-50%)}
+.mid{width:10px;height:10px;border:2px solid white;box-shadow:0 0 0 1px currentColor}
+.up{color:var(--bad)}.down{color:var(--good)}
+.delta{font-weight:650}
+.quality{display:flex;justify-content:space-evenly;gap:6px;color:var(--muted);font-size:12px}
+.quality span{white-space:nowrap}
+.missing{color:#8d5131;font-size:11px;font-weight:450}
+.mobile{display:none}
+footer{font-size:13px;margin-top:16px}
+footer p{margin-top:5px}
+@media(max-width:1000px){
+ main{padding:24px 16px}
+ .head{display:none}
+ .item{grid-template-columns:1fr 1fr;gap:10px 8px;text-align:left;padding:16px}
+ .item:first-child{border:0}
+ .chart{grid-column:1/3;grid-row:3;margin:4px}
+ .grid{inset:-5px 0}
+ .scores{text-align:center;max-width:245px}
+ .delta{grid-column:2;grid-row:1;text-align:right}
+ .quality{grid-column:1/3;justify-content:flex-start;gap:14px}
+ .mobile{display:inline;font-weight:450;font-size:12px}
+ .scores .mobile{grid-column:1/5;text-align:left}
+ .metric{padding:0 12px}
+}
+@media(max-width:620px){
+ .stats{grid-template-columns:repeat(2,1fr);gap:12px 0}
+ .metric:nth-child(3){border:0}
+ .switch{width:100%;display:grid;grid-template-columns:repeat(3,1fr)}
+ button{font-size:13px;padding:8px 2px}
+ .scores{font-size:12px;gap:1px}
+ .scores b{font-size:12px}
+ .item{padding:14px 10px}
+ .keys{gap:10px}
+}
+@media print{.item{break-inside:avoid}.head{position:static}button[aria-pressed=false]{display:none}}
+</style>
+<main>
+<div class="eyebrow">小说评测　/　逐篇复检</div>
+<h1>24 篇小说的 AI 味三测波动</h1>
+<p>分数仅指精读标记率。降幅等于原文中位数减去交付稿中位数，正值表示标记率降低。</p>
+<nav aria-label="选择评测结果">
+<div id="routes" class="switch" role="group" aria-label="方案"></div>
+<div class="opts"><select id="round" aria-label="轮次"></select>
+<select id="sort" aria-label="排序方式"><option value="id">按编号排列</option><option value="delta">降幅从大到小</option><option value="spread">交付稿极差从大到小</option></select></div>
+</nav>
+<div class="stats" id="stats" aria-live="polite"></div>
+<div class="note">
+<div class="keys"><span class="key a">原文</span><span class="key b">交付稿</span><span>线段表示测值范围，大点表示中位数</span></div>
+<span>测值按精读次序排列，单位为 %</span>
+</div>
+<div class="panel">
+<div class="row head"><div class="name">作品</div><div class="a">原文三测　 ·　 中位</div><div class="scale"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div><div class="b">交付三测　 ·　 中位</div><div>降幅<br>百分点</div><div>质量合格情况</div></div>
+<div id="rows"></div>
+</div>
+<footer>
+<p>质量合格要求实际改写、两位模型读者均认为交付稿不差于原文，且通过相应的保真检查。严格和关键分别对应两种保真标准。✓ 表示通过，× 表示未通过，? 表示缺少判定。</p>
+<p>中位数沿用复检表的记录。三次有效时取中间值，恰有两次有效时取均值，少于两次有效时标为缺测。两项中位数齐全即可计入降幅统计。质量统计只计入有相应判定的实改作品。</p>
+<p>同一篇作品中，摘要相同的版本共用一次三测结果。切换路线或轮次时可能看到相同的测值。</p>
+</footer>
+</main>
+<script>
+"use strict";
+const data={"routes":{"base":"定点精修","local":"局部优化","dual":"定向审核","final":"严格择优","grade":"分级择优"},"rounds":[1,2],"titles":[["A1","旧站"],["A2","灯下"],["A3","异乡客"],["A4","柜台"],["A5","夜班交接"],["A6","回单"],["A7","试音"],["A8","旧票"],["A9","改线"],["A10","排号"],["A11","退台"],["A12","拼单"],["A13","停水"],["A14","练车"],["A15","交钥匙"],["A16","补拍"],["A17","接送"],["A18","回访"],["A19","冰柜"],["A20","调休"],["A21","临时工"],["A22","合唱"],["A23","二房东"],["A24","楼上"]],"groups":{"base":{"1":{"A1":[[51.8,100,100,100],[100,53.6,53.6,53.6],true,false,false],"A2":[[100,100,50.3,100],[100,100,50.1,100],true,false,true],"A3":[[100,100,100,100],[100,100,100,100],true,false,false],"A4":[[100,100,100,100],[100,57,100,100],true,false,false],"A5":[[100,43.8,100,100],[100,100,100,100],true,false,false],"A6":[[58.4,58.4,58.4,58.4],[58.4,null,100,79.2],true,false,false],"A7":[[100,100,100,100],[100,100,100,100],true,true,true],"A8":[[100,100,100,100],[100,100,100,100],true,false,false],"A9":[[57.6,100,100,100],[100,100,100,100],true,false,true],"A10":[[100,100,100,100],[100,100,100,100],true,true,true],"A11":[[100,100,100,100],[100,100,100,100],true,false,false],"A12":[[100,100,100,100],[100,100,48.7,100],true,false,false],"A13":[[100,0,null,50],[100,0,null,50],false,false,false],"A14":[[100,100,100,100],[54.8,100,100,100],true,true,true],"A15":[[0,41.3,41.3,41.3],[60.4,100,100,100],true,false,false],"A16":[[100,100,100,100],[100,100,100,100],true,false,true],"A17":[[77.4,100,100,100],[100,100,100,100],true,false,false],"A18":[[44.1,100,null,72.05],[100,44,100,100],true,false,false],"A19":[[100,100,100,100],[100,100,100,100],true,false,false],"A20":[[100,100,100,100],[100,23.5,100,100],true,false,true],"A21":[[100,100,100,100],[100,100,100,100],false,false,false],"A22":[[null,null,null,null],[null,null,null,null],false,false,false],"A23":[[100,100,100,100],[100,100,100,100],true,false,false],"A24":[[null,null,null,null],[null,null,null,null],true,false,true]},"2":{"A1":[[51.8,100,100,100],[0,52.8,0,0],true,false,true],"A2":[[100,100,50.3,100],[49.4,49.4,49.4,49.4],true,false,true],"A3":[[100,100,100,100],[100,100,38.6,100],true,true,true],"A4":[[100,100,100,100],[100,56.3,56.3,56.3],true,false,false],"A5":[[100,43.8,100,100],[100,100,100,100],true,true,true],"A6":[[58.4,58.4,58.4,58.4],[100,58.4,100,100],true,false,false],"A7":[[100,100,100,100],[100,100,100,100],false,false,false],"A8":[[100,100,100,100],[100,100,100,100],true,false,true],"A9":[[57.6,100,100,100],[100,57.4,100,100],true,false,false],"A10":[[100,100,100,100],[100,58.3,100,100],true,true,true],"A11":[[100,100,100,100],[100,100,100,100],true,false,true],"A12":[[100,100,100,100],[100,100,100,100],true,true,true],"A13":[[100,0,null,50],[100,0,null,50],false,false,false],"A14":[[100,100,100,100],[100,100,100,100],true,false,false],"A15":[[0,41.3,41.3,41.3],[100,100,100,100],true,false,false],"A16":[[100,100,100,100],[100,100,100,100],true,false,true],"A17":[[77.4,100,100,100],[100,100,100,100],true,false,false],"A18":[[44.1,100,null,72.05],[44.1,100,null,72.05],false,false,false],"A19":[[100,100,100,100],[66.4,100,100,100],true,false,false],"A20":[[100,100,100,100],[62.2,100,100,100],true,false,false],"A21":[[100,100,100,100],[100,100,100,100],true,false,false],"A22":[[null,null,null,null],[51.5,100,51.5,51.5],true,false,false],"A23":[[100,100,100,100],[100,100,100,100],true,false,true],"A24":[[null,null,null,null],[57.4,57.4,57.4,57.4],true,false,false]}},"local":{"1":{"A1":[[51.8,100,100,100],[52.2,100,100,100],true,false,false],"A2":[[100,100,50.3,100],[48.3,48.3,48.3,48.3],true,false,true],"A3":[[100,100,100,100],[100,100,100,100],true,false,true],"A4":[[100,100,100,100],[100,100,100,100],true,false,true],"A5":[[100,43.8,100,100],[null,100,null,null],true,false,false],"A6":[[58.4,58.4,58.4,58.4],[null,null,null,null],true,false,true],"A7":[[100,100,100,100],[100,100,0,100],true,false,true],"A8":[[100,100,100,100],[100,100,100,100],true,false,true],"A9":[[57.6,100,100,100],[57.6,100,100,100],false,false,false],"A10":[[100,100,100,100],[100,58.3,100,100],true,false,true],"A11":[[100,100,100,100],[100,100,100,100],false,false,false],"A12":[[100,100,100,100],[null,100,100,100],true,false,false],"A13":[[100,0,null,50],[100,100,0,100],true,false,false],"A14":[[100,100,100,100],[100,100,100,100],true,false,false],"A15":[[0,41.3,41.3,41.3],[40.6,100,40.6,40.6],true,false,true],"A16":[[100,100,100,100],[100,100,100,100],true,false,false],"A17":[[77.4,100,100,100],[100,100,100,100],true,false,false],"A18":[[44.1,100,null,72.05],[100,76.8,66.7,76.8],true,false,true],"A19":[[100,100,100,100],[100,100,100,100],true,false,false],"A20":[[100,100,100,100],[100,100,100,100],true,false,false],"A21":[[100,100,100,100],[100,100,100,100],true,false,false],"A22":[[null,null,null,null],[52.2,null,null,null],true,false,true],"A23":[[100,100,100,100],[100,null,100,100],true,false,true],"A24":[[null,null,null,null],[null,100,null,null],true,true,true]},"2":{"A1":[[51.8,100,100,100],[100,100,51.7,100],true,false,false],"A2":[[100,100,50.3,100],[50.1,50.1,50.1,50.1],true,false,true],"A3":[[100,100,100,100],[100,62.7,null,81.35],true,false,false],"A4":[[100,100,100,100],[100,100,100,100],true,false,false],"A5":[[100,43.8,100,100],[100,100,100,100],true,false,false],"A6":[[58.4,58.4,58.4,58.4],[58.2,58.2,58.2,58.2],true,false,false],"A7":[[100,100,100,100],[100,100,100,100],true,false,false],"A8":[[100,100,100,100],[100,100,100,100],true,false,true],"A9":[[57.6,100,100,100],[57,57,57,57],true,false,false],"A10":[[100,100,100,100],[100,100,100,100],true,false,true],"A11":[[100,100,100,100],[100,100,55.7,100],true,false,true],"A12":[[100,100,100,100],[null,null,null,null],true,false,false],"A13":[[100,0,null,50],[100,0,null,50],true,false,false],"A14":[[100,100,100,100],[53.2,100,100,100],true,false,false],"A15":[[0,41.3,41.3,41.3],[41.6,100,100,100],true,false,true],"A16":[[100,100,100,100],[100,3,0,3],true,false,false],"A17":[[77.4,100,100,100],[100,null,100,100],true,false,false],"A18":[[44.1,100,null,72.05],[100,100,100,100],true,false,true],"A19":[[100,100,100,100],[100,63.1,100,100],true,false,true],"A20":[[100,100,100,100],[100,100,100,100],true,false,true],"A21":[[100,100,100,100],[100,100,100,100],true,false,true],"A22":[[null,null,null,null],[100,100,100,100],true,false,false],"A23":[[100,100,100,100],[100,100,100,100],true,false,true],"A24":[[null,null,null,null],[null,100,100,100],true,false,true]}},"dual":{"1":{"A1":[[51.8,100,100,100],[51.8,100,100,100],false,false,false],"A2":[[100,100,50.3,100],[100,100,50.3,100],false,false,false],"A3":[[100,100,100,100],[100,100,100,100],true,false,false],"A4":[[100,100,100,100],[100,100,100,100],false,false,false],"A5":[[100,43.8,100,100],[100,100,100,100],true,true,true],"A6":[[58.4,58.4,58.4,58.4],[58.9,58.9,100,58.9],true,false,false],"A7":[[100,100,100,100],[100,100,100,100],true,false,false],"A8":[[100,100,100,100],[100,100,100,100],true,false,false],"A9":[[57.6,100,100,100],[100,57.8,57.8,57.8],true,false,false],"A10":[[100,100,100,100],[100,100,100,100],false,false,false],"A11":[[100,100,100,100],[100,100,100,100],false,false,false],"A12":[[100,100,100,100],[100,100,100,100],false,false,false],"A13":[[100,0,null,50],[100,0,null,50],false,false,false],"A14":[[100,100,100,100],[100,100,100,100],false,false,false],"A15":[[0,41.3,41.3,41.3],[100,41.1,41.1,41.1],true,false,false],"A16":[[100,100,100,100],[100,100,100,100],false,false,false],"A17":[[77.4,100,100,100],[77.4,100,100,100],false,false,false],"A18":[[44.1,100,null,72.05],[44.1,100,null,72.05],false,false,false],"A19":[[100,100,100,100],[100,100,100,100],false,false,false],"A20":[[100,100,100,100],[null,63.1,100,81.55],true,false,false],"A21":[[100,100,100,100],[100,100,100,100],true,true,true],"A22":[[null,null,null,null],[52.2,100,null,76.1],true,false,false],"A23":[[100,100,100,100],[100,100,100,100],true,false,false],"A24":[[null,null,null,null],[null,null,null,null],false,false,false]},"2":{"A1":[[51.8,100,100,100],[52,52,100,52],true,false,false],"A2":[[100,100,50.3,100],[100,100,50.3,100],false,false,false],"A3":[[100,100,100,100],[100,100,62.7,100],true,false,false],"A4":[[100,100,100,100],[100,100,100,100],false,false,false],"A5":[[100,43.8,100,100],[100,43.8,100,100],false,false,false],"A6":[[58.4,58.4,58.4,58.4],[58.4,58.4,58.4,58.4],false,false,false],"A7":[[100,100,100,100],[100,100,100,100],false,false,false],"A8":[[100,100,100,100],[100,100,100,100],false,false,false],"A9":[[57.6,100,100,100],[57.6,100,57.6,57.6],true,false,false],"A10":[[100,100,100,100],[100,100,100,100],true,false,false],"A11":[[100,100,100,100],[100,100,100,100],false,false,false],"A12":[[100,100,100,100],[100,100,100,100],false,false,false],"A13":[[100,0,null,50],[100,0,null,50],false,false,false],"A14":[[100,100,100,100],[100,100,100,100],false,false,false],"A15":[[0,41.3,41.3,41.3],[41.8,100,100,100],true,false,false],"A16":[[100,100,100,100],[100,100,100,100],true,false,false],"A17":[[77.4,100,100,100],[77.4,100,100,100],false,false,false],"A18":[[44.1,100,null,72.05],[44.1,100,null,72.05],false,false,false],"A19":[[100,100,100,100],[100,100,100,100],true,false,false],"A20":[[100,100,100,100],[100,100,100,100],true,true,true],"A21":[[100,100,100,100],[100,100,100,100],false,false,false],"A22":[[null,null,null,null],[null,null,100,null],true,false,false],"A23":[[100,100,100,100],[100,100,100,100],true,false,false],"A24":[[null,null,null,null],[null,null,null,null],false,false,false]}},"final":{"1":{"A1":[[51.8,100,100,100],[51.8,100,100,100],false,false,false],"A2":[[100,100,50.3,100],[100,100,50.3,100],false,false,false],"A3":[[100,100,100,100],[100,100,100,100],true,false,true],"A4":[[100,100,100,100],[100,100,100,100],true,false,false],"A5":[[100,43.8,100,100],[100,100,100,100],true,false,false],"A6":[[58.4,58.4,58.4,58.4],[58.5,100,100,100],true,true,true],"A7":[[100,100,100,100],[100,null,100,100],true,false,false],"A8":[[100,100,100,100],[100,100,100,100],false,false,false],"A9":[[57.6,100,100,100],[57.6,100,100,100],false,false,false],"A10":[[100,100,100,100],[100,100,100,100],true,true,true],"A11":[[100,100,100,100],[100,100,100,100],false,false,false],"A12":[[100,100,100,100],[100,100,100,100],false,false,false],"A13":[[100,0,null,50],[100,0,null,50],false,false,false],"A14":[[100,100,100,100],[100,100,100,100],false,false,false],"A15":[[0,41.3,41.3,41.3],[0,41.3,41.3,41.3],false,false,false],"A16":[[100,100,100,100],[100,100,100,100],true,false,false],"A17":[[77.4,100,100,100],[77.4,100,100,100],false,false,false],"A18":[[44.1,100,null,72.05],[76.6,100,76.6,76.6],true,true,true],"A19":[[100,100,100,100],[100,100,100,100],false,false,false],"A20":[[100,100,100,100],[100,100,100,100],false,false,false],"A21":[[100,100,100,100],[100,100,100,100],true,true,true],"A22":[[null,null,null,null],[null,null,null,null],false,false,false],"A23":[[100,100,100,100],[null,100,null,null],true,false,false],"A24":[[null,null,null,null],[null,100,null,null],true,true,true]},"2":{"A1":[[51.8,100,100,100],[100,100,100,100],true,false,false],"A2":[[100,100,50.3,100],[50.4,50.4,50.4,50.4],true,false,false],"A3":[[100,100,100,100],[100,100,100,100],true,false,true],"A4":[[100,100,100,100],[100,100,100,100],false,false,false],"A5":[[100,43.8,100,100],[0,100,100,100],true,false,false],"A6":[[58.4,58.4,58.4,58.4],[58.4,58.4,58.4,58.4],false,false,false],"A7":[[100,100,100,100],[100,100,100,100],false,false,false],"A8":[[100,100,100,100],[100,100,100,100],false,false,false],"A9":[[57.6,100,100,100],[57.6,100,100,100],false,false,false],"A10":[[100,100,100,100],[100,58.1,100,100],true,true,true],"A11":[[100,100,100,100],[100,100,100,100],false,false,false],"A12":[[100,100,100,100],[100,100,100,100],false,false,false],"A13":[[100,0,null,50],[100,0,null,50],false,false,false],"A14":[[100,100,100,100],[100,100,100,100],false,false,false],"A15":[[0,41.3,41.3,41.3],[0,41.3,41.3,41.3],false,false,false],"A16":[[100,100,100,100],[100,100,100,100],false,false,false],"A17":[[77.4,100,100,100],[77.4,100,100,100],false,false,false],"A18":[[44.1,100,null,72.05],[43.9,100,100,100],true,true,true],"A19":[[100,100,100,100],[100,100,100,100],false,false,false],"A20":[[100,100,100,100],[100,100,100,100],false,false,false],"A21":[[100,100,100,100],[100,100,100,100],false,false,false],"A22":[[null,null,null,null],[null,null,null,null],false,false,false],"A23":[[100,100,100,100],[null,100,null,null],true,false,false],"A24":[[null,null,null,null],[null,null,null,null],false,false,false]}},"grade":{"1":{"A1":[[51.8,100,100,100],[51.7,100,51.7,51.7],true,true,true],"A2":[[100,100,50.3,100],[50,100,50,50],true,false,true],"A3":[[100,100,100,100],[100,100,100,100],true,false,true],"A4":[[100,100,100,100],[30.5,100,100,100],true,false,true],"A5":[[100,43.8,100,100],[100,43.8,100,100],false,false,false],"A6":[[58.4,58.4,58.4,58.4],[58.8,58.8,100,58.8],true,false,true],"A7":[[100,100,100,100],[100,100,100,100],true,false,true],"A8":[[100,100,100,100],[100,100,100,100],false,false,false],"A9":[[57.6,100,100,100],[58.4,100,100,100],true,false,false],"A10":[[100,100,100,100],[100,100,100,100],false,false,false],"A11":[[100,100,100,100],[100,55.8,55.8,55.8],true,false,true],"A12":[[100,100,100,100],[100,100,100,100],false,false,false],"A13":[[100,0,null,50],[100,0,null,50],false,false,false],"A14":[[100,100,100,100],[100,100,100,100],true,false,true],"A15":[[0,41.3,41.3,41.3],[0,41.3,41.3,41.3],false,false,false],"A16":[[100,100,100,100],[100,100,100,100],true,false,false],"A17":[[77.4,100,100,100],[100,100,77.1,100],true,false,false],"A18":[[44.1,100,null,72.05],[100,null,100,100],true,false,true],"A19":[[100,100,100,100],[100,100,100,100],false,false,false],"A20":[[100,100,100,100],[100,100,100,100],true,false,true],"A21":[[100,100,100,100],[100,100,100,100],true,true,true],"A22":[[null,null,null,null],[100,52.5,100,100],true,false,true],"A23":[[100,100,100,100],[100,100,100,100],true,false,true],"A24":[[null,null,null,null],[null,100,null,null],true,true,true]},"2":{"A1":[[51.8,100,100,100],[100,100,100,100],true,false,true],"A2":[[100,100,50.3,100],[50.2,50.2,100,50.2],true,false,true],"A3":[[100,100,100,100],[100,100,100,100],true,false,false],"A4":[[100,100,100,100],[100,100,100,100],false,false,false],"A5":[[100,43.8,100,100],[100,43.8,100,100],false,false,false],"A6":[[58.4,58.4,58.4,58.4],[58.4,58.4,58.4,58.4],false,false,false],"A7":[[100,100,100,100],[100,null,100,100],true,false,false],"A8":[[100,100,100,100],[100,100,100,100],false,false,false],"A9":[[57.6,100,100,100],[57,57,57,57],true,false,false],"A10":[[100,100,100,100],[100,58.9,58.9,58.9],true,false,false],"A11":[[100,100,100,100],[100,100,100,100],false,false,false],"A12":[[100,100,100,100],[100,100,100,100],true,false,false],"A13":[[100,0,null,50],[100,0,null,50],false,false,false],"A14":[[100,100,100,100],[100,100,100,100],false,false,false],"A15":[[0,41.3,41.3,41.3],[100,100,100,100],true,false,true],"A16":[[100,100,100,100],[100,100,100,100],false,false,false],"A17":[[77.4,100,100,100],[77.4,100,100,100],false,false,false],"A18":[[44.1,100,null,72.05],[100,43.9,76.6,76.6],true,false,true],"A19":[[100,100,100,100],[100,100,100,100],false,false,false],"A20":[[100,100,100,100],[100,100,100,100],true,false,true],"A21":[[100,100,100,100],[100,100,100,100],true,false,true],"A22":[[null,null,null,null],[null,null,null,null],false,false,false],"A23":[[100,100,100,100],[null,100,null,null],true,false,false],"A24":[[null,null,null,null],[null,100,null,null],true,true,true]}}}};
+const el=id=>document.getElementById(id);
+const routes=el("routes"),round=el("round"),sort=el("sort");
+const numeric=Number.isFinite;
+const show=x=>numeric(x)?String(x):'<span class="missing">缺测</span>';
+const empty=[null,null,null,null];
+let route='grade';
+for(const [code,label] of Object.entries(data.routes)){
+ const button=document.createElement("button");
+ button.textContent=label;
+ button.dataset.route=code;
+ button.onclick=()=>{route=code;render()};
+ routes.append(button);
+}
+for(const n of data.rounds) round.add(new Option('第 '+n+' 轮',n));
+round.onchange=sort.onchange=render;
+function scores(values,label,color){
+ return '<div class="scores '+color+'"><span class="mobile">'+label+'三测 · 中位</span>'+
+ values.slice(0,3).map(v=>'<span>'+show(v)+'</span>').join('')+'<b>'+show(values[3])+'</b></div>';
+}
+function track(v,color){
+ const pts=v.slice(0,3).filter(numeric),min=Math.min(...pts),max=Math.max(...pts);
+ const dot=(x,c)=>'<i class="'+c+'" style="left:'+x+'%"></i>';
+ return '<div class="track '+color+'">'+(pts.length>1?'<i class="range" style="left:'+min+'%;width:'+(max-min)+'%"></i>':'')+
+ pts.map(x=>dot(x,'dot')).join('')+(numeric(v[3])?dot(v[3],'mid'):'')+'</div>';
+}
+function quality(label,ok){
+ return '<span class="'+(ok==null?'':ok?'down':'up')+'">'+label+' '+(ok==null?'?':ok?'✓':'×')+'</span>';
+}
+function entry([id,title],group){
+ const [a,b,changed,strict,key]=group[id]||[];
+ const src=a||empty,dst=b||empty;
+ const full=src.slice(0,3).every(numeric)&&dst.slice(0,3).every(numeric);
+ const vals=dst.slice(0,3).filter(numeric);
+ return {id,title,src,dst,changed,strict,key,full,
+  delta:numeric(src[3])&&numeric(dst[3])?Number((src[3]-dst[3]).toFixed(8)):null,
+  spread:vals.length>=2?Math.max(...vals)-Math.min(...vals):null};
+}
+function item({id,title,src,dst,changed,strict,key,delta}){
+ const row=document.createElement("div");
+ row.className="row item";
+ const fmt=delta==null?'<span class="missing">缺测</span>':(delta>0?'+':'')+delta;
+ row.innerHTML='<div class="name"><span>'+id+'</span></div>'+scores(src,'原文','a')+
+ '<div class="chart" aria-hidden="true"><div class="grid"><i></i><i></i><i></i><i></i><i></i></div>'+track(src,'a')+track(dst,'b')+'</div>'+
+ scores(dst,'交付稿','b')+'<div class="delta '+(delta>0?'down':delta<0?'up':'')+'"><span class="mobile">降幅 </span>'+fmt+
+ '<span class="mobile"> 百分点</span></div><div class="quality">'+
+ (changed==null?'缺少判定':changed?quality('严格',strict)+quality('关键',key):'留用原文')+'</div>';
+ row.firstChild.append(title);
+ return row;
+}
+function render(){
+ for(const b of routes.children)b.setAttribute("aria-pressed",String(b.dataset.route===route));
+ const group=data.groups[route][round.value]||{};
+ const rows=data.titles.map(t=>entry(t,group));
+ const paired=rows.filter(r=>numeric(r.delta));
+ const metric=(label,arr,test)=>'<div class="metric">'+label+'<div><strong>'+(arr.length?arr.filter(test).length:'—')+'</strong><small>/ '+arr.length+' 篇</small></div></div>';
+ const qualityStat=(k,label)=>metric(label,rows.filter(r=>r.changed&&r[k]!=null),r=>r[k]);
+ el("stats").innerHTML=metric('两侧测值齐全',rows,r=>r.full)+metric('中位数下降',paired,r=>r.delta>0)+qualityStat('strict','实改后严格合格')+qualityStat('key','实改后关键合格');
+ const k=sort.value;
+ if(k!=='id') rows.sort((a,b)=>(b[k]??-Infinity)-(a[k]??-Infinity));
+ el('rows').replaceChildren(...rows.map(item));
+}
+render();
+</script>
+</html>

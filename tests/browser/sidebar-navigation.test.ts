@@ -8,11 +8,22 @@ test.after(async()=>{await browser?.close()})
 
 test('SN-01/03/05/08/16 real navigation has compact creation, brand and single-row entries',()=>withSidebar(browser,{},async page=>{
  const brand=page.getByText('玄印写作',{exact:true});assert.equal(await brand.count(),1)
- const create=page.getByRole('button',{name:'创建作品',exact:true}),chat=page.getByRole('button',{name:'新建对话',exact:true})
- assert.equal((await create.boundingBox())?.height,32);assert.equal((await chat.boundingBox())?.height,32)
+ // docs/646 HA-06/12/13: the 202px header has one action, 新建对话.
+ const actions=page.locator('.create-actions'),chat=actions.getByRole('button',{name:'新建对话',exact:true})
+ assert.equal(await actions.getByRole('button').count(),1)
+ assert.equal((await chat.boundingBox())?.height,32)
+ assert.equal(await page.locator('.sidebar-navigation').evaluate(el=>el.querySelector('.tree-scroll')!.getBoundingClientRect().top-el.getBoundingClientRect().top),202)
  assert.equal(await page.getByText('属性',{exact:true}).count(),0)
  for(const name of ['场景','情景试验场']){const rows=page.getByRole('button',{name,exact:true});assert.equal(await rows.count(),2);assert.equal(await rows.first().getByRole('button',{name:/展开|收起/}).count(),0)}
  assert.equal(await page.getByText('暂无场景',{exact:true}).count(),0);assert.equal(await page.getByText('暂无试验场',{exact:true}).count(),0)
+ await chat.click()
+ assert.equal(await page.evaluate(()=>(window as any).sidebarFixture.state().chat.newConversationRequested),true)
+ assert.equal(await page.evaluate(()=>(window as any).sidebarFixture.newWork()),true)
+ const dialog=page.getByRole('dialog',{name:'创建作品',exact:true})
+ await dialog.getByRole('textbox',{name:'作品名称',exact:true}).waitFor()
+ await dialog.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished)))
+ const create=dialog.locator('footer').getByRole('button',{name:'创建作品',exact:true})
+ assert.equal((await create.boundingBox())?.height,32)
 }))
 test('SN-09/10 category changes only real navigation and covers every work',()=>withSidebar(browser,{},async page=>{
  const snapshot=await page.evaluate(()=>{const s=(window as any).sidebarFixture.state();return{tabs:s.tabs.tabs,id:s.tabs.activeTabId,nonce:s.tabs.activationNonce,conversation:s.chat.conversationId}})

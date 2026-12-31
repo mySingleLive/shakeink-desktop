@@ -552,13 +552,17 @@ export function worldTimelineReplyIds(segment:WorldTimelineEntry[],reply:WorldTi
 }
 
 /** docs/570 4R: working units of the chapters that no inferred event cites. */
-export function worldTimelineEmptyChapters(artifacts:ImportArtifact[],units:ImportUnit[],chapters:{start:number;end:number}[]):ImportUnit[]{
+export function worldChaptersWithoutEvents(artifacts:ImportArtifact[],units:ImportUnit[],chapters:{start:number;end:number}[]):number[]{
  // A chapter counts as having an event when some inferred event cites a quote inside it (any evidence, not only the first).
  const byId=new Map(units.map(u=>[u.id,u])),used=new Set<number>()
  for(const a of artifacts)if(a.kind==='worldline'&&a.origin==='inferred')for(const e of a.evidence){const u=byId.get(e.unitId),at=u?u.text.indexOf(e.quote):-1;if(!u||at<0)continue;const i=chapters.findIndex(c=>u.start+at>=c.start&&u.start+at<c.end);if(i>=0)used.add(i)}
- const empty=chapters.flatMap((c,i)=>used.has(i)?[]:[c])
+ return chapters.flatMap((_,i)=>used.has(i)?[]:[i])
+}
+export function worldTimelineEmptyChapters(artifacts:ImportArtifact[],units:ImportUnit[],chapters:{start:number;end:number}[],excluded?:ReadonlySet<string>):ImportUnit[]{
+ const eligible=excluded?.size?units.filter(u=>!excluded.has(u.id)):units
+ const empty=worldChaptersWithoutEvents(artifacts,units,chapters).map(i=>chapters[i]).filter(c=>eligible.some(u=>u.start<c.end&&u.end>c.start))
  // Only scattered gaps are re-asked (at most a tenth of the chapters): a book where most chapters have no event is a
  // whole-step problem, not a few missed chapters, and asking it all again would double the step.
  if(!empty.length||empty.length*10>chapters.length)return []
- return units.filter(u=>empty.some(c=>u.start<c.end&&u.end>c.start))
+ return eligible.filter(u=>empty.some(c=>u.start<c.end&&u.end>c.start))
 }

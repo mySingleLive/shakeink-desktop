@@ -181,10 +181,10 @@ test('NIW-C29: character imports use the bounded character pool and completion p
 test('NIW-C30/C31: a failure leaves the others running; the scheduler exits and retry restarts it',async()=>{
  let attempts=0
  const f=await fixture(filesF(),rosterAi());const base=f.handler()
- f.setAi(async r=>{if(r.intent!=='entity')return base(r);if(entityName(r)==='林舟'&&++attempts<=4){throw Error('Server Error')}return entityResult(r)})
+ f.setAi(async r=>{if(r.intent!=='entity')return base(r);if(entityName(r)==='林舟'&&++attempts<=6){throw Error('Server Error')}return entityResult(r)})
  try{
   await toImportChar(f);let v=await f.settle()
-  const failed=v.wizard!.tasks.filter(t=>t.state==='failed');assert.equal(failed.length,1);assert.equal(attempts,4);assert.equal(failed[0].autoRetries,3);assert.equal(failed[0].error,'模型服务返回服务器错误提示，请稍后重试')
+  const failed=v.wizard!.tasks.filter(t=>t.state==='failed');assert.equal(failed.length,1);assert.equal(attempts,6);assert.equal(failed[0].autoRetries,5);assert.equal(failed[0].error,'模型服务返回服务器错误提示，请稍后重试')
   assert.equal(v.phase,'select');assert.equal(v.wizard!.step,'import-char');assert.equal(v.wizard!.stepState['import-char'],'waiting');assert.equal(f.controller.active,0)
   const epoch=(await f.journal()).epoch
   await f.act('wizard-task',{taskId:failed[0].id,op:'retry'});v=await f.settle()
@@ -726,14 +726,14 @@ test('NIW-C12s/F11: text of a deselected source entry never reaches the model',a
   const record=JSON.stringify(buildPublicationRecordForTest(f.published!));assert.ok(!record.includes('无人知晓的密室'),'deselected entry is not in the import record')
  }finally{await f.dispose()}
 })
-test('NIW-C41/F19: a malformed field gets targeted hints and at most three retries before failing',async()=>{
+test('NIW-C41/F19: a malformed field gets targeted hints and at most five retries before failing',async()=>{
  const seen=new Map<string,number>()
  const f=await fixture(filesF(),rosterAi());const base=f.handler()
  f.setAi(async r=>{if(r.intent!=='entity'||r.kind!=='character')return base(r);const n=entityName(r),k=(seen.get(n)??0)+1;seen.set(n,k);const bad=n==='顾三'||n==='林舟'&&k===1;return entityResult(r,():Record<string,string>=>bad?{motivations:'想要变强'}:{})})
  try{
   await toImportChar(f);const v=await f.settle()
   const state=(n:string)=>v.wizard!.tasks.find(t=>v.wizard!.candidates.character!.find(c=>c.id===t.candidateId)?.name===n)!.state
-  assert.equal(state('林舟'),'done');assert.equal(state('顾三'),'failed');assert.equal(seen.get('林舟'),2);assert.equal(seen.get('顾三'),4);assert.equal(seen.get('沈砚'),1)
+  assert.equal(state('林舟'),'done');assert.equal(state('顾三'),'failed');assert.equal(seen.get('林舟'),2);assert.equal(seen.get('顾三'),6);assert.equal(seen.get('沈砚'),1)
   const retry=f.requests.filter(r=>r.intent==='entity'&&entityName(r)==='林舟')[1];assert.match(retry.instruction!,/字段结构不合法/)
  }finally{await f.dispose()}
 })
@@ -836,6 +836,21 @@ const rsRoster=(r:ImportAiRequest)=>({roster:rsNames.filter(n=>r.units.some(u=>u
 const rsFixture=(contextWindow=16000,files?:ImportFile[])=>{const m={...model,contextWindow};return fixture(files??[source(rsBody(contextWindow>=262144?1200:560),'正文.txt','f-body')],rosterAi({'roster:character':rsRoster}),{models:{text:m,review:{...m,id:'review'}}})}
 const rsStart=async(f:Awaited<ReturnType<typeof fixture>>,selected=['body'])=>{await toTree(f,{selected,infer:true});await f.act('wizard-next',{consent:true})}
 const rosterRequests=(f:Awaited<ReturnType<typeof fixture>>)=>f.requests.filter(r=>r.intent==='roster')
+for(const persistent of [false,true])test('R2 角色名单单片累计五次后'+(persistent?'等待人工恢复':'最后一次识别成功'),async()=>{
+ let calls=0
+ const f=await fixture([source('沈砚走过了长街。','正文.txt','f-body')],rosterAi({'roster:character':()=>{
+  if(++calls<5||persistent)throw Error('模型输出未完整结束')
+  return undefined
+ }}))
+ try{
+  await rsStart(f)
+  const step=(await f.settle()).wizard!
+  assert.equal(calls,5)
+  assert.ok(rosterRequests(f).every(r=>r.units.length===1))
+  assert.equal(step.rosterIncomplete??0,persistent?1:0)
+  assert.equal(step.candidates.character?.length??0,persistent?0:1)
+ }finally{await f.dispose()}
+})
 for(const contextWindow of [16000,262144])test(`RS-01/RS-02: roster batches run ${WIZARD_ROSTER_CONCURRENCY} at a time and the found count grows (context ${contextWindow})`,async()=>{
  let running=0,max=0,n=0
  const f=await rsFixture(contextWindow);const base=f.handler()

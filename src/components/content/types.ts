@@ -13,6 +13,7 @@ import type {
 } from "@/generated/prisma/enums"
 
 import type { ItemLevelRef } from "./item-levels"
+import type { ImportParent } from "@desktop/shared/novel-import"
 
 // 核心动机的类型与规整函数单一来源在 @/lib/motivation，这里转引供面板组件使用
 export { normalizeMotivations } from "@/lib/motivation"
@@ -274,6 +275,8 @@ export interface NovelDetail extends NovelSummary {
     id: string
     index: number
     title: string
+    /** 导入时按原文从外到内排列。空数组表示卷只用于存储。 */
+    parents?: ImportParent[]
     updatedAt: string
     chapters: {
       id: string
@@ -304,6 +307,7 @@ export interface OutlineVolumeNode {
   novelId: string
   index: number
   title: string
+  parents?: ImportParent[]
   summary: string
   updatedAt: string
   chapters: OutlineChapterNode[]
@@ -317,6 +321,7 @@ export interface ChapterDetail extends OutlineChapterNode {
     novelId: string
     index: number
     title: string
+    parents?: ImportParent[]
     summary: string
   }
 }

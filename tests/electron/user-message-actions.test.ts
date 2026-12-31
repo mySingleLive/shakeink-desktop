@@ -237,19 +237,27 @@ function spawnNativeElectron(root: string) {
   })
 }
 
-async function waitForRootReady(root: string) {
-  for (let attempt = 0; attempt < 240; attempt += 1) {
+async function waitForRootReady(root: string, child: ReturnType<typeof spawnNativeElectron>) {
+  const deadline = performance.now() + 120_000
+  assert.ok(child.pid && child.pid > 0, "应取得原生 Electron 主进程 pid")
+  while (performance.now() < deadline) {
+    assert.equal(child.exitCode, null, "原生 Electron 应持续运行")
+    assert.equal(child.signalCode, null, "原生 Electron 不应被信号终止")
+    // 复用上次启动的数据根时，标记和数据库在启动前就已存在。必须同时看到本次进程的渲染器。
+    const { entries, listeners } = listeningTcpSockets(child.pid)
+    assert.deepEqual(listeners, [], "启动期间应用进程树不得监听任何 TCP 端口：" + listeners.join(","))
+    const renderer = entries.some(entry => entry.command.includes("--type=renderer"))
     try {
       const markerFile = (await readdir(root)).find(name => name.endsWith("-app.json"))
       if (markerFile) {
         const marker = JSON.parse(await readFile(join(root, markerFile), "utf8")) as { phase?: string; inboxReady?: boolean }
         const database = await stat(join(root, "inbox", "database", "PG_VERSION"))
-        if (marker.phase === "ready" && marker.inboxReady === true && database.isFile()) return marker
+        if (renderer && marker.phase === "ready" && marker.inboxReady === true && database.isFile()) return marker
       }
     } catch { /* 尚未就绪 */ }
-    await delay(500)
+    await delay(Math.min(500, Math.max(0, deadline - performance.now())))
   }
-  throw new Error("隔离数据根未在预期时间内完成初始化")
+  throw new Error("隔离数据根与本次渲染器未在预期时间内就绪")
 }
 
 test("WD-E03 启动形态：离线可启动、窗口正常加载、未监听任何 HTTP 端口", async () => {
@@ -273,7 +281,7 @@ test("WD-E03 启动形态：离线可启动、窗口正常加载、未监听任�
     //    断言数据根离线就绪、渲染进程存在，且应用进程树没有任何 TCP LISTEN 套接字。
     const child = spawnNativeElectron(root)
     try {
-      const marker = await waitForRootReady(root)
+      const marker = await waitForRootReady(root, child)
       assert.equal(marker.phase, "ready")
       await delay(3000)
       assert.equal(child.exitCode, null, "原生 Electron 应持续运行")

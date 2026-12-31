@@ -3,7 +3,7 @@ import {IMPORT_TARGETS,type ImportSession,type ImportGrant} from '../shared/nove
 export const IMPORT_RUNTIME_MAX_CALLS=32,IMPORT_RUNTIME_MAX_BYTES=32768
 const integer=z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),uuid=z.uuid(),hash=z.string().regex(/^[a-f0-9]{64}$/),time=z.iso.datetime({offset:true}).max(40).refine(s=>/^[\x00-\x7f]+$/.test(s)&&Number.isFinite(Date.parse(s)))
 const identity={version:z.literal(1),processRunId:uuid,sessionId:uuid,operationId:uuid,epoch:integer,phase:z.enum(['classify','analyze','review','patch']),kind:z.enum(IMPORT_TARGETS).optional(),intent:z.enum(['reconcile','structure','roster','entity','touches','timeline','grouping']).optional(),workingRevision:integer,scopeHash:hash,payloadHash:hash,startedAt:time}
-export const importRuntimeAiCallSchema=z.discriminatedUnion('state',[z.object({...identity,state:z.literal('pending')}).strict(),z.object({...identity,state:z.literal('settled'),outcome:z.enum(['fulfilled','rejected']),settledObservedAt:time,failureKind:z.enum(['evidence','structure','timeout','other']).optional()}).strict(),z.object({...identity,state:z.literal('interrupted')}).strict()]).refine(c=>(!c.intent||(c.intent==='structure'?c.phase==='classify':c.phase==='analyze'))&&(c.state!=='settled'||(!c.failureKind||c.outcome==='rejected')&&Date.parse(c.settledObservedAt)>=Date.parse(c.startedAt)))
+export const importRuntimeAiCallSchema=z.discriminatedUnion('state',[z.object({...identity,state:z.literal('pending')}).strict(),z.object({...identity,state:z.literal('settled'),outcome:z.enum(['fulfilled','rejected']),settledObservedAt:time,failureKind:z.enum(['evidence','structure','timeout','payment','access','rate','service','other']).optional()}).strict(),z.object({...identity,state:z.literal('interrupted')}).strict()]).refine(c=>(!c.intent||(c.intent==='structure'?c.phase==='classify':c.phase==='analyze'))&&(c.state!=='settled'||(!c.failureKind||c.outcome==='rejected')&&Date.parse(c.settledObservedAt)>=Date.parse(c.startedAt)))
 export type ImportRuntimeAiCall=z.infer<typeof importRuntimeAiCallSchema>
 export type ImportRuntimeCallIdentity=Omit<Extract<ImportRuntimeAiCall,{state:'pending'}>,'state'>
 // imageOperations is optional: journals written before wizard image generation have no such field.
@@ -36,11 +36,24 @@ export class ImportRuntimeScopeCache {
  }
 }
 // Only persist an allowlisted category. Do not serialize provider messages.
+// Closed set of errors emitted by the app's model gateway. Never log
+// the remote response or interpret an arbitrary message containing a code.
+export function importServiceRejection(error:unknown){
+ if(!(error instanceof Error)||error.name==='AbortError'||error.name==='TimeoutError')return
+ switch(error.message){
+  case '模型接口请求失败（HTTP 402）':case 'Insufficient Balance':return 'payment'
+  case '模型接口请求失败（HTTP 401）':case '模型接口请求失败（HTTP 403）':case 'Authentication Fails':return 'access'
+  case '模型接口请求失败（HTTP 429）':return 'rate'
+  case '模型接口请求失败（HTTP 500）':case '模型接口请求失败（HTTP 502）':case '模型接口请求失败（HTTP 503）':case '模型接口请求失败（HTTP 504）':return 'service'
+ }
+}
 function rejectionKind(error:unknown){
  try{
   if(error instanceof Error){
+   const refusal=importServiceRejection(error)
+   if(refusal)return refusal
    const message=error.message
-   if(/timeout|timed out|超时/i.test(message))return 'timeout'
+   if(message==='模型未能及时返回识别结果，请重试。'||/timeout|timed out|超时/i.test(message))return 'timeout'
    if(/引文|证据|引用|原文定位|锚点|evidence/i.test(message))return 'evidence'
    if(/JSON|schema|格式|结构|字段|类型|校验/i.test(message))return 'structure'
   }

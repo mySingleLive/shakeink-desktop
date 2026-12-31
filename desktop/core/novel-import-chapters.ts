@@ -1,3 +1,5 @@
+import {analyzeImportHierarchy,hasSubstantiveImportPrologue,importHeadingNarrative} from './novel-import-hierarchy'
+export {hasSubstantiveImportPrologue} from './novel-import-hierarchy'
 export interface ImportChapterCut {start:number;title:string;volume?:string}
 export interface ImportChapterDetection {cuts:ImportChapterCut[];diagnostic?:string}
 
@@ -56,14 +58,6 @@ function headingCopy(line:string){
  for(const decoration of ['**','__','*','_'])if(title.length>decoration.length*2&&title.startsWith(decoration)&&title.endsWith(decoration)){title=title.slice(decoration.length,-decoration.length).trim();styled=true;break}
  return {title,styled,level}
 }
-export function hasSubstantiveImportPrologue(text:string){
- const lines=text.replace(/^[\t ]*#{1,6}[\t ]+[^\r\n]+$/gmu,'').split(/\r\n|\r|\n/u).map(line=>line.trim()).filter(Boolean)
- if(!lines.length)return false
- const content=lines.filter(line=>!/^(?:第[\d零〇一二三四五六七八九十百千万两]+[章节回卷部册编篇]|(?:chapter|part|volume)\s+[\dIVXLCDM]+|序章|序言|楔子|番外|尾声)/iu.test(line))
- if(!content.length)return false
- if(content.length===1&&content[0].length<=150&&!/[。！？!?，,；;]/u.test(content[0]))return false
- return true
-}
 function buildCuts(text:string,headings:Heading[]):ImportChapterCut[]{
  const cuts=headings.map(({start,title})=>({start,title})).sort((a,b)=>a.start-b.start)
  if(!cuts.length)return text?[{start:0,title:'未分章正文'}]:[]
@@ -81,10 +75,19 @@ function sequenceValid(headings:Heading[]){
 /** Detect headings in a parsing copy only. Offsets always address the original
  * UTF-16 string; ambiguous sequences remain one complete, manually editable span. */
 export function detectImportChapterCuts(text:string,options?:{volumes:boolean}):ImportChapterDetection{
+ if(options?.volumes){
+  const hierarchy=analyzeImportHierarchy(text)
+  if(hierarchy)return {cuts:hierarchy.cuts}
+  if(hierarchy===null)return {cuts:buildCuts(text,[]),diagnostic:'原文层级或顺序不明确，请核对卷章边界。'}
+ }
+ return legacyChapterCuts(text,options)
+}
+function legacyChapterCuts(text:string,options?:{volumes:boolean}):ImportChapterDetection{
  const lines=logicalLines(text),chinese:Heading[]=[],english:Heading[]=[],romans:Heading[]=[],markers:Heading[]=[];let weakRoman=false,invalidRoman=false
  const ambiguous=(diagnostic:string):ImportChapterDetection=>({cuts:buildCuts(text,[]),diagnostic})
  for(let index=0;index<lines.length;index++){
   const line=lines[index],{title,styled}=headingCopy(line.text)
+  if(options?.volumes&&importHeadingNarrative(title))continue
   const chineseHeading=/^(第[\d零〇一二三四五六七八九十百千万两]+([章节回卷部])[^\r\n]{0,150})/u.exec(title)
   if(chineseHeading){chinese.push({start:line.start,title:chineseHeading[1],isVolume:chineseHeading[2]==='卷'||chineseHeading[2]==='部',restart:/^第(?:一|0*1)[章节回]/u.test(title)});continue}
   if(/^(?:prologue|epilogue)$/iu.test(title)){markers.push({start:line.start,title,marker:title.toLowerCase() as 'prologue'|'epilogue'});continue}
@@ -161,8 +164,21 @@ function volumeCuts(text:string,headings:Heading[]):ImportChapterDetection{
 /** Manual chapter names remain editable; ownership always comes from source
  * volume boundaries. A missing/shifted boundary cannot silently merge volumes. */
 export function deriveImportVolumeCuts(text:string,cuts:ImportChapterCut[],trustedVolumeCuts?:Map<number,string|undefined>):ImportChapterCut[]{
- const detected=detectImportChapterCuts(text,{volumes:true}),firstVolume=detected.cuts.find(cut=>cut.volume!==undefined),mergeable=(boundary:ImportChapterCut|undefined)=>!!boundary&&cuts[0]?.start===0&&boundary===firstVolume&&boundary.start>0&&!hasSubstantiveImportPrologue(text.slice(0,boundary.start)),boundaries=detected.cuts.filter((cut,i)=>i===0?cut.title!=='正文序言'||!firstVolume||firstVolume.start===0:cut.volume!==detected.cuts[i-1].volume),headings=volumeHeadings(text),sourceNames=new Set(headings.map(v=>v.name)),explicitVolumes=new Map(headings.map(v=>[v.start,v])),manualNames=new Set<string>()
- for(const boundary of boundaries)if(!mergeable(boundary)&&!cuts.some(cut=>cut.start===boundary.start))throw Error('手动章界必须保留原文的卷边界')
+ const hierarchy=analyzeImportHierarchy(text)
+ const detected=hierarchy??(hierarchy===null?{cuts:buildCuts(text,[])}:legacyChapterCuts(text,{volumes:true}))
+ const firstVolume=detected.cuts.find(cut=>cut.volume!==undefined),mergeable=(boundary:ImportChapterCut|undefined)=>!!boundary&&cuts[0]?.start===0&&boundary===firstVolume&&boundary.start>0&&!hasSubstantiveImportPrologue(text.slice(0,boundary.start)),boundaries=detected.cuts.filter((cut,i)=>i===0?cut.title!=='正文序言'||!firstVolume||firstVolume.start===0:cut.volume!==detected.cuts[i-1].volume)
+ const headings=hierarchy===undefined?volumeHeadings(text):boundaries.flatMap(cut=>cut.volume?[{start:cut.start,name:cut.volume,depth:2}]:[])
+ const sourceNames=new Set(headings.map(v=>v.name)),explicitVolumes=new Map(headings.map(v=>[v.start,v])),manualNames=new Set<string>()
+ const supplied=new Map(cuts.map(cut=>[cut.start,cut]))
+ for(const boundary of boundaries){
+  if(mergeable(boundary)||supplied.has(boundary.start))continue
+  // Before paths were stored, an unnamed part was not a boundary. Only
+  // replay a trusted cut on its exact printed inner row with the same name.
+  const name=boundary.volume,path=name&&hierarchy?.paths.get(name)
+  if(name&&path&&path.length===2&&path[0].start===boundary.start&&/^第[\d零〇一二三四五六七八九十百千万两]+部$/u.test(path[0].title)&&
+   supplied.get(path[1].start)?.volume===name&&trustedVolumeCuts?.get(path[1].start)===name)continue
+  throw Error('手动章界必须保留原文的卷边界')
+ }
  let manual:string|undefined
  return cuts.map(cut=>{
   if(trustedVolumeCuts?.has(cut.start)){

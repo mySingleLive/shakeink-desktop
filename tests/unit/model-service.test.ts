@@ -186,3 +186,25 @@ test("CLM-U40/U42–U45: a keyless custom text model resolves, starts and stream
     assert.equal(calls, 1)
   } finally { await service.close(); await rm(root, { recursive: true, force: true }) }
 })
+
+test("P4: removed subscription references cannot heal to a paid API after restart", async () => {
+  const f = await healingFixture()
+  const plan = { ...draft, provider:"moonshot", endpoint:"https://api.kimi.com/coding/v1", modelId:"k3.2-flash" }
+  try {
+    let state = await f.repository.saveModel(0,plan)
+    const planId = state.models[0].id
+    state = await f.repository.saveModel(state.revision,{ ...draft, provider:"moonshot", endpoint:"https://api.moonshot.cn/v1", modelId:"kimi-k3.2-flash" })
+    state.settings.agent.textModelId = state.models[1].id
+    state = await f.repository.updateSettings(state.revision,state.settings)
+    await f.repository.removeModel(state.revision,planId)
+    const gateway = new ModelGateway({ keyFor:async()=>{throw Error("no request expected")},fetch:async()=>{throw Error("no network expected")} })
+    const reopened = new ModelRepository(f.repository.path,protection,gateway)
+    const service = new ModelService(reopened,gateway)
+    try {
+      const current = await reopened.initialize()
+      assert.ok(!JSON.stringify(current).includes(planId))
+      await assert.rejects(service.resolve({ role:"text",id:planId }),/MODEL_NOT_FOUND/)
+      assert.equal((await service.resolve({ role:"text" })).modelId,"kimi-k3.2-flash")
+    } finally {await service.close()}
+  } finally {await f.service.close();await rm(f.root,{ recursive:true,force:true })}
+})

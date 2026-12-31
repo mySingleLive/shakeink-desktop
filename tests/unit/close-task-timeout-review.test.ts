@@ -18,7 +18,7 @@ import {ModelService} from "../../desktop/main/model-service"
 const file=ts.createSourceFile("desktop/service/index.ts",readFileSync("desktop/service/index.ts","utf8"),ts.ScriptTarget.Latest,true,ts.ScriptKind.TS)
 let dispatchSource=""
 function walk(node:ts.Node){
- if(ts.isNewExpression(node)&&node.expression.getText(file)==="RpcPeer"&&node.arguments?.length===2)dispatchSource=node.arguments[1].getText(file)
+ if(ts.isNewExpression(node)&&node.expression.getText(file)==="RpcPeer"&&node.arguments?.length===2&&node.arguments[0].getText(file)==="parentPort")dispatchSource=node.arguments[1].getText(file)
  ts.forEachChild(node,walk)
 }
 walk(file);assert.ok(dispatchSource)
@@ -30,7 +30,7 @@ test("C53-05: stopping must bound pending response cancellation before its task-
  t.mock.timers.enable({apis:["setTimeout","Date"]})
  const gate=Promise.withResolvers<void>(),pendingStarts=new Set<Promise<void>>(),responses=new Map([["pending-response",{}]]),starting=new Map(),ready=Promise.resolve()
  let closed=false,settled=false,error:unknown
- const create=new Function("ready","localAttemptCount","abortAllLocalAttempts","responses","starting","cancel","pendingStarts","delay","works","importJobs","importPublications",`let stoppingImports=false\n${compiled}\nreturn dispatch`)
+ const create=new Function("ready","localAttemptCount","abortAllLocalAttempts","responses","starting","cancel","pendingStarts","delay","works","importJobs","importPublications",`const workerData={};let startupClosing=false,initial,stoppingImports=false\n${compiled}\nreturn dispatch`)
  const dispatch=create(ready,()=>0,()=>{},responses,starting,async()=>gate.promise,pendingStarts,(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms)),{close:async()=>{closed=true}},idleImportJobs(),new Map()) as (method:string,value?:unknown)=>Promise<unknown>
  const request=dispatch("stop-tasks").then(()=>{settled=true},reason=>{settled=true;error=reason})
  try {
@@ -48,7 +48,7 @@ test("C53-05b: pending handler-finally is bounded and its late stop cannot cance
  t.mock.timers.enable({apis:["setTimeout","Date"]})
  const gate=Promise.withResolvers<void>(),pendingStarts=new Set([gate.promise]),responses=new Map(),starting=new Map(),ready=Promise.resolve()
  let aborts=0,loops=0,active=1
- const create=new Function("ready","localAttemptCount","abortAllLocalAttempts","responses","starting","cancel","pendingStarts","delay","works","importJobs","importPublications",`let stoppingImports=false\n${compiled}\nreturn dispatch`)
+ const create=new Function("ready","localAttemptCount","abortAllLocalAttempts","responses","starting","cancel","pendingStarts","delay","works","importJobs","importPublications",`const workerData={};let startupClosing=false,initial,stoppingImports=false\n${compiled}\nreturn dispatch`)
  const dispatch=create(ready,()=>active,()=>{aborts++},responses,starting,async()=>{},pendingStarts,(ms:number)=>{loops++;return new Promise(resolve=>setTimeout(resolve,ms))},{close:async()=>{throw Error("must retain database")}},idleImportJobs(),new Map()) as (method:string)=>Promise<unknown>
  const old=dispatch("stop-tasks"),rejected=assert.rejects(old,/保存停止状态/)
  try{
@@ -79,11 +79,13 @@ test("C53-06: main stop timeout retains pending model ownership and a late compl
  const state=await repository.saveModel(0,draft),model=state.models[0]
  const input={id:randomUUID(),modelId:model.id,authRevision:model.authRevision,kind:model.kind,url:model.endpoint+"/chat/completions",method:"POST",headers:{},body:JSON.stringify({model:model.modelId})}
  const pending=modelService.start(input),cancelled=assert.rejects(pending,/AUTHORIZATION_REVOKED/);await entered.promise
- const stop=new Function("window","modelConfiguration","modelService","service","novelImport","novelImportSourcePicker",`${mainCompiled}\nreturn stop`)({webContents:{id:9}},{cancelOwner(){}},modelService,{call:async()=>true},undefined,{cancel(){}}) as ()=>Promise<void>
+ const cancelledOwners:string[]=[],zhuque={cancelOwner(owner:string){cancelledOwners.push(owner)}}
+ const stop=new Function("window","modelConfiguration","zhuque","modelService","service","novelImport","novelImportSourcePicker",`${mainCompiled}\nreturn stop`)({webContents:{id:9}},{cancelOwner(){}},zhuque,modelService,{call:async()=>true},undefined,{cancel(){}}) as ()=>Promise<void>
  const coordinator=new CloseCoordinator({current:()=>({owner:9,sessionId:"same-owner"}),busy:async()=>true,confirmStop:async()=>true,stopTasks:stop,flush:async()=>{flushes++},closeData:async()=>{closedData++},failed:async()=>"cancel",exportDraft:async()=>{},commit:()=>{commits++},release:()=>{resumed++;modelService.resume()}})
  t.mock.timers.enable({apis:["setTimeout","Date"]})
  try{
   const closing=coordinator.request("window");await new Promise(setImmediate);t.mock.timers.tick(10000);assert.equal(await closing,false)
+  assert.deepEqual(cancelledOwners,["9"])
   assert.equal(modelService.activeCount,1,"an unsettled old transfer remains tracked after timeout")
   assert.deepEqual([flushes,closedData,commits,resumed],[0,0,0,1])
   await modelService.start({...input,id:randomUUID()});assert.equal(modelService.activeCount,2)

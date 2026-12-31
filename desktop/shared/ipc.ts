@@ -1,4 +1,5 @@
 import type {FileExportBridge} from "./file-export"
+import type { ZhuqueAction, ZhuqueReply } from "./zhuque"
 import { z } from "zod"
 import {localBodyLimit,MAX_LOCAL_BODY_BYTES} from "./request-limits"
 import type {ConfigurationPreview,ConfigurationFileAction} from "./configuration"
@@ -57,6 +58,8 @@ export interface ModelRequiredNotice { type: "model-required"; role: "text" | "r
 export type SettingsAction = { type: "update"; revision: number; settings: Settings } | { type: "save-profile"; revision: number; sessionId: string; user: Settings["user"]; avatarDraftId?: string } | { type: "save-model"; revision: number; model: ModelDraft } | { type: "remove-model"; revision: number; id: string } | { type: "save-creation-tags"; revision: number; customTags: import("../../src/lib/creation-wizard/custom-tags").CustomTags }
 export type DesktopEvent = ModelRequiredNotice | {type:'novel-import';view:ImportView|null} | {type:'novel-import-reading';active:boolean} | {type:'novel-import-picker';view:SourcePickerView|null} | { type: "service-disconnected" } | { type: "state"; state: StateSnapshot } | { type: "command"; id: string } | { type: "theme"; dark: boolean } | PrepareClose | {type:"close-cancelled"} | {type:"migration-cancel-pending"} | {type:"work-lease-pending"} | {type:"prompts";prompts:AppPrompt[]} | {type:"notice";tone:"error";message:string}
 export interface DesktopBridge extends FileExportBridge,ImportBridge,SourcePickerBridge,PromptBridge,WorkEntryBridge {
+  zhuque(action: ZhuqueAction): Promise<ZhuqueReply>
+  cancelZhuque(id: string): Promise<void>
   bootstrap(): Promise<DesktopBootstrap>
   /** docs/631: the path of a File that came from a drop or a picker; empty when it is not backed by disk. */
   pathForFile(file: File): string

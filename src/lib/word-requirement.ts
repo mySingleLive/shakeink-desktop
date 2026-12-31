@@ -31,13 +31,34 @@ function parseCount(raw: string) {
   return total + section + digit
 }
 const amount = "([0-9][0-9,，]*(?:\\.[0-9]+)?[千kK万]?|[零〇一二两三四五六七八九十百千万]+)"
+/** “改一字”数的是改动，“改为一字”才指定篇幅。先排除叙事用法，再取最后一个有效目标。 */
+function isLengthTarget(match: RegExpMatchArray) {
+  const before = match.input!.slice(0, match.index).trimEnd()
+  const after = match.input!.slice(match.index! + match[0].length).trimStart()
+  if (/(?:改动?|换|删|漏|错|抹去|填上|只差)(?:了|掉)?$/.test(before)) return false
+  if (match[1] === "一" && (before.endsWith("最后") || before.endsWith("一字") || after.startsWith("一字"))) return false
+  return !/^(?:不(?:差|漏|落|改|提|说)|未(?:改|动|提)|之差|一句|一顿|排开)/.test(after)
+}
+
 /** 仅由服务端传入本轮作者消息/章纲；工具不能通过传较低目标覆盖作者要求。 */
 export function inferWordRequirement(authorText: string, outline: string, previousWords: number): { requirement: WordRequirement; compressionAuthorized: boolean; source: "author" | "outline" | "baseline" } {
   for (const [source, rawText] of [["author", authorText], ["outline", outline]] as const) {
-    const text = rawText.replace(/(?:不要|不许|不得|禁止)\s*(?:压缩|缩写|缩短|精简)[^。！？\n，,；;]*/g, "").replace(/(?:不要低于|不要少于)/g, "至少")
+    // chapterProjection lists individual card budgets after its chapter-wide limit.
+    const header = source === "outline" && /^本章字数范围：(\d+)—(\d+) 字（上限不可超过\2字）。(?:\r?\n|$)/.exec(rawText)
+    if (header) {
+      const range = wordRequirementSchema.safeParse({ kind: "range", min: Math.max(1, Number(header[1])), max: Number(header[2]) })
+      if (range.success) return { requirement: range.data, compressionAuthorized: false, source }
+    }
+    // Strip the entire local clause so neither a range's upper bound nor a
+    // request to compress just the ending can be mistaken for a chapter rule.
+    const chapterText = rawText.replace(/《[^《》\n]*》/g, " ")
+      .replace(/(?<=\d)[,，](?=\d{3}(?!\d))/g, "")
+      .replace(/(修改|改写|压缩|缩写|缩短|精简|删减|扩写|重写|修订|润色|调整)后/g, "$1为")
+      .replace(/(?:(?:压缩|缩写|缩短|精简)\s*)?(?:开头|开篇|开场|结尾|末尾|[前后](?=\s*[0-9零〇一二两三四五六七八九十百千万]))(?:(?!本章|全章|每章|整章|全文|全篇|正文)[^。！？\n，,；;])*/g, " ")
+    const text = chapterText.replace(/(?:不要|不许|不得|禁止)\s*(?:压缩|缩写|缩短|精简)[^。！？\n，,；;]*/g, "").replace(/(?:不要低于|不要少于)/g, "至少")
     const range = [...text.matchAll(new RegExp(`${amount}\\s*(?:[~～—–-]|到|至)\\s*${amount}\\s*字`, "g"))].at(-1)
     const minimum = [...text.matchAll(new RegExp(`(?:至少|不少于|不低于|最低)\\s*${amount}\\s*字`, "g"))].at(-1)
-    const target = [...text.matchAll(new RegExp(`${amount}\\s*字`, "g"))].at(-1)
+    const target = [...text.matchAll(new RegExp(`${amount}\\s*字`, "g"))].findLast(isLengthTarget)
     const options = [
       ...(range ? [{ end: range.index! + range[0].length, priority: 2, value: { kind: "range", min: parseCount(range[1]), max: parseCount(range[2]) } }] : []),
       ...(minimum ? [{ end: minimum.index! + minimum[0].length, priority: 1, value: { kind: "minimum", min: parseCount(minimum[1]) } }] : []),
@@ -45,7 +66,7 @@ export function inferWordRequirement(authorText: string, outline: string, previo
     ].sort((a, b) => b.end - a.end || b.priority - a.priority)
     const raw = options[0]?.value ?? null
     const parsed = wordRequirementSchema.safeParse(raw)
-    if (parsed.success) return { requirement: parsed.data, compressionAuthorized: source === "author" && /(?:压缩|缩写|缩短|精简)/.test(authorText) && !/(?:不要|不许|不得|禁止)\s*(?:压缩|缩写|缩短|精简)/.test(authorText), source }
+    if (parsed.success) return { requirement: parsed.data, compressionAuthorized: source === "author" && /(?:压缩|缩写|缩短|精简)/.test(chapterText) && !/(?:不要|不许|不得|禁止)\s*(?:压缩|缩写|缩短|精简)/.test(chapterText), source }
   }
   return { requirement: { kind: "target", target: Math.max(1, previousWords || 3000) }, compressionAuthorized: false, source: "baseline" }
 }

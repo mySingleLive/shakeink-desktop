@@ -69,11 +69,11 @@ test('TR05-B3: zero or unknown legacy windows retain the existing 16000 fallback
  })
 })
 
-test('TR05-B4: persistent unparsed and extra-root stop failures exhaust four generations without a typed transaction',async t=>{
+test('TR05-B4: persistent unparsed and extra-root stop failures exhaust six generations without a typed transaction',async t=>{
  for(const kind of ['non-json','root-control']as const)await t.test(kind,async()=>{
   const r=input(),before=structuredClone(r),prompts:string[]=[],bad={...first(),notFound:true}
-  if(kind==='non-json'){await assert.rejects(bridge(r,bad,prompts,{rawText:'RAW_ONLY_PRIVATE_INVALID_OUTPUT'}),error=>error instanceof StructuredGenerationError&&error.kind==='invalid_json');assert.equal(prompts.length,4);for(const prompt of prompts.slice(1)){assert.ok(prompt.includes('RAW_ONLY_PRIVATE_INVALID_OUTPUT'));assert.ok(!prompt.includes('<scene-roster-targeted-repair>'))}}
-  else{await assert.rejects(bridge(r,bad,prompts,{rawText:JSON.stringify(bad)}),error=>error instanceof StructuredGenerationError&&error.kind==='invalid_schema');assert.equal(prompts.length,4);for(const prompt of prompts.slice(1)){assert.ok(!prompt.includes('<scene-roster-targeted-repair>'));const previous=block<{format:string;value:unknown}>(prompt,priorOpen,priorClose);assert.equal(previous.format,'json');assert.deepEqual(previous.value,bad)}}
+  if(kind==='non-json'){await assert.rejects(bridge(r,bad,prompts,{rawText:'RAW_ONLY_PRIVATE_INVALID_OUTPUT'}),error=>error instanceof StructuredGenerationError&&error.kind==='invalid_json');assert.equal(prompts.length,6);for(const prompt of prompts.slice(1)){assert.ok(prompt.includes('RAW_ONLY_PRIVATE_INVALID_OUTPUT'));assert.ok(!prompt.includes('<scene-roster-targeted-repair>'))}}
+  else{await assert.rejects(bridge(r,bad,prompts,{rawText:JSON.stringify(bad)}),error=>error instanceof StructuredGenerationError&&error.kind==='invalid_schema');assert.equal(prompts.length,6);for(const prompt of prompts.slice(1)){assert.ok(!prompt.includes('<scene-roster-targeted-repair>'));const previous=block<{format:string;value:unknown}>(prompt,priorOpen,priorClose);assert.equal(previous.format,'json');assert.deepEqual(previous.value,bad)}}
   assert.deepEqual(r,before)
  })
 })

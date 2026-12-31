@@ -15,7 +15,7 @@ for (const [address, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 1
 const publicV6 = new BlockList(); publicV6.addSubnet('2000::', 3, 'ipv6')
 const privateV6 = new BlockList()
 for (const [address, bits] of [['2001::', 32], ['2001:db8::', 32], ['2002::', 16]] as const) privateV6.addSubnet(address, bits, 'ipv6')
-function publicAddress(address: string): boolean {
+export function publicAddress(address: string): boolean {
   const version = isIP(address)
   if (version === 4) return !privateV4.check(address, 'ipv4')
   if (version !== 6) return false

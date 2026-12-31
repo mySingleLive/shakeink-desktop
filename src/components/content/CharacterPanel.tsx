@@ -19,6 +19,8 @@ import { buildTabId, useTabsStore, type CharacterImageKind } from "@/stores/tabs
 import { useStagedChangesStore } from "@/stores/staged-changes"
 
 import { apiGet, apiSend } from "./api"
+import { characterMaterial } from "./ai-flavor-material"
+import { MaterialFlavorLayout, useMaterialFlavor } from "./MaterialFlavorLayout"
 import { ArcTab } from "./character-arc/arc-tab"
 import {
   CHARACTER_PANEL_TABS, cleanArcStages, cleanBeliefs, cleanMotivations,
@@ -232,6 +234,21 @@ function CharacterFormEditor({
     toast.success("已填入 AI 生成的角色草稿")
   }
 
+  const flavor = useMaterialFlavor({
+    novelId, objectId: character.id, kind: "character",
+    disabled: readOnly || !!validation || status === "error" ||
+      deleteMutation.isPending || assistMutation.isPending,
+    material: characterMaterial(form),
+    latest: () => characterMaterial(formRef.current),
+    commit: (_, changed) => {
+      assertCharacterWritable(novelId, character.id)
+      const issue = profileError({ ...formRef.current, ...changed }, character)
+      if (issue) throw Error(issue.message)
+      // 不把关系副本当成用户刚刚确认的关系变更。
+      update(changed, true)
+    },
+  })
+
   return (
     <div ref={panel} className="character-panel">
       <header className="character-header">
@@ -254,6 +271,7 @@ function CharacterFormEditor({
             ) : staged ? "待保存" : <SaveStatusIndicator status={status} />}
           </div>
           {!readOnly && <>
+            {flavor.button}
             <Button variant="outline" size="sm" className="character-ai" aria-label="AI 生成草稿"
               onClick={() => { setDraft(null); setAssistOpen(true) }}>
               <Sparkles /><span>AI 生成草稿</span>
@@ -281,6 +299,7 @@ function CharacterFormEditor({
         </Tabs>
       </header>
 
+      <MaterialFlavorLayout flavor={flavor}>
       {tab === "relation" ? (
         <Relationships novelId={novelId} selfId={character.id} characters={allCharacters}
           savedCharacters={savedCharacters} onCommitVersion={version => {
@@ -303,6 +322,7 @@ function CharacterFormEditor({
         </div>
       )}
 
+      </MaterialFlavorLayout>
       {image && <ImagePreview
         novelId={novelId} kind={image} name={person.name} title={imageTitle + " · " + person.name}
         src={image === "avatar" ? person.avatarUrl : person.portraitUrl}

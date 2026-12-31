@@ -40,7 +40,6 @@ export function compactCreationTools(available: ToolSet, budget: number, descrip
   }
   const catalog = options.lazyCatalog ? "" : Object.entries(available).map(([name, spec]) => `${name}：${(typeof spec.description === "string" ? spec.description : "").replace(/\s+/g, " ").slice(0, descriptionLength)}`).join("\n")
   const include = (name: string) => (options.include ? options.include(name) : true)
-  let coreActive = CORE_PRIORITY.filter(name => tools[name] && include(name))
   const activeSet = (names = activeTools()) => Object.fromEntries(names.map(name => [name, tools[name]]))
   const activeTools = () => [...new Set([...coreActive, ...selected])].filter(include)
   /** 按预算从末尾裁剪 core；最小流程工具集必须保住。 */
@@ -73,5 +72,7 @@ export function compactCreationTools(available: ToolSet, budget: number, descrip
     },
   })
   const instruction = () => `\n【剧情与大纲】新剧情使用世界线记录客观事实、叙事线组织大纲细纲和多角色有限披露；先 getNovelPlanning。规划修改用 proposeNovelPlanning 保存候选，同轮 askUserQuestion 请作者确认后调 applyNovelPlanningProposal 落入作品；不得让作者去面板采用。大纲是卷章投影；写作前 getNarrativeChapter 读取字数上限，暂不披露内容不得写进正文。\n【工具按需加载】当前可调用：${activeTools().join("、")}。想执行的工具若不在当前列表，先调用 ${options.lazyCatalog ? "listCreationTools 查看目录，再调用 loadCreationTools({names:[准确工具名]})" : "loadCreationTools({names:[准确工具名]})，完整目录在它的说明中"}，成功后下一步调用该工具。读取产物不等于修改；updateSopPlan/updateStoryWorkflow 只同步计划与创作简报，不能修改叙事线、角色、世界或设定，不要用它们替代真正的内容写入工具。`
+  // Resolve the core only after registering the loader, including on the first model step.
+  let coreActive = CORE_PRIORITY.filter(name => tools[name] && include(name))
   return { tools, activeTools, activeSet, prime, prepare, instruction }
 }

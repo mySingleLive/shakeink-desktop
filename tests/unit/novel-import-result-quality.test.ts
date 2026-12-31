@@ -127,7 +127,7 @@ test('IQ-37: after every theme batch, one position request; it is adopted with t
 test('IQ-38: a failing position request leaves the theme task done with a dropped note and no position',async()=>{
  const {f,v}=await runSettings({position:'fail'});try{
   assert.equal(v.wizard!.tasks.find(t=>t.settingsKind==='theme')!.state,'done')
-  assert.equal(f.requests.filter(r=>r.themeProfile).length,3,'docs/545: two reruns, the last one lean')
+  assert.equal(f.requests.filter(r=>r.themeProfile).length,5,'docs/706: two full attempts and three lean attempts')
   assert.ok(v.wizard!.dropped.some(d=>d.kind==='settings'&&d.label==='主题定位'))
   // docs/545 §6 H3: a channel-only fallback may follow from the body; it never carries a genre.
   assert.equal((await f.journal()).artifacts.find(a=>a.id===IMPORT_THEME_PROFILE_ID)?.facts.genre,undefined)

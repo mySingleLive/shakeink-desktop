@@ -37,6 +37,11 @@ export function NovelImportFrame({step,view,onClose,children,closeLabel,disabled
  const files=view?.files.filter(f=>f.included&&!f.error)??[]
  const format=[...new Set(files.map(f=>f.format.toUpperCase()))]
  const stateOf=(s:WizardStep)=>s==='done'&&view?.phase==='completed'?'done':w?.stepState[s]==='skipped'?'skipped':s===step?step==='entry'?'waiting':w?.stepState[s]??'waiting':wizardStepNumber(s)<current?'done':'pending'
+ const recognition=step==='kinds'?view?.recognition:undefined
+ const recognitionLabel=recognition&&({
+  running:recognition.stage==='structure'?'核对卷章中':'识别中',pausing:'正在暂停',uncertain:'停止未确认',paused:'已暂停',timeout:'已超时',failed:'已中断'
+ } as const)[recognition.state]
+ const stepLabel=(s:WizardStep)=>s===step&&recognitionLabel?recognitionLabel:labels[stateOf(s)]
  const state=view?.phase==='completed'?(view.publication?'已保存':'未保存'):view?.phase==='paused'?'已暂停':view?.phase==='failed'||w?.stepState[step]==='failed'?'处理失败':
   w?.tasks.some(t=>wizardState(t)==='retrying')?'自动重试中':w?.tasks.some(t=>wizardState(t)==='retryWait')?'等待重试':
   w?.stepState[step]==='running'?'进行中':undefined
@@ -50,7 +55,7 @@ export function NovelImportFrame({step,view,onClose,children,closeLabel,disabled
      <button type="button" aria-expanded={expanded} onClick={()=>setOpened(expanded?-1:k)}>
       <span>{skipped?<Minus/>:k<stage?<Check/>:k+1}</span>{label}{expanded?<ChevronDown/>:<ChevronRight/>}
      </button>
-     {expanded&&<div>{stageSteps[k].map(s=><div key={s} className="ni-substep" data-state={stateOf(s)} data-current={s===step} title={labels[stateOf(s)]}>
+     {expanded&&<div>{stageSteps[k].map(s=><div key={s} className="ni-substep" data-state={stateOf(s)} data-current={s===step} title={stepLabel(s)}>
       {stateOf(s)==='done'?<Check/>:stateOf(s)==='skipped'?<Minus/>:<i/>}{WIZARD_STEP_TITLES[s]}
      </div>)}</div>}
     </li>
@@ -64,7 +69,7 @@ export function NovelImportFrame({step,view,onClose,children,closeLabel,disabled
      <DialogDescription className="ni-w-stage-now">{wizardStageText(step,stage,stages[stage])}</DialogDescription>
     </div>
     <span ref={setSlot} className="ni-w-count" aria-live="polite"/>
-    {state&&<span className="ni-phase">{state}</span>}
+    {state&&!recognition&&<span className="ni-phase">{state}</span>}
     <button type="button" className="ni-step-button" onClick={()=>setOverview(true)} aria-label={`第 ${current} / ${WIZARD_STEPS.length} 步 · ${WIZARD_STEP_TITLES[step]}`}>第 {current} / {WIZARD_STEPS.length} 步 <ChevronDown/></button>
     {onClose&&<Button variant="ghost" size="icon-sm" aria-label={closeLabel??'关闭导入窗口'} disabled={disabled} onClick={onClose}><X/></Button>}
    </header>
@@ -74,7 +79,7 @@ export function NovelImportFrame({step,view,onClose,children,closeLabel,disabled
     <DialogContent className="ni-dialog ni-step-dialog chatpane" showCloseButton={false}>
      <header className="ni-header"><DialogTitle>全部步骤</DialogTitle><Button variant="ghost" size="icon-sm" aria-label="关闭全部步骤" onClick={()=>setOverview(false)}><X/></Button></header>
      <div className="ni-body"><DialogDescription>第 {current} / {WIZARD_STEPS.length} 步 · {WIZARD_STEP_TITLES[step]}</DialogDescription>
-      <ol className="ni-w-steps">{WIZARD_STEPS.map((s,index)=><li key={s} data-s={s===step?'now':stateOf(s)==='skipped'?'skip':stateOf(s)}><b>{index+1}</b>{WIZARD_STEP_TITLES[s]}<small>{labels[stateOf(s)]}</small></li>)}</ol>
+      <ol className="ni-w-steps">{WIZARD_STEPS.map((s,index)=><li key={s} data-s={s===step?'now':stateOf(s)==='skipped'?'skip':stateOf(s)}><b>{index+1}</b>{WIZARD_STEP_TITLES[s]}<small>{stepLabel(s)}</small></li>)}</ol>
      </div>
     </DialogContent>
    </Dialog>

@@ -190,6 +190,87 @@ test("MC-09: saved retired selection is absent and cannot bypass blank-Key save 
 
 const mcCatalog=(models:catalog.CatalogEntry[],extra:Partial<catalog.CatalogResult>={}):catalog.CatalogResult=>({ok:true,provider:"deepseek",kind:"TEXT",models,authoritative:true,complete:true,unknownCapabilityIds:[],permission:"listed-unverified",sources:[],checkedAt:"2026-10-15T00:00:00Z",warnings:[],...extra})
 const mcEntry=(id:string):catalog.CatalogEntry=>({id,name:id,kind:"TEXT",permission:"listed-unverified",source:"https://fixture.invalid/models",contextWindow:16000})
+const codeEndpoint = "https://api.kimi.com/coding/v1"
+test("P1/P2: switching to Kimi Code drops stale credentials, cancels discovery and keeps plan selection offline",async()=>{
+  const gate=deferred<catalog.CatalogResult>(),reads:string[]=[]
+  const ui=configuration({
+    discover:()=>gate.promise,
+    read:async scope=>{ reads.push(scope.endpoint);return null },
+    test:async()=>({ok:true,modelId:"k3.2-flash",kind:"TEXT",verifiedAt:new Date().toISOString(),durationMs:100,scope:"single-model"}),
+  })
+  try {
+    assert.equal(ui.query("普通 API"),undefined)
+    ui.choose("供应商","moonshot");await ui.settle()
+    assert.equal(ui.find("普通 API").element.props["aria-pressed"],true)
+    ui.choose("可用模型","kimi-k3")
+    ui.fill("API Key","ordinary-fixture");ui.click("显示 API Key");ui.click("刷新模型列表")
+    ui.click("Kimi Code")
+    assert.equal(ui.canceled.length,1)
+    assert.equal(ui.find("Kimi Code").element.props["aria-pressed"],true)
+    assert.equal(ui.find("API Key").element.props.value,"")
+    assert.equal(ui.find("API Key").element.props.type,"password")
+    assert.equal(ui.find("可用模型").element.props.value,"")
+    assert.equal(ui.query("刷新模型列表"),undefined)
+    assert.ok(ui.dialog("配置模型")!.name.includes("api.kimi.com"))
+    ui.choose("可用模型","k3.2-flash")
+    ui.click("测试连接");ui.click("保存模型");await ui.settle()
+    assert.equal(ui.tested.length,0);assert.equal(ui.writes.length,0)
+    ui.fill("API Key","subscription-fixture");ui.open("可用模型")
+    gate.resolve(mcCatalog([mcEntry("kimi-k3")],{provider:"moonshot"}))
+    await new Promise(resolve=>setTimeout(resolve,600));await ui.settle()
+    assert.equal(ui.discovered.length,1)
+    assert.ok(!reads.includes(codeEndpoint))
+    assert.equal(ui.find("可用模型").element.props.value,"k3.2-flash")
+    assert.ok(!(ui.find("可用模型").element.props.options as {id:string}[]).some(row=>row.id==="kimi-k3"))
+    ui.click("测试连接");await ui.settle()
+    assert.deepEqual(ui.tested,[{provider:"moonshot",endpoint:codeEndpoint,protocol:"openai",kind:"TEXT",modelId:"k3.2-flash",apiKey:"subscription-fixture"}])
+    assert.ok(ui.dialog("连接测试结果")!.name.includes("Kimi Code"))
+    ui.click("返回配置");ui.click("保存模型");await ui.settle()
+    assert.equal(ui.writes.length,1)
+    const saved=ui.writes[0] as PublicModel
+    assert.equal(saved.endpoint,codeEndpoint);assert.equal(saved.modelId,"k3.2-flash")
+    assert.match(saved.name,/Kimi Code/);assert.equal(saved.defaultThinking,"high")
+  }finally{ui.finish()}
+})
+test("P2/P4: saved plan reopens independently, going back discards late reveals and ordinary catalog responses",async()=>{
+  const reveal=deferred<string>(),read=deferred<catalog.CatalogResult>(),reads:string[]=[]
+  const ui=configuration({
+    model:sample({provider:"moonshot",modelId:"k3.2-flash",endpoint:codeEndpoint}),
+    reveal:()=>reveal.promise,read:async scope=>{reads.push(scope.endpoint);return read.promise},
+  })
+  try {
+    assert.equal(ui.find("Kimi Code").element.props["aria-pressed"],true)
+    assert.equal(ui.find("可用模型").element.props.value,"k3.2-flash")
+    assert.deepEqual(reads,[])
+    ui.click("普通 API")
+    assert.equal(ui.find("可用模型").element.props.value,"")
+    ui.fill("API Key","typed-fixture");ui.click("Kimi Code")
+    ui.choose("可用模型","k3.2-flash")
+    read.resolve(mcCatalog([mcEntry("kimi-k3")],{provider:"moonshot"}))
+    reveal.resolve("delayed-fixture");await ui.settle()
+    assert.equal(ui.find("API Key").element.props.value,"")
+    assert.equal(ui.find("可用模型").element.props.value,"k3.2-flash")
+    assert.deepEqual(reads,["https://api.moonshot.cn/v1"])
+    ui.click("取消");assert.equal(ui.writes.length,0)
+  }finally{ui.finish()}
+})
+test("P1/P5: plan controls are text-only, support onboarding and reset on supplier change",async()=>{
+  const image=configuration({kind:"IMAGE"})
+  try{assert.equal(image.query("普通 API"),undefined)}finally{image.finish()}
+  const ui=configuration(),submitted:catalog.ConfigurationDraft[]=[]
+  try {
+    ui.setProps({kind:"TEXT",onClose:()=>{},onboarding:{onSubmit:async (d:catalog.ConfigurationDraft)=>{submitted.push(d)}}})
+    ui.choose("供应商","custom");assert.equal(ui.query("普通 API"),undefined)
+    ui.choose("供应商","moonshot");ui.click("Kimi Code");ui.fill("API Key","plan-fixture")
+    ui.choose("供应商","minimax")
+    assert.equal(ui.find("普通 API").element.props["aria-pressed"],true)
+    assert.equal(ui.find("API Key").element.props.value,"")
+    ui.choose("供应商","moonshot");ui.click("Kimi Code");ui.fill("API Key","plan-fixture")
+    ui.choose("可用模型","k3.2-flash");ui.click("继续");await ui.settle()
+    assert.equal(submitted.length,1);assert.equal(submitted[0].endpoint,codeEndpoint)
+    assert.equal(ui.writes.length,0)
+  }finally{ui.finish()}
+})
 test("MC-09/KR-04: live replacement auto-selects the next available model and saves it",async()=>{
   const ui=configuration({discover:async()=>mcCatalog([mcEntry("deepseek-v4-pro")])})
   try{
@@ -665,10 +746,12 @@ test("agent settings: a failed default change retains the pending choice and off
 test("model management: disabling requires confirmation and cancelling cannot revoke the saved model",async()=>{
   const model=sample(),state={models:[model]},writes:PublicModel[]=[]
   const ui=component("ModelSettings","ModelSettings",{}, {
+    "@/components/ai-flavor/ZhuqueSetup":{ZhuqueSetup:"ZhuqueSetup"},
     "@/stores/desktop":{useDesktopStore:(select:(state:unknown)=>unknown)=>select({bootstrap:state}),saveDesktopModel:async(value:PublicModel)=>{writes.push(structuredClone(value));state.models=[{...model,enabled:value.enabled}]},removeDesktopModel:async()=>{}},
     "./ModelConfigurationDialog":{ModelConfigurationDialog:"ModelConfigurationDialog"},"sonner":{toast:{error(){}}},
   })
   try{
+    assert.equal(ui.all().filter(({element})=>element.type==="ZhuqueSetup").length,1,"Detection credentials have their own settings panel")
     ui.click(`停用模型 ${model.name}`)
     assert.equal(writes.length,0,"The first disable action opens confirmation before changing authorization")
     assert.ok(ui.all().some(surface=>surface.element.type==="DialogTitle"&&/停用/.test(surface.name)))
@@ -721,3 +804,26 @@ test("MM-14: an authoritative minimax catalog hides retired IDs and never backfi
   } finally { ui.finish() }
 })
 
+
+test("P2: subscription choices warn about key billing and use current Tencent personal plan models", () => {
+  const ui = configuration()
+  try {
+    ui.choose("供应商","minimax"); ui.click("M Plan")
+    assert.match(ui.dialog("配置模型")!.name,/积分包/)
+    assert.match(ui.dialog("配置模型")!.name,/按量/)
+    ui.choose("供应商","tencent"); ui.click("Token Plan")
+    const ids = (ui.find("可用模型").element.props.options as { id:string }[]).map(row=>row.id)
+    assert.ok(["hy4-flash","hy4","tc-code-latest","glm-5.4","glm-5.3-flash"].every(id=>ids.includes(id)))
+    assert.ok(!ids.includes("glm-5.1") && !ids.includes("glm-5"))
+  } finally {ui.finish()}
+})
+test("P3: Kimi Code authentication failure gives a scoped instruction without an API fallback",async()=>{
+  const ui=configuration({test:async()=>({ok:false,code:"AUTHENTICATION_FAILED",message:"供应商拒绝了此 API Key",status:401})})
+  try {
+    ui.choose("供应商","moonshot");ui.click("Kimi Code")
+    ui.choose("可用模型","k3.2-flash");ui.fill("API Key","fixture-subscription")
+    ui.click("测试连接");await ui.settle()
+    assert.match(ui.dialog("连接测试结果")!.name,/请使用 Kimi Code 控制台/)
+    assert.equal(ui.tested.length,1);assert.equal(ui.discovered.length,0)
+  } finally {ui.finish()}
+})

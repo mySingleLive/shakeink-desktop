@@ -242,8 +242,8 @@ test("CF61-15: actual main closeData cancels a stale picker before flushing and 
   const events:string[]=[],read=f.repository.read.bind(f.repository)
   f.repository.read=async()=>{events.push("read");return read()}
   f.setImport(()=>picker.promise);pending=f.files.preview(f.owner);void pending.catch(()=>{})
-  const close=mainFunction("window","configurationFiles","repository","service","modelConfiguration","avatarAssets","responseOwners","migrationHandoff",transformSync(`const close=${expression.getText(source)}`,{loader:"ts"}).code+"\nreturn close")({webContents:{id:17}},f.files,f.repository,{async call(name:string){events.push(name)}},{cancelOwner(){}},{cancelOwner(){}},new Map(),null) as ()=>Promise<void>
-  await close();assert.deepEqual(events,["read","close"])
+  const close=mainFunction("window","configurationFiles","repository","service","modelConfiguration","avatarAssets","responseOwners","zhuque","migrationHandoff",transformSync(`const close=${expression.getText(source)}`,{loader:"ts"}).code+"\nreturn close")({webContents:{id:17}},f.files,f.repository,{async call(name:string){events.push(name)}},{cancelOwner(){}},{cancelOwner(){}},new Map(),{cancelOwner(owner:string){events.push("zhuque:"+owner)}},null) as ()=>Promise<void>
+  await close();assert.deepEqual(events,["zhuque:17","read","close"])
   await assert.rejects(pending,/取消|失效/);pending=undefined
   picker.resolve(f.source);await setImmediate();assert.equal((await f.repository.read()).revision,1)
  }finally{picker.resolve(null);await pending?.catch(()=>{});await f.cleanup()}
@@ -275,9 +275,9 @@ test("CF61-17: actual releaseOwner cancels configuration operations for that win
   function visit(node:ts.Node){if(ts.isVariableDeclaration(node)&&node.name.getText(source)==="releaseOwner")declaration=node;ts.forEachChild(node,visit)}visit(source);assert.ok(declaration?.initializer)
   f.setImport(()=>picker.promise);pending=f.files.preview(f.owner);void pending.catch(()=>{})
   const order:string[]=[],session={owner:17,release(){order.push("session-release")}},noop={cancel(){},cancelOwner(){},revokeOwner(){}}
-  const release=mainFunction("ownerId","closeChannel","configurationFiles","draftSession","authority","modelConfiguration","avatarAssets","responseOwners",transformSync(`const release=${declaration.initializer.getText(source)}`,{loader:"ts"}).code+"\nreturn release")(17,noop,f.files,session,noop,noop,noop,new Map()) as ()=>void
+  const release=mainFunction("ownerId","closeChannel","configurationFiles","draftSession","authority","modelConfiguration","avatarAssets","responseOwners","zhuque",transformSync(`const release=${declaration.initializer.getText(source)}`,{loader:"ts"}).code+"\nreturn release")(17,noop,f.files,session,noop,noop,noop,new Map(),{cancelOwner(owner:string){order.push("zhuque:"+owner)}}) as ()=>void
   release();await f.files.flush();await assert.rejects(pending,/取消|失效/);pending=undefined
-  assert.deepEqual(order,["session-release"])
+  assert.deepEqual(order,["session-release","zhuque:17"])
   picker.resolve(f.source);await setImmediate();assert.equal((await f.repository.read()).revision,1)
  }finally{picker.resolve(null);await pending?.catch(()=>{});await f.cleanup()}
 })

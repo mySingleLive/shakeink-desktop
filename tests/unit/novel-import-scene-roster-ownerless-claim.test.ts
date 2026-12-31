@@ -70,12 +70,12 @@ test('OC05: metadata, unknown keys and partial types still use complete replacem
   assert.equal(actual.options.length,2);assert.deepEqual(actual.result,sceneRosterGenerationSchema(f.r).parse({roster:[f.correct,f.other]}))
  })
 })
-test('OC06: illegal local answers and empty source ranges remain rejected for all four generations without automatic selection',async t=>{
+test('OC06: illegal local answers and empty source ranges remain rejected for all six generations without automatic selection',async t=>{
  for(const mode of['zero','shared-number','missing']as const)await t.test(mode,async()=>{
   const f=fixture(),options:Parameters<typeof import('../../src/lib/ai/generate').generateText>[0][]=[]
-  await assert.rejects(bridgeBound(f.first,()=>({answers:mode==='missing'?{'1':1}:{'1':mode==='zero'?0:2,'2':1}}),{request:f.r,options}),error=>!!error&&typeof error==='object'&&'kind'in error&&error.kind==='invalid_schema');assert.equal(options.length,4)
+  await assert.rejects(bridgeBound(f.first,()=>({answers:mode==='missing'?{'1':1}:{'1':mode==='zero'?0:2,'2':1}}),{request:f.r,options}),error=>!!error&&typeof error==='object'&&'kind'in error&&error.kind==='invalid_schema');assert.equal(options.length,6)
  })
  const f=fixture(),first={roster:[{...f.wrong,mentions:[{literal:'甲室',evidence:{unitIndex:0,fromFragment:0,toFragment:0}}]},f.other]},before=structuredClone(first),options:Parameters<typeof import('../../src/lib/ai/generate').generateText>[0][]=[]
  assert.equal(sceneRosterGenerationSchema(f.r).safeParse(first).success,false)
- await assert.rejects(bridgeBound(first,()=>first,{request:f.r,options}),error=>!!error&&typeof error==='object'&&'kind'in error&&error.kind==='invalid_schema');assert.equal(options.length,4);assert.deepEqual(first,before)
+ await assert.rejects(bridgeBound(first,()=>first,{request:f.r,options}),error=>!!error&&typeof error==='object'&&'kind'in error&&error.kind==='invalid_schema');assert.equal(options.length,6);assert.deepEqual(first,before)
 })

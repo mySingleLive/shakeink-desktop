@@ -35,6 +35,7 @@ import { Label } from "@/components/ui/label"
 import { SelectField } from "@/components/ui/select-field"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
+import { manuscriptChapterReference } from "@/lib/manuscript-hierarchy"
 import { FORESHADOW_STATUS_LABELS, TOUCH_KIND_LABELS } from "@/lib/foreshadow"
 import { buildTabId } from "@/stores/tabs"
 import type { ForeshadowDTO, ForeshadowTouchDTO } from "@/lib/services/foreshadow"
@@ -43,6 +44,8 @@ import { apiGet, apiSend } from "./api"
 import type { ContentPanelProps } from "./registry"
 import { settingMarkdownProps } from "./setting-markdown"
 import { nextForeshadowTitle } from "@/lib/foreshadow-title"
+import { foreshadowMaterial } from "./ai-flavor-material"
+import { MaterialFlavorLayout, useMaterialFlavor } from "./MaterialFlavorLayout"
 import type { OutlineVolumeNode } from "./types"
 
 /* ---------------- 数据类型（与服务层 DTO 对齐） ---------------- */
@@ -146,7 +149,7 @@ function AddTouchDialog({
               ...(outline?.volumes ?? []).flatMap((v) =>
                 v.chapters.map((c) => ({
                   value: c.id,
-                  label: `第 ${v.index} 卷第 ${c.index} 章《${c.title}》`,
+                  label: v.parents ? manuscriptChapterReference(v, c) : `第 ${v.index} 卷第 ${c.index} 章《${c.title}》`,
                 }))
               ),
             ]}
@@ -189,6 +192,7 @@ function ForeshadowDetail({
   const [plannedChapter, setPlannedChapter] = useState(item.plannedChapter ? String(item.plannedChapter) : "")
   const [note, setNote] = useState(item.note)
   const [previousItem, setPreviousItem] = useState(item)
+  const [conflictRevision, setConflictRevision] = useState(0)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [addTouchOpen, setAddTouchOpen] = useState(false)
   const [evaluatingId, setEvaluatingId] = useState<string | null>(null)
@@ -201,6 +205,7 @@ function ForeshadowDetail({
     setPreviousItem(item)
     if (title === previousItem.title) setTitle(item.title)
     if (content === previousItem.content) setContent(item.content)
+    else if (content !== item.content && item.content !== previousItem.content) setConflictRevision(conflictRevision + 1)
     if (expectation === previousItem.expectation) setExpectation(item.expectation)
     if (note === previousItem.note) setNote(item.note)
     if ((plannedChapter.trim() ? Number(plannedChapter) : null) === previousItem.plannedChapter) {
@@ -294,9 +299,17 @@ function ForeshadowDetail({
     note !== item.note ||
     (plannedChapter.trim() ? Number(plannedChapter) : null) !== item.plannedChapter
 
+  const flavor = useMaterialFlavor({
+    novelId, objectId: item.id, kind: "foreshadow",
+    disabled: saveMutation.isPending || deleteMutation.isPending || statusMutation.isPending,
+    material: foreshadowMaterial({ content }), conflictRevision,
+    // 伏笔的保存始终由「保存」按钮触发，检测与改稿均不接触备注。
+    commit: draft => setContent(draft.content),
+  })
+
   return (
-    <div ref={detailRef} className="min-h-0 flex-1 overflow-y-auto pr-1">
-      <div className="flex items-center gap-3">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-3">
         <Input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
@@ -307,6 +320,7 @@ function ForeshadowDetail({
           {FORESHADOW_STATUS_LABELS[item.status] ?? item.status}
         </Badge>
         <div className="ml-auto flex items-center gap-2">
+          {flavor.button}
           <Button
             variant="outline"
             size="sm"
@@ -327,7 +341,8 @@ function ForeshadowDetail({
         </div>
       </div>
 
-      <div className="mt-4 flex flex-col gap-4">
+      <MaterialFlavorLayout flavor={flavor}>
+      <div ref={detailRef} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
         <div className="grid gap-2">
           <Label>内容（谜面 / 真相 / 兑现计划）</Label>
           <div className="h-full">
@@ -436,6 +451,7 @@ function ForeshadowDetail({
         </div>
       </div>
 
+      </MaterialFlavorLayout>
       <AddTouchDialog
         novelId={novelId}
         foreshadowId={item.id}

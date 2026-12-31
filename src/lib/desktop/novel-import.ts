@@ -35,6 +35,7 @@ let unsubscribe: (() => void) | undefined
 const discarded = new Set<string>()
 let abandoning: string | null = null
 let replaceReturn: ImportScreen = 'source'
+const recognitionConflict = '导入正在处理，请先暂停'
 // docs/539 §2.3 / 542 E2E (q-r4): a wizard at step 21 keeps its verify page on pending conflicts; the author opens them
 // with [处理矛盾] there, and [保存作品] stays reachable.
 const phaseScreen = (view: ImportView | null): ImportScreen => view?.phase === 'conflicts' && view.patches.length ? 'patches' : view?.phase === 'conflicts' && view.wizard?.step === 'verify' ? 'select' : view?.phase ?? 'source'
@@ -48,6 +49,8 @@ function adopt(response: ImportResponse, show = false) {
   if (!view && previous.view && previous.open && previous.view.phase !== 'completed' && abandoning !== previous.view.id) toast.error('导入已中断并删除，请重新导入作品')
   useNovelImportStore.setState({
     view,
+    ...(view?.wizard?.step === 'kinds' && previous.view?.id === view.id && previous.view.wizard?.step === 'kinds'
+      && previous.error === recognitionConflict ? { error: null } : {}),
     ...(changedPhase ? { screen: phaseScreen(view) } : {}),
     ...(response.source ? { source: response.source } : {}),
     ...(show ? { open: !!view, screen: changedPhase ? phaseScreen(view) : previous.screen, error: null } : {}),
@@ -61,17 +64,26 @@ function importErrorMessage(error: unknown) {
   const raw = error instanceof Error ? error.message : ''
   return raw.replace(/^Error invoking remote method '[^']+': (?:[A-Za-z]*Error: )?/u, '') || '导入操作失败，请重试。'
 }
-async function call(action: ImportAction, show = false) {
+async function call(action: ImportAction, show = false, recognitionScope?: ImportView) {
   const bridge = window.desktop
   useNovelImportStore.setState(state => ({ busy: state.busy + 1, error: null }))
   try {
     if (!bridge?.novelImport) throw new Error('请在桌面应用中使用导入作品。')
     const response = await bridge.novelImport(action)
+    if (recognitionScope && !currentRecognitionReply(recognitionScope, response.view)) return null
     if (action.type === 'discard' || action.type === 'cancel') discarded.add(action.id)
     adopt(response, show)
     return response
   } catch (error) {
     const message = importErrorMessage(error)
+    if (recognitionScope) {
+      const current = recognitionView(recognitionScope.id)
+      if (!current || current.revision !== recognitionScope.revision) return null
+      if (message !== recognitionConflict) useNovelImportStore.setState({ error: message })
+      // Do not hold the command queue or busy state on a missed status update.
+      void refreshNovelRecognition(recognitionScope.id)
+      return null
+    }
     useNovelImportStore.setState({ error: message })
     if(action.type==='choose'&&!useNovelImportStore.getState().open)toast.error(message)
     // Refresh the authoritative revision without repeating the rejected mutation.
@@ -97,6 +109,69 @@ export function mutateNovelImport(change: Change) {
   return result
 }
 
+function recognitionView(id: string) {
+  const { view } = useNovelImportStore.getState()
+  return view?.id === id && view.wizard?.step === 'kinds' && !discarded.has(id) ? view : null
+}
+
+// A settings refresh can change the model without advancing the journal revision.
+// A reply issued before that push must not put the old permission back on screen.
+function currentRecognitionReply(issued: ImportView, reply: ImportView | null) {
+  const current = recognitionView(issued.id)
+  return !!current && reply?.id === issued.id && reply.revision >= current.revision
+    && (reply.revision > current.revision || current === issued || current === reply)
+}
+
+/** Query missed recognition updates without blocking the pause and close buttons. */
+export async function refreshNovelRecognition(id: string): Promise<boolean> {
+  const issued = recognitionView(id)
+  if (!issued || !window.desktop?.novelImport) return false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    // Only reads can expire here. A late read must not replace a newer push or poll.
+    const response = await Promise.race([
+      window.desktop.novelImport({ type: 'current' }),
+      new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 4500) }),
+    ])
+    if (response?.view?.wizard?.step !== 'kinds' || !currentRecognitionReply(issued, response.view)) return false
+    adopt(response)
+    return true
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Keep consent bound to the source and model shown when the author clicked. */
+export function mutateNovelRecognition(view: ImportView, change: Mutation): Promise<ImportResponse | null> {
+  const { id, revision, recognitionModelKey: modelKey } = view
+  const runId = view.recognition?.runId
+  const execute = async () => {
+    const current = recognitionView(id)
+    if (!current || view.wizard?.step !== 'kinds') return null
+    if (change.type === 'pause') {
+      // Checkpoints may have advanced, but a new run must never inherit an old pause.
+      if (view.recognition?.state !== 'running' || current.recognition?.state !== 'running'
+        || runId !== current.recognition.runId || current.revision < revision) return null
+      return call({ type: 'pause', id, revision: current.revision, ...(runId ? { recognitionRunId: runId } : {}) }, false, current)
+    }
+    if (change.type === 'classify' || change.type === 'resume') {
+      if (!modelKey || current.recognitionModelKey !== modelKey || (change.modelKey !== undefined && change.modelKey !== modelKey)) {
+        useNovelImportStore.setState({ error: '文本模型已变化，请核对后重新允许识别。' })
+        return null
+      }
+      if (current.revision !== revision) return null
+      return call({ ...change, id, revision, modelKey }, false, current)
+    }
+    if (current.revision !== revision) return null
+    return call({ ...change, id, revision }, false, current)
+  }
+  const result = mutations.then(execute, execute)
+  mutations = result
+  return result
+}
+
 /** An unfinished import that has not started saving is deleted when it is interrupted. */
 export const abandonableImport = (view: ImportView | null) => !!view && !view.publication && !['completed', 'discarded', 'publishing'].includes(view.phase)
 /** docs/560: the author can stop and delete an import at any progress, including after its save started. */
@@ -107,6 +182,7 @@ export function needsNovelImportCloseConfirmation(view: ImportView | null) {
   if (['recognizing', 'running', 'paused', 'conflicts'].includes(view.phase) || view.steps.length > 0) return true
   const wizard = view.wizard
   if (!wizard) return false
+  if (wizard.step === 'kinds' && view.recognition) return true
   if (Object.values(wizard.stepState).includes('running')) return true
   if (startedWizardSteps.some(step => { const state = wizard.stepState[step]; return !!state && ['running', 'done', 'waiting', 'failed'].includes(state) })) return true
   return wizard.tasks.some(task => task.state !== 'waiting')

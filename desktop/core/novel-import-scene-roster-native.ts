@@ -52,3 +52,11 @@ export function assertSceneRosterKeyedInlineBudget(request:SceneRosterNativeRequ
  const capacity=typeof model.contextWindow==='number'&&Number.isSafeInteger(model.contextWindow)&&model.contextWindow>0?model.contextWindow:16000
  if(Buffer.byteLength(actualPrompt,'utf8')+schemaBytes+6000>capacity)throw Error('场景绑定修复完整输入超过模型容量预算，请保留资料后重试')
 }
+
+/** Short raw excerpts avoid copying one hash per punctuation fragment.
+ * This is private to the initial provider response. The public wire and all
+ * repair contracts continue to require original IDs or fragment proofs. */
+export function indexedSceneRosterSchema(units:number):JSONSchema7{
+ const anchor=object({unitIndex:{type:'integer',minimum:0,maximum:units-1},quote:string()})
+ return object({roster:array(record(anchor),2000)})
+}

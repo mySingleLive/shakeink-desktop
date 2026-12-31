@@ -2239,7 +2239,7 @@ export function ChatPanel({
                   </DropdownMenuItem>
                   {/* 功能类与作品类菜单项之间的分隔栏；没有作品项时不显示 */}
                   {filteredHeroNovels.length > 0 && <DropdownMenuSeparator />}
-                  {filteredHeroNovels.length === 0 && (
+                  {(novels?.length ?? 0) > 0 && filteredHeroNovels.length === 0 && (
                     <MenuEmpty>没有匹配的小说</MenuEmpty>
                   )}
                   {filteredHeroNovels.map((n) => (

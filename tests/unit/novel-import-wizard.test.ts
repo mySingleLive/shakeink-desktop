@@ -238,6 +238,15 @@ import {readFileSync} from 'node:fs'
 import {importScopeHash,importPlanHash,wizardSelectionHash,toImportView} from '../../desktop/core/novel-import'
 import {emptyWizardState,validateImportWizardState,ImportWizardStateError,importWizardStateSchema,type ImportWizardState} from '../../desktop/core/novel-import-wizard-state'
 import type {ImportSession} from '../../desktop/shared/novel-import'
+test('R1 保存的实体任务兼容旧计数并严格限制为五次自动重试',()=>{
+ const valid=(autoRetries?:number)=>{
+  const wizard=emptyWizardState()
+  wizard.tasks=[{id:'e-0000000000000000',kind:'entity',state:'failed',attempts:(autoRetries??0)+1,autoRetries}]
+  return importWizardStateSchema.safeParse(wizard).success
+ }
+ for(const n of [undefined,0,1,2,3,4,5])assert.ok(valid(n),String(n))
+ for(const n of [-1,1.5,6])assert.equal(valid(n),false,String(n))
+})
 const legacy=JSON.parse(readFileSync('tests/fixtures/novel-import-wizard/legacy-hash.json','utf8')) as {session:ImportSession;classify:string;analyze:string;plan:string}
 function wizardSession(change:(w:ImportWizardState)=>void=()=>{}):ImportSession{
  const s=structuredClone(legacy.session),w=emptyWizardState()

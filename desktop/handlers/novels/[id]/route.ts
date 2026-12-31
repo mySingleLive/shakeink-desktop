@@ -1,3 +1,4 @@
+import { withManuscriptPaths } from "@desktop/service/manuscript-paths"
 import { NextResponse } from "next/server"
 import { z } from "zod"
 
@@ -82,6 +83,7 @@ export async function GET(_request: Request, ctx: RouteContext) {
       },
     })
 
+    if (novel) novel.volumes = await withManuscriptPaths(id, novel.volumes)
     return NextResponse.json({ novel })
   } catch {
     return NextResponse.json({ error: "获取小说详情失败" }, { status: 500 })

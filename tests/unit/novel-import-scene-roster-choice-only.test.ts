@@ -42,7 +42,7 @@ test('CO01: every repair evidence uses an exact directory choice while all origi
 test('CO02: even independently legal raw, ef and halfopen anchors are forbidden only in the repair response',async t=>{
  for(const [label,evidence]of [['raw',anchor(0,a)],['ef',{ref:createSceneRosterFragmentTable(request().units).units[0].fragments[0].ref}],['halfopen',{unitIndex:0,fromFragment:0,toFragment:1}]] as const)await t.test(label,async()=>{
   const direct=good();Object.assign(direct.roster[0].mentions[0],{evidence});assert.equal(sceneRosterGenerationSchema(request()).safeParse(direct).success,true,'the first-round old encoding keeps its original meaning')
-  const calls:string[]=[];await assert.rejects(bridge(plan=>{const row=replacement(plan);Object.assign(row.mentions[0],{evidence});return transaction(plan,row)},calls),error=>error instanceof StructuredGenerationError&&error.kind==='invalid_schema');assert.equal(calls.length,4)
+  const calls:string[]=[];await assert.rejects(bridge(plan=>{const row=replacement(plan);Object.assign(row.mentions[0],{evidence});return transaction(plan,row)},calls),error=>error instanceof StructuredGenerationError&&error.kind==='invalid_schema');assert.equal(calls.length,6)
  })
  for(const mixed of [false,true])await t.test(mixed?'mixed cf and raw':'unknown cf',async()=>{await assert.rejects(bridge(plan=>{const row=replacement(plan);Object.assign(row.mentions[0],{evidence:mixed?{...row.mentions[0].evidence,...anchor(0,request().units[0].text)}:{choiceRef:'cf'+'0'.repeat(16)}});return transaction(plan,row)}),error=>error instanceof StructuredGenerationError)})
 })

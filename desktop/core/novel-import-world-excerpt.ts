@@ -15,7 +15,7 @@ function passage(text:string,start:number,end:number){
  if(!safeImportBoundary(text,right))right++
  return text.slice(left,right).trim()
 }
-const literal=(text:string)=>text.replace(/[\\`*_{}[\]()<>#!|~$&]/gu,'\\$&').replace(/\r\n?|\n/gu,'\n> ')
+export const literalImportQuote=(text:string)=>text.replace(/[\\`*_{}[\]()<>#!|~$&]/gu,'\\$&').replace(/\r\n?|\n/gu,'\n> ')
 function findQuote(u:ImportUnit,terms:string[],units:ImportUnit[],previous?:string){
  for(const name of terms){
   for(let at=u.text.indexOf(name);at>=0;at=u.text.indexOf(name,at+name.length)){
@@ -105,7 +105,7 @@ export function worldContainerExcerpt(world:WizardCandidate,rows:readonly Wizard
  if(!evidence.length)return
  const artifact:ImportArtifact={
   id:world.id,kind:'world',name:world.name,origin:'inferred',schema:2,
-  text:'## 原文摘录（本地整理）\n\n'+evidence.map(e=>'> '+literal(e.quote)).join('\n\n'),
+  text:'## 原文摘录（本地整理）\n\n'+evidence.map(e=>'> '+literalImportQuote(e.quote)).join('\n\n'),
   facts:{entityType:'WORLD',...(world.parentId?{parentId:world.parentId}:{})},
   evidence,sourceUnitIds:evidence.map(e=>e.unitId),
  }

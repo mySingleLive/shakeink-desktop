@@ -95,6 +95,44 @@ test('CI-M07/09: a separate locator unit is necessary context and cannot become 
  assert.deepEqual(sceneOwnedEvidenceOptions(memberships,input,identity.id),[{unitId:'literal-b',quote:b}]);assert.throws(()=>assertSceneIdentityEvidence({unitId:'locator-a',quote:a},input,memberships,identity.id))
 })
 
+for(const mode of ['roster','links'] as const)for(const recover of [true,false])test('CI-M08 R2: five scene '+mode+' attempts, recovered='+recover,async()=>{
+ const f=await concreteSceneFixture(false,true),base=f.handler()
+ let attempts=0
+ f.setAi(async r=>{
+  if(r.sceneIdentity?.mode===mode){
+   if(mode==='roster'&&r.units.length>1)throw Error('模型输出未完整结束')
+   if(mode==='links'||r.units[0].text.includes(firstPlace)){
+    attempts++
+    if(!recover||attempts<5)throw Error('模型输出未完整结束')
+   }
+  }
+  return base(r)
+ })
+ try{
+  const view=await toSceneRoster(f),w=view.wizard!
+  assert.equal(attempts,5)
+  assert.equal(w.stepState['detect-scene'],recover?'waiting':'failed',w.stepError)
+  assert.equal(w.candidates.scene?.length??0,recover?2:0)
+  if(!recover)assert.ok(!f.requests.some(r=>r.sceneIdentity?.mode==='cleanup'))
+ }finally{await f.dispose()}
+})
+
+test('CI-M08 R2: a failed runtime write stops scene recognition without another request',async()=>{
+ const f=await concreteSceneFixture(false,true),base=f.handler()
+ let failures=0
+ f.setAi(async r=>{
+  if(r.sceneIdentity?.mode==='roster')Object.assign(f.options,{writeRuntime:async()=>{failures++;throw Error('合成写盘失败')}})
+  return base(r)
+ })
+ try{
+  const view=await toSceneRoster(f)
+  assert.ok(failures>0)
+  assert.equal(f.requests.filter(r=>r.sceneIdentity?.mode==='roster').length,1)
+  assert.equal(view.wizard!.stepState['detect-scene'],'failed')
+  assert.equal((await f.journal()).coverage['roster:scene']?.length??0,0)
+ }finally{await f.dispose()}
+})
+
 test('CI-M08: a model change after identity replies but before the final source check cannot commit links',async()=>{
  const f=await concreteSceneFixture(false,true),base=f.handler();let afterLink=false,flipped=false,pins:ImportAiRequest['models']|undefined
  f.setAi(async r=>{const result=await base(r);if(r.sceneIdentity?.mode==='links'){pins=r.models;afterLink=true}return result})

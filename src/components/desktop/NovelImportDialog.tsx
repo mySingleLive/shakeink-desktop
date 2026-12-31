@@ -208,6 +208,7 @@ export function NovelImportDialog({ suspended = false }: { suspended?: boolean }
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false)
   const [closeConfirmBusy, setCloseConfirmBusy] = useState(false)
   const closeConfirmBusyRef = useRef(false)
+  const recognitionSubmission = useRef<string | null>(null)
   const importId = view?.id
   useEffect(() => { const open = () => setNovelImportScreen('conflicts'); window.addEventListener('novel-import:conflicts', open); return () => window.removeEventListener('novel-import:conflicts', open) }, [])
   useEffect(() => { setCloseConfirmOpen(false) }, [importId, open, suspended])
@@ -242,7 +243,8 @@ export function NovelImportDialog({ suspended = false }: { suspended?: boolean }
   const savingStarted = !!view.publication
   const close = () => {
     if (screen === 'replace') keepCurrentNovelImport()
-    else if (needsNovelImportCloseConfirmation(view)) { if (!closeConfirmBusyRef.current) setCloseConfirmOpen(true) }
+    // The author may close the dialog before classify has returned its first running view.
+    else if (needsNovelImportCloseConfirmation(view) || (view.wizard?.step === 'kinds' && (busy || recognitionSubmission.current === view.id))) { if (!closeConfirmBusyRef.current) setCloseConfirmOpen(true) }
     else if (abandonableImport(view)) cancel()
     else hideNovelImport()
   }
@@ -270,7 +272,7 @@ export function NovelImportDialog({ suspended = false }: { suspended?: boolean }
   const wizard = view.wizard && !['conflicts', 'patches', 'completed', 'replace'].includes(screen) && view.phase !== 'completed' ? view.wizard : undefined
   const wizardConflicts = screen === 'conflicts' && !!view.conflictDetail
   if (wizard && reviseOpen) content = <ReviseDialog view={view} busy={!!busy} onClose={() => setReviseOpen(false)} />
-  else if (wizard) content = <NovelImportWizard view={view as ImportView & { wizard: NonNullable<ImportView['wizard']> }} busy={!!busy} onStop={stop} onRevise={() => setReviseOpen(true)} onReviewPdf={file=>setPdfFileId(file.id)} />
+  else if (wizard) content = <NovelImportWizard view={view as ImportView & { wizard: NonNullable<ImportView['wizard']> }} busy={!!busy} onStop={stop} onClose={close} onRecognitionPending={pending=>{if(pending)recognitionSubmission.current=view.id;else if(recognitionSubmission.current===view.id)recognitionSubmission.current=null}} onRevise={() => setReviseOpen(true)} onReviewPdf={file=>setPdfFileId(file.id)} />
   else if (screen === 'source') content = <SourceScreen {...props} onReviewPdf={file=>setPdfFileId(file.id)} />
   else if (screen === 'preview') content = <PreviewScreen {...props} />
   else if (screen === 'chapters') content = <ChaptersScreen {...props} />
@@ -296,10 +298,10 @@ export function NovelImportDialog({ suspended = false }: { suspended?: boolean }
   const closeLabel=abandonableImport(view)?'关闭导入窗口':'收起导入窗口'
   return <><Dialog open={open && !suspended && !recordOpen && !pdfFile} onOpenChange={value => { if (!value) close() }}>
     <DialogContent className={frame?'ni-dialog ni-v4 chatpane':'ni-dialog chatpane'} showCloseButton={false} finalFocus={() => novelImportFinalFocus() ?? true}>
-      {frame?<NovelImportFrame step={frame.step} view={view} onClose={close} closeLabel={closeLabel} error={error||view.error}>{content}</NovelImportFrame>
+      {frame?<NovelImportFrame step={frame.step} view={view} onClose={close} closeLabel={closeLabel} error={error||(view.recognition&&['failed','timeout','uncertain'].includes(view.recognition.state)?null:view.error)}>{content}</NovelImportFrame>
         :<><header className="ni-header"><div><div className="ni-eyebrow">导入作品</div>{wizardConflicts ? <><DialogTitle>处理校验中的矛盾</DialogTitle><DialogDescription>逐处选择处理方式；处理完后回到校验，可以直接保存作品。</DialogDescription></> : <><DialogTitle>{screenTitles[screen] ?? '导入作品'}</DialogTitle><DialogDescription>核对来源、选择内容，再确认导入。</DialogDescription></>}</div><Button variant="ghost" size="icon-sm" aria-label={abandonableImport(view) ? '关闭导入窗口' : '收起导入窗口'} onClick={close}><X /></Button></header>{!wizard && !wizardConflicts && <ol className="ni-stage-list" aria-label="导入步骤">{['核对来源', '选择内容', '导入'].map((label, index) => <li key={label} aria-current={step === index ? 'step' : undefined} data-done={step > index}><span>{index + 1}</span>{label}</li>)}</ol>}{(error || view.error) && <div className="ni-alert" role="alert">{error || view.error}</div>}{content}</>}
     </DialogContent>
-    <Dialog open={closeConfirmOpen && open && !suspended && !recordOpen && !pdfFile} onOpenChange={value => { if (!value) dismissCloseConfirmation() }}><DialogContent className="ni-close-confirm" showCloseButton={false}><DialogHeader>{savingStarted ? <><DialogTitle>停止并删除这次导入？</DialogTitle><DialogDescription>作品尚未保存完成。删除后，导入进度和目标目录中未完成的文件都会删除，且无法恢复；原始文件不会更改。{view.phase === 'publishing' && '当前保存结束后才会删除。'}</DialogDescription></> : <><DialogTitle>关闭导入？</DialogTitle><DialogDescription>当前导入尚未完成，已导入的内容会被删除，且无法恢复。原始文件不会更改。确定要关闭吗？</DialogDescription></>}</DialogHeader><DialogFooter>{waitingForSave ? <Button variant="outline" onClick={dismissCloseConfirmation}>收起</Button> : <Button variant="outline" disabled={closeConfirmBusy} onClick={dismissCloseConfirmation}>继续导入</Button>}<Button variant="destructive" disabled={closeConfirmBusy} onClick={() => void confirmClose()}>{waitingForSave ? '正在等待保存结束…' : savingStarted ? '停止并删除' : '确认关闭并删除'}</Button></DialogFooter></DialogContent></Dialog></Dialog>{open && !suspended && pdfFile && <PdfPageReview key={`${view.id}:${pdfFile.id}`} view={view} file={pdfFile} onClose={closePdf}/>} {view.publication?.novelId && recordOpen && <NovelImportRecord novelId={view.publication.novelId} open={recordOpen} onOpenChange={setRecordOpen} hideTrigger />}</>
+    <Dialog open={closeConfirmOpen && open && !suspended && !recordOpen && !pdfFile} onOpenChange={value => { if (!value) dismissCloseConfirmation() }}><DialogContent className="ni-close-confirm" showCloseButton={false}><DialogHeader>{savingStarted ? <><DialogTitle>停止并删除这次导入？</DialogTitle><DialogDescription>作品尚未保存完成。删除后，导入进度和目标目录中未完成的文件都会删除，且无法恢复；原始文件不会更改。{view.phase === 'publishing' && '当前保存结束后才会删除。'}</DialogDescription></> : <><DialogTitle>关闭导入？</DialogTitle><DialogDescription>当前导入尚未完成，已导入的内容会被删除，且无法恢复。原始文件不会更改。{view.recognition?.state==='uncertain'&&'已发出的模型请求仍可能产生费用。'}确定要关闭吗？</DialogDescription></>}</DialogHeader><DialogFooter>{waitingForSave ? <Button variant="outline" onClick={dismissCloseConfirmation}>收起</Button> : <Button variant="outline" disabled={closeConfirmBusy} onClick={dismissCloseConfirmation}>继续导入</Button>}<Button variant="destructive" disabled={closeConfirmBusy} onClick={() => void confirmClose()}>{waitingForSave ? '正在等待保存结束…' : savingStarted ? '停止并删除' : '确认关闭并删除'}</Button></DialogFooter></DialogContent></Dialog></Dialog>{open && !suspended && pdfFile && <PdfPageReview key={`${view.id}:${pdfFile.id}`} view={view} file={pdfFile} onClose={closePdf}/>} {view.publication?.novelId && recordOpen && <NovelImportRecord novelId={view.publication.novelId} open={recordOpen} onOpenChange={setRecordOpen} hideTrigger />}</>
 }
 
 const REVISE_STEPS:WizardStep[]=['files','work','kinds','tree','detect-char','detect-scene','detect-item','detect-world']

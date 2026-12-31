@@ -47,9 +47,9 @@ async function assertSaved(saved:{novelId:string;workId:string},s:ImportSession)
 })}
 async function save(f:F){await f.act('wizard-next');const done=await f.settle();assert.equal(done.phase,'completed',done.error);return {novelId:done.publication!.novelId!,workId:done.publication!.workId!}}
 
-test('VS-40/VS-42: a review packet failing 3 times still saves through the real publication; the work equals the import',async()=>{
+test('VS-40/VS-42 R2: review packets failing five times still save through real publication',async()=>{
  const {f,input}=await verifyFixture(async()=>{throw Error('Server Error')})
- try{const v=await toVerify(f);assert.equal(v.wizard!.checks!.find(c=>c.key==='consistency')!.ok,false);assert.equal(v.wizard!.verify!.repairable,true);const id=await save(f);await assertSaved(id,input().session)}finally{await done(f)}
+ try{const v=await toVerify(f);assert.equal(v.wizard!.checks!.find(c=>c.key==='consistency')!.ok,false);assert.equal(v.wizard!.verify!.repairable,true);assert.ok(v.wizard!.verify!.failedPackets.every(p=>p.attempts===5));const id=await save(f);await assertSaved(id,input().session)}finally{await done(f)}
 })
 test('VS-21/VS-40: an unfixable contradiction is kept as imported and the real publication accepts it',async()=>{
  const {f,input}=await verifyFixture(async r=>contradiction(r,'另一种说法')??{conflicts:[]})
@@ -88,15 +88,24 @@ test('541-3/VS-24: two dangling relationships are fixed and the real publication
   const id=await save(f);await assertSaved(id,input().session)
  }finally{await done(f)}
 })
-test('VS-25/VS-40: chapters left without an outline after 3 attempts still save with an empty outline',async()=>{
+for(const recovered of [true,false])test('VS-25/VS-40 R2: save after five outline rounds, recovered='+recovered,async()=>{
  const {f,input}=await verifyFixture(async()=>({conflicts:[]}))
  try{
   await toVerify(f)
   const c=await injectJournalEdit(f,j=>{const gone=j.artifacts.find(a=>a.kind==='outline'&&a.facts.chapterIndex==='1')!;j.artifacts=j.artifacts.filter(a=>a!==gone);j.chapters[1].outline='';if(j.detailedOutlineIds)delete j.detailedOutlineIds[1]})
-  const base=fullAi(f);f.setAi(async r=>r.phase==='analyze'&&r.kind==='outline'?{notFound:true}:r.phase==='review'?{conflicts:[]}:base(r))
+  // A malformed single-chapter reply gets one existing correction inside each round.
+  const base=fullAi(f);let requests=0
+  f.setAi(async r=>{
+   if(r.phase==='analyze'&&r.kind==='outline'){
+    requests++
+    if(!recovered||requests<=8)return {notFound:true}
+   }
+   return r.phase==='review'?{conflicts:[]}:base(r)
+  })
   const v0=(await c.act({type:'current'})).view!;await c.act({type:'resume',id:v0.id,revision:v0.revision,consent:true});const v=await f.settle()
-  const o=v.wizard!.checks!.find(x=>x.key==='outlines')!;assert.equal(o.ok,false,o.detail);assert.equal(v.wizard!.verify!.outlineAttempts,3);assert.equal(v.wizard!.verify!.repairable,true)
-  const id=await save(f),s=input().session;assert.equal(s.chapters[1].outline??'','');await assertSaved(id,s)
+  const o=v.wizard!.checks!.find(x=>x.key==='outlines')!;assert.equal(v.wizard!.verify!.outlineAttempts,5)
+  assert.equal(requests,recovered?9:10);assert.equal(o.ok,recovered,o.detail);assert.equal(v.wizard!.verify!.repairable,!recovered)
+  const id=await save(f),s=input().session;assert.equal(s.chapters[1].outline??'',recovered?'第1章细纲':'');await assertSaved(id,s)
  }finally{await done(f)}
 })
 /* docs/558 review must-fix 1: each step-21 decision saves through the real publication (assertPlan, locks, hashes)

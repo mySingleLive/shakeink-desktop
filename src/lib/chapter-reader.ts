@@ -4,7 +4,7 @@ const NUMERAL = "[0-9０-９零〇一二三四五六七八九十百千万萬亿�
 const VOLUME_PREFIX = new RegExp(`^第\\s*${NUMERAL}\\s*[卷部册冊篇]`, "u")
 const SEPARATORS = "\\s\\u3000：:·、.．\\-—｜|，,"
 /** 第N章 may run straight into the title (第一章绯红); 节/回 need a separator or the end, so 第一节课 / 第一回合 stay titles. */
-const CHAPTER_PREFIX = new RegExp(`^(第\\s*${NUMERAL}\\s*(?:章|[节節回](?=[${SEPARATORS}]|$)))[${SEPARATORS}]*`, "u")
+const CHAPTER_PREFIX = new RegExp(`^(第\\s*${NUMERAL}\\s*(?:章|[节節回目](?=[${SEPARATORS}]|$)))[${SEPARATORS}]*`, "u")
 
 function belowTenThousand(n: number): string {
   const units = ["千", "百", "十", ""]
@@ -36,7 +36,20 @@ export interface ChapterHeading {
   crumbChapter: string
 }
 
-export function chapterHeading(chapter: { index: number; title: string; volume: { index: number; title: string } }): ChapterHeading {
+export function chapterHeading(chapter: { index: number; title: string; volume: { index: number; title: string; parents?: { title: string }[] } }): ChapterHeading {
+  const parents = chapter.volume.parents
+  if (parents) {
+    const title = !parents.length && chapter.title === "未分章正文" ? "正文" : chapter.title.trim()
+    const prefix = CHAPTER_PREFIX.exec(title)
+    const rest = prefix ? title.slice(prefix[0].length).trim() : ""
+    return {
+      volumeLabel: parents.map(p => p.title).join(" · "),
+      crumbVolume: parents.map(p => p.title).join(" › "),
+      numberLabel: prefix && rest ? prefix[1] : "",
+      titleLabel: rest || title,
+      crumbChapter: title,
+    }
+  }
   const volumeTitle = chapter.volume.title.trim()
   const volumeNumber = `第${chineseNumeral(chapter.volume.index)}卷`
   const ownVolumeNumber = VOLUME_PREFIX.test(volumeTitle)

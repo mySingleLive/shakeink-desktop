@@ -1,0 +1,17 @@
+﻿编号,轮次,信息节奏审核,人物视点审核,主路线处理,主路线选稿,仅推荐选稿
+A1,1,1,1,veto,,voice
+A1,2,1,1,veto,,voice
+A2,1,0,0,audit,,
+A2,2,1,1,veto,,pulse
+A3,1,1,1,veto,,voice
+A3,2,1,1,veto,,voice
+A4,1,0,1,veto,,voice
+A4,2,1,1,veto,,voice
+A5,1,1,1,veto,,voice
+A5,2,1,1,veto,,pulse
+A6,1,1,1,veto,,voice
+A6,2,1,1,veto,,pulse
+A7,1,1,1,veto,,pulse
+A7,2,1,1,veto,,voice
+A8,1,0,0,audit,,
+A8,2,0,0,audit,,

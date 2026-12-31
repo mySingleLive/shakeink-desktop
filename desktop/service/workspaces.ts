@@ -148,7 +148,7 @@ async function closeEngineAndRelease(db: PrismaClient | undefined, engine: PGlit
 }
 
 /** Per-directory writer lease; never steal a live or foreign-host lease. */
-export async function lockDirectory(path: string,names:Readonly<BrandNames>,assertRegistration?:()=>void): Promise<(()=>Promise<void>)&{assertHeld():Promise<void>}> {
+export async function lockDirectory(path: string,names:Readonly<BrandNames>,assertRegistration?:()=>void) {
   assertRegistration?.()
   const leaseRoot=brandRootIdentity(path);assertBrandControls(leaseRoot,names)
   const lock = join(path, names.lock); const token = randomUUID()
@@ -233,11 +233,26 @@ export async function lockDirectory(path: string,names:Readonly<BrandNames>,asse
   verify()
   const assertHeld=async()=>verify()
   const release=async()=>remove()
-  return Object.assign(release,{assertHeld})
+  return Object.assign(release,{assertHeld,assertNow:verify})
 }
 
 /** Worker-owned catalog and connection pool. Paths only come from main's native grants. */
+type Lease = (()=>Promise<void>) & {assertHeld:()=>Promise<void>}
+function observeFile(path:string) {
+  const initial = lstatSync(path, {bigint:true})
+  if(!initial.isFile() || initial.isSymbolicLink()) throw Error("本地数据文件类型无效")
+  return () => {
+    const now = lstatSync(path, {bigint:true})
+    if(!now.isFile() || now.dev!==initial.dev || now.ino!==initial.ino || now.size!==initial.size ||
+       now.mtimeNs!==initial.mtimeNs || now.ctimeNs!==initial.ctimeNs) throw Error("本地数据文件已变化")
+  }
+}
+
 export class Workspaces {
+  private newInbox?: {id:string; check:()=>void}
+  private inboxLease?: Lease
+  private parkedCheck?: ()=>void
+  private borrowed = false
   private readonly catalog: VersionedStore<WorkRecord[]>
   private readonly slots = new Map<string, Slot>()
   private readonly retiring = new Map<string, Promise<void>>()
@@ -259,6 +274,7 @@ export class Workspaces {
   }
   private serialize<T>(run: () => Promise<T>): Promise<T> { if (this.closing) return Promise.reject(new Error("正在关闭本地数据库，请稍后重试")); const pending = this.queue.then(run); this.queue = pending.catch(() => undefined); return pending }
   async initialize(): Promise<void> {
+    this.newInbox = undefined
     // Validate bundled resources before creating any authoritative state.
     this.migrations = await loadMigrations(this.migrationsPath)
     await mkdir(this.root, { recursive: true })
@@ -283,6 +299,66 @@ export class Workspaces {
     await regularFile(this.catalog.path); await this.catalog.read()
     const info = await lstat(join(this.root, "inbox"))
     if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("全局收件箱目录缺失或已变化")
+    if (this.databaseSeed && !exists && !contents.length && !marker.inboxReady && marker.phase==="initializing") {
+      const ready = await this.rootBrand()
+      const path=join(this.root,"inbox")
+      const inbox = await canonicalDirectory(path)
+      if (ready.value.id===marker.id && ready.value.phase==="ready" && !ready.value.inboxReady)
+        this.newInbox = {id:marker.id, check:()=>{ready.assertCurrent();assertAliasDirectory(path,inbox)}}
+    }
+  }
+  /** The initializer never owns the lease. Even after the transient engine
+   * closes the process retains the same lock until first use or clean exit. */
+  async initializeFreshInbox<T>(prepare:(id:string,check:()=>Promise<void>)=>Promise<T>) {
+    const fresh=this.newInbox
+    this.newInbox=undefined
+    if(!fresh || this.slots.size || this.closing || this.inboxLease) return
+    const path=join(this.root,"inbox")
+    const catalog=observeFile(this.catalog.path)
+    if ((await this.list()).length || (await readdir(path)).length) return
+    fresh.check();catalog()
+    const lease=await lockDirectory(await realpath(path),CURRENT_NAMES,fresh.check)
+    const held=()=>{lease.assertNow();catalog()}
+    held();fresh.check()
+    const files=readdirSync(path)
+    if (files.length!==1 || files[0]!==CURRENT_NAMES.lock) {
+      await lease()
+      throw Error("新收件箱目录已变化")
+    }
+    // On a crash or ambiguous shutdown retain the lock: a still-live engine
+    // must never race a second writer. Only a confirmed close can hand it back.
+    let first=true
+    const result=await prepare(fresh.id,async()=>{
+      held()
+      if(first){fresh.check();first=false}
+    })
+    this.inboxLease=lease
+    const brand=await this.rootBrand()
+    if (brand.value.id!==fresh.id || !brand.value.inboxReady || brand.value.phase!=="ready") throw Error("收件箱未就绪")
+    const directory=join(path,"database")
+    const db=await canonicalDirectory(directory)
+    const version=observeFile(join(db.path,"PG_VERSION"))
+    const check=()=>{
+      held()
+      brand.assertCurrent()
+      assertAliasDirectory(directory,db)
+      version()
+    }
+    check()
+    this.parkedCheck=check
+    return {result,check}
+  }
+  /** Called solely by the private initialization worker, after parent recovery.
+   * No second catalog or marker creation, no authority to remove the lock. */
+  async borrowNewInbox(id:string,check:()=>Promise<void>) {
+    this.migrations=await loadMigrations(this.migrationsPath)
+    const brand=await this.rootBrand()
+    if(brand.value.id!==id || brand.value.phase!=="ready" || brand.value.inboxReady ||
+       brand.names.family!==CURRENT_NAMES.family || (await this.list()).length) throw Error("无效的新收件箱")
+    await check()
+    brand.assertCurrent()
+    this.inboxLease=Object.assign(async()=>check(),{assertHeld:check})
+    this.borrowed=true
   }
   private async rootBrand(){
     const root=await canonicalDirectory(this.root),observation=await readApplicationBrand(root)
@@ -673,7 +749,13 @@ export class Workspaces {
     assertRegistration?.()
     const connectionRoot=await canonicalDirectory(path)
     const names=path===join(this.root,"inbox")?(await this.rootBrand()).names:(await readWorkBrand(connectionRoot)).names
-    const unlock = await lockDirectory(connectionRoot.path,names,assertRegistration)
+    const held=path===join(this.root,"inbox")?this.inboxLease:undefined
+    const unlock = held ?? await lockDirectory(connectionRoot.path,names,assertRegistration)
+    if(held) {
+      this.parkedCheck?.()
+      this.inboxLease=undefined
+      this.parkedCheck=undefined
+    }
     const assertCurrent=()=>{assertAliasDirectory(path,connectionRoot);assertRegistration?.();assertBrandControls(connectionRoot,names)}
     const assertLease=async()=>{assertCurrent();await unlock.assertHeld();assertCurrent()}
     let engine: PGlite | undefined; let db: PrismaClient | undefined
@@ -686,7 +768,10 @@ export class Workspaces {
       try {
         const info = await lstat(join(storagePath, "database"))
         if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("作品数据库路径无效")
-        if ((await readdir(join(storagePath, "database"))).length) await this.validateDatabase(storagePath)
+        if ((await readdir(join(storagePath, "database"))).length) {
+          if(this.borrowed) throw Error("新收件箱数据库已存在")
+          await this.validateDatabase(storagePath)
+        }
         else emptyDatabase=true
       } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;emptyDatabase=true }
     }
@@ -723,7 +808,12 @@ export class Workspaces {
             // A content-repaired inbox holds at most one empty "database"
             // directory; that is rebuildable. A ready marker or any other
             // content means real data was expected and is never rebuilt.
-            const entries = await readdir(path).catch(() => [] as string[])
+            const entries = await readdir(path)
+            if (this.borrowed && this.inboxLease) {
+              await this.inboxLease.assertHeld()
+              if(entries.length!==1 || entries[0]!==CURRENT_NAMES.lock) throw Error("新收件箱目录发生变化")
+              entries.pop()
+            }
             const rebuildable = entries.length === 0 || (entries.length === 1 && entries[0] === "database" &&
               await lstat(join(path, "database")).then(info => info.isDirectory() && !info.isSymbolicLink(), () => false) &&
               !(await readdir(join(path, "database"))).length)
@@ -821,5 +911,6 @@ export class Workspaces {
     }))
     const failed = results.find(result => result.status === "rejected")
     if (failed?.status === "rejected") throw failed.reason
+    if(this.inboxLease){await this.inboxLease();this.inboxLease=undefined;this.parkedCheck=undefined}
   }
 }

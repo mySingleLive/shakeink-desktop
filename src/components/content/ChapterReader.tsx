@@ -33,7 +33,7 @@ function ChapterReaderHeader({ chapter, words }: { chapter: ChapterDetail; words
   const h = useMemo(() => chapterHeading(chapter), [chapter])
   return (
     <div data-preview-chrome role="group" className="chapter-reader-head" aria-label="章节信息">
-      {showVolume && <div className="chapter-reader-volume">{h.volumeLabel}</div>}
+      {showVolume && h.volumeLabel && <div className="chapter-reader-volume">{h.volumeLabel}</div>}
       <h1>
         {showNumber && h.numberLabel && <span className="chapter-reader-number">{h.numberLabel}</span>}
         <span className="chapter-reader-title">{h.titleLabel}</span>

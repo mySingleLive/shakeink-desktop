@@ -57,7 +57,29 @@ for(const kind of ['character','scene','item','world'] as const)test('v4 04 tran
   assert.ok((await f.act('wizard-read-artifact',{candidateId:flaky})).preview?.text)
  }finally{await f.dispose()}
 })
-for(const [error,count] of [['模型接口请求失败（HTTP 429）',4],['模型接口请求失败（HTTP 401）',1],['模型返回结构不完整',4],['超出模型预算',1]] as const)
+test('R1 第五次重试成功后不再调度，前五次失败均显示等待状态',async()=>{
+ let sends=0
+ const waiting=new Set<number>()
+ const base=rosterAi(),f=await fixture(filesF(),async r=>{
+  if(r.intent!=='entity')return base(r)
+  if(++sends<=5)throw Error('模型返回结构不完整')
+  return entityResult(r)
+ })
+ Object.assign(f.options,{changed:(v:ImportView|null)=>{
+  const t=v?.wizard?.tasks.find(t=>t.retryAt)
+  if(t?.autoRetries)waiting.add(t.autoRetries)
+ }})
+ try{
+  await toImportItem(f)
+  const w=(await f.settle()).wizard!
+  assert.equal(sends,6)
+  assert.deepEqual([...waiting],[1,2,3,4,5])
+  assert.equal(w.step,'verify')
+  assert.equal(w.tasks[0].state,'done')
+  assert.equal(w.tasks[0].retryAt,undefined)
+ }finally{await f.dispose()}
+})
+for(const [error,count] of [['模型接口请求失败（HTTP 429）',6],['模型接口请求失败（HTTP 401）',1],['模型返回结构不完整',6],['超出模型预算',1]] as const)
 test('v4 04 bounded attempts, bulk retry after '+error,async()=>{
  let sends=0
  const base=rosterAi(),f=await fixture(filesF(),async r=>{if(r.intent!=='entity')return base(r);sends++;throw Error(error)})

@@ -160,3 +160,16 @@ test('NI-C02: changed classification contracts invalidate old credit while match
  await t.test('legacy-formula-and-working-geometry-and-source-only-zero-AI',async()=>{const f=await fixture(r=>Promise.resolve(valid(r)));try{await f.act('choose',{mode:'files'});await f.reload(s=>{delete s.semanticVersion;restoreHistoricalScope(s);s.units.forEach(u=>{u.kind='world'});s.coverage={classify:s.units.slice(0,81).map(u=>u.id)};s.classificationCheckpoint={sourceHash:GOLDEN.oldClassificationSourceHash.legacy,resultHash:resultHash(s)};s.phase='paused';s.resumePhase='recognizing';s.originalProse=text;s.workingProse=text;s.workingUnits=s.units.map(u=>({...u,id:`legacy:${u.start}:${u.end}`,fileId:'legacy-source',kind:'body'}))});const before=await f.saved();assert.equal(digest(before.workingUnits),GOLDEN.legacyWorkingGeometryHash);await f.act('classify',{mode:'ai',consent:true});assert.equal((await f.drain()).phase,'select');const after=await f.saved();assert.equal(after.classificationCheckpoint!.sourceHash,GOLDEN.oldClassificationSourceHash.legacy);assert.deepEqual(after.workingUnits,before.workingUnits);assert.deepEqual(f.requests.flatMap(r=>r.units.map(u=>u.id)),before.units.slice(81).map(u=>u.id));assert.ok(f.requests.flatMap(r=>r.units).every(u=>u.kind==='world'),'legacy request retains its original kinds')}finally{await f.dispose()}
  const pure=await fixture(async()=>{throw Error('source-only cannot call AI')});try{await pure.act('choose',{mode:'files'});await pure.act('classify',{mode:'local',consent:false});const s=await pure.saved();await pure.act('set-range',{fileId:s.files[0].id,start:0,end:text.length,kind:'body'});await pure.act('select',{selected:['body'],targets:[],infer:false});await pure.act('choose-target');await pure.act('start',{consent:false});assert.equal((await pure.drain()).phase,'completed');assert.equal(pure.requests.length,0)}finally{await pure.dispose()}})
 })
+
+test('709 长标识用短编号发送，按编号还原，乱序不串段，混用、缺漏和伪造均拒绝',async()=>{
+ const q=request('classify',true)
+ q.units=q.units.map((u,i)=>({...u,id:'56000000-3501-43fb-8001-012345678901:'+i+':'+(i+1)}))
+ const original=structuredClone(q),wire=JSON.parse(serializeImportAiPayload(q))
+ assert.deepEqual(wire.units.map((u:ImportUnit)=>u.id),['s1','s2'])
+ assert.deepEqual(wire.units.map((u:ImportUnit)=>u.text),q.units.map(u=>u.text))
+ const call=(ids:string[])=>runImportAi(q,new AbortController().signal,{resolve:async()=>small,assert:async()=>{},generate:async()=>({classifications:ids.map((unitId,i)=>({unitId,kind:i?'body':'outline'}))})})
+ const result=await call(['s2','s1'])
+ assert.deepEqual(result.classifications,[{unitId:q.units[1].id,kind:'outline'},{unitId:q.units[0].id,kind:'body'}])
+ for(const ids of [['s2'],['s2','s2'],['s1','s3'],['s1',q.units[1].id],['s01','s2']])await assert.rejects(call(ids))
+ assert.deepEqual(q,original)
+})

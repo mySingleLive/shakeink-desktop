@@ -55,12 +55,12 @@ test('RC02: persistent invalid raw stays rejected, bounded and private without d
   let failure:unknown;try{await bridge(request(),[bad],prompts)}catch(error){failure=error}
   assert.ok(failure instanceof StructuredGenerationError);assert.equal(failure.kind,'invalid_schema');assert.equal(failure.feedback.length,1);assert.deepEqual(failure.invalidFields,['repairs'])
   for(const item of failure.feedback)assert.ok(item.slice(item.indexOf(': ')+2).length<=250)
-  const initial=correction(prompts,4);assert.equal((initial.match(/roster\.\d+\.(?:name|aliases|mentions|context|links): /gu)??[]).length,6,'the first-stage six safe field diagnostics are still present as repair background');assert.deepEqual(bad,before)
+  const initial=correction(prompts,6);assert.equal((initial.match(/roster\.\d+\.(?:name|aliases|mentions|context|links): /gu)??[]).length,6,'the first-stage six safe field diagnostics are still present as repair background');assert.deepEqual(bad,before)
  })
  await t.test('a valid row or first evidence cannot hide a later invalid evidence',async()=>{
   const bad=good();bad.roster[1].context[0].evidence.push(anchor(privateId,privateValue));const before=structuredClone(bad),prompts:string[]=[]
   await assert.rejects(bridge(request(),[bad],prompts),error=>error instanceof StructuredGenerationError&&error.kind==='invalid_schema'&&error.invalidFields.includes('repairs'))
-  assert.ok(correction(prompts,4).includes('roster.1.context.0.evidence.1: '));assert.deepEqual(bad,before)
+  assert.ok(correction(prompts,6).includes('roster.1.context.0.evidence.1: '));assert.deepEqual(bad,before)
  })
  await t.test('own undefined extras are rejected in direct schemas before JSON can erase them',()=>{
   const raw=good(),compiled=canonical(raw),input=request();assert.equal(importAiResponseSchema(input).safeParse({...compiled,[privateKey]:undefined}).success,false)

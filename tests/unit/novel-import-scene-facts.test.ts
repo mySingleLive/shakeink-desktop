@@ -20,7 +20,7 @@ test('SF-01: exact scene facts guidance reaches the actual second generation wit
  }});assert.equal(count,2);assert.deepEqual(result,{artifacts:[actor]})
  let attempts=0;await assert.rejects(generateImportAiJson(request,context,new AbortController().signal,importAiPrompt(request),{generateText:async()=>({text:JSON.stringify({artifacts:[invalid]}),promptTokens:(attempts++,0),completionTokens:0,cost:0,finishReason:'stop'})}),(error:Error&{feedback?:string[]})=>{assert.ok(error.feedback?.some(line=>line==='artifacts.0.facts: '+guide()));assert.ok(!JSON.stringify(error.feedback).includes('SYNTHETIC-PRIVATE'));return true});assert.equal(attempts,2)
 })
-for(const permanent of [false,true])test('SF-02: full scene facts guidance in outer correction '+(permanent?'fails after four generations':'recovers on generation three'),async()=>{
+for(const permanent of [false,true])test('SF-02: full scene facts guidance in outer correction '+(permanent?'fails after six generations':'recovers on generation three'),async()=>{
  const f=await legacySceneFixture(undefined,rosterAi()),base=f.handler(),calls=new Map<string,number>(),generations=new Map<string,number>();let target:string|undefined
  f.setAi(async r=>{if(r.intent!=='entity')return base(r);const id=r.entityTarget!.id,count=(calls.get(id)??0)+1;target??=id;calls.set(id,count)
   if(id===target&&count>1){
@@ -33,7 +33,7 @@ for(const permanent of [false,true])test('SF-02: full scene facts guidance in ou
  })
  try{await toImportScene(f);const v=await f.settle(),s=await f.journal();assert.ok(target)
   // Each scheduled request now performs one generation, including the original.
-  assert.equal(calls.get(target),permanent?4:3);assert.equal(generations.get(target),permanent?4:3)
+  assert.equal(calls.get(target),permanent?6:3);assert.equal(generations.get(target),permanent?6:3)
   assert.deepEqual(calls,generations)
   assert.ok([...calls].every(([id,count])=>id===target||count===1))
   assert.deepEqual(s.wizard!.skipped,[])

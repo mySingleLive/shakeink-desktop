@@ -92,7 +92,7 @@ test('SO-06: schema and added index metadata count toward the original budget be
  await assert.rejects(imports.generateImportAiJson(r,{userId:LOCAL_AUTHOR_ID,resolvedModel:resolved(mock()),structuredScene:true} as Parameters<typeof imports.generateImportAiJson>[1],new AbortController().signal,'unused',{generateText:async()=>{generations++;return {text:JSON.stringify(dto),promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'}}}),/预算/u)
  assert.equal(generations,0);assert.deepEqual(r,before)
 })
-for(const permanent of [false,true])test('SO-07: structured scene '+(permanent?'stops after four generations':'recovers on generation three')+' without leaking provider keys',async()=>{
+for(const permanent of [false,true])test('SO-07: structured scene '+(permanent?'stops after six generations':'recovers on generation three')+' without leaking provider keys',async()=>{
  const f=await legacySceneFixture(undefined,rosterAi(),{models:{text:pub,review:{...pub,id:'00000000-0000-4000-8000-000000000002'}}}),base=f.handler(),generations=new Map<string,number>(),requests=new Map<string,number>();let target:string|undefined
  f.setAi(async r=>{if(r.intent!=='entity')return base(r);const id=r.entityTarget!.id;target??=id;requests.set(id,(requests.get(id)??0)+1)
   return imports.runImportAi(r,new AbortController().signal,{resolve:async()=>pub,assert:async()=>{},generate:async(_r,_m,signal,prompt)=>imports.generateImportAiJson(r,{userId:LOCAL_AUTHOR_ID,resolvedModel:resolved(mock()),structuredScene:true} as Parameters<typeof imports.generateImportAiJson>[1],signal,prompt,{generateText:async opts=>{
@@ -101,7 +101,7 @@ for(const permanent of [false,true])test('SO-07: structured scene '+(permanent?'
    return {text:JSON.stringify(value),promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'}
   }})})
  })
- try{await toImportScene(f);const view=await f.settle(),s=await f.journal();assert.ok(target);assert.equal(requests.get(target),permanent?4:3);assert.equal(generations.get(target),permanent?4:3)
+ try{await toImportScene(f);const view=await f.settle(),s=await f.journal();assert.ok(target);assert.equal(requests.get(target),permanent?6:3);assert.equal(generations.get(target),permanent?6:3)
   if(permanent){assert.equal(view.wizard!.tasks.find(t=>t.candidateId===target)!.state,'failed');assert.ok(!s.artifacts.some(a=>a.id===target))}else{assert.equal(view.wizard!.step,'verify');assert.ok(view.wizard!.tasks.every(t=>t.state==='done'))}
  }finally{await f.dispose()}
 })

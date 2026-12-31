@@ -18,13 +18,33 @@ f.saves=[];
 f.routes.push(async(method,path,body)=>{
  if(path==='/api/novels/n1/foreshadows'&&method==='GET')return Response.json({foreshadows:f.db.foreshadows});
  if(path==='/api/novels/n1/foreshadows/f1'&&method==='PATCH'){f.saves.push({method,path,body});Object.assign(f.db.foreshadows[0],body);return Response.json({foreshadow:f.db.foreshadows[0]})}
- if(path==='/api/novels/n1/outline')return Response.json({volumes:[]});
+ if(path==='/api/novels/n1/outline')return Response.json({volumes:f.volumes??[]});
+ if(path==='/api/novels/n1/foreshadows/f1/touches'&&method==='POST'){f.saves.push({method,path,body});return Response.json({})}
  if(path==='/api/novels/n1')return Response.json({novel:{id:'n1',title:'测试作品',volumes:[],characters:[],settings:[],theme:null},jobs:[]});
 });
 f.mount=(content,note,height=700)=>{f.db.foreshadows[0].content=content;f.db.foreshadows[0].note=note;
  f.render(<div style={{height:'100%',display:'flex',flexDirection:'column',minHeight:0}}><ForeshadowPanel novelId='n1'/></div>,{width:1100,height})};
 `)
 useBrowser()
+
+test("707 伏笔挂接选择原书层级和连续正文，普通作品章节格式不变", () => scenario(built, { mount: `
+  f.volumes=[
+    {id:"v1",index:1,title:"存储卷",parents:[],chapters:[{id:"plain",index:1,title:"未分章正文"}]},
+    {id:"v2",index:2,title:"内部名",parents:[{title:"第二部",start:120},{title:"第一篇 春",start:130}],chapters:[{id:"leaf",index:1,title:"第一回 初见"}]},
+    {id:"v3",index:3,title:"手工卷",chapters:[{id:"manual",index:1,title:"出发"}]}
+  ]; f.mount("伏笔内容。","伏笔备注。")` }, async ctx => {
+  const { page } = ctx
+  await page.getByRole("button", { name: "新增触点" }).click()
+  const dialog = page.getByRole("dialog", { name: "新增触点" })
+  await dialog.getByRole("combobox").click()
+  await expect(page.getByRole("option", { name: "正文", exact: true })).toBeVisible()
+  await expect(page.getByRole("option", { name: "第 3 卷第 1 章《出发》", exact: true })).toBeVisible()
+  await page.getByRole("option", { name: "第二部 · 第一篇 春 · 第一回 初见", exact: true }).click()
+  await dialog.getByRole("textbox").fill("伏笔提示")
+  await dialog.getByRole("button", { name: "挂上触点" }).click()
+  await expect(dialog).toHaveCount(0)
+  assert.deepEqual(await ctx.ev("f.saves[0].body"), { kind: "MENTION", summary: "伏笔提示", chapterId: "leaf" })
+}))
 
 const LIVE = `[...document.querySelectorAll('.desktop-markdown-editor[data-live-editor]')].filter(r=>r.getClientRects().length>0)`
 const MIN = 320

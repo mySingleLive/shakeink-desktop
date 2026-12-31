@@ -1,3 +1,4 @@
+import { validStoredAccess } from "./model-access"
 import { z } from "zod"
 import { ModelGateway, ModelAuthorizationError, isCustomTextModel, type ModelLease } from "../core/model-authorization"
 import { matchesUnsupportedTools, TOOLS_UNSUPPORTED_CODE } from "../../src/lib/ai/tools-unsupported"
@@ -69,11 +70,15 @@ export class ModelService {
     if (!model && selection.intent !== "selection") {
       // Stale frozen references recover only to the role's currently configured default.
       const fallback = state.settings.agent[roleKey]
-      if (fallback && fallback !== id) model = state.models.find(model => model.id === fallback)
+      if (fallback && fallback !== id) {
+        if (kind === "TEXT" && await this.repository.wasPlanRemoved(id)) throw new ModelAuthorizationError("MODEL_NOT_FOUND")
+        model = state.models.find(model => model.id === fallback)
+      }
     }
     if (!model) throw new ModelAuthorizationError("MODEL_NOT_FOUND")
     if (!model.enabled) throw new ModelAuthorizationError("MODEL_DISABLED")
     if (model.kind !== kind) throw new ModelAuthorizationError("MODEL_KIND_MISMATCH")
+    if (!validStoredAccess(model)) throw new ModelAuthorizationError("MODEL_UNAVAILABLE")
     // Resolving a usable record must also prove its main-only credential is
     // available. No key or raw vault diagnostic is returned to the worker.
     try { if (!(await this.repository.keyFor(model.id, model.authRevision)) && !isCustomTextModel(model)) throw new Error() }

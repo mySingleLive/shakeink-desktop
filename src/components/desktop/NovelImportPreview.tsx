@@ -11,11 +11,11 @@ import {useNovelImportStore} from '@/lib/desktop/novel-import'
 import type {WizardCandidate} from '@desktop/shared/novel-import-wizard'
 
 export type PreviewItem={name:string;group?:string;status:string}&({index:number}|{candidateId:string})
-export const candidateInfo=(c:WizardCandidate)=>[
+export const candidateInfo=(c:WizardCandidate,unit:string|null='章')=>[
  c.sceneHint,
  c.itemType,
  c.aliases.length?'又名 '+c.aliases.join('、'):'',
- c.chapterCount?'出场 '+c.chapterCount+' 章':'',
+ c.chapterCount&&unit?'出场 '+c.chapterCount+' '+unit:'',
  c.sources.map(source=>source==='body'?'正文':'资料').join('和')
 ].filter(Boolean).join(' · ')
 
@@ -110,7 +110,7 @@ export function PreviewButton({name,onClick}:{name:string;onClick:NonNullable<Co
  return <button type="button" className="ni-see" aria-label={'预览 '+name} onClick={onClick}><Eye/>预览</button>
 }
 
-export function Reader({items,start,onClose}:{items:PreviewItem[];start:number;onClose():void}){
+export function Reader({items,start,onClose,unit='章'}:{items:PreviewItem[];start:number;onClose():void;unit?:string|null}){
  const [index,setIndex]=useState(start),[raw,setRaw]=useState(false),[reload,setReload]=useState(0)
  const [data,setData]=useState<{text:string;total:number}|null>(null),[failed,setFailed]=useState(false)
  const [session]=useState(()=>useNovelImportStore.getState().view?.id)
@@ -149,12 +149,12 @@ export function Reader({items,start,onClose}:{items:PreviewItem[];start:number;o
      {failed?<div role="alert">无法读取当前内容。<Button variant="outline" onClick={()=>setReload(v=>v+1)}>重试</Button></div>:!data?<LoaderCircle className="ni-spinner"/>:!data.text?<p>暂无可预览内容</p>:chapter||raw?<pre>{data.text}</pre>:<MarkdownBody text={data.text}/>}
     </div>
    </div>
-   <footer className="ni-footer">
+   {(!chapter||unit)&&<footer className="ni-footer">
     {!chapter&&<select value={index} aria-label="设定目录" onChange={e=>setIndex(Number(e.target.value))}>{items.map((p,i)=><option value={i} key={i}>{p.group? p.group+' / ':''}{p.name}</option>)}</select>}
     <span>{index+1} / {items.length}</span>
-    <Button variant="outline" disabled={!index} onClick={()=>move(-1)}><ArrowLeft/>{chapter?'上一章':'上一篇'}</Button>
-    <Button variant="outline" disabled={index===items.length-1} onClick={()=>move(1)}>{chapter?'下一章':'下一篇'}<ArrowRight/></Button>
-   </footer>
+    <Button variant="outline" disabled={!index} onClick={()=>move(-1)}><ArrowLeft/>上一{chapter?unit:'篇'}</Button>
+    <Button variant="outline" disabled={index===items.length-1} onClick={()=>move(1)}>下一{chapter?unit:'篇'}<ArrowRight/></Button>
+   </footer>}
   </DialogContent>
  </Dialog>
 }

@@ -20,10 +20,12 @@ import { NavigationMenu, NavigationMenuContent } from "./sidebar-navigation-stat
 
 type Action = "add-volume" | "add-chapter" | "rename" | "delete" | null
 
-export function OutlineTreeMenu({ novel, volume, kind }: {
+export function OutlineTreeMenu({ novel, volume, kind, appendTo }: {
   novel: NovelSummary
   volume?: NovelDetail["volumes"][number]
   kind: OutlineExportKind
+  /** Sole hidden volume. Give the root an add-chapter target without changing its export/delete scope. */
+  appendTo?: string
 }) {
   const queryClient = useQueryClient()
   const [dialog, setDialog] = useState<Action>(null)
@@ -34,8 +36,10 @@ export function OutlineTreeMenu({ novel, volume, kind }: {
   const [error, setError] = useState<string | null>(null)
   const deleteOperation = useRef("")
   const prefix = `/api/novels/${novel.id}`
+  const chapterTarget = volume?.id ?? appendTo
+  const pendingTarget = useRef<string | undefined>(undefined)
   const scope = volume ? `本卷` : `整书`
-  const label = volume ? `第 ${volume.index} 卷${kind === "outline" ? "大纲" : "正文"}功能菜单` : kind === "outline" ? "大纲功能菜单" : "正文导航功能菜单"
+  const label = volume ? `${volume.parents?.at(-1)?.title ?? `第 ${volume.index} 卷`}${kind === "outline" ? "大纲" : "正文"}功能菜单` : kind === "outline" ? "大纲功能菜单" : "正文导航功能菜单"
   const dialogTitle = dialog === "add-volume" ? "添加卷" : dialog === "add-chapter" ? "添加章节" : dialog === "rename" ? "重命名卷" : volume ? "删除本卷" : "删除全部卷章"
 
   const deletion = useQuery({
@@ -51,6 +55,7 @@ export function OutlineTreeMenu({ novel, volume, kind }: {
   })
 
   const openDialog = (action: Action) => {
+    pendingTarget.current = chapterTarget
     setTitle(action === "rename" ? volume?.title ?? "" : "")
     setError(null)
     deleteOperation.current = crypto.randomUUID()
@@ -79,8 +84,9 @@ export function OutlineTreeMenu({ novel, volume, kind }: {
           if (tab.novelId === novel.id && tab.refId && receipt.chapterIds.includes(tab.refId) && (tab.type === "chapter-content" || tab.type === "chapter-outline")) store.closeTab(tab.id)
         }
         for (const id of receipt.chapterIds) queryClient.removeQueries({ queryKey: ["chapter", id] })
-      } else if (dialog === "add-chapter" && volume) {
-        const { chapter } = await apiSend<{ chapter: { id: string; title: string } }>(`${prefix}/outline/volumes/${volume.id}/chapters`, "POST", { title: title.trim() })
+      } else if (dialog === "add-chapter") {
+        if (!chapterTarget || pendingTarget.current !== chapterTarget) throw new Error("卷章结构已变化，请重新选择添加位置")
+        const { chapter } = await apiSend<{ chapter: { id: string; title: string } }>(`${prefix}/outline/volumes/${chapterTarget}/chapters`, "POST", { title: title.trim() })
         const type = kind === "outline" ? "chapter-outline" : "chapter-content"
         useTabsStore.getState().openTab({ id: buildTabId(type, novel.id, { refId: chapter.id }), novelId: novel.id, type, refId: chapter.id, title: chapter.title })
       } else if (dialog === "rename" && volume) {
@@ -107,13 +113,9 @@ export function OutlineTreeMenu({ novel, volume, kind }: {
       </DropdownMenuTrigger>
       <NavigationMenuContent align="start" className="w-48">
         {/* 根部菜单同样提供「添加卷」：侧栏大纲树退役后正文树是唯一手工卷章入口，删除全部卷章后的重建依赖它 */}
-        <DropdownMenuItem onClick={() => openDialog(volume ? "add-chapter" : "add-volume")}>
-          {volume ? <FilePlus2 aria-hidden="true" /> : <FolderPlus aria-hidden="true" />}{volume ? "添加章节" : "添加卷"}
-        </DropdownMenuItem>
-        {volume && <>
-          <DropdownMenuItem onClick={() => openDialog("rename")}><Pencil aria-hidden="true" />重命名卷</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => openDialog("add-volume")}><FolderPlus aria-hidden="true" />添加卷</DropdownMenuItem>
-        </>}
+        {chapterTarget && <DropdownMenuItem onClick={() => openDialog("add-chapter")}><FilePlus2 aria-hidden="true" />添加章节</DropdownMenuItem>}
+        {volume && <DropdownMenuItem onClick={() => openDialog("rename")}><Pencil aria-hidden="true" />重命名卷</DropdownMenuItem>}
+        <DropdownMenuItem onClick={() => openDialog("add-volume")}><FolderPlus aria-hidden="true" />添加卷</DropdownMenuItem>
         <DropdownMenuSeparator />
         {(["content", "outline"] as const).map(exportKind => <DropdownMenuSub key={exportKind}>
           <DropdownMenuSubTrigger>{exportKind === "content" ? <Download aria-hidden="true" /> : <ListTree aria-hidden="true" />}导出{scope}{exportKind === "content" ? "正文" : "大纲"}</DropdownMenuSubTrigger>
@@ -128,7 +130,7 @@ export function OutlineTreeMenu({ novel, volume, kind }: {
         <form className="contents" onSubmit={event => { event.preventDefault(); void submit() }}>
           <DialogHeader>
             <DialogTitle>{dialogTitle}</DialogTitle>
-            <DialogDescription>{dialog === "delete" ? `将删除${volume ? `「${volume.title}」` : `《${novel.title}》的全部卷章`}及其大纲和正文。此操作无法撤销。` : dialog === "rename" ? "修改本卷的名称。" : dialog === "add-chapter" ? `在「${volume?.title}」末尾添加一章。` : `在《${novel.title}》末尾添加一卷。`}</DialogDescription>
+            <DialogDescription>{dialog === "delete" ? `将删除${volume ? `「${volume.title}」` : `《${novel.title}》的全部卷章`}及其大纲和正文。此操作无法撤销。` : dialog === "rename" ? "修改本卷的名称。" : dialog === "add-chapter" ? `在${volume ? `「${volume.title}」` : `《${novel.title}》`}末尾添加一章。` : `在《${novel.title}》末尾添加一卷。`}</DialogDescription>
           </DialogHeader>
           {dialog === "delete" ? <div className="text-sm" aria-live="polite">
             {deletion.isPending || deletion.isFetching ? <span className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" />正在核对卷章…</span> : deletion.error ? <p role="alert" className="text-destructive">{deletion.error.message}</p> : deletion.data && <p>共 {deletion.data.preview.volumeCount} 卷、{deletion.data.preview.chapterCount} 章，正文 {deletion.data.preview.wordCount.toLocaleString()} 字{deletion.data.preview.finalizedCount > 0 && `，其中 ${deletion.data.preview.finalizedCount} 章已定稿`}。</p>}

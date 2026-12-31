@@ -1,6 +1,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
+import { createWindowDiagnostics } from "../../desktop/main/window-diagnostics"
 import { createLoadRecovery, type LoadFailure } from "../../desktop/main/window-load-recovery"
 
 function harness(options: { choice?: "reopen" | "quit"; skip?: boolean; role?: LoadFailure["role"] } = {}) {
@@ -26,6 +30,23 @@ test("R-01 首次失败：记录并询问一次，不自动重载", async () => 
   assert.equal(calls.ask, 1)
   assert.equal(calls.reopen, 0)
   assert.equal(calls.quit, 1)
+})
+
+test("R-12 退出前等候诊断队列写入最后一项选择", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "shakeink-quit-log-"))
+  const diagnostics = createWindowDiagnostics({ directory, appVersion: "test" })
+  const recovery = createLoadRecovery({
+    role: "main", ask: async () => "quit", reopen: () => assert.fail("unexpected reload"), quit: () => {},
+    record: (event, detail) => { void diagnostics.record({ event, ...detail }) },
+  })
+  try {
+    await recovery.fail(failure())
+    await diagnostics.flush()
+    const records = (await readFile(diagnostics.file, "utf8")).trim().split("\n")
+    assert.deepEqual(records.map(line => JSON.parse(line).event), ["load-failure", "dialog-asked", "quit"])
+  } finally {
+    await rm(directory, { recursive: true, force: true, maxRetries: 3 })
+  }
 })
 
 test("R-02 用户选择 reopen 时才重载", async () => {

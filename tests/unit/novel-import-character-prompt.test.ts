@@ -167,7 +167,7 @@ test('691 relationship corrections also fit a nearly full request and mixed feed
  }finally{await f.dispose()}
 })
 
-for(const permanent of [false,true])test(`CP-12b: fixed citation feedback ${permanent?'rejects four bad generations':'recovers using an index on generation three'}`,async()=>{
+for(const permanent of [false,true])test(`CP-12b: fixed citation feedback ${permanent?'rejects six bad generations':'recovers using an index on generation three'}`,async()=>{
  const f=await fixture(undefined,rosterAi()),base=f.handler(),counts=new Map<string,number>(),feedback:string[]=[];let target:string|undefined
  f.setAi(async r=>{
   if(r.intent!=='entity')return base(r)
@@ -181,7 +181,7 @@ for(const permanent of [false,true])test(`CP-12b: fixed citation feedback ${perm
    return {text:JSON.stringify(raw),promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'}
   }})})
  })
- try{await toImportChar(f);const v=await f.settle();assert.equal(counts.get(target!),permanent?4:3);assert.equal(feedback.length,permanent?3:2);for(const text of feedback){assert.ok(text.includes('optionIndex'));assert.ok(!text.includes('BAD-QUOTE-SENTINEL'))}
+ try{await toImportChar(f);const v=await f.settle();assert.equal(counts.get(target!),permanent?6:3);assert.equal(feedback.length,permanent?5:2);for(const text of feedback){assert.ok(text.includes('optionIndex'));assert.ok(!text.includes('BAD-QUOTE-SENTINEL'))}
   if(permanent)assert.match(v.wizard!.tasks.find(t=>t.candidateId===target)!.error!,/no-match/)
   else{assert.equal(v.wizard!.step,'detect-scene');const a=(await f.journal()).artifacts.find(a=>a.id===target)!;assert.equal(a.facts.abilities,'合成能力');assert.equal(a.facts.backstory,'合成背景');assert.ok(a.evidence.length)}
  }finally{await f.dispose()}

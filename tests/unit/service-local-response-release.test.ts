@@ -60,7 +60,7 @@ function harness(response:()=>Response){
  let active=0
  const responses=new Map<string,{reader:ReadableStreamDefaultReader<Uint8Array>;done():void}>(),starting=new Map(),pendingStarts=new Set<Promise<void>>()
  const deps={
-  parseConversationWorkerRequest:(value:unknown)=>({request:value,origin:undefined}),closing:false,responses,starting,pendingStarts,
+  parseConversationWorkerRequest:(value:unknown)=>({request:value,origin:undefined}),initial:undefined,closing:false,responses,starting,pendingStarts,
   dispatcher:{workspaceFor:async()=>'work-a',handle:async()=>response()},
   works:{runWithGlobal:async(_id:string,run:()=>Promise<unknown>)=>{active++;try{return await run()}finally{active--}}},
   runInDatabaseContext:(_c:unknown,run:()=>unknown)=>run(),getDatabaseContext:()=>({}),runWithNewTaskDefaults:(run:()=>unknown)=>run(),bufferResponse,
@@ -71,7 +71,7 @@ function harness(response:()=>Response){
 const tick=()=>new Promise(r=>setTimeout(r,10))
 test('LR-07: actual start() releases the work scope for a JSON reply whose body is never read',async()=>{
  const h=harness(()=>Response.json({error:'作品不存在'},{status:404}))
- const head=await h.start({id:'req-json',path:'/api/novels/x',method:'GET'});await tick()
+ const head=await h.start({headers:{},id:'req-json',path:'/api/novels/x',method:'GET'});await tick()
  assert.equal(head.status,404);assert.equal(h.active,0,'work database released before the body is read')
  assert.equal(h.pendingStarts.size,1,'request still in flight until read or cancelled')
  const entry=h.responses.get('req-json')!;assert.equal(JSON.parse(Buffer.from((await entry.reader.read()).value!).toString()).error,'作品不存在')
@@ -80,7 +80,7 @@ test('LR-07: actual start() releases the work scope for a JSON reply whose body 
 test('LR-08: actual start() keeps the work scope for an event stream until it is finished',async()=>{
  let push!:ReadableStreamDefaultController<Uint8Array>
  const h=harness(()=>new Response(new ReadableStream<Uint8Array>({start(c){push=c}}),{headers:{'content-type':'text/event-stream'}}))
- await h.start({id:'req-sse',path:'/api/chat',method:'POST'});await tick()
+ await h.start({headers:{},id:'req-sse',path:'/api/chat',method:'POST'});await tick()
  assert.equal(h.active,1,'stream holds the work database')
  push.enqueue(new Uint8Array([1]));push.close()
  const entry=h.responses.get('req-sse')!;await entry.reader.read();assert.equal((await entry.reader.read()).done,true);entry.done();await tick()

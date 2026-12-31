@@ -4,6 +4,7 @@ import { useState } from "react"
 import { ChevronUp, Trash2 } from "lucide-react"
 
 import { MarkdownEditor } from "@/components/editor/MarkdownEditor"
+import { manuscriptChapterLabel, manuscriptChapterReference, manuscriptGroupReference } from "@/lib/manuscript-hierarchy"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -33,7 +34,7 @@ import { resolveStageChapter, useOutlineVolumes } from "./arc-chain"
 import { ArcMarkerInput, markerKindLabel } from "./arc-marker-input"
 
 /**
- * 起始章节选择器：卷 → 章两级联动（数据来自大纲缓存）。
+ * 有卷时按分组和章节联动，无卷正文直接选章（数据来自大纲缓存）。
  * 仅选卷不提交（schema 要求 chapterId 非空），章选定后才写入完整 { chapterId, volumeId, label 快照 }；
  * 已失效引用显示快照 + 失效提示，可重选或清除；无大纲禁用。
  */
@@ -49,6 +50,10 @@ function ChapterPicker({
   const { data, isLoading } = useOutlineVolumes(novelId)
   const volumes = data?.volumes ?? []
   const hasOutline = volumes.length > 0
+  // A prologue can sit beside grouped chapters. Offer full paths in one list
+  // so choosing a root-level leaf never involves a fictitious volume.
+  const direct = volumes.some(v => v.parents?.length === 0)
+  const groupName = volumes.some(v => v.parents) ? "分组" : "卷"
   /** 仅选卷时的暂存卷 id（章选定提交后清空，选择器回到按 value 推导） */
   const [pendingVolumeId, setPendingVolumeId] = useState<string | null>(null)
 
@@ -58,21 +63,27 @@ function ChapterPicker({
   const currentVolumeId =
     pendingVolumeId ?? (resolved && !resolved.broken ? value?.volumeId : null) ?? null
   const currentVolume = volumes.find((v) => v.id === currentVolumeId) ?? null
-  const chapterValue =
-    value && currentVolume && currentVolume.chapters.some((c) => c.id === value.chapterId)
-      ? value.chapterId
-      : null
+  const choices = (direct ? volumes : currentVolume ? [currentVolume] : []).flatMap(volume =>
+    volume.chapters.map(chapter => ({
+      volume,
+      chapter,
+      label: direct ? manuscriptChapterReference(volume, chapter)
+        : volume.parents ? manuscriptChapterLabel(volume, chapter) : `第${chapter.index}章 ${chapter.title}`,
+    }))
+  )
+  const chapterValue = value && choices.some(({ chapter, volume }) =>
+    volume.id === value.volumeId && chapter.id === value.chapterId
+  ) ? value.chapterId : null
+  const placeholder = direct || currentVolume ? "选择章…" : "先选" + groupName
 
   const pickChapter = (chapterId: string) => {
-    const chapter = currentVolume?.chapters.find((c) => c.id === chapterId)
-    if (!currentVolume || !chapter) return
+    const selected = choices.find(({ chapter }) => chapter.id === chapterId)
+    if (!selected) return
+    const { volume, chapter } = selected
     onChange({
       chapterId: chapter.id,
-      volumeId: currentVolume.id,
-      label: `第${currentVolume.index}卷 ${currentVolume.title} · 第${chapter.index}章 ${chapter.title}`.slice(
-        0,
-        ARC_STAGE_CHAPTER_LABEL_MAX
-      ),
+      volumeId: volume.id,
+      label: manuscriptChapterReference(volume, chapter).slice(0, ARC_STAGE_CHAPTER_LABEL_MAX),
     })
     setPendingVolumeId(null)
   }
@@ -80,48 +91,45 @@ function ChapterPicker({
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        <Select
+        {!direct && <Select
           value={currentVolume?.id ?? null}
           disabled={!hasOutline}
           onValueChange={(v) => {
             if (v) setPendingVolumeId(v)
           }}
         >
-          <SelectTrigger className="w-36 min-w-0 flex-1 max-w-full" aria-label="选择卷">
-            <SelectValue placeholder="选择卷…">
+          <SelectTrigger className="w-36 min-w-0 flex-1 max-w-full" aria-label={"选择" + groupName}>
+            <SelectValue placeholder={`选择${groupName}…`}>
               {(id: string | null) => {
                 const v = volumes.find((x) => x.id === id)
-                return v ? `第${v.index}卷 ${v.title}` : "选择卷…"
+                return v ? manuscriptGroupReference(v) : `选择${groupName}…`
               }}
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
             {volumes.map((v) => (
               <SelectItem key={v.id} value={v.id}>
-                第{v.index}卷 {v.title}
+                {manuscriptGroupReference(v)}
               </SelectItem>
             ))}
           </SelectContent>
-        </Select>
+        </Select>}
         <Select
           value={chapterValue}
-          disabled={!hasOutline || !currentVolume}
+          disabled={!hasOutline || (!direct && !currentVolume)}
           onValueChange={(v) => {
             if (v) pickChapter(v)
           }}
         >
           <SelectTrigger className="w-36 min-w-0 flex-1 max-w-full" aria-label="选择章">
-            <SelectValue placeholder={currentVolume ? "选择章…" : "先选卷"}>
-              {(id: string | null) => {
-                const c = currentVolume?.chapters.find((x) => x.id === id)
-                return c ? `第${c.index}章 ${c.title}` : currentVolume ? "选择章…" : "先选卷"
-              }}
+            <SelectValue placeholder={placeholder}>
+              {(id: string | null) => choices.find(({ chapter }) => chapter.id === id)?.label ?? placeholder}
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
-            {(currentVolume?.chapters ?? []).map((c) => (
-              <SelectItem key={c.id} value={c.id}>
-                第{c.index}章 {c.title}
+            {choices.map(({ chapter, label }) => (
+              <SelectItem key={chapter.id} value={chapter.id}>
+                {label}
               </SelectItem>
             ))}
           </SelectContent>

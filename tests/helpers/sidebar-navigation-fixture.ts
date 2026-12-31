@@ -6,7 +6,7 @@ import tailwindcss from '@tailwindcss/postcss'
 import type {Browser,Page} from 'playwright-core'
 
 const cssPath=resolve('src/app/globals.css')
-const styles=postcss([tailwindcss()]).process(readFileSync(cssPath,'utf8'),{from:cssPath}).then(r=>r.css+'\n'+readFileSync('src/app/desktop.css','utf8'))
+const styles=postcss([tailwindcss()]).process(readFileSync(cssPath,'utf8'),{from:cssPath}).then(r=>r.css+'\n'+readFileSync('src/app/desktop.css','utf8')+'\n'+readFileSync('src/components/desktop/work-entry-dialog.css','utf8'))
 // The navigation is real React. Only its API returns public synthetic records;
 // this fixture never proves database, IPC or native-window acceptance.
 const bundle=build({stdin:{loader:'tsx',resolveDir:process.cwd(),contents:`
@@ -14,7 +14,9 @@ import React from 'react';import {createRoot} from 'react-dom/client';import {fl
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';import {ThemeProvider} from 'next-themes';
 import {SidebarTree} from './src/components/layout/SidebarTree';import {useTabsStore} from './src/stores/tabs';import {useChatStore} from './src/stores/chat';
 import {useDesktopStore} from './src/stores/desktop';
-// docs/625: DesktopApp mounts the 创建作品 dialog beside the shell; the sidebar's 创建作品 opens it.
+// docs/625 and 646: DesktopApp mounts the 创建作品 dialog beside the shell.
+// Reach it through SidebarTree's registered file.new command, as the header now only starts chat.
+import {desktopCommandTargets} from './src/lib/desktop/command-runtime';
 import {WorkEntryDialog} from './src/components/desktop/WorkEntryDialog';import {useWorkEntryStore} from './src/lib/desktop/work-entry';
 import {registerSceneLeaveGuard,useSceneUiStore} from './src/stores/scene-ui';
 window.mountSidebar=({width=260,theme='ink',long=false,platform='win32',uiFontSize=14}={})=>{
@@ -30,7 +32,8 @@ window.mountSidebar=({width=260,theme='ink',long=false,platform='win32',uiFontSi
  useDesktopStore.setState({bootstrap:{platform,dataRoot:'isolated-only',settings:{appearance:{zoom:1,uiFontSize},shortcuts:{win32:{},darwin:{}}}}});
  const root=createRoot(document.getElementById('app'));flushSync(()=>root.render(<QueryClientProvider client={query}><ThemeProvider attribute='class' forcedTheme={theme}><div id='sidebar-fixture' className='workspace-sidebar' style={{width,height:650}}><SidebarTree user={{id:'sidebar-fixture',name:'隔离用户',email:'sidebar@example.invalid'}} onToggleSidebar={()=>calls.push('toggle')}/></div><WorkEntryDialog/></ThemeProvider></QueryClientProvider>));
  let stopGuard=()=>{},finishGuard=()=>{};
- window.sidebarFixture={calls,requests,data,failures,query,workEntry:useWorkEntryStore,sceneUi:useSceneUiStore,state:()=>({tabs:useTabsStore.getState(),chat:useChatStore.getState()}),guard:mode=>{stopGuard();stopGuard=registerSceneLeaveGuard(useTabsStore.getState().activeTabId,()=>mode==='reject'?Promise.reject(new Error('隔离场景草稿尚未保存')):new Promise(resolve=>finishGuard=resolve))},finishGuard:()=>finishGuard(),clearGuard:()=>stopGuard(),resize:w=>{document.getElementById('sidebar-fixture').style.width=w+'px'},unmount:()=>{stopGuard();root.unmount()}};
+ window.sidebarFixture={newWork:()=>desktopCommandTargets.execute('file.new',document.activeElement),
+  calls,requests,data,failures,query,workEntry:useWorkEntryStore,sceneUi:useSceneUiStore,state:()=>({tabs:useTabsStore.getState(),chat:useChatStore.getState()}),guard:mode=>{stopGuard();stopGuard=registerSceneLeaveGuard(useTabsStore.getState().activeTabId,()=>mode==='reject'?Promise.reject(new Error('隔离场景草稿尚未保存')):new Promise(resolve=>finishGuard=resolve))},finishGuard:()=>finishGuard(),clearGuard:()=>stopGuard(),resize:w=>{document.getElementById('sidebar-fixture').style.width=w+'px'},unmount:()=>{stopGuard();root.unmount()}};
 };`},bundle:true,loader:{'.css':'empty'},platform:'browser',format:'iife',write:false,tsconfig:'tsconfig.json'}).then(r=>r.outputFiles![0].text)
 export async function withSidebar(browser:Browser,options:{width?:number;theme?:'paper'|'ink';long?:boolean;platform?:'darwin'|'win32';uiFontSize?:number},run:(page:Page)=>Promise<void>){
  const page=await browser.newPage({viewport:{width:1000,height:700}}),errors:string[]=[]

@@ -1,5 +1,6 @@
 import { configureModelTransport, localModelFetch } from "./models"
-import { parentPort, workerData } from "node:worker_threads"
+import { parentPort as threadPort, workerData as threadData } from "node:worker_threads"
+import { initializerChannel, initializeInChild } from "./inbox-process"
 import { Workspaces } from "./workspaces"
 import { LocalDispatcher } from "./dispatcher"
 import { RpcPeer } from "./rpc"
@@ -27,7 +28,8 @@ import {bufferResponse} from './local-response'
 import type {ImportAiRequest,ImportPublishInput,ImportReceipt} from '../shared/novel-import'
 import {z} from 'zod'
 
-if (!parentPort) throw new Error("Desktop service requires an isolated worker")
+const parentPort=threadPort ?? initializerChannel()
+const workerData=threadPort ? threadData : {initializing:true}
 // Any retained Web path attempting a direct network call fails closed. SDKs use
 // the explicitly injected main-process model gateway transport.
 globalThis.fetch = localModelFetch
@@ -43,6 +45,33 @@ const importPublications=new Map<string,Promise<unknown>>()
 let closing = false
 let closedForMaintenance = false
 let stoppingImports=false
+const freshLists = {
+  "/api/novels": z.object({novels:z.array(z.never()),unavailableWorks:z.array(z.never())}).strict(),
+  "/api/chat/conversations": z.object({conversations:z.array(z.never())}).strict(),
+}
+type InitialLists = Map<string,{body:string;headers:Record<string,string>}>
+let initial: {result:InitialLists;check():void} | undefined
+let startupClosing=false
+async function readInitialLists():Promise<InitialLists>{
+  return works.runWithGlobal("inbox",async()=>{
+    const lists:InitialLists=new Map()
+    for(const [path,schema] of Object.entries(freshLists)){
+      const input:LocalRequest={version:1,id:randomUUID(),path,method:"GET",headers:{}}
+      if(await dispatcher.workspaceFor(input)!=="inbox") throw Error("收件箱路径无效")
+      const response=await dispatcher.handle(input,new AbortController().signal)
+      if(response.status!==200)throw Error("收件箱初始读取失败")
+      const body=await response.text()
+      schema.parse(JSON.parse(body))
+      lists.set(path,{body,headers:Object.fromEntries(response.headers)})
+    }
+    return lists
+  })
+}
+async function readInitializerOptions(){
+  // The peer is registered after synchronous module initialization.
+  await Promise.resolve()
+  return z.object({root:z.string(),migrations:z.string(),databaseSeed:z.string(),id:z.uuid()}).strict().parse(await main.call('options'))
+}
 const ready = (async () => {
   let openedWorks: Workspaces | undefined
   try {
@@ -50,12 +79,32 @@ const ready = (async () => {
     if (workerData.bootstrap !== undefined) readRootStartup(workerData.startup)
     if(workerData.bootstrap!==undefined&&typeof workerData.databaseSeed!=='string')throw new RootStartupError('ROOT_STARTUP_FAILED')
     // Resource validation precedes recover/resolve, which may write root state.
+    if(workerData.initializing)Object.assign(workerData,await readInitializerOptions())
     const databaseSeed=workerData.databaseSeed===undefined?undefined:await loadDatabaseSeed(workerData.databaseSeed)
     const started = await startOwnedRoot({ root: workerData.root, bootstrap: workerData.bootstrap }, async root => {
       // Recovery and pointer validation have completed before this constructor.
       works = openedWorks = new Workspaces(root, workerData.migrations,databaseSeed)
       if (typeof workerData.bootstrap === "string") works.protectedRoots = [workerData.bootstrap]
-      await works.initialize()
+      if(workerData.initializing) {
+        await works.borrowNewInbox(workerData.id,async()=>{await main.call("verify-lease")})
+      } else {
+        await works.initialize()
+        if(databaseSeed)initial=await works.initializeFreshInbox((id,check)=>initializeInChild<InitialLists>(__filename,{
+          root,migrations:workerData.migrations,databaseSeed:workerData.databaseSeed,id,
+        },check))
+        if(initial){
+          const {result}=initial
+          if(!(result instanceof Map)||result.size!==2)throw Error('收件箱列表无效')
+          for(const [path,schema] of Object.entries(freshLists)){
+            const item=result.get(path)
+            if(!item)throw Error('收件箱列表缺失')
+            schema.parse(JSON.parse(item.body))
+          }
+          configureConversationTransfers(works,(method,input)=>main.call(method,input))
+          dispatcher=new LocalDispatcher(works)
+          return works
+        }
+      }
       await works.run("inbox", async () => {
         await localTemplateLibrary.initialize()
       })
@@ -64,6 +113,8 @@ const ready = (async () => {
       dispatcher = new LocalDispatcher(works)
       return works
     })
+    initial?.check()
+    if(startupClosing)throw Error("启动期间已关闭")
     return started.root
   } catch (error) {
     // Failed seed/adoption must release this worker's real engines and leases.
@@ -88,19 +139,45 @@ async function start(value: unknown): Promise<LocalResponse> {
   if (responses.has(input.id) || starting.has(input.id) || responses.size + starting.size >= 256) throw new Error("本地请求重复或过多")
   const abort = new AbortController(); starting.set(input.id, abort)
   const headers = Promise.withResolvers<LocalResponse>(); const complete = Promise.withResolvers<void>()
-  const task = (async () => {
-    const workspace = await dispatcher.workspaceFor(input)
-    await works.runWithGlobal(workspace, () => runInDatabaseContext({...getDatabaseContext(),requestOrigin:origin},()=>runWithNewTaskDefaults(async () => {
-      if (abort.signal.aborted) throw new Error("请求已取消")
-      const response = await dispatcher.handle(input, abort.signal)
+  const snapshot=initial
+  const cached=(!origin && input.method==="GET" && input.body===undefined && !Object.keys(input.headers).length)
+    ? snapshot?.result.get(input.path):undefined
+  if(!cached) initial=undefined
+  const deliver=async(response:Response,guard?:()=>boolean)=>{
       // docs/567 3R: plain bodies are read here, so the work's database is released once headers are sent
       // even if the window never reads the body; streams keep the scope until they are read or cancelled.
       const {reader,buffered} = await bufferResponse(response)
+      if(guard){
+        try {
+          if(!guard()){await reader.cancel();reader.releaseLock();return false}
+        } catch(error){
+          initial=undefined
+          await reader.cancel().catch(()=>{})
+          reader.releaseLock()
+          throw error
+        }
+      }
       if (abort.signal.aborted) { try { await reader.cancel() } finally { reader.releaseLock() }; throw new Error("请求已取消") }
       responses.set(input.id, { reader, abort, done: () => complete.resolve(), reading: false })
       if (starting.get(input.id) === abort) starting.delete(input.id)
       headers.resolve({ id: input.id, status: response.status, headers: Object.fromEntries(response.headers) })
       if (!buffered) await complete.promise
+      return true
+  }
+  const task = (async () => {
+    if(snapshot && cached){
+      const response=new Response(cached.body,{headers:cached.headers})
+      if(await deliver(response,()=>{
+        if(initial!==snapshot)return false
+        snapshot.check()
+        return true
+      }))return complete.promise
+    }
+    const workspace = await dispatcher.workspaceFor(input)
+    await works.runWithGlobal(workspace, () => runInDatabaseContext({...getDatabaseContext(),requestOrigin:origin},()=>runWithNewTaskDefaults(async () => {
+      if (abort.signal.aborted) throw new Error("请求已取消")
+      const response = await dispatcher.handle(input, abort.signal)
+      await deliver(response)
     })))
     // The request still counts as in flight (pendingStarts) until its buffered body is read or cancelled.
     await complete.promise
@@ -117,7 +194,17 @@ async function cancel(id: string) {
   }
 }
 const main = new RpcPeer(parentPort, async (method, data: unknown) => {
+  if(method==="close")startupClosing=true
   await ready
+  if(!["ready","start","read","cancel","task-status"].includes(method))initial=undefined
+  if(method==="initial-lists" && workerData.initializing)return readInitialLists()
+  if(method==="close" && workerData.initializing){
+    await works.close()
+    // Give RpcPeer its reply turn, then allow a clean natural exit.
+    setImmediate(()=>parentPort!.close())
+    return true
+  }
+  if(workerData.initializing)throw Error("初始化操作无效")
   if (method === "ready") return true
   if(method === "closed-work-lease-target")return closedWorkLeaseTarget(works,data,()=>{
     if(!closedForMaintenance||closing||responses.size||starting.size||pendingStarts.size||localAttemptCount()||importJobs.active||importPublications.size)throw Error("本地数据尚未关闭")

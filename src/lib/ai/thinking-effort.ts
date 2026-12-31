@@ -42,13 +42,12 @@ const DEEPSEEK_EFFORTS: ThinkingEffortOption[] = [
 ]
 
 /**
- * Kimi（Moonshot 开放平台官网《使用 reasoning_effort》/ /v1/models think_efforts）：
- * k3 系列为 low / high / max 三档，默认 high（与 DeepSeek 官网三档同名但各自独立核实）；
- * coding 端点的 kimi-for-coding(-highspeed) 实测同样接受 reasoning_effort（2026-09）。
+ * Kimi 共用当前 SDK 能原样发送的三档。默认档由接入方式与型号决定，
+ * 如 K3.2 Flash 普通 API 默认为 max，Kimi Code 默认为 high。
  */
 const KIMI_EFFORTS: ThinkingEffortOption[] = [
   { value: "low", label: "低", description: "简单任务，更快更省" },
-  { value: "high", label: "高", description: "日常任务（官网默认档）" },
+  { value: "high", label: "高", description: "日常任务" },
   { value: "max", label: "最高", description: "高度复杂任务，最深推理" },
 ]
 

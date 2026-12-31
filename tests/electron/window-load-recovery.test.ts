@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test as nodeTest } from "node:test"
+import { once } from "node:events"
 import { mkdtemp, readFile, realpath, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
@@ -47,9 +48,28 @@ async function waitForDocument(page: Page, expected: string): Promise<void> {
   )
 }
 
-async function close(app: ElectronApplication, root: string): Promise<void> {
-  await app.close().catch(() => {})
-  await rm(root, { recursive: true, force: true }).catch(() => {})
+async function close(app: ElectronApplication, root: string, expectUserQuit = false): Promise<void> {
+  const child = app.process()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const ended = child.exitCode !== null || child.signalCode !== null
+    const exit = ended ? Promise.resolve([child.exitCode, child.signalCode]) : once(child, "exit")
+    // A quit chosen in the failure dialog must finish without help from Playwright.
+    const request = expectUserQuit || ended ? Promise.resolve() : app.close()
+    const [result] = await Promise.race([
+      Promise.all([exit, request]),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(Error("Electron did not exit normally after window load")), 35_000) }),
+    ])
+    assert.deepEqual(result, [0, null], "Electron must exit normally")
+  } finally {
+    clearTimeout(timer)
+    if (child.exitCode === null && child.signalCode === null) {
+      const exit = once(child, "exit")
+      child.kill("SIGKILL")
+      await exit
+    }
+    if (!expectUserQuit) await rm(root, { recursive: true, force: true })
+  }
 }
 
 test("E-01 正常启动：文档加载成功且无失败记录", async () => {
@@ -98,11 +118,17 @@ test("E-03 处理器内部抛出：主文档显示中文说明页，无 Chromium
 test("E-04 持续失败：只询问一次并按用户选择退出", async () => {
   const { app, root, logFile } = await launch({ SHAKEINK_TEST_WINDOW_LOAD_FAILURE: "always", SHAKEINK_TEST_LOAD_FAILURE_CHOICE: "quit" })
   try {
-    const page = await app.firstWindow({ timeout: 150_000 })
-    await page.waitForLoadState("domcontentloaded").catch(() => {})
+    try {
+      const page = await app.firstWindow({ timeout: 150_000 })
+      await page.waitForLoadState("domcontentloaded").catch(() => {})
+    } finally { await close(app, root, true) }
+    // Diagnostics append asynchronously. Inspect the final log after the real
+    // process has exited, so a partial first write cannot hide later decisions.
     const entries = await readLog(logFile)
     const events = entries.map(entry => entry.event)
+    assert.equal(events.includes("load-failure"), true)
     assert.equal(events.filter(event => event === "dialog-asked").length, 1)
-    assert.equal(events.includes("quit"), true)
-  } finally { await close(app, root) }
+    assert.equal(events.filter(event => event === "quit").length, 1)
+    assert.equal(events.includes("reopen"), false)
+  } finally { await rm(root, { recursive: true, force: true }) }
 })

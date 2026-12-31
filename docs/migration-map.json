@@ -1,5 +1,262 @@
 {
   "sourceRepository": "mySingleLive/xuanxiang.ink",
+  "modelAccess740": {
+    "requirement": "文本供应商分别配置普通 API 与套餐接入，保留独立凭据、型号与授权。",
+    "decision": "docs/740-model-access.md",
+    "verification": "docs/740-model-access.md",
+    "cases": ["P1", "P2", "P3", "P4", "P5"],
+    "implementation": [
+      "src/components/desktop/ModelConfigurationDialog.tsx",
+      "desktop/shared/model-catalog.ts",
+      "desktop/shared/model-plans.ts",
+      "desktop/shared/builtin-model-catalog.ts",
+      "desktop/shared/provider-capabilities.ts",
+      "desktop/shared/verified-model-seeds.json",
+      "desktop/main/model-access.ts",
+      "desktop/main/model-configuration.ts",
+      "desktop/main/model-repository.ts",
+      "desktop/main/model-service.ts",
+      "desktop/core/settings.ts"
+    ],
+    "tests": [
+      "tests/unit/model-settings.test.ts",
+      "tests/unit/model-configuration.test.ts",
+      "tests/unit/model-service.test.ts",
+      "tests/unit/model-provider-alias.test.ts",
+      "tests/unit/builtin-model-catalog.test.ts",
+      "tests/unit/onboarding-editors.test.ts",
+      "tests/unit/onboarding-retry-integration.test.ts",
+      "tests/electron/model-plans.test.ts"
+    ]
+  },
+  "aiFlavor723": {
+    "requirement": "七类编辑器手动检查 AI 味，可选上下文精读、腾讯朱雀，定点改写、原文对照、单处优化、勾选采用和撤销。",
+    "design": "design/ai-flavor/v9/index.html",
+    "decision": "docs/722-ai-flavor-detection.md",
+    "verification": "docs/723-ai-flavor-tests.md",
+    "cases": ["F01", "F02", "F03", "F04", "F05", "F06", "F07", "F08", "F09"],
+    "implementation": [
+      "src/components/ai-flavor/useAiFlavor.tsx",
+      "src/components/ai-flavor/FlavorControls.tsx",
+      "src/components/ai-flavor/FlavorReading.tsx",
+      "src/components/ai-flavor/ZhuqueSetup.tsx",
+      "src/components/content/ChapterContentPanel.tsx",
+      "src/components/content/MaterialFlavorLayout.tsx",
+      "src/components/content/ai-flavor-material.ts",
+      "src/lib/ai-flavor/core.ts",
+      "src/lib/ai-flavor/llm.ts",
+      "desktop/handlers/novels/[id]/ai-flavor/route.ts",
+      "desktop/service/ai-flavor.ts",
+      "desktop/service/ai-flavor-context.ts",
+      "desktop/service/ai-flavor-history.ts",
+      "src/lib/ai-flavor/llm-contract.ts",
+      "desktop/service/ai-flavor-reading.ts",
+      "desktop/shared/zhuque.ts",
+      "desktop/main/zhuque.ts"
+    ],
+    "chapterReading741": {
+      "verification": "docs/723-ai-flavor-tests.md",
+      "cases": ["K1", "K2", "K3", "K4"],
+      "tests": ["tests/unit/ai-flavor-reading.test.ts", "tests/unit/ai-flavor-llm-route.test.ts", "tests/electron/ai-flavor.test.ts", "tests/electron/ai-flavor-panels.test.ts"]
+    },
+    "contextReading742": {
+      "verification": "docs/742-ai-flavor-context.md",
+      "controls": "docs/742-ai-flavor-controls.csv",
+      "cases": ["T1", "T2", "T3", "T4", "T5", "T6"],
+      "tests": ["tests/unit/ai-flavor-context.test.ts", "tests/unit/ai-flavor-llm-route.test.ts", "tests/unit/ai-flavor-llm.test.ts", "tests/unit/ai-flavor-history.test.ts", "tests/electron/ai-flavor.test.ts"]
+    },
+    "status": "v9 已批准。朱雀配置默认填入 Makers 验证网关，保留已保存的企业域名。离线验证见 723，三方案对照见 725，朱雀 API 实测见 726。"
+  },
+  "importFirstPass718": {
+    "requirement": "六类首次识别按固定正文单元评估，目标各环节超过 90%。减少过滤与重复调用，保留原模型、精确证据和所有校验。",
+    "verification": "docs/718-import-first-pass.md",
+    "results": "docs/718-import-comparison.md",
+    "status": "三轮原模型隔离导入均保存完成。第三轮六类首次 73.25%，未达到逐项 90% 目标。后续纠错与分包调整已做本地验证，未复跑第四轮。",
+    "implementation": [
+      "desktop/shared/novel-import.ts",
+      "desktop/core/novel-import-ai-payload.ts",
+      "desktop/core/novel-import-world-spans.ts",
+      "desktop/core/novel-import-scene-roster-native.ts",
+      "desktop/main/novel-import.ts",
+      "desktop/service/novel-import-ai.ts",
+      "desktop/service/novel-import-scene-roster-indexed.ts",
+      "desktop/service/novel-import-world-schema.ts",
+      "desktop/service/novel-import-world-events.ts",
+      "desktop/service/novel-import-narrative-contract.ts",
+      "desktop/service/novel-import-profile-schema.ts"
+    ],
+    "tests": [
+      "tests/unit/novel-import-scene-718.test.ts",
+      "tests/unit/novel-import-entity-718.test.ts",
+      "tests/unit/novel-import-line-718.test.ts",
+      "tests/unit/novel-import-settings-718.test.ts"
+    ]
+  },
+  "importLiteraryFacts": {
+    "requirement": "六类资料按文学事实提取，减少重复上下文，保留原模型、证据、完整性与受限范围。",
+    "verification": "docs/717-import-literary-facts.md",
+    "implementation": [
+      "desktop/core/novel-import-entity-context.ts",
+      "desktop/core/novel-import-world-spans.ts",
+      "desktop/core/novel-import-ai-payload.ts",
+      "desktop/service/novel-import-ai.ts",
+      "desktop/service/novel-import-structured-scene.ts",
+      "desktop/main/novel-import.ts"
+    ],
+    "tests": [
+      "tests/unit/novel-import-facts-717.test.ts",
+      "tests/unit/novel-import-narrative-evidence-717.test.ts",
+      "tests/unit/novel-import-entity-context-717.test.ts",
+      "tests/unit/novel-import-narrative-payload.test.ts",
+      "tests/unit/novel-import-character-depth-main.test.ts",
+      "tests/unit/novel-import-scene-roster-retry.test.ts"
+    ]
+  },
+  "lineFilterContinuation": {
+    "requirement": "原模型持续过滤部分片段时注明缺口，已核验事件自动继续排序、归组和后续导入，不计虚假覆盖。",
+    "verification": "docs/716-line-filter-continuation.md",
+    "controller": "desktop/main/novel-import.ts",
+    "scheduler": "desktop/main/novel-import-worldline.ts",
+    "records": "desktop/main/novel-import-line-gaps.ts",
+    "journal": "desktop/core/novel-import-wizard-state.ts",
+    "ui": "src/components/desktop/NovelImportWizard.tsx",
+    "tests": [
+      "tests/unit/novel-import-worldline-filtered.test.ts",
+      "tests/unit/novel-import-worldline-progress.test.ts",
+      "tests/unit/novel-import-lines-performance.test.ts",
+      "tests/integration/novel-import-wizard-publish.test.ts",
+      "tests/browser/novel-import-wizard.test.ts"
+    ]
+  },
+  "lineAutoRetry": {
+    "requirement": "世界线与叙事线每个未完成范围在一次执行中最多自动重试 5 次，共用实际派发上限，保留已有结果并显示次数和费用提醒。",
+    "verification": "docs/715-line-auto-retry.md",
+    "controller": "desktop/main/novel-import.ts",
+    "scheduler": "desktop/main/novel-import-worldline.ts",
+    "contract": "desktop/shared/novel-import.ts",
+    "limit": "desktop/shared/novel-import-wizard.ts",
+    "ui": "src/components/desktop/NovelImportWizard.tsx",
+    "tests": [
+      "tests/unit/novel-import-lines-performance.test.ts",
+      "tests/unit/novel-import-worldline-progress.test.ts",
+      "tests/browser/novel-import-wizard.test.ts"
+    ]
+  },
+  "worldEventExtraction": {
+    "requirement": "在原模型上提高世界线首次成功率，缩短等待且保留可追溯引文、人物和时间。明确过滤后保留受限进度，不切换模型。自动重试按 lineAutoRetry 执行。",
+    "verification": "docs/714-worldline-extraction.md",
+    "controller": "desktop/main/novel-import.ts",
+    "scheduler": "desktop/main/novel-import-worldline.ts",
+    "source": "desktop/core/novel-import-world-spans.ts",
+    "prompt": "desktop/core/novel-import-ai-payload.ts",
+    "schema": "desktop/service/novel-import-world-schema.ts",
+    "validation": "desktop/service/novel-import-world-events.ts",
+    "generator": "desktop/service/novel-import-ai.ts",
+    "contract": "desktop/shared/novel-import.ts",
+    "ui": "src/components/desktop/NovelImportWizard.tsx",
+    "tests": [
+      "tests/unit/novel-import-world-spans.test.ts",
+      "tests/unit/novel-import-world-events.test.ts",
+      "tests/unit/novel-import-world-event-schema.test.ts",
+      "tests/unit/novel-import-worldline-progress.test.ts",
+      "tests/unit/novel-import-lines-performance.test.ts",
+      "tests/browser/novel-import-wizard.test.ts"
+    ]
+  },
+  "narrativeImportRecovery": {
+    "requirement": "区分世界线与叙事线进度，额度拒绝后单批恢复，内容过滤后保留已有结果。自动重试按 lineAutoRetry 执行。",
+    "verification": "docs/713-worldline-narrative-recovery.md",
+    "wizardContract": "desktop/shared/novel-import-wizard.ts",
+    "controller": "desktop/main/novel-import.ts",
+    "scheduler": "desktop/main/novel-import-worldline.ts",
+    "contract": "desktop/shared/novel-import.ts",
+    "prompt": "desktop/core/novel-import-ai-payload.ts",
+    "generator": "desktop/service/novel-import-ai.ts",
+    "ui": "src/components/desktop/NovelImportWizard.tsx",
+    "tests": [
+      "tests/unit/novel-import-narrative-payload.test.ts",
+      "tests/unit/novel-import-lines-performance.test.ts",
+      "tests/unit/novel-import-worldline-progress.test.ts",
+      "tests/unit/novel-import-worldline-service.test.ts",
+      "tests/unit/novel-import-item-performance.test.ts",
+      "tests/browser/novel-import-wizard.test.ts"
+    ],
+    "itemRetry": "desktop/core/novel-import-entity-retry.ts",
+    "excerpt": "desktop/core/novel-import-world-excerpt.ts"
+  },
+  "worldlineImportLatency": {
+    "requirement": "世界线导入减少重复等待和重发，拆小超时或输出不完整的目录批次，保留已核验结果",
+    "verification": "docs/712-worldline-latency.md",
+    "controller": "desktop/main/novel-import.ts",
+    "scheduler": "desktop/main/novel-import-worldline.ts",
+    "contract": "desktop/core/novel-import-world-catalogue.ts",
+    "generator": "desktop/service/novel-import-ai.ts",
+    "output": "desktop/service/novel-import-world-schema.ts",
+    "prompt": "desktop/core/novel-import-ai-payload.ts",
+    "tests": [
+      "tests/unit/novel-import-worldline-progress.test.ts",
+      "tests/unit/novel-import-worldline-service.test.ts",
+      "tests/unit/novel-import-worldline-transport.test.ts",
+      "tests/unit/novel-import-lines-performance.test.ts",
+      "tests/browser/novel-import-wizard.test.ts"
+    ]
+  },
+  "worldlineImportProgress": {
+    "requirement": "第 22 步章节提取结束后，排序与归组进度可见，遇到无响应可以停止并恢复",
+    "verification": "docs/711-worldline-progress.md",
+    "controller": "desktop/main/novel-import.ts",
+    "scheduler": "desktop/main/novel-import-worldline.ts",
+    "contract": "desktop/shared/novel-import.ts",
+    "view": "src/components/desktop/NovelImportWizard.tsx",
+    "tests": ["tests/unit/novel-import-worldline-progress.test.ts", "tests/browser/novel-import-wizard.test.ts"]
+  },
+  "importRecognitionRevision": {
+    "date": "2026-12-27",
+    "scope": "桌面导入向导第 4 步",
+    "design": "design/import-recognition/index.html",
+    "view": "src/components/desktop/NovelImportRecognition.tsx",
+    "store": "src/lib/desktop/novel-import.ts",
+    "controller": "desktop/main/novel-import.ts",
+    "progress": "desktop/main/novel-import-recognition.ts",
+    "contract": "desktop/shared/novel-import.ts",
+    "verification": "docs/705-import-recognition-verification.md",
+    "structure": "desktop/core/novel-import-structure.ts",
+    "sourceAudit": "scripts/audit-import-recognition-chapters.ts",
+    "liveVerification": "docs/705-import-recognition-live-verification.md",
+    "numberedText": "desktop/core/novel-import-numbered-text.ts",
+    "automaticClassification": "docs/705-import-recognition-automatic.md",
+    "cleaning": "desktop/core/novel-import-cleaning.ts",
+    "crossLayoutVerification": "docs/705-import-cross-layout.md",
+    "editionLayout": "desktop/core/novel-import-editions.ts",
+    "annotatedEdition": "desktop/core/novel-import-annotated-edition.ts",
+    "tocEdition": "desktop/core/novel-import-toc-edition.ts",
+    "editionVerification": "docs/705-import-editions.md",
+    "multiVolumeVerification": "docs/705-multi-volume.md",
+    "volumeContents": "desktop/core/novel-import-volume-contents.ts",
+    "structureRetry": "desktop/main/novel-import-structure-retry.ts",
+    "multiVolumeRetest": "docs/705-multi-volume-retest.md",
+    "chineseMultiVolumeVerification": "docs/705-chinese-multi-volume.md",
+    "chineseEdition": "desktop/core/novel-import-chinese-edition.ts",
+    "chineseMultiVolumeRetest": "docs/705-chinese-multi-volume-retest.md",
+    "complexChineseVolumeVerification": "docs/705-complex-chinese-volume.md",
+    "complexChineseVolumeRetest": "docs/705-complex-chinese-volume-retest.md",
+    "firstPassChapters": "docs/705-first-pass-chapters.md",
+    "importRetryLimit": "docs/706-import-retry-limit.md",
+    "importHierarchy": "docs/707-import-hierarchy.md",
+    "importRecognitionSpeed": "docs/708-import-recognition-speed.md",
+    "importFirstPass": "docs/709-import-first-pass.md",
+    "importFirstPassResults": "docs/709-import-first-pass-results.csv",
+    "proseReview": "desktop/core/novel-import-prose-review.ts",
+    "importHierarchyRecognizer": "desktop/core/novel-import-hierarchy.ts",
+    "importHierarchyStorage": "desktop/service/manuscript-paths.ts",
+    "importHierarchyPresentation": "src/lib/manuscript-hierarchy.ts",
+    "importRetryPolicy": "desktop/shared/novel-import-wizard.ts",
+    "outlineSelection": "src/components/desktop/NovelImportWizard.tsx",
+    "printedSeries": "desktop/core/novel-import-printed-series.ts",
+    "serialContents": "desktop/core/novel-import-serial-contents.ts",
+    "serialEdition": "desktop/core/novel-import-serial-edition.ts",
+    "cleaningVerification": "docs/705-import-cleaning.md"
+  },
   "release020Revision": {
     "date": "2026-12-23",
     "scope": "0.2.0 四平台打包、Developer ID 签名公证及虚拟机验收",
@@ -1605,6 +1862,7 @@
     "note": "Exact official capacity and legacy zero fallback repaired without rewriting real Web components, author approvals or safeguards. Scoped 25 and browser 360 passed; full core and serial rerun remain non-green. Real Flash screenshot reproduction and wizard-to-adopted-body acceptance still pending; scoped tests are not full supplier acceptance."
   },
   "chatEmptyStateRevision": {
+    "novelPickerEmptyState": { "component": "src/components/layout/ChatPanel.tsx", "tests": "tests/browser/chat-empty-state.test.ts", "cases": ["CES-13", "CES-13c"] },
     "date": "2026-10-12",
     "verificationUpdatedAt": "2026-10-13",
     "designRevision": "v3.4",
@@ -5626,6 +5884,22 @@
       "local": "desktop/handlers/novels/[id]/selection-ai/route.ts",
       "testIds": [
         "WI-01..12"
+      ],
+      "status": "implemented-targeted-verified"
+    },
+    {
+      "path": "src/app/api/novels/[id]/ai-flavor/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "disposition": "migrate-handler",
+      "origin": "desktop-only",
+      "reason": "桌面新增本地命令，使用作者明确选择的文本模型精读、定点改稿或单条优化。只传选区和必要上下文，建议不写入稿件，不监听 HTTP。",
+      "local": "desktop/handlers/novels/[id]/ai-flavor/route.ts",
+      "testIds": [
+        "F03",
+        "F06",
+        "F07"
       ],
       "status": "implemented-targeted-verified"
     }

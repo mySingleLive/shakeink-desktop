@@ -580,8 +580,8 @@
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
       "status": "adapted-desktop-boundary",
-      "currentSha256": "ecb01ecfb46c2027dc992c1530ed7604c1f5e1702faa447187f5898bb392d7f8",
-      "reason": "docs/611 chapter reader (user-approved design v4): breadcrumb top bar and reader layout passed to MarkdownEditor; autosave, generation, menus and comments unchanged. Earlier unregistered drift before 611 also included in currentSha256. docs/672 Share the bounded desktop comment reader with inline comments while keeping the chapter count and query key."
+      "currentSha256": "e641481136ecf2886155b87cb2ebead18dafaee5ffaea05c7b665217df4158af",
+      "reason": "docs/611 chapter reader (user-approved design v4): breadcrumb top bar and reader layout passed to MarkdownEditor; autosave, generation, menus and comments unchanged. Earlier unregistered drift before 611 also included in currentSha256. docs/672 Share the bounded desktop comment reader with inline comments while keeping the chapter count and query key. docs/707 Preserve the original heading hierarchy when navigating an imported manuscript. docs/723（AI 味 v9）正文检测复用当前稿与选区，采用定点改稿沿用原保存流程。"
     },
     {
       "source": "src/components/content/ChapterFinalizationDialog.tsx",
@@ -630,8 +630,8 @@
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
       "status": "adapted-desktop-boundary",
-      "currentSha256": "b43c4569b832714415142b028528808bb51823c7657f2839e5b027a01e804f89",
-      "reason": "docs/667 Character profile and arc forms. docs/682 Use MarkdownEditor directly with the text setting configuration and keep field validation, read-only access and staged saves."
+      "currentSha256": "6289c1613a14c11428cb974a64f130cd45d57bded242a2ba7334ff796394c0ad",
+      "reason": "docs/667 Character profile and arc forms. docs/682 Use MarkdownEditor directly with the text setting configuration and keep field validation, read-only access and staged saves. docs/723（AI 味 v9）角色资料检测限于可编辑的叙述字段，沿用角色验证与暂存流程。"
     },
     {
       "source": "src/components/content/CharactersPanel.tsx",
@@ -686,8 +686,8 @@
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
       "status": "adapted-desktop-boundary",
-      "currentSha256": "b88aaab5c8a023bab2a4e93f6b07a4801fb0fbd42283a81692de2a572477bec4",
-      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): foreshadow content and note editors opt into the Markdown live preview (live.ai kinds foreshadow-content / foreshadow-note); drafts and saving unchanged. docs/644（菜单统一）：原生 <select> 替换为 SelectField 后刷新 currentSha256；适配内容、状态与 docs/630 的 live 预览行为未变。docs/648（用户 2026-12-17）：两个编辑器改为随内容撑开（live.grow，最小高度 256 / 160 px，去掉固定高度 className）；保存请求体、三视图与浮动工具条不变。 docs/686（USER-2026-12-22-SHARED-MARKDOWN）：伏笔内容和备注采用文风字段布局，取代 648 的独立增高参数，保留选区类型与手动保存。"
+      "currentSha256": "34bd977f2267d7ef6419485fe85a5e531655aa33fcda872bf9af720353bb1e2a",
+      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): foreshadow content and note editors opt into the Markdown live preview (live.ai kinds foreshadow-content / foreshadow-note); drafts and saving unchanged. docs/644（菜单统一）：原生 <select> 替换为 SelectField 后刷新 currentSha256；适配内容、状态与 docs/630 的 live 预览行为未变。docs/648（用户 2026-12-17）：两个编辑器改为随内容撑开（live.grow，最小高度 256 / 160 px，去掉固定高度 className）；保存请求体、三视图与浮动工具条不变。 docs/686（USER-2026-12-22-SHARED-MARKDOWN）：伏笔内容和备注采用文风字段布局，取代 648 的独立增高参数，保留选区类型与手动保存。 docs/707 Preserve the original heading hierarchy when navigating an imported manuscript. docs/723（AI 味 v9）伏笔只检测内容，采用后仍由作者点击保存，备注不参与。"
     },
     {
       "source": "src/components/content/ImageCropEditor.tsx",
@@ -734,7 +734,9 @@
       "allowedChanges": [
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
-      "status": "imported-unmodified"
+      "status": "adapted-desktop-boundary",
+      "currentSha256": "3858a3e8fe8248c02625a382f4b72737ae44195fb51e39dc6169ba6ecdb520d3",
+      "reason": "docs/723（AI 味 v9）物品资料检测包含功效说明，保留功效名称和等级，登记自己的保存回执以保持预览和撤销。"
     },
     {
       "source": "src/components/content/ItemsPanel.tsx",
@@ -859,7 +861,9 @@
       "allowedChanges": [
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
-      "status": "imported-unmodified"
+      "status": "adapted-desktop-boundary",
+      "currentSha256": "7f819b6668be184317560f7403c9694c035c8446554761da8ed2b595b2527a7e",
+      "reason": "docs/723（AI 味 v9）设定按当前类型提取文字，保留未选字段、标识和嵌套结构。"
     },
     {
       "source": "src/components/content/StagedSaveSurface.tsx",
@@ -925,8 +929,8 @@
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
       "status": "adapted-desktop-boundary",
-      "currentSha256": "a8ab92d9fb0b4e609b868559a0f54e196c0077d51502a7a93a1f3ca750eb05ce",
-      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): the world description editor opts into the Markdown live preview (live.ai kind world); saving unchanged; the comments target prop is passed through and comments are shown in the live preview (docs/630 phase 6). docs/672 Mount setting editors only on first selection to avoid startup comment bursts and keep previously opened drafts. docs/686（USER-2026-12-22-SHARED-MARKDOWN）：世界观介绍与单编辑区复用同一组参数。"
+      "currentSha256": "3e783796db7c3acccbb5427a8b73b1186a753c840d7e74a7dfa55ed86620b5ce",
+      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): the world description editor opts into the Markdown live preview (live.ai kind world); saving unchanged; the comments target prop is passed through and comments are shown in the live preview (docs/630 phase 6). docs/672 Mount setting editors only on first selection to avoid startup comment bursts and keep previously opened drafts. docs/686（USER-2026-12-22-SHARED-MARKDOWN）：世界观介绍与单编辑区复用同一组参数。 docs/723（AI 味 v9）世界观检测限于当前介绍，采用和手动编辑共用自动保存。"
     },
     {
       "source": "src/components/content/api.ts",
@@ -963,8 +967,8 @@
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
       "status": "adapted-desktop-boundary",
-      "currentSha256": "5fc6f8a8b321bed69dbf203a75a57cde371166671a0903117c42fc72a6af5f5a",
-      "reason": "docs/667 Character profile and arc forms. docs/682 Use MarkdownEditor directly with the text setting configuration and keep field validation, read-only access and staged saves."
+      "currentSha256": "ca751fbf2739f783d9e2aa7d7a1e4ddd69e1c64a7df8f485a48ca1635ee23a09",
+      "reason": "docs/667 Character profile and arc forms. docs/682 Use MarkdownEditor directly with the text setting configuration and keep field validation, read-only access and staged saves. docs/707 Preserve the original heading hierarchy when navigating an imported manuscript."
     },
     {
       "source": "src/components/content/character-arc/arc-change-editor.tsx",
@@ -994,8 +998,8 @@
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
       "status": "adapted-desktop-boundary",
-      "currentSha256": "4b8a69db28d9d5227ccbff113a152c26a20e0a20e830c91f464b036d5b66c0e6",
-      "reason": "docs/667 Character profile and arc forms. docs/682 Use MarkdownEditor directly with the text setting configuration and keep field validation, read-only access and staged saves."
+      "currentSha256": "e1f64c8f084538e5f3b37ed0faa7fa13c9002f2e4f90495f9090e132083c6902",
+      "reason": "docs/667 Character profile and arc forms. docs/682 Use MarkdownEditor directly with the text setting configuration and keep field validation, read-only access and staged saves. docs/707 Preserve the original heading hierarchy when navigating an imported manuscript."
     },
     {
       "source": "src/components/content/character-arc/arc-tab.tsx",
@@ -1063,8 +1067,8 @@
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
       "status": "adapted-desktop-boundary",
-      "currentSha256": "485dd8022032d725a4fab3812e511f8ac2f9f7e4f1ff93297dbdbfe9bb486fae",
-      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): the perspective intent editor opts into the Markdown live preview (live.ai kind planning-intent); saving unchanged. Code review M2 (real-environment fixes): the editor takes the 218 px height itself (className), so its processing panel shows below it instead of being clipped by the fixed-height wrapper. docs/641 (USER-2026-12-14-SELECTION-TOOLBAR-WIDTH): the selection toolbar of an editor inside the card is a body-level floating layer, so a press on it counts as a press inside the card being edited. docs/639 (USER-2026-12-14-WORLDLINE-EMPTY): every calendar reader uses one safe calendar, a work without any worldline shows the guided empty state instead of the toolbar and views, and worldline.search reports itself unavailable while there is no search box. docs/643 (USER-2026-12-14-WORLDLINE-EMPTY-UI): the empty state is the approved centred card and the worldline dialog has its own branch with unique label ids. docs/644（菜单统一）：原生 <select> 替换为 SelectField 后刷新 currentSha256；适配内容、状态与 docs/630 的 live 预览行为未变。 docs/644（P1 菜单统一）：本文件在 P1 分片中再次改动后刷新 currentSha256；docs/630 的 live 预览适配与状态未变。 docs/686（USER-2026-12-22-SHARED-MARKDOWN）：讲述意图及世界线事件事实正文使用共用字段布局，保留草稿和保存交互。"
+      "currentSha256": "214146a9c36e81c3b9911e4fc717264222ff959148ad9c730b19367f650716c6",
+      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG): the perspective intent editor opts into the Markdown live preview (live.ai kind planning-intent); saving unchanged. Code review M2 (real-environment fixes): the editor takes the 218 px height itself (className), so its processing panel shows below it instead of being clipped by the fixed-height wrapper. docs/641 (USER-2026-12-14-SELECTION-TOOLBAR-WIDTH): the selection toolbar of an editor inside the card is a body-level floating layer, so a press on it counts as a press inside the card being edited. docs/639 (USER-2026-12-14-WORLDLINE-EMPTY): every calendar reader uses one safe calendar, a work without any worldline shows the guided empty state instead of the toolbar and views, and worldline.search reports itself unavailable while there is no search box. docs/643 (USER-2026-12-14-WORLDLINE-EMPTY-UI): the empty state is the approved centred card and the worldline dialog has its own branch with unique label ids. docs/644（菜单统一）：原生 <select> 替换为 SelectField 后刷新 currentSha256；适配内容、状态与 docs/630 的 live 预览行为未变。 docs/644（P1 菜单统一）：本文件在 P1 分片中再次改动后刷新 currentSha256；docs/630 的 live 预览适配与状态未变。 docs/686（USER-2026-12-22-SHARED-MARKDOWN）：讲述意图及世界线事件事实正文使用共用字段布局，保留草稿和保存交互。 docs/707 Preserve the original heading hierarchy when navigating an imported manuscript."
     },
     {
       "source": "src/components/content/planning/planning.module.css",
@@ -1167,7 +1171,9 @@
       "allowedChanges": [
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
-      "status": "imported-unmodified"
+      "status": "adapted-desktop-boundary",
+      "currentSha256": "6d6a5e553ef707c91572af587676e0a20b33e298c9ab9cb083d1a23a54d20b02",
+      "reason": "docs/723（AI 味 v9）场景检测限于五项叙述，采用时保留版本与冲突校验。"
     },
     {
       "source": "src/components/content/scene/SceneImagePanel.tsx",
@@ -1203,7 +1209,9 @@
       "allowedChanges": [
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
-      "status": "imported-unmodified"
+      "status": "adapted-desktop-boundary",
+      "currentSha256": "903cf2e12329710800a6f05815354dc1299455270d6d45963295b9b7db2b9b5c",
+      "reason": "docs/723（AI 味 v9）场景表单和检测面板各自滚动，表单按可用宽度调整列数。"
     },
     {
       "source": "src/components/content/scene/use-scenes.ts",
@@ -1230,7 +1238,9 @@
       "allowedChanges": [
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
-      "status": "imported-unmodified"
+      "status": "adapted-desktop-boundary",
+      "reason": "docs/707 Preserve the original heading hierarchy when navigating an imported manuscript.",
+      "currentSha256": "07123fd8675aa3cdfae9372313dfc14c593e4772996600fb55a3145071d2c679"
     },
     {
       "source": "src/components/content/use-autosave.tsx",
@@ -1289,8 +1299,8 @@
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
       "status": "adapted-desktop-boundary",
-      "currentSha256": "84994eb845e458f020b8b732d57ffd8637373f24fbb974e41d489392b4e82dbe",
-      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG) phase 3/8: adds liveEditorHandle, the MarkdownEditorHandle of the live branch (CodeMirror selection and commands); the Monaco path used by the classic branch is unchanged. docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG) phase 3/8: adds liveEditorHandle, the MarkdownEditorHandle of the live branch (CodeMirror selection and commands); the Monaco path used by the classic branch is unchanged."
+      "currentSha256": "0b10757b82348671c923e9b5b988464d2edb22077deac9c9a72495d2a3d01844",
+      "reason": "docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG) phase 3/8: adds liveEditorHandle, the MarkdownEditorHandle of the live branch (CodeMirror selection and commands); the Monaco path used by the classic branch is unchanged. docs/630 (USER-2026-12-11-MARKDOWN-WYSIWYG) phase 3/8: adds liveEditorHandle, the MarkdownEditorHandle of the live branch (CodeMirror selection and commands); the Monaco path used by the classic branch is unchanged. docs/723（AI 味 v9）为正文检测读取实时选区，核对原文后提供文本范围。"
     },
     {
       "source": "src/components/foreshadow/preview-references.tsx",
@@ -1377,7 +1387,9 @@
       "allowedChanges": [
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
-      "status": "imported-unmodified"
+      "status": "adapted-desktop-boundary",
+      "reason": "docs/707 Preserve the original heading hierarchy when navigating an imported manuscript.",
+      "currentSha256": "5bf25b8fef50c48e05791cf752585cdf5901c7f5d9b68a5eea26f6a439eae1d3"
     },
     {
       "source": "src/components/layout/ScenarioCreateDialog.tsx",
@@ -1405,8 +1417,8 @@
         "desktop platform adapter only; preserve original rendering/behavior"
       ],
       "status": "adapted-desktop-boundary",
-      "currentSha256": "91278f2d4347d4ef492d4f45e70348dbb5f1f9277512d39edad7366fe743b156",
-      "reason": "Keep the Web tree/account-menu layout, desktop window-controls/settings entry and confirmed local profile; render only the saved local avatar in the original account icon slots."
+      "currentSha256": "f959bfd5f2ffb34a17adb3f2d2bb9510d7f8c96b74022c92e92d88526d09f025",
+      "reason": "Keep the Web tree/account-menu layout, desktop window-controls/settings entry and confirmed local profile; render only the saved local avatar in the original account icon slots. docs/707 Preserve the original heading hierarchy when navigating an imported manuscript."
     },
     {
       "source": "src/components/marketing/auth-shell.tsx",

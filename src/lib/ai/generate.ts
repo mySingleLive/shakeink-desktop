@@ -1,4 +1,5 @@
 import { snapshotForRecord } from "@desktop/service/models"
+import { IMPORT_AUTO_RETRIES } from "@desktop/shared/novel-import-wizard"
 import { acquireLongTask, runInsideLongTask, withLongTask } from "@/lib/long-task"
 import { jsonSchema, Output, streamText, type JSONSchema7 } from "ai"
 import type { z } from "zod"
@@ -235,17 +236,38 @@ export async function streamGeneration(opts: GenerateOptions) {
   } catch (error) { release(); throw error }
 }
 
-/**
- * 结构化生成：generateText 后从输出中提取 JSON（兼容 ```json 代码块与纯 JSON），
- * 再用 zod 校验。用于大纲生成等结构化输出场景。
- * 提取或校验失败抛 Error。
- */
+type JsonGenerationOptions<T> = GenerateOptions & {
+  schema: z.ZodType<T>
+  plainJsonOnly?: boolean
+  maxGenerations?: number
+  repair?: (input: { text:string; error:StructuredGenerationError; prompt:string; correction:string }) =>
+    string | { correction:string; jsonOutputSchema:JSONSchema7 } | Promise<string | { correction:string; jsonOutputSchema:JSONSchema7 }>
+}
+type JsonGenerationDeps = { generateText: typeof generateText }
+
+/** 结构化生成默认允许一次纠错，普通调用最多生成四次。 */
 export async function generateJSON<T>(
-  opts: GenerateOptions & { schema: z.ZodType<T>;plainJsonOnly?:boolean;maxGenerations?:number;repair?:(input:{text:string;error:StructuredGenerationError;prompt:string;correction:string})=>string|{correction:string;jsonOutputSchema:JSONSchema7}|Promise<string|{correction:string;jsonOutputSchema:JSONSchema7}> },
-  deps?: { generateText: typeof generateText }
+  opts: JsonGenerationOptions<T>,
+  deps?: JsonGenerationDeps
+): Promise<GenerateJSONResult<T>> {
+  return generateBoundedJSON(opts, deps, 4)
+}
+
+/** Only the import service's frozen scene roster transaction gets the full repair allowance. */
+export async function generateImportSceneRosterJSON<T>(
+  opts: JsonGenerationOptions<T> & { repair: NonNullable<JsonGenerationOptions<T>["repair"]> },
+  deps?: JsonGenerationDeps
+): Promise<GenerateJSONResult<T>> {
+  if (opts.action !== "novel.import.analyze" || typeof opts.repair !== "function") throw new Error("场景清单纠错请求无效")
+  const limit = 1 + IMPORT_AUTO_RETRIES
+  return generateBoundedJSON({ ...opts, maxGenerations: opts.maxGenerations ?? limit }, deps, limit)
+}
+
+async function generateBoundedJSON<T>(
+  opts: JsonGenerationOptions<T>, deps: JsonGenerationDeps | undefined, limit: number
 ): Promise<GenerateJSONResult<T>> {
   const { schema, repair, plainJsonOnly, maxGenerations = 2, ...rest } = opts
-  if (!Number.isSafeInteger(maxGenerations) || maxGenerations < 1 || maxGenerations > 4) throw new Error('结构化生成次数预算无效')
+  if (!Number.isSafeInteger(maxGenerations) || maxGenerations < 1 || maxGenerations > limit) throw new Error('结构化生成次数预算无效')
   // Some import checks require the entire response to be a single object.
   const prompt = (await resolvePrompt(rest)) + (plainJsonOnly ? "\n\n只输出一个完整的纯 JSON 对象，外层不用代码围栏，不加说明。" : JSON_OUTPUT_INSTRUCTION)
   const generate = deps?.generateText ?? generateText

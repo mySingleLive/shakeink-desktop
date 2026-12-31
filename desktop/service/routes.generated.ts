@@ -124,4 +124,5 @@ export const routes: Route[] = [
   { scope: "novel", path: "/api/novels/[id]/import-record", methods: ["GET"], load: () => import("../handlers/novels/[id]/import-record/route") },
   { scope: "novel", path: "/api/novels/[id]/import-images", methods: ["GET","POST"], load: () => import("../handlers/novels/[id]/import-images/route") },
   { scope: "novel", path: "/api/novels/[id]/selection-ai", methods: ["POST"], load: () => import("../handlers/novels/[id]/selection-ai/route") },
+  { scope: "novel", path: "/api/novels/[id]/ai-flavor", methods: ["POST"], load: () => import("../handlers/novels/[id]/ai-flavor/route") },
 ]

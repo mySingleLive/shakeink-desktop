@@ -4,7 +4,7 @@ import {join} from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {z} from 'zod'
 import {PGlite} from '@electric-sql/pglite'
-import sharp from 'sharp'
+import { loadSharp } from '../../shared/sharp'
 import type {ApplicationBackups} from '../../core/application-backups'
 import type {RootIdentity} from '../../core/data-root'
 import {migrateDatabase,type Migration} from './migrations'
@@ -117,7 +117,9 @@ export async function prepareApplicationRestoreWithProof(backups:ApplicationBack
   const avatars=backup.receipt.files.filter(f=>f.path.startsWith('assets/global/'))
   for(const avatar of avatars){
    await guard();if(avatar.size>10*1024*1024)throw Error('APPLICATION_RESTORE_AVATAR_LIMIT')
-   const bytes=await readBoundedBytes(directory,avatar.path,10*1024*1024,guard),image=sharp(bytes,{limitInputPixels:40_000_000,failOn:'warning'})
+   const bytes=await readBoundedBytes(directory,avatar.path,10*1024*1024,guard)
+   const sharp=await loadSharp()
+   const image=sharp(bytes,{limitInputPixels:40_000_000,failOn:'warning'})
    const info=await image.metadata();if(info.format!=='png'||(info.pages??1)>1)throw Error('APPLICATION_RESTORE_AVATAR_INVALID');await image.stats();await guard()
   }
   await engine.close();engine=undefined;await guard()
@@ -213,7 +215,9 @@ export async function reSealApplicationRestoreWithProof(prepared:PreparedApplica
   if(canonical(installed)!==canonical(issued.migrations.map(({id,checksum})=>({id,checksum})).sort((a,b)=>a.id.localeCompare(b.id))))throw Error('APPLICATION_RESTORE_SCHEMA_MISMATCH')
   for(const avatar of original.receipt.files.filter(f=>f.path.startsWith('assets/global/'))){
    await guard();if(avatar.size>10*1024*1024)throw Error('APPLICATION_RESTORE_AVATAR_LIMIT')
-   const bytes=await readBoundedBytes(original.directory,avatar.path,10*1024*1024,guard),image=sharp(bytes,{limitInputPixels:40_000_000,failOn:'warning'}),info=await image.metadata()
+   const bytes=await readBoundedBytes(original.directory,avatar.path,10*1024*1024,guard)
+   const sharp=await loadSharp()
+   const image=sharp(bytes,{limitInputPixels:40_000_000,failOn:'warning'}),info=await image.metadata()
    if(info.format!=='png'||(info.pages??1)>1)throw Error('APPLICATION_RESTORE_AVATAR_INVALID');await image.stats();await guard()
   }
   await engine.close();engine=undefined;await guard();closedSourceSeal?.()

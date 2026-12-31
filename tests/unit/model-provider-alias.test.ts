@@ -1,10 +1,53 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { randomUUID } from "node:crypto"
+import { streamText } from "ai"
+import { builtinModels } from "../../desktop/shared/builtin-model-catalog"
+import { textPlanFor } from "../../desktop/shared/model-catalog"
 import { localModelRecord, snapshotForRecord } from "../../desktop/service/models"
 import { instantiateModel } from "../../src/lib/ai/provider"
 import { thinkingEffortOptionsFor } from "../../src/lib/ai/thinking-effort"
 import type { PublicModel } from "../../desktop/core/settings"
+
+for (const [modelId, endpoint, expectedDefault] of [
+  ["kimi-k3.2-flash", "https://api.moonshot.cn/v1", "max"],
+  ["k3.2-flash", "https://api.kimi.com/coding/v1", "high"],
+] as const) {
+  test(`P4: Kimi SDK sends ${modelId} to the selected endpoint with reasoning enabled`, async () => {
+    const scope = { provider: "moonshot", kind: "TEXT", protocol: "openai", endpoint } as const
+    const entries = textPlanFor(scope)?.models ?? builtinModels(scope.provider, scope.kind)
+    const entry = entries.find(row => row.id === modelId)
+    assert.ok(entry)
+    assert.equal(entry.contextWindow, 1_048_576)
+    assert.deepEqual(entry.thinkingLevels, ["low", "high", "max"])
+    assert.equal(entry.defaultThinking, expectedDefault)
+    const snapshot: PublicModel = {
+      ...scope, id: randomUUID(), modelId: entry.id, name: entry.name, enabled: true, authRevision: 1, keyMask: "••••••••",
+      contextWindow: entry.contextWindow, thinkingLevels: entry.thinkingLevels, defaultThinking: entry.defaultThinking,
+    }
+    for (const thinkingEffort of [null, "low"]) {
+      const requests: Request[] = []
+      const resolved = instantiateModel(localModelRecord(snapshot), {
+        thinkingEffort,
+        fetch: async (url, init) => {
+          requests.push(new Request(url, init))
+          const chunk = { id: "fixture", model: modelId, choices: [{ index: 0, delta: { content: "OK" }, finish_reason: "stop" }] }
+          return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } })
+        },
+      })
+      const result = streamText({ model: resolved.model, providerOptions: resolved.providerOptions, prompt: "OK", maxRetries: 0 })
+      assert.equal(await result.text, "OK")
+      assert.equal(requests.length, 1)
+      assert.equal(requests[0].method, "POST")
+      assert.equal(requests[0].url, `${endpoint}/chat/completions`)
+      const payload = await requests[0].json()
+      assert.equal(payload.model, modelId)
+      assert.equal(payload.stream, true)
+      assert.equal(payload.thinking.type, "enabled")
+      assert.equal(payload.reasoning_effort, thinkingEffort ?? expectedDefault)
+    }
+  })
+}
 
 for (const [provider, canonical, modelId, endpoint] of [
   ["moonshot", "kimi", "kimi-k3", "https://api.moonshot.cn/v1"],

@@ -1,0 +1,185 @@
+﻿编号,盲读码,解盲,摘要,DeepSeek顺序,GPT顺序,DeepSeek名次,GPT名次,自然,节奏,声音
+A1,Q,local1,f27849162ef9,8,1,6,7,7,8,8
+A1,B,base1,bb723cdbee8a,7,2,8,6,7,8,7
+A1,R,dual2,d522543d2dbe,6,3,7,5,7,8,8
+A1,S,base2,4e26d3ad5f0d,5,4,3,1,9,9,8
+A1,K,O dual1 audit1 final1,0b5364724116,4,5,5,2,8,9,9
+A1,L,draft1,8bbe76788c42,3,6,3,8,8,9,8
+A1,F,draft2 audit2 final2,b2594efa55a3,2,7,1,4,9,9,9
+A1,J,local2,4c1f40f1849c,1,8,1,2,9,9,9
+A2,K,audit2 final2,34ee5855dc27,8,1,8,6,8,7,8
+A2,W,draft1,57d64abd10e5,7,2,4,3,8,9,8
+A2,S,local2,8967ea02510b,6,3,3,2,9,8,9
+A2,L,base2,1c5ae34d09fe,5,4,6,7,7,8,8
+A2,B,local1,e658339d165a,4,5,1,1,9,9,9
+A2,Q,base1,ebc25617a582,3,6,2,4,9,8,9
+A2,V,O dual1 dual2 audit1 final1,d596d34f2357,2,7,7,8,8,7,8
+A2,T,draft2,aa41193cbe88,1,8,5,5,8,8,8
+A3,S,draft2,1fefc656f249,10,1,2,1,9,9,9
+A3,W,O,d313092e3f04,9,2,3,8,8,9,9
+A3,F,base2,9ea0047193e1,8,3,3,5,9,9,9
+A3,J,draft1,45277e452ac3,7,4,2,10,9,8,9
+A3,Z,local1,7a2063aaf376,6,5,3,4,8,9,9
+A3,T,base1,28847b521d0c,5,6,4,3,8,9,8
+A3,L,dual2,9e5f40a61c4c,4,7,4,2,8,8,9
+A3,K,audit1 audit2 final1 final2,4531a1e55f92,3,8,2,7,9,9,9
+A3,Q,local2,e5e65fdce54a,2,9,1,5,9,9,9
+A3,B,dual1,25c754d144d0,1,10,4,9,8,8,9
+A4,W,draft2 audit2,719fd72c8d0c,8,1,8,7,7,7,8
+A4,L,local1,cf268f7b850e,7,2,1,2,9,9,9
+A4,F,audit1 final1,a875bd5a8131,6,3,4,6,8,9,9
+A4,B,base2,fa488338cd89,5,4,7,8,9,8,8
+A4,S,base1,ea7355659d6d,4,5,6,5,8,8,8
+A4,R,local2,962e20c076ba,3,6,3,1,8,8,9
+A4,V,draft1,f48e6ba61d8a,2,7,5,3,8,8,9
+A4,K,O dual1 dual2 final2,fec850a5f9f6,1,8,1,4,9,9,9
+A5,S,local2,4218ae026b09,8,1,7,8,6,6,6
+A5,J,O dual2,7b200ca1c0d5,7,2,3,6,8,8,8
+A5,R,draft2 audit2 final2,da628c12fdeb,6,3,4,2,8,8,8
+A5,L,dual1,a3817e7485d4,5,4,1,5,9,9,9
+A5,B,draft1 audit1 final1,6f6bec096dda,4,5,6,7,6,7,7
+A5,K,base1,c7cbaf7f6e2e,3,6,2,4,9,8,9
+A5,W,base2,4186c24d341f,2,7,3,3,8,8,8
+A5,V,local1,575343e4160a,1,8,5,1,7,8,7
+A6,B,base1,743619a2e21a,9,1,4,5,7,8,8
+A6,R,local2,2b0f7783ccdc,8,2,5,3,7,8,8
+A6,W,O dual2 audit2 final2,385f791864cc,7,3,6,8,6,8,8
+A6,Z,local1,ccc19d5539b8,6,4,1,2,9,9,9
+A6,Q,audit1 final1,5d04de2ab66e,5,5,4,6,7,8,8
+A6,S,draft2,14e3f431eb07,4,6,3,1,8,8,8
+A6,T,base2,bdcef0120c23,3,7,6,8,6,7,8
+A6,L,dual1,3694d9a0b8ef,2,8,6,6,6,8,7
+A6,J,draft1,daf09b162cdc,1,9,2,4,8,9,9
+A7,Q,base1,8bba0ba818cc,7,1,5,3,7,9,8
+A7,W,draft1,e660ba623b0b,6,2,3,2,8,8,9
+A7,F,local1,1c1362b33a13,5,3,4,5,9,9,8
+A7,T,draft2 audit1 audit2 final1,8f18e698f9a9,4,4,1,4,9,9,9
+A7,V,dual1,3d24db10bc47,3,5,6,1,8,8,8
+A7,Z,O base2 dual2 final2,40e9ca13ce32,2,6,7,6,9,8,7
+A7,R,local2,e2611787c7bb,1,7,2,7,8,9,8
+A8,B,draft1,5c1324ba2544,7,1,2,3,8,7,8
+A8,R,local2,0ed1f9278155,6,2,1,2,9,9,8
+A8,T,dual1,7f9fbb2bcb22,5,3,4,6,6,6,7
+A8,L,O dual2 draft2 audit1 audit2 final1 final2,02b173f3599f,4,4,3,5,8,8,7
+A8,S,local1,aa8de0e9fe21,3,5,2,1,8,8,8
+A8,K,base1,9f9fa7004dd1,2,6,4,7,7,7,7
+A8,J,base2,1695e747204a,1,7,1,4,9,9,9
+A9,R,dual2,5e77951a0f51,7,1,2,1,9,9,8
+A9,K,local2 draft2,134137fa959d,6,2,4,4,7,8,8
+A9,L,O local1 audit1 audit2 final1 final2,96e3186db409,5,3,3,4,8,8,8
+A9,Q,draft1,d732dbc5f05a,4,4,4,7,7,8,8
+A9,J,dual1,74b329e432d9,3,5,2,3,9,8,8
+A9,Z,base2,33ca493f39e4,2,6,3,6,8,8,8
+A9,B,base1,90678889776a,1,7,1,2,9,9,9
+A10,B,audit2 final2,d2a347eff2b4,9,1,1,5,9,9,9
+A10,S,draft1 audit1 final1,d7c44e1b4a17,8,2,5,7,7,8,8
+A10,Z,base2,07db43da03db,7,3,2,3,9,8,9
+A10,K,local2,9a24ea1db441,6,4,4,2,8,8,8
+A10,T,dual2,be4f4632d48f,5,5,6,9,6,7,7
+A10,F,draft2,d172b67a7819,4,6,3,6,8,8,9
+A10,W,local1,3c464bc3a67f,3,7,4,4,8,8,8
+A10,Q,base1,1a9193cf1b5d,2,8,1,1,9,9,9
+A10,V,O dual1,0a3c06fcf573,1,9,5,8,7,8,8
+A11,W,draft2,99cb8ca3b7ab,7,1,7,7,6,6,6
+A11,K,O local1 dual1 dual2 final1 final2,bb5c914b33f0,6,2,2,4,9,8,9
+A11,S,audit2,7bb6fa833e22,5,3,6,6,7,7,7
+A11,Q,draft1 audit1,29deee0a7e6c,4,4,5,2,7,7,7
+A11,Z,base1,c3ff347f336f,3,5,4,5,8,7,8
+A11,F,base2,db366434a0db,2,6,1,3,9,9,9
+A11,L,local2,b65a5e5da004,1,7,3,1,8,8,8
+A12,K,base2,445543868cee,6,1,1,1,9,9,9
+A12,S,draft1,ae587f726245,5,2,5,6,7,7,7
+A12,V,local1,e0123c04a75d,4,3,2,2,8,8,9
+A12,L,base1,792474fc096d,3,4,4,4,8,8,8
+A12,W,local2,98f975865848,2,5,3,5,8,8,8
+A12,J,O dual1 dual2 draft2 audit1 audit2 final1 final2,65014ca559c0,1,6,1,3,9,9,9
+A13,R,local2,fd55f00cbdcd,4,1,1,3,9,9,8
+A13,Z,local1,a22af2d041ea,3,2,4,1,7,7,8
+A13,B,draft2,c88d611c1362,2,3,2,2,9,8,8
+A13,V,O base1 base2 dual1 dual2 draft1 audit1 audit2 final1 final2,9a687e5564df,1,4,3,4,8,8,8
+A14,Q,draft1,633d4088f062,7,1,7,2,7,7,8
+A14,Z,local2,8a0d39df48b0,6,2,5,1,8,8,8
+A14,B,base2,7345f0362964,5,3,2,7,9,9,8
+A14,R,base1,e74951930d3d,4,4,4,6,8,8,9
+A14,W,local1,79ebd193998d,3,5,6,4,8,7,8
+A14,T,draft2,7674a6e6c22e,2,6,3,3,8,9,9
+A14,F,O dual1 dual2 audit1 audit2 final1 final2,40e573931fc9,1,7,1,5,9,9,9
+A15,T,base2,b3275faf776d,9,1,9,2,4,5,6
+A15,F,local1,acde82350505,8,2,2,1,8,9,9
+A15,R,dual2,409f0b8b747d,7,3,7,7,5,6,7
+A15,B,base1,e483b7c638cb,6,4,8,4,4,6,6
+A15,S,local2,3d37abf92810,5,5,4,5,7,7,8
+A15,V,O audit1 audit2 final1 final2,541367e71c48,4,6,5,8,6,7,7
+A15,L,dual1,14fa153ae917,3,7,6,9,5,7,7
+A15,Z,draft2,dcdf2bfef170,2,8,3,3,8,9,8
+A15,J,draft1,5ebc1ceb2ca1,1,9,1,6,9,9,9
+A16,B,O dual1 audit2 final2,6234417ae3cf,9,1,2,6,9,9,8
+A16,L,local1,90dc00708a31,8,2,4,7,8,8,8
+A16,K,base1,6fbdeeef77d3,7,3,1,2,9,9,9
+A16,R,local2,2991f64acb15,6,4,7,5,7,7,7
+A16,W,dual2,65ea8a0da086,5,5,3,8,8,9,8
+A16,V,audit1 final1,c2d48030a69e,4,6,2,3,9,9,8
+A16,Z,draft2,4cd8c5507319,3,7,5,4,8,7,8
+A16,Q,base2,f199c85fdb00,2,8,2,1,9,9,8
+A16,T,draft1,4b7c29db77ff,1,9,6,9,8,8,7
+A17,V,local2,75e7e9d56f82,6,1,5,2,7,8,7
+A17,J,base2,0e2eabea654f,5,2,2,3,9,9,8
+A17,L,draft2 audit2,27662e0a3ef1,4,3,3,5,8,8,8
+A17,R,O dual1 dual2 draft1 audit1 final1 final2,e03fd1f16256,3,4,1,4,9,9,9
+A17,K,base1,e2193469e537,2,5,2,1,9,9,8
+A17,F,local1,363b5207d698,1,6,4,6,7,8,7
+A18,S,O base2 dual1 dual2,8a7d5f3993c4,7,1,6,6,7,8,8
+A18,J,draft1 audit1 final1,a05f846096b7,6,2,3,2,8,8,8
+A18,Z,local2,acf90ed94f0c,5,3,5,3,8,8,8
+A18,L,local1,712fa4b08cfa,4,4,1,4,9,9,9
+A18,K,audit2 final2,3cd43dfd23b3,3,5,3,5,8,8,8
+A18,T,draft2,344a6380ed5b,2,6,2,1,9,9,8
+A18,Q,base1,e222a076166a,1,7,7,7,7,7,8
+A19,R,local2,0a35ffed3227,8,1,2,2,8,9,9
+A19,V,base2,6d0686510f5e,7,2,7,4,8,8,8
+A19,L,base1,1763f4f9d0c7,6,3,8,8,8,8,7
+A19,Q,O dual1 audit1 final1 final2,3c1f8df863ba,5,4,3,3,8,9,9
+A19,T,draft2 audit2,ed0a866421a5,4,5,5,5,8,8,9
+A19,F,dual2,c99393123173,3,6,4,6,9,8,8
+A19,B,draft1,641d297816c2,2,7,1,1,9,9,9
+A19,J,local1,b4dbaeada324,1,8,6,7,7,8,9
+A20,T,base2,ff6dd91e0c6b,9,1,8,5,7,7,7
+A20,W,O audit1 audit2 final1 final2,99b10c27457d,8,2,4,8,8,8,8
+A20,L,base1,25dfd5760b5c,7,3,5,6,8,8,7
+A20,S,dual1,c267d43c782c,6,4,9,9,6,6,7
+A20,Q,dual2,355002ef9ea3,5,5,7,7,7,8,8
+A20,B,draft1,a5a96cbfcbe6,4,6,3,1,9,8,8
+A20,K,draft2,ae205907dbf3,3,7,2,4,9,9,8
+A20,R,local1,e4c9426798a3,2,8,6,2,8,7,8
+A20,F,local2,822c59bd8942,1,9,1,3,8,9,9
+A21,W,draft1,e46b7e644b52,8,1,2,1,8,8,8
+A21,B,O base1 dual2 audit2 final2,72da2baa614b,7,2,8,8,6,6,7
+A21,Q,dual1,787418ac1e96,6,3,4,7,7,8,7
+A21,L,audit1 final1,6a4c86d6a670,5,4,7,6,7,6,7
+A21,R,base2,b23ab88c9b63,4,5,5,4,7,7,7
+A21,K,draft2,aed10c9901cc,3,6,6,5,6,7,7
+A21,S,local1,8ed41d995190,2,7,3,2,7,8,7
+A21,T,local2,fae896f6b089,1,8,1,3,8,9,8
+A22,B,local1,efd67901d808,7,1,1,1,9,9,9
+A22,J,O base1 draft1 audit1 final1 final2,38b8f17f8552,6,2,2,3,8,9,9
+A22,Q,dual1,b83e72a0fc29,5,3,6,6,7,7,8
+A22,F,base2,380d3b637b3c,4,4,4,2,8,8,8
+A22,L,local2,50327493c9ff,3,5,7,7,6,7,7
+A22,T,dual2,c552600ecb38,2,6,5,4,8,7,8
+A22,W,draft2 audit2,7c430393bb97,1,7,3,5,8,9,8
+A23,B,audit1 audit2 final1 final2,2dc11b05a236,10,1,6,7,7,8,8
+A23,T,dual1,cceebf920fe5,9,2,10,8,6,6,8
+A23,Z,base2,02c4e84c8376,8,3,8,1,7,7,7
+A23,W,local1,509b59774853,7,4,4,5,7,8,8
+A23,R,O,38abe2502f40,6,5,7,9,7,7,8
+A23,K,dual2,e130b6cd9f33,5,6,9,10,6,7,8
+A23,Q,draft1,b8f9a43d0081,4,7,3,6,8,8,9
+A23,J,base1,2d0b2dfaa068,3,8,5,2,8,7,7
+A23,V,local2,51860152f573,2,9,2,3,9,8,9
+A23,L,draft2,47f84c477dd2,1,10,1,4,9,9,9
+A24,W,local2,70a003fb1640,6,1,2,4,9,9,9
+A24,L,base2,9679b97ef3c6,5,2,6,1,9,8,8
+A24,R,base1,a1ff0ca2f7cf,4,3,1,2,9,9,9
+A24,K,draft2,6ff0fc583f16,3,4,2,3,9,9,9
+A24,S,local1 draft1 audit1 audit2 final1,fa9db02ed7f9,2,5,4,5,9,8,9
+A24,Q,O dual1 dual2 final2,adae1dbfbfb0,1,6,5,6,9,8,9

@@ -31,6 +31,14 @@ test('MACREL-01 默认发布配置通过 v26 schema 并要求 macOS 签名公证
   assert.equal(config.win.signExecutable, false)
 })
 
+test('SLIM-U01 语言包只保留简体中文与英文，去掉该项的配置仍通过 v26 schema', async () => {
+  const config = load()
+  await validateConfiguration(config, debugLogger)
+  assert.deepEqual(config.electronLanguages, ['zh_CN', 'zh-CN', 'en', 'en-US'])
+  const {electronLanguages, ...without} = config
+  await validateConfiguration(without, debugLogger)
+})
+
 test('MACREL-01 应用与继承签名权限仅允许 V8 JIT，不全局放宽内存或库校验', () => {
   const bytes = readFileSync(join(project, 'build/entitlements.mac.plist'), 'utf8')
   assert.match(bytes, /<key>com\.apple\.security\.cs\.allow-jit<\/key>\s*<true\s*\/>/)
@@ -67,4 +75,19 @@ test('本地 Electron 预检真实版本/架构，架构或系统不匹配在 bu
   const otherArch = process.arch === 'arm64' ? 'x64' : 'arm64'
   await assert.rejects(inspectLocalRuntime(project, process.platform, otherArch), /架构|architecture/)
   await assert.rejects(inspectLocalRuntime(project, process.platform === 'darwin' ? 'win32' : 'darwin', process.arch), /系统|platform/)
+})
+
+
+test('SLIM-U14 AppImage 使用 xz squashfs 压缩且配置通过 electron-builder schema', async () => {
+  const config = load()
+  await validateConfiguration(config, debugLogger)
+  assert.deepEqual(config.appImage, {compression: 'xz'})
+  assert.equal(config.appImage.compression, 'xz')
+  const {appImage, ...without} = config
+  await validateConfiguration(without, debugLogger)
+  assert.deepEqual(config.electronLanguages, ['zh_CN', 'zh-CN', 'en', 'en-US'])
+  assert.equal(config.asar, false)
+  assert.deepEqual(config.mac.target, ['dmg', 'zip'])
+  assert.deepEqual(config.win.target, ['nsis'])
+  assert.deepEqual(config.linux.target, ['AppImage'])
 })

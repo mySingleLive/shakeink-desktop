@@ -1,6 +1,7 @@
 import type { PublicModel } from "../core/settings"
 import { ModelAuthorizationError, type ModelGateway, type ModelLease } from "../core/model-authorization"
-import sharp from "sharp"
+import type { Metadata } from "sharp"
+import { loadSharp } from "../shared/sharp"
 import { generateProviderImage, imageRatio } from "./image-provider-protocols"
 
 export interface MainImageGeneration {
@@ -62,8 +63,9 @@ async function decodeImage(base64: unknown, declaredMime?: unknown): Promise<Gen
 }
 async function validateImage(bytes: Uint8Array, declaredMime?: unknown): Promise<GeneratedImage> {
   if (!bytes.length || bytes.length > 10 * 1024 * 1024) return error("IMAGE_RESPONSE_INVALID")
-  let metadata: sharp.Metadata
+  let metadata: Metadata
   try {
+    const sharp = await loadSharp()
     const decoded = sharp(bytes, { limitInputPixels: 40_000_000, failOn: "warning" })
     metadata = await decoded.metadata()
     await decoded.stats()

@@ -53,13 +53,13 @@ test('WG02: persistent extra facts and one wrong type retain the actual bounded 
   {name:'arbitrary extra key',bad:value=>({...value,facts:{...value.facts,[secretKey]:secretValue}})},
   {name:'invalid string type',bad:value=>({...value,facts:{...value.facts,entryMethod:{[secretKey]:secretValue}}})}
  ]
- for(const variant of variants)await t.test(variant.name+' retains the actual controller four-request/four-generation limit',async()=>{
+ for(const variant of variants)await t.test(variant.name+' retains the actual controller six-request/six-generation limit',async()=>{
   const f=await legacySceneFixture(undefined,rosterAi(),{models:{text:pub,review:{...pub,id:'00000000-0000-4000-8000-000000000093'}}}),base=f.handler(),requests=new Map<string,number>(),generations=new Map<string,number>();let target:string|undefined
   f.setAi(async r=>{if(r.intent!=='entity')return base(r);const id=r.entityTarget!.id;target??=id;requests.set(id,(requests.get(id)??0)+1)
    const value={...wire,facts:{...facts,reliability:'客观事实',attribution:''},references:{characterIndex:-1,sceneIndex:-1,itemIndex:-1},primaryEvidence:{optionIndex:0},additionalEvidence:[]}
    return runImportAi(r,new AbortController().signal,{resolve:async()=>pub,assert:async()=>{},generate:async(input,_m,signal,prompt)=>generateImportAiJson(input,context,signal,prompt,{generateText:async opts=>{generations.set(id,(generations.get(id)??0)+1);const fixed=promptOf(opts);for(const secret of [secretKey,secretValue])assert.ok(!fixed.includes(secret));return generated(id===target?variant.bad(value):value)}})})
   })
-  try{await toImportScene(f);const view=await f.settle(),saved=await f.journal();assert.ok(target);assert.equal(requests.get(target),4);assert.equal(generations.get(target),4);assert.equal(view.wizard!.tasks.find(task=>task.candidateId===target)!.state,'failed');assert.ok(!saved.artifacts.some(a=>a.id===target),'invalid facts never become a partially accepted artifact');assert.deepEqual(saved.wizard!.skipped,[]);assert.deepEqual(saved.wizard!.dropped,[])}finally{await f.dispose()}
+  try{await toImportScene(f);const view=await f.settle(),saved=await f.journal();assert.ok(target);assert.equal(requests.get(target),6);assert.equal(generations.get(target),6);assert.equal(view.wizard!.tasks.find(task=>task.candidateId===target)!.state,'failed');assert.ok(!saved.artifacts.some(a=>a.id===target),'invalid facts never become a partially accepted artifact');assert.deepEqual(saved.wizard!.skipped,[]);assert.deepEqual(saved.wizard!.dropped,[])}finally{await f.dispose()}
  })
 })
 

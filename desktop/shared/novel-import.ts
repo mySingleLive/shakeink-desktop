@@ -59,11 +59,15 @@ export const importActionSchema=z.discriminatedUnion('type',[
  z.object({type:z.literal('set-chapters'),...mutable,cuts:z.array(z.object({start:z.number().int().nonnegative(),title:z.string().min(1).max(300),volume:volumeName.optional()}).strict()).min(1).max(5000)}).strict(),
  z.object({type:z.literal('select'),...mutable,selected:unique(importKindSchema,13),targets:unique(targetSchema,12),tropeKinds:unique(z.enum(['thrill','tear']),2).refine(kinds=>kinds.length>0).optional(),infer:z.boolean()}).strict(),
  z.object({type:z.literal('set-title'),...mutable,title:z.string().max(100)}).strict(),
- z.object({type:z.literal('classify'),...mutable,mode:z.enum(['local','ai']),consent:z.boolean()}).strict(),
+ z.object({type:z.literal('classify'),...mutable,mode:z.enum(['local','ai']),consent:z.boolean(),modelKey:z.string().regex(/^[0-9a-f]{64}$/).optional(),structureOnly:z.literal(true).optional()}).strict(),
+ z.object({type:z.literal('wizard-resolve-unit'),...mutable,fileId:z.string().min(1).max(160),start:z.number().int().nonnegative(),end:z.number().int().positive(),kind:z.enum([...IMPORT_KINDS,'excluded'])}).strict(),
+ z.object({type:z.literal('wizard-keep-local'),...mutable}).strict(),
+ z.object({type:z.literal('wizard-use-body'),...mutable,confirm:z.literal(true)}).strict(),
+ z.object({type:z.literal('wizard-review-sources'),...mutable}).strict(),
  z.object({type:z.literal('choose-target'),...mutable}).strict(),
  z.object({type:z.literal('start'),...mutable,consent:z.boolean()}).strict(),
- z.object({type:z.literal('pause'),...mutable}).strict(),
- z.object({type:z.literal('resume'),...mutable,consent:z.boolean().optional(),imageConsent:z.boolean().optional()}).strict(),
+ z.object({type:z.literal('pause'),...mutable,recognitionRunId:z.uuid().optional()}).strict(),
+ z.object({type:z.literal('resume'),...mutable,consent:z.boolean().optional(),imageConsent:z.boolean().optional(),modelKey:z.string().regex(/^[0-9a-f]{64}$/).optional()}).strict(),
  z.object({type:z.literal('retry'),...mutable,consent:z.boolean().optional()}).strict(),
  z.object({type:z.literal('cancel'),...mutable}).strict(),
  z.object({type:z.literal('discard'),...mutable}).strict(),
@@ -85,6 +89,7 @@ export const importActionSchema=z.discriminatedUnion('type',[
  z.object({type:z.literal('wizard-revise'),...mutable,to:z.enum(['files','work','kinds','tree','detect-char','detect-scene','detect-item','detect-world'])}).strict(),
  z.object({type:z.literal('wizard-verify-repair'),...mutable}).strict(),
  z.object({type:z.literal('wizard-retry-kind'),...mutable,kind:z.enum(['character','scene','item','world'])}).strict(),
+ z.object({type:z.literal('wizard-item-excerpt'),...mutable,taskId:z.string().regex(/^[a-z0-9-]{1,80}$/u)}).strict(),
  z.object({type:z.literal('wizard-task'),...mutable,taskId:z.string().regex(/^[a-z0-9-]{1,80}$/u).optional(),op:z.enum(['retry','skip','skip-failed','retry-failed'])}).strict().refine(a=>a.op==='skip-failed'||a.op==='retry-failed'?a.taskId===undefined:a.taskId!==undefined,'导入任务参数无效'),
 ])
 export type ImportAction=z.infer<typeof importActionSchema>
@@ -134,6 +139,8 @@ export interface ImportConflict {
 export interface ImportConflictChoice {choice:'inferred'|'source'|'merge';available:boolean;reason?:string}
 export interface ImportConflictDetail {conflictId:string;index:number;total:number;entity:string;kindLabel:string;fieldLabel:string;reason?:string;current:string;proposed:string;mergeDefault:string;evidence:{quote:string;location:string}[];choices:ImportConflictChoice[]}
 export interface ImportPatch {id:string;start:number;end:number;before:string;after:string;reason:string;workingRevision:number;conflictId:string}
+/** The offset identifies a source heading even when labels repeat. */
+export interface ImportParent {title:string;start:number}
 export interface ImportChapter {id:string;title:string;start:number;end:number;content:string;outline?:string;volume?:string}
 export interface ImportStep {key:string;label:string;state:'pending'|'running'|'done'|'skipped'|'failed'|'waiting';completed:number;total?:number}
 export type ImportPhase='source'|'recognizing'|'select'|'confirm'|'running'|'paused'|'conflicts'|'failed'|'publishing'|'completed'|'discarded'
@@ -150,7 +157,7 @@ export interface ImportSession {
  promptLayout?:'shared-source-v1'
  /** docs/528: compact scene-roster fragment refs; written only when a new wizard session is created. */
  sceneFragmentLayout?:'compact-v1'
- chapterDetection?:{mode:'auto'|'manual';diagnostic?:string;structureDecision?:{normalizationVersion?:1|2;chapterCuts:{start:number;title:string;volume?:string;candidateId?:string}[];ignoredStarts:number[];volumeCuts:{start:number;title:string;volume?:string;candidateId?:string}[]}}
+ chapterDetection?:{mode:'auto'|'manual';diagnostic?:string;structureDecision?:{candidateVersion?:2;normalizationVersion?:1|2;chapterCuts:{start:number;title:string;volume?:string;candidateId?:string}[];ignoredStarts:number[];volumeCuts:{start:number;title:string;volume?:string;candidateId?:string}[]}}
  budgetPolicy?:ImportBudgetPolicy;legacyBudget?:ImportLegacyBudget
  version:1;id:string;revision:number;phase:ImportPhase;title:string;files:ImportFile[];units:ImportUnit[]
  selected:ImportKind[];targets:ImportTarget[];infer:boolean;artifacts:ImportArtifact[];conflicts:ImportConflict[];patches:ImportPatch[]
@@ -163,11 +170,32 @@ export interface ImportSession {
  pdfPageDecisionEvents?:ImportPdfPageDecisionEvent[]
 }
 export interface ImportFileView {id:string;name:string;format:ImportFormat|'unsupported';bytes:number;hash:string;included:boolean;error?:string;encoding?:string;requiresEncodingConfirmation?:boolean;characters:number;unitCount:number;unknownCount:number;pdfInspection?:ImportPdfInspectionView;pdfPageDecisions?:ImportPdfPageDecisionView[];pdfPreviewFailures?:ImportPdfPreviewFailure[];pdfReady?:boolean;pdfPendingPages?:number;pdfSourceInvalidated?:boolean}
+export interface ImportRecognitionView {
+ proseCheck?:{done:number;total:number}
+ runId?:string
+ state:'running'|'pausing'|'uncertain'|'paused'|'timeout'|'failed'
+ stage:'classify'|'structure'
+ done:number;total:number;elapsedMs:number;lastProgressAt:number
+ /** Separate from source coverage. Absent until the structure scope is confirmed. */
+ structure?:{
+  done:number;total:number;retries:number;lastConfirmedAt?:number
+  /** Candidates in the active request, separate from committed progress. */
+  pendingCount?:number
+ }
+}
 export interface ImportView {
+ localProseNotice?:string
+ recognition?:ImportRecognitionView
+ recognitionModelKey?:string
+ canUseWholeBody?:boolean
+ wholeBody?:boolean
+ recognitionIncomplete?:boolean
+ reviewUnit?:{fileId:string;start:number;end:number}
+ recognitionNeedsStructure?:boolean
  id:string;revision:number;phase:ImportPhase;title:string;files:ImportFileView[];found:Record<ImportKind,number>
  selected:ImportKind[];targets:ImportTarget[];infer:boolean;steps:ImportStep[];conflicts:ImportConflict[];patches:ImportPatch[];conflictDetail?:ImportConflictDetail
  models:{text?:ImportModel;review?:ImportModel;image?:{id:string;name:string};/** Why no image model is usable although one may be added: none selected as default, or the default is disabled. */imageIssue?:ImportImageModelIssue};targetLabel?:string;targetReady:boolean;sourceReady:boolean;error?:string
- chapters:{id:string;title:string;start:number;end:number;volume?:string}[];notFound:ImportTarget[];modified:boolean
+ chapters:{id:string;title:string;start:number;end:number;volume?:string;parents?:ImportParent[]}[];notFound:ImportTarget[];modified:boolean
  publication?:{requestId:string;workId?:string;novelId?:string};summary?:{source:number;inferred:number;decisions:number;modified:number}
  pdfReady?:boolean;pdfPendingPages?:number
  wizard?:ImportWizardView
@@ -184,12 +212,21 @@ export interface ImportSceneIdentityDetail {
  relationTotal?:number
 }
 export interface ImportSceneIdentitySource {ledgerHash:string;memberKey:string;neighbor:-1|0|1;unitId?:string;offset:number;total:number;text:string;nextOffset?:number}
-export type ImportWizardView=Omit<ImportWizardState,'rosterStash'|'touchStash'|'foreshadowRefs'|'structure'|'structureDecision'|'structureHash'|'materializedVolumes'|'selectionHash'|'imageGrants'|'deferredImages'|'tasks'|'sceneIdentity'|'sceneCleanup'>&{deferredImages?:Partial<Record<'character'|'scene'|'item',{images:WizardImageKind[];model:{id:string;name:string}}>>;sceneIdentitySummary?:ImportSceneIdentitySummary;rosterFound?:number;rosterIncomplete?:number;foreshadowFound?:number;structure?:{title:string;volume?:string}[];imageGrants:Partial<Record<'character'|'scene'|'item',{model:{id:string;name:string}}|undefined>>;tasks:(Omit<ImportWizardState['tasks'][number],'resultSha256'|'image'>&{resultCount?:number;image?:{mime:string;bytes:number}})[];lineProgress?:{done:number;total:number}}
+export interface WorldProgress {
+ stage:'extract'|'gaps'|'timeline'|'grouping'|'commit'
+ filteredUnits?:number
+ /** Counts of events in validated packets, not individual inferred dates or new parent records. */
+ done:number;total:number;completed:number;batches:number;active:number;startedAt:number;retry?:number;uncertain?:boolean;resized?:boolean
+}
+export type ImportWizardView=Omit<ImportWizardState,'rosterStash'|'touchStash'|'foreshadowRefs'|'structure'|'structureDecision'|'structureHash'|'materializedVolumes'|'selectionHash'|'imageGrants'|'deferredImages'|'tasks'|'sceneIdentity'|'sceneCleanup'|'lineFiltered'>&{deferredImages?:Partial<Record<'character'|'scene'|'item',{images:WizardImageKind[];model:{id:string;name:string}}>>;sceneIdentitySummary?:ImportSceneIdentitySummary;rosterFound?:number;rosterIncomplete?:number;foreshadowFound?:number;structure?:{title:string;volume?:string;parents?:ImportParent[]}[];imageGrants:Partial<Record<'character'|'scene'|'item',{model:{id:string;name:string}}|undefined>>;tasks:(Omit<ImportWizardState['tasks'][number],'resultSha256'|'image'>&{resultCount?:number;canKeepExcerpt?:boolean;image?:{mime:string;bytes:number}})[];lineProgress?:{done:number;total:number};worldProgress?:WorldProgress;lineRetry?:number;lineStopPending?:boolean}
 export interface ImportSourcePage {fileId:string;offset:number;total:number;text:string;units:{id:string;start:number;end:number;kind:UnitKind;part?:string}[]}
 export interface ImportResponse {preview?:{text:string;total:number;offset:number};view:ImportView|null;/** docs/560: the import was deleted but its target folder kept unfinished files. */retained?:string;/** docs/563: the save finished while stopping; the work was kept. */saved?:string;source?:ImportSourcePage;sceneIdentityDetail?:ImportSceneIdentityDetail;sceneIdentitySource?:ImportSceneIdentitySource;pdfPage?:ImportPdfPageResponse;image?:{mime:string;bytes:Uint8Array}}
 export interface ImportBridge {novelImport(action:ImportAction):Promise<ImportResponse>}
 export type ImportImageModelIssue='unselected'|'disabled'
+export const IMPORT_ITEM_PROFILE_INVALID='模型返回的物品字段结构无效，请核对后重试'
 export interface ImportAiRequest extends ImportSemanticRequestFields {
+ /** Controller-only diagnosis of a malformed character/item profile. Never included in the source payload. */
+ profileCorrection?:true
  /** Local identity check only. Never serialize the full alias index in the provider prompt. */
  relationshipAliases?:{id:string;aliases:string[]}[]
  sceneFragmentRefs?:{version:1;width:12};sharedSource?:{version:1;windows:{index:number;unitIds:string[]}[];extraUnitIds:string[]};executionBudget?:ImportExecutionBudget;executionLane?:'scene-review-wave-v1'|'wizard-settings-v1'|'wizard-lines-v1'|'wizard-review-v1';/** docs/542: the wizard theme task's single book-level position request (settings lane, kind theme). */themeProfile?:true;chapters?:{id:string;title:string;start:number;end:number}[];entities?:ImportSemanticEntity[];operationId:string;phase:'classify'|'analyze'|'review'|'patch';kind?:ImportTarget;units:ImportUnit[];artifacts:ImportArtifact[];models:{text:ImportModel;review?:ImportModel};instruction?:string;conflict?:ImportConflict;workingRevision?:number}

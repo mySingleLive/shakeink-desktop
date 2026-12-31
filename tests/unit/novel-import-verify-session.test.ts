@@ -31,6 +31,22 @@ test('VS-10/VS-11/VS-12: wizard review uses the light lane on chapter packets wi
   if(seen.length>1)assert.ok(peak>1,'packets run in parallel');assert.ok(peak<=31)
  }finally{await f.dispose()}
 })
+test('VS-15 R2: a failed runtime write stops review without retrying or crediting the packet',async()=>{
+ let failures=0
+ const f=await verifyFixture(async()=>{
+  Object.assign(f.options,{writeRuntime:async()=>{failures++;throw Error('合成写盘失败')}})
+  return {conflicts:[]}
+ })
+ try{
+  const view=await toVerify(f)
+  assert.ok(failures>0)
+  assert.equal(f.requests.filter(isReview).length,1)
+  assert.equal(view.wizard!.stepState.verify,'waiting')
+  assert.ok(view.wizard!.stepError)
+  assert.equal(view.wizard!.checks!.find(c=>c.key==='consistency')!.ok,false)
+  assert.equal((await f.journal()).coverage.review?.length??0,0)
+ }finally{await f.dispose()}
+})
 test('VS-13: a packet that fails twice then succeeds is committed',async()=>{
  let calls=0
  const f=await verifyFixture(async()=>{calls++;if(calls<=2)throw Error('模型返回结构不完整（conflicts.0.kind）');return {conflicts:[]}})
@@ -39,14 +55,32 @@ test('VS-13: a packet that fails twice then succeeds is committed',async()=>{
   assert.equal(c.ok,true,c.detail);assert.deepEqual(v.wizard!.verify!.failedPackets,[])
  }finally{await f.dispose()}
 })
-test('VS-14/VS-30/VS-31/VS-40: a packet failing 3 times is recorded; [修复] retries without limit; saving still works',async()=>{
+test('VS-13 R2: each review packet can succeed on its fifth attempt',async()=>{
+ const attempts=new Map<string,number>()
+ const f=await verifyFixture(async r=>{
+  const key=r.units.map(u=>u.id).join('|'),n=(attempts.get(key)??0)+1
+  attempts.set(key,n)
+  if(n<5)throw Error('Server Error')
+  return {conflicts:[]}
+ })
+ try{
+  const v=await toVerify(f)
+  assert.ok(attempts.size>0)
+  for(const count of attempts.values())assert.equal(count,5)
+  assert.deepEqual(v.wizard!.verify!.failedPackets,[])
+  assert.ok(v.wizard!.checks!.find(c=>c.key==='consistency')!.ok)
+ }finally{await f.dispose()}
+})
+test('VS-14/VS-30/VS-31/VS-40 R2: a packet failing five times is recorded; manual repair can restart; saving still works',async()=>{
  let broken=true,calls=0
  const f=await verifyFixture(async()=>{calls++;if(broken)throw Error('Server Error');return {conflicts:[]}})
  try{
   let v=await toVerify(f),c=v.wizard!.checks!.find(c=>c.key==='consistency')!
-  assert.equal(c.ok,false);assert.match(c.detail,/复核未完成/);assert.ok(v.wizard!.verify!.failedPackets.every(p=>p.attempts===3))
+  const packets=v.wizard!.verify!.failedPackets
+  assert.equal(c.ok,false);assert.match(c.detail,/复核未完成/);assert.ok(packets.length>0)
+  assert.equal(calls,packets.length*5);assert.ok(packets.every(p=>p.attempts===5))
   assert.equal(v.wizard!.stepState.verify,'waiting')
-  for(let i=0;i<4;i++){const before=calls;await f.act('wizard-verify-repair');v=await f.settle();assert.ok(calls-before>=3,'each repair retries the packet 3 times')}
+  for(let i=0;i<4;i++){const before=calls;await f.act('wizard-verify-repair');v=await f.settle();assert.equal(calls-before,packets.length*5)}
   broken=false;await f.act('wizard-verify-repair');v=await f.settle()
   assert.ok(v.wizard!.checks!.every(c=>c.ok),JSON.stringify(v.wizard!.checks))
  }finally{await f.dispose()}
@@ -57,8 +91,8 @@ test('VS-14/VS-30/VS-31/VS-40: a packet failing 3 times is recorded; [修复] re
   await g.act('wizard-next');const done=await g.settle();assert.equal(done.phase,'completed',done.error);assert.ok(g.published)
  }finally{await g.dispose()}
 })
-test('VS-20: a setting that contradicts the body is fixed to the body, recorded, and the work saves',async()=>{
- let first=true
+for(const failures of [0,4])test('VS-20 R2: fix the contradiction after '+failures+' failures, confirm and save',async()=>{
+ let first=true,attempts=0,confirmations=0
  const f=await legacySceneFixture(filesF(),rosterAi()),base=fullAi(f)
  f.setAi(async r=>{
   if(!isReview(r)){
@@ -70,7 +104,8 @@ test('VS-20: a setting that contradicts the body is fixed to the body, recorded,
   if(!u)return {conflicts:[]}
   const evidence=[{unitId:u.id,quote}],reason='正文写明是青铜。'
   if(r.instruction?.startsWith('[fact-review-v1]')){
-   if(r.artifacts[0].text.includes('青铜'))return {factReview:{verdict:'confirmed',reason,evidence}}
+   if(r.artifacts[0].text.includes('青铜')){confirmations++;return {factReview:{verdict:'confirmed',reason,evidence}}}
+   if(++attempts<=failures)throw Error('Server Error')
    const edits=['text','personality'].map(field=>({field,before:'木制',after:'青铜'}))
    return {factReview:{verdict:'correct',reason,evidence,edits}}
   }
@@ -79,6 +114,8 @@ test('VS-20: a setting that contradicts the body is fixed to the body, recorded,
  })
  try{
   const v=await toVerify(f),j=await f.journal(),fixed=j.conflicts.find(c=>c.resolution==='auto-body')
+  assert.equal(attempts,failures+1)
+  assert.equal(confirmations,1)
   assert.ok(fixed,'conflict auto-resolved');assert.equal(j.artifacts.find(a=>a.id===fixed!.source.artifactId)!.text,'沈砚拾起青铜钥匙。')
   assert.equal(v.wizard!.verify!.fixed.length,2);assert.ok(v.wizard!.checks!.every(c=>c.ok),JSON.stringify(v.wizard!.checks))
   assert.ok(j.decisions.some(d=>d.conflictId===fixed!.id))
@@ -86,15 +123,15 @@ test('VS-20: a setting that contradicts the body is fixed to the body, recorded,
   assert.ok(f.published!.artifacts.some(a=>a.text==='沈砚拾起青铜钥匙。'&&a.facts.personality.includes('青铜')),'the fixed text is published')
  }finally{await f.dispose()}
 })
-test('VS-21/VS-40: a repair that keeps failing stays pending after 3 attempts; [修复] grants 3 more; saving keeps the import',async()=>{
+test('VS-21/VS-40 R2: a repair failing five times stays pending; manual repair grants five more attempts',async()=>{
  let reviews=0,targeted=0
  const f=await verifyFixture(async r=>{reviews++;if(r.instruction?.startsWith('[fact-review-v1]')){targeted++;throw Error('Server Error')}return contradiction(r)??{conflicts:[]}})
  try{
   let v=await toVerify(f);const c=v.wizard!.checks!.find(c=>c.key==='consistency')!
   assert.equal(c.ok,false);assert.match(c.detail,/矛盾待处理/)
   const j=await f.journal(),pending=j.conflicts.filter(c=>c.status==='pending');assert.ok(pending.length>0)
-  assert.equal(targeted,3);assert.ok(v.wizard!.verify!.repairs.every(r=>r.attempts===3),JSON.stringify(v.wizard!.verify!.repairs))
-  const before=targeted;await f.act('wizard-verify-repair');v=await f.settle();assert.ok(targeted-before>=3,'a manual repair tries again')
+  assert.equal(targeted,5);assert.ok(v.wizard!.verify!.repairs.every(r=>r.attempts===5),JSON.stringify(v.wizard!.verify!.repairs))
+  const before=targeted;await f.act('wizard-verify-repair');v=await f.settle();assert.equal(targeted-before,5)
   const texts=new Map((await f.journal()).artifacts.map(a=>[a.id,a.text]))
   await f.act('wizard-next');const done=await f.settle();assert.equal(done.phase,'completed',done.error)
   for(const a of f.published!.artifacts.filter(a=>a.kind==='character'))assert.equal(a.text,texts.get(a.id),'unfixed fields keep the imported value')

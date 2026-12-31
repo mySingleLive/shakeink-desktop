@@ -129,7 +129,7 @@ test('651 the actual service rejects an incorrect citation despite the reference
     return runImportAi(r,new AbortController().signal,{resolve:async role=>r.models[role]!,assert:async()=>{},generate:async(input,_m,signal,prompt)=>
      generateImportAiJson(input,{userId:'synthetic',resolvedModel:{} as ResolvedModel},signal,prompt,{generateText:async()=>({text:JSON.stringify(out),promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'})})})
    })
-   assert.equal(calls.length,persistent?4:2)
+   assert.equal(calls.length,persistent?6:2)
    for(const r of calls.slice(1))verify(r,setting)
    const saved=(await f.journal()).artifacts.find(a=>a.name===setting)
    if(persistent){assert.ok(!saved);assert.equal(view.wizard!.tasks.find(t=>t.candidateId===calls[0].entityTarget!.id)?.state,'failed')}
@@ -183,7 +183,7 @@ test('655 full packets without room for hints keep the world retry limit and ori
  control.mergeFits=(s,r,b)=>fits(s,r,b)&&!r.instruction!.includes('\n')&&!r.instruction!.includes('引文未通过')
  try{
   const {calls,view}=await start(setting,'',async()=>{throw Error(message)})
-  assert.equal(calls.length,4)
+  assert.equal(calls.length,6)
   for(const r of calls.slice(1)){
    assert.deepEqual(r.units,calls[0].units)
    assert.equal(r.instruction,calls[0].instruction)
@@ -224,7 +224,7 @@ test('659 W3 repeated '+field+' errors preserve a world and its settings through
  const {f,start}=await setup(body,[...aliases])
  try{
   const {calls,view}=await start(world,'',async()=>{throw Error('模型返回结构不完整（'+field+'）')})
-  assert.equal(calls.length,4);assert.equal(view.wizard!.step,'verify')
+  assert.equal(calls.length,6);assert.equal(view.wizard!.step,'verify')
   assert.doesNotMatch(calls[0].instruction!,/artifact.id必须/)
   for(const r of calls.slice(1)){
    assert.match(r.instruction!,/不带.*aliases/);assert.match(r.instruction!,/sourceUnitIds由应用计算/)
@@ -233,19 +233,19 @@ test('659 W3 repeated '+field+' errors preserve a world and its settings through
   const saved=await f.journal(),a=saved.artifacts.find(a=>a.name===world)!
   assert.equal(a.facts.entityType,'WORLD')
   assert.match(a.text,/原文摘录/);assert.ok(a.evidence.length>=1)
-  assert.ok(a.evidence.every(e=>calls[3].units.some(u=>u.id===e.unitId&&u.text.includes(e.quote))&&e.quote.includes(aliases.length?alias:setting)))
+  assert.ok(a.evidence.every(e=>calls.at(-1)!.units.some(u=>u.id===e.unitId&&u.text.includes(e.quote))&&e.quote.includes(aliases.length?alias:setting)))
   assert.deepEqual(a.sourceUnitIds,[...new Set(a.evidence.map(e=>e.unitId))])
   assert.ok(saved.artifacts.some(x=>x.facts.worldId===a.id))
   const task=saved.wizard!.tasks.find(t=>t.candidateId===a.id)!
-  assert.equal(task.attempts,4);assert.equal(task.autoRetries,3);assert.equal(task.state,'done');assert.equal(task.error,undefined)
+  assert.equal(task.attempts,6);assert.equal(task.autoRetries,5);assert.equal(task.state,'done');assert.equal(task.error,undefined)
   assert.equal(f.requests.filter(r=>r.intent==='entity'&&entityName(r)===setting).length,1)
  }finally{await f.dispose()}
 })
-test('659 W4 a final transport failure cannot turn three prior model mistakes into a completed world',async()=>{
+test('659 W4 a final transport failure cannot turn five prior model mistakes into a completed world',async()=>{
  const {f,start}=await setup()
  try{
-  const {calls,view}=await start(world,'',async(_r,n)=>{throw Error(n===4?'Server Error':'模型返回结构不完整（artifacts.0）')})
-  assert.equal(calls.length,4)
+  const {calls,view}=await start(world,'',async(_r,n)=>{throw Error(n===6?'Server Error':'模型返回结构不完整（artifacts.0）')})
+  assert.equal(calls.length,6)
   assert.equal(view.wizard!.tasks.find(t=>t.candidateId===calls[0].entityTarget?.id)?.state,'failed')
   assert.ok(!(await f.journal()).artifacts.some(a=>a.name===world))
  }finally{await f.dispose()}
@@ -254,12 +254,12 @@ test('659 W4 a final transport failure cannot turn three prior model mistakes in
 test('659 W3 manual retry starts a full new cycle after transport failure, including final service validation',async()=>{
  const {f,start}=await setup()
  try{
-  const {calls,view}=await start(world,'',async(_r,n)=>{throw Error(n<=4?'Server Error':'模型返回结构或类别无效，请重试')})
+  const {calls,view}=await start(world,'',async(_r,n)=>{throw Error(n<=6?'Server Error':'模型返回结构或类别无效，请重试')})
   const task=view.wizard!.tasks.find(t=>t.candidateId===calls[0].entityTarget?.id)!
-  assert.equal(task.state,'failed');assert.equal(task.attempts,4)
+  assert.equal(task.state,'failed');assert.equal(task.attempts,6)
   await f.act('wizard-task',{op:'retry-failed'})
   const next=await f.settle(),done=next.wizard!.tasks.find(t=>t.id===task.id)!
-  assert.equal(calls.length,8);assert.equal(done.state,'done');assert.equal(done.attempts,8)
+  assert.equal(calls.length,12);assert.equal(done.state,'done');assert.equal(done.attempts,12);assert.equal(done.autoRetries,5)
   assert.equal(next.wizard!.step,'verify')
  }finally{await f.dispose()}
 })

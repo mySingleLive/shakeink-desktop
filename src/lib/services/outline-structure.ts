@@ -1,3 +1,4 @@
+import { withManuscriptPaths } from "@desktop/service/manuscript-paths"
 import { prisma } from "@/lib/db"
 import { ContentError } from "@/lib/content-errors"
 import type { Prisma } from "@/generated/prisma/client"
@@ -21,7 +22,8 @@ export async function getOutlineCollection(novelId: string, kind: OutlineExportK
     } },
   })
   if (volumeId && !volumes.length) throw new ContentError("TARGET_NOT_FOUND", "卷不存在", 404)
-  return { novelId, ...metadata, kind, volumeId, volumes: volumes.map(volume => ({
+  return { novelId, ...metadata, kind, volumeId, volumes: (await withManuscriptPaths(novelId, volumes)).map(volume => ({
+    ...(volume.parents ? { parents: volume.parents } : {}),
     id: volume.id, index: volume.index, title: volume.title, summary: volume.summary ?? "",
     chapters: volume.chapters.map(chapter => ({ id: chapter.id, index: chapter.index, title: chapter.title, text: (kind === "content" ? chapter.content : chapter.outline) ?? "" })),
   })) }

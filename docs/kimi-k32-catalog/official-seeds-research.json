@@ -1,0 +1,19 @@
+{
+  "checkedAt": "2026-12-31",
+  "timezone": "Asia/Shanghai",
+  "purpose": "核对月之暗面普通 API 文本模型的内置候选。账户权限和连接状况须另行测试。",
+  "providers": [
+    {
+      "provider": "moonshot",
+      "kind": "TEXT",
+      "ids": ["kimi-k3.2-flash"],
+      "sources": [
+        "https://platform.kimi.com/docs/guide/kimi-k3-2-flash-quickstart",
+        "https://platform.kimi.com/docs/pricing/chat",
+        "https://www.kimi.com/code/docs/kimi-code/models.html"
+      ],
+      "evidence": "普通接口使用 https://api.moonshot.cn/v1 和 kimi-k3.2-flash，支持 1,048,576 个上下文 token。思考始终开启，默认 max。平台还提供 low、medium、high 和 xhigh。当前客户端只展示 SDK 能原样发送的 low、high 和 max。Kimi Code 使用单独的接口和模型 ID k3.2-flash，保留在套餐目录。"
+    }
+  ],
+  "retirements": []
+}

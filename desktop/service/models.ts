@@ -26,6 +26,7 @@ export async function listLocalModels(userId: string, kind: "TEXT" | "IMAGE") {
   return { defaultModelId: state.settings.agent[kind === "TEXT" ? "textModelId" : "imageModelId"],
     models: state.models.filter(model => model.kind === kind && model.enabled).map(model => ({
       id: model.id, name: model.name, provider: model.provider, modelId: model.modelId, contextWindow: model.contextWindow,
+      ...(kind === "TEXT" ? { authRevision: model.authRevision } : {}),
       tier: "NORMAL" as const, free: false, thinkingEfforts: model.thinkingLevels.filter(value => value !== "default").map(value => ({ value, label: labels[value] ?? value })),
     })) }
 }

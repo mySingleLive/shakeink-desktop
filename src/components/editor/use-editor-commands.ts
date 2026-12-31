@@ -6,16 +6,31 @@ import { useTabsStore } from "@/stores/tabs"
 import type { editor } from "monaco-editor"
 import type { EditorView } from "@codemirror/view"
 import { liveClipboard, pasteMarkdown } from "@/lib/desktop/live-commands"
+import { fromSource, toLf, toSource } from "./live/eol"
 
 export type EditorCommand = "selectAll" | "copy" | "cut" | "paste" | "pastePlain"
 export type EditorSelectionState = { hasSelection: boolean; canReplace: boolean }
 export interface MarkdownEditorHandle {
   captureSelection(): EditorSelectionState
+  captureTextRange?(source: string): { start: number; end: number } | null
   executeCommand(command: EditorCommand): Promise<void>
 }
 
 type Selection = { source: string; start: number; end: number; text: string; canReplace: boolean; range?: PreviewRangeIdentity; all?: boolean; model: editor.ITextModel | null }
 type Monaco = editor.IStandaloneCodeEditor
+
+/** 编辑器可能把 CRLF 规整成 LF。先核对整个文档，再把单一选区还原到原稿的 UTF-16 位置。 */
+export function sourceTextRange(source: string, selection: Pick<Selection, "source" | "start" | "end" | "text">) {
+  const { source: doc, start, end, text } = selection
+  if (!text.trim() || start < 0 || start >= end || end > doc.length) return null
+  for (const at of [start, end]) {
+    if (/\r\n|[\uD800-\uDBFF][\uDC00-\uDFFF]/.test(doc.slice(Math.max(0, at - 1), at + 1))) return null
+  }
+  if (toLf(doc.slice(start, end)) !== toLf(text)) return null
+  if (doc === source) return { start, end }
+  if (toLf(doc) !== toLf(source)) return null
+  return { start: toSource(source, fromSource(doc, start)), end: toSource(source, fromSource(doc, end)) }
+}
 
 /** Keep all mutations in Monaco's undo stack and its existing onChange/autosave path. */
 export function useEditorCommands({ ref, value, readOnly, mode, setMode, editorRef, previewRef, rootRef, editingMode = "edit" }: {
@@ -67,6 +82,13 @@ export function useEditorCommands({ ref, value, readOnly, mode, setMode, editorR
   }, [rootRef])
 
   const handle = useMemo<MarkdownEditorHandle>(() => ({
+    captureTextRange(source) {
+      if (value !== source || (rootRef.current?.ownerDocument.getSelection()?.rangeCount ?? 0) > 1) return null
+      this.captureSelection()
+      const s = snapshot.current
+      if (!s?.canReplace || (!s.range && editorRef.current?.getSelections()?.length !== 1)) return null
+      return sourceTextRange(source, s)
+    },
     captureSelection() {
       const instance = editorRef.current
       const model = instance?.getModel()
@@ -173,6 +195,14 @@ export function liveEditorHandle(view: () => EditorView | null): MarkdownEditorH
   let snapshot: { doc: unknown; from: number; to: number } | null = null
   const current = () => { const v = view(); if (!v || !v.dom.isConnected) throw new Error("正文视图不可用"); return v }
   return {
+    captureTextRange(source) {
+      const v = view()
+      if (!v?.dom.isConnected || v.state.selection.ranges.length !== 1) return null
+      const { from, to, empty } = v.state.selection.main
+      if (empty) return null
+      const doc = v.state.doc
+      return sourceTextRange(source, { source: doc.toString(), start: from, end: to, text: doc.sliceString(from, to) })
+    },
     captureSelection() {
       const v = view()
       if (!v) { snapshot = null; return { hasSelection: false, canReplace: false } }

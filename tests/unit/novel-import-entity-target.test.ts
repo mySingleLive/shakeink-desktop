@@ -57,7 +57,7 @@ test('CI-07: real structured generation repairs wrong target outputs within its 
  for(const message of ['授权撤销','网络中断']){let count=0;await assert.rejects(generateImportAiJson(input,context,new AbortController().signal,prompt,{generateText:async()=>{count++;throw Error(message)}}),new RegExp(message));assert.equal(count,1)}
 })
 
-for(const permanent of [false,true])test(`CI-08: service field failures ${permanent?'stop after four generations':'recover on the third generation'} through the controller`,async()=>{
+for(const permanent of [false,true])test(`CI-08: service field failures ${permanent?'stop after six generations':'recover on the third generation'} through the controller`,async()=>{
  const f=await fixture(undefined,rosterAi()),base=f.handler(),counts=new Map<string,number>();let selectedId:string|undefined
  f.setAi(async r=>{
   if(r.intent!=='entity')return base(r)
@@ -72,7 +72,7 @@ for(const permanent of [false,true])test(`CI-08: service field failures ${perman
  })
  try{
   await toImportChar(f);const v=await f.settle(),j=await f.journal(),requests=f.requests.filter(r=>r.intent==='entity'&&r.entityTarget!.id===selectedId)
-  assert.equal(requests.length,permanent?4:3);assert.equal(counts.get(selectedId!),requests.length)
+  assert.equal(requests.length,permanent?6:3);assert.equal(counts.get(selectedId!),requests.length)
   assert.match(requests[1].instruction!,/上一次结果字段结构不合法/)
   const task=v.wizard!.tasks.find(t=>t.candidateId===selectedId)!
   assert.equal(task.state,permanent?'failed':'done')
@@ -161,7 +161,7 @@ test('CI-09: authorization, network, cancellation, budget and persistence failur
  for(const error of [Error('模型配置或授权已变化，未采用返回结果'),Error('fetch failed'),new DOMException('导入操作已取消','AbortError'),Error('导入请求超过模型预算，请继续分批'),Error('运行时证据保存失败'),Error('模型返回的角色字段结构无效（SYNTHETIC_SECRET），请核对后重试'),Error('模型证据无法定位（SYNTHETIC_SECRET）')]){
   const f=await fixture(undefined,rosterAi()),base=f.handler()
   f.setAi(async r=>{if(r.intent!=='entity')return base(r);throw error})
-  try{await toImportChar(f);await f.settle();const ids=f.requests.filter(r=>r.intent==='entity').map(r=>r.entityTarget!.id);assert.ok(ids.length>0);const expected=error.message==='fetch failed'?4:1
+  try{await toImportChar(f);await f.settle();const ids=f.requests.filter(r=>r.intent==='entity').map(r=>r.entityTarget!.id);assert.ok(ids.length>0);const expected=error.message==='fetch failed'?6:1
    for(const id of new Set(ids))assert.equal(ids.filter(x=>x===id).length,expected,error.message)
    assert.ok(f.requests.filter(r=>r.intent==='entity').every(r=>!r.instruction?.includes('上一次结果字段结构不合法')))}finally{await f.dispose()}
  }

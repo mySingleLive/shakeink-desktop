@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>玄印写作 · AI 味 ｜ 交互审阅稿</title>
+<style>
+:root{
+ --desk:#e7e0cf; --bg:#f4edda; --ink:#2b251b; --card:#faf5e8; --red:#b03524; --onred:#fff7e9;
+ --sub:#74664b; --line:#d8cba6; --light:#eae1c8; --side:#efe6cf; --paper:#f9f4e4; --hover:#604a260e;
+ --shadow:#3c2d1424; --a:#8f6116; --pear:#faeaba; --g:#31675a; --active:#ad392111;
+ --tint:#e6eee0; --wash:#fffbee; --ui:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+ --song:"Songti SC","STSong","Noto Serif CJK SC","SimSun",serif; color-scheme:light
+}
+.ink{
+ --desk:#090807; --bg:#0d0b0a; --ink:#ece7e1; --card:#191513; --red:#e07a5f; --onred:#1d110b;
+ --sub:#b3a69d; --line:#3c332d; --light:#2c2520; --side:#161210; --paper:#100d0c; --hover:#fff7ef0e;
+ --shadow:#0009; --a:#e4b46e; --pear:#47341e; --g:#91ceaf; --active:#e07a5f1a;
+ --tint:#192d25; --wash:#201b18; color-scheme:dark
+}
+*{box-sizing:border-box;scrollbar-color:var(--line) transparent;scrollbar-width:thin}
+body{margin:0;background:var(--desk);color:var(--ink);font:13px/1.6 var(--ui);height:100dvh;display:flex;flex-direction:column;padding:0 18px 18px}
+button,select{background:none;border:0;color:inherit;cursor:pointer;font:inherit;white-space:nowrap;outline-offset:2px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:6px;padding:5px 9px;line-height:1.5}
+button:hover:not(:disabled),[data-hit]:hover{background-color:var(--hover)}
+select{padding:4px 7px;background:var(--card);border:1px solid var(--line);border-radius:6px;max-width:100%}
+button:disabled{opacity:.48;cursor:default}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+svg{width:16px;height:16px;flex:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none;vertical-align:middle}
+h1,h2,h3,p{margin:0}b,strong{font-weight:600}
+.row{display:flex;align-items:center;gap:8px;min-width:0}.grow{flex:1;min-width:0}.sub{color:var(--sub);font-size:12px}
+.icon{width:28px;height:28px;color:var(--sub);padding:0}.icon:hover{color:var(--ink)}
+.btn,.primary{height:33px;padding:0 12px;border:1px solid var(--line);font-weight:500;background:var(--card)}
+.primary{color:var(--onred);border-color:var(--red);background:var(--red)}
+.primary:hover:not(:disabled){background:var(--red);filter:brightness(1.09)}
+.link{color:var(--red);font-size:12px;padding:4px 6px}.accent{color:var(--red)}
+#bar,#app{width:100%;max-width:1540px;margin:0 auto}
+#bar{padding:11px 1px;display:flex;align-items:center;flex-wrap:wrap;gap:6px 13px;font-size:12px;flex-shrink:0}
+#bar strong{font-size:14px}#bar label{display:inline-flex;gap:8px;align-items:center}#bar button{height:28px;font-size:12px;padding:3px 7px}#bar select{font-size:12px}
+#bar .on{color:var(--red);background:var(--card)}
+#app{background:var(--bg);border:1px solid var(--line);border-radius:11px;box-shadow:0 4px 18px var(--shadow);overflow:hidden;display:flex;flex:1;min-height:0;flex-direction:column;position:relative;container:screen / inline-size}
+body.slim #app{max-width:456px}body.slim #bar{max-width:890px}
+nav{display:flex;align-items:stretch;background:var(--side);border-bottom:1px solid var(--line);overflow:auto;scrollbar-width:none;flex:none}
+nav button{border-radius:0;border-right:1px solid var(--line);font-size:12.5px;height:37px;color:var(--sub);padding-inline:16px}
+nav button[aria-current=true]{background:var(--card);color:var(--ink);box-shadow:inset 0 2px var(--red);font-weight:550}
+nav button[aria-current=true] svg{color:var(--red)}nav svg{width:15px;height:15px}
+header{display:flex;gap:10px;align-items:center;padding:10px 17px;background:var(--card);border-bottom:1px solid var(--line);position:relative;z-index:4}
+.crumb{display:flex;align-items:center;min-width:0;gap:9px}
+.crumb strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.badge{font-size:11px;border-radius:12px;background:var(--light);color:var(--sub);padding:1px 9px;white-space:nowrap}
+.saved{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.saved svg{width:14px;height:14px}.saved:not(.dirty) svg{color:var(--g)}
+#ai-tools{display:flex;flex:none;position:relative}
+#ai{font-weight:600;padding-inline:13px;gap:7px;height:32px;box-shadow:0 1px 2px var(--shadow)}
+#ai[aria-expanded=true]{filter:brightness(1.08);box-shadow:0 0 0 3px var(--active)}
+#ai:active:not(:disabled){filter:brightness(.93)}
+.menu{position:absolute;right:0;top:calc(100% + 6px);width:min(234px,calc(100cqw - 94px));padding:5px;background:var(--card);border:1px solid var(--line);box-shadow:0 5px 21px var(--shadow);border-radius:9px}
+/* The gap stays inside the hover target as the pointer travels to either item. */
+.menu:before{content:"";position:absolute;left:0;right:0;bottom:100%;height:8px}
+.menu button{width:100%;text-align:left;justify-content:flex-start;padding:9px 10px;gap:11px}.menu button span{display:block}
+.menu button:hover,.menu button:focus-visible{background:var(--active)}
+.menu button>svg{color:var(--red);width:17px;height:17px}.menu .sub{font-size:11.5px;margin-top:2px}
+main{display:flex;flex:1;min-height:0;position:relative}
+#page{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;container:article / inline-size}
+#sheet{min-height:0;overflow:auto;flex:1;padding:0 16px 24px}
+.chapter #sheet{padding:24px clamp(26px,5.6cqw,74px) 38px;background:var(--paper)}
+.chapter h1,.world h1{font:700 24px/1.6 var(--song);letter-spacing:.07em;text-align:center;margin:6px 0 25px}
+.chapter h1:after,.world h1:after{content:"";display:block;margin:10px auto 0;background:linear-gradient(90deg,transparent,var(--red),transparent);width:58px;height:2px}
+.chapter p,.world p{font:500 17px/2 var(--song);letter-spacing:.02em;margin:0 0 12px}
+.chapter p{text-indent:2em}
+.caption{min-height:34px;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:7px;padding:5px 17px;border-top:1px solid var(--line);font-size:11.5px;color:var(--sub)}
+.caption svg{width:13px;height:13px}
+[data-hit]{cursor:pointer}.annotation{background:transparent;color:inherit;border-bottom:1px dashed var(--a);padding:1px 0;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.annotation.current{background:var(--pear);border-color:var(--a);border-bottom-style:solid}
+.annotation.ins{background:var(--tint);border-color:var(--g);color:var(--g);border-bottom-style:solid}
+.annotation.muted{opacity:.68;border-color:var(--sub)}
+.pin{font:600 10px/16px var(--ui);display:inline-block;vertical-align:super;text-align:center;text-indent:0;margin:0 3px;color:var(--a);background:var(--pear);border-radius:50%;width:16px;letter-spacing:0;user-select:none}
+.current .pin{color:var(--card);background:var(--a)}
+.ins .pin{background:var(--g);color:var(--paper)}
+.field{margin:17px 0 0}.field label{display:block;font-size:12px;font-weight:600;margin-bottom:6px}
+.editor{border:1px solid var(--line);background:var(--paper);border-radius:8px;font:500 16px/1.9 var(--song);padding:18px 22px;min-height:106px}
+.editor p+p{margin-top:14px}.world .editor{padding:28px 6cqw;min-height:425px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:14px}.value{border:1px solid var(--line);background:var(--card);padding:6px 10px;border-radius:6px}
+.readonly{color:var(--sub);font-size:12px;display:flex;align-items:center;gap:5px;margin-top:9px}.small{font-size:12px}
+#inspect{width:clamp(350px,31%,424px);display:flex;flex-shrink:0;min-height:0;flex-direction:column;border-left:1px solid var(--line);background:var(--card);overflow:hidden}
+.head{padding:15px 16px 12px;border-bottom:1px solid var(--line)}
+h2{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600}
+h2 svg{width:18px;height:18px;color:var(--red)}
+.head .sub{margin-top:4px}.head .row{gap:5px}
+.body{padding:14px 16px 18px;flex:1;min-height:0;overflow:auto}
+.foot{border-top:1px solid var(--line);padding:12px 16px 15px}
+.foot .sub{line-height:1.6;margin-bottom:9px}.foot .primary{flex:1}
+.num{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;width:19px;height:19px;background:var(--light);color:var(--sub);font-size:11.5px;font-variant-numeric:tabular-nums;flex-shrink:0}
+.issue{margin-top:10px;padding:12px 13px;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:var(--paper);position:relative}
+.issue:first-child{margin-top:0}
+.issue.active,.issue:hover{border-color:color-mix(in srgb,var(--a) 62%,var(--line));background:var(--wash)}
+.issue.active .num{color:var(--card);background:var(--a)}
+.issue .row{gap:7px}.issue .row strong{font-size:14px}
+.issue.off{color:var(--sub);background:transparent}
+.issue p{font-size:12.5px;color:var(--sub);line-height:1.7;margin-top:6px}
+.issue blockquote{font:500 14.5px/1.7 var(--song);margin:9px 0 4px;padding-left:10px;border-left:2px solid var(--line)}
+.issue.active blockquote{border-color:var(--a)}
+input[type=checkbox]{accent-color:var(--red);width:15px;height:15px;margin:0;cursor:pointer;flex:none}
+input:disabled{cursor:default}.check{padding:3px;display:flex;cursor:pointer}
+.tools{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--sub);font-size:12px;margin-bottom:7px}
+.tools label{display:flex;align-items:center;gap:7px;cursor:pointer}
+.segment{display:flex;width:max-content;background:var(--light);padding:3px;border-radius:7px}
+.segment button{font-size:12px;padding:3px 10px;color:var(--sub);flex:1}
+.segment .on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px var(--shadow)}
+.old,.new{display:flex;align-items:flex-start;gap:7px;padding:6px 7px;margin-top:8px;font:500 14.5px/1.7 var(--song);border-radius:5px}
+.old{background:var(--active)}.new{background:var(--tint);color:var(--g);margin-top:4px}
+.old b,.new b{font:550 11px/24px var(--ui);min-width:24px;flex:none}.old b{color:var(--red)}
+.old del{text-decoration-color:var(--red);text-decoration-thickness:1px}.new ins{text-decoration:none}.warn{color:var(--a);background:color-mix(in srgb,var(--pear) 60%,transparent);display:flex;align-items:flex-start;gap:7px;padding:10px 11px;border-radius:6px;font-size:12.5px}
+.warn svg{margin-top:2px}.issue .warn{margin-top:7px}.bad .new{color:var(--red);background:var(--active)}
+.opt{display:block;border:1px solid var(--line);border-radius:8px;padding:11px 12px;margin-top:8px;cursor:pointer}.opt:has(input:checked){border-color:var(--red);background:var(--active)}
+.opt input{accent-color:var(--red);margin:0}.opt .sub{display:block;margin:4px 0 0 21px;line-height:1.65}
+h3{font-size:13px;font-weight:600;margin:17px 0 7px}h3:first-child{margin-top:0}.wide{width:100%}
+.outline{border:1px solid var(--line);padding:12px;border-radius:7px;margin:9px 0 13px}.outline p{margin-top:6px;color:var(--sub);font-size:12.5px}
+.note{display:flex;gap:6px;align-items:flex-start;color:var(--sub);font-size:12px;margin-top:13px}.note svg{margin-top:2px;width:15px;height:15px}
+.message{height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;gap:10px;padding:6px 14px;min-height:172px}
+.message>svg{width:29px;height:29px;color:var(--red)}.message strong{font-size:15px}.message p{font-size:13px;color:var(--sub)}
+.spin{animation:spin 1.3s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+#toast{position:absolute;bottom:44px;left:50%;transform:translateX(-50%);box-shadow:0 3px 20px var(--shadow);border-radius:9px;background:var(--ink);color:var(--paper);display:flex;align-items:center;padding:7px 12px;gap:10px;z-index:3;max-width:94%;width:max-content}
+#toast button{color:var(--paper);text-decoration:underline}
+#toast button:hover{background:#8882}
+@container article (max-width:560px){.chapter p,.world p,.editor{font-size:15.5px}.chapter h1,.world h1{font-size:20px}.chapter #sheet{padding:14px 22px 25px}.fields{gap:8px}.caption{padding-inline:10px}.editor{padding:14px}.caption .optional{display:none}}
+@container screen (max-width:810px){
+ main{flex-direction:column}#page{height:0}#inspect{width:100%;height:56%;border-left:0;border-top:1px solid var(--line);box-shadow:0 -5px 15px #27150309}
+ .head{padding:8px 13px}.body{padding:9px 13px}.foot{padding:9px 13px}.foot .sub{margin-bottom:6px}
+ .head .sub{margin-top:1px}.issue{padding:10px 12px}.issue blockquote{margin:6px 0 3px}.tools{margin:0 0 4px}
+ nav button{padding-inline:11px}.crumb .volume, .crumb .badge, .saved span,header .optional{display:none}header{padding:8px 11px;gap:6px}
+ main:has(#inspect) .caption{display:none}.crumb strong{font-size:14px}
+}
+@media(max-width:760px){body{padding:0 5px 6px}#bar{gap:5px;padding:6px 2px}#bar .optional{display:none}#bar .grow{display:none}#bar strong{font-size:12px;margin-right:auto}#bar select{max-width:136px}}
+@media(max-height:620px){#bar{padding-block:4px}body{padding-bottom:5px}#app{min-height:448px}body{height:auto;min-height:100dvh}main{height:390px;flex:1 1 390px}.body{min-height:85px}.foot .sub{display:none}.head .sub{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}
+</style></head>
+<body>
+<div id="bar">
+<strong>AI 味 · 交互审阅稿</strong><span class="sub optional">示例数据，仅模拟交互，不发送或保存</span>
+<div class="grow"></div>
+<label><span class="optional">演示状态</span><select aria-label="演示状态" id="stage">
+<option value="closed">原文</option><option value="findings">检测结果</option><option value="menu">菜单入口</option><option value="setup">检测范围</option><option value="compare">改稿对照</option><option value="short">短文本</option><option value="none">未发现问题</option><option value="nomodel">未配置模型</option><option value="fail">请求失败</option><option value="stale">原文有变</option><option value="blocked">设定冲突</option><option hidden value="price">生成前确认</option><option hidden value="detecting">正在检测</option><option hidden value="writing">正在生成</option><option hidden value="settings">模型设置示意</option></select></label>
+<button id="night" aria-pressed="false">玄墨</button><button id="narrow" class="optional" aria-pressed="false">窄栏</button><button id="restart">重置</button>
+</div>
+<div id="app"></div>
+<script>
+
+// Offline design sample. No detector, inference or persistence in this file.
+const chapter = [
+  "初七那晚，沈砚替父亲守渡口。账房临走撂下一句话，活人过河收钱，死人过河记名。",
+  "他问怎么分。账房指了指门外。",
+  "“你喊一声。应你的，收钱。”",
+  "雨下到后半夜才歇。沈砚收了笔，正要吹灯，河心响了两下。",
+  "那不是风声，而是桨声。那不是一条船，而是三条。",
+  "头一条船靠岸，没人下来。第二条、第三条，船头都朝着他这间小屋，挨个儿磕在石阶上。",
+  "“过河的，几位？”",
+  "水从三把桨上往下滴。",
+  "沈砚深吸一口气，心中涌起一股难以言喻的恐惧。他把门闩推了两遍，第三遍，手还在抖。",
+  "门外有人叩了两下。",
+  "“阿砚，灯举高些。爹看不见路。”",
+  "他把灯举过头顶。门闩还插着，照得见的只有墙上那本渡船簿。父亲的名字是他上个月亲手填的，墨洇得厉害，末了一笔拖到下一行。",
+  "“爹？”",
+  "“哎。”",
+  "他把父亲的名字从渡船簿上划掉。这一刻，他终于明白了什么叫作真正的告别。",
+  "他摸了摸空空的袖袋，隔着门问：“铜钱带了么？”"
+]
+const sample = [
+  [
+    "罗七是一个内心丰富、性格复杂的人。他替人捎信，从来不接回信。",
+    "罗七替人捎信，从来不接回信。"
+  ],
+  [
+    "这枚铜钱看似平平无奇，实则蕴含着不可思议的力量。它只能在退潮时换一趟船。",
+    "这枚铜钱只能在退潮时换一趟船。"
+  ],
+  [
+    "渡口弥漫着一股说不清道不明的神秘气息。岸上没点灯，水里却亮着三盏。",
+    "渡口岸上没点灯，水里却亮着三盏。"
+  ],
+  [
+    "值得注意的是，过河并非毫无限制。只有退潮时，活人才能过河。",
+    "只有退潮时，活人才能过河。"
+  ],
+  [
+    "第七章，渡船簿少了一页。殊不知，这一切才刚刚开始。第九章才揭晓撕页人。",
+    "第七章，渡船簿少了一页。第九章才揭晓撕页人。"
+  ]
+]
+const lines = [[4,"那不是风声，而是桨声。那不是一条船，而是三条。","细听，是桨声。他以为来了一条船，再一数，三条。"],[8,"沈砚深吸一口气，心中涌起一股难以言喻的恐惧。他把门闩推了两遍，第三遍，手还在抖。","沈砚深吸一口气，把门闩推了两遍。第三遍，手还在抖。"],[14,"他把父亲的名字从渡船簿上划掉。这一刻，他终于明白了什么叫作真正的告别。","他把父亲的名字从渡船簿上划掉。"]]
+
+const works = [
+ {label:'正文',name:'夜渡',icon:'book',scope:'本章正文',fields:[['正文',chapter]],issues:[
+  {i:4, title:'连续两句用了同一转折',rule:'相邻两句都是先否定、再纠正。可以保留辨声的停顿，把第二次转折交给数船的动作。',hint:'保留桨声和三条船，换掉第二次转折。',alt:lines[0][2],local:true},
+  {i:8, title:'动作已经写出了恐惧',rule:'门闩推了三遍，手还在抖。前面再说一次害怕，读者反而晚一步看到他的动作。',hint:'保留呼吸和手抖，删去抽象的情绪标签。',alt:lines[1][2],local:true,quote:'心中涌起一股难以言喻的恐惧。'},
+  {i:14,title:'过早说破了告别',rule:'划掉名字后，他问父亲带钱没有。让这两处挨着，读者就能想起开篇收钱的规矩。',hint:'让划掉名字和最后一句话直接相接。',alt:lines[2][2],local:true,quote:'这一刻，他终于明白了什么叫作真正的告别。'}
+ ],safe:'章名、人物、叙述视角和事件先后不变。'},
+ {label:'角色',name:'罗七',icon:'user',scope:'当前角色',fields:[['角色简介',[sample[0][0],'镇上跑船的人都叫他七叔，沈砚却从来只叫他罗七。']],['性格',['别人托他的事，他先问一句“有回音么”。']],['核心恐惧',['怕再有人托他给家里报丧。']]],issues:[
+ {i:0,title:'评价太笼统',rule:'换个角色也能套用这句评价。捎信却不接回信，已经写出了罗七的矛盾。',hint:'保留原有举动，不替他解释动机。',alt:sample[0][1]}],safe:'不动姓名、身份、关系和经历。'},
+ {label:'物品',name:'渡钱',icon:'cube',scope:'当前物品',fields:[['介绍',[sample[1][0]]],['外形',['铜钱中间有一道细缝，里面卡着一小截红线。']],['获取方式',['船老大交给当晚的守渡人。']],['功效说明',['一枚只许一人过河。']]],issues:[
+ {i:0,title:'夸饰掩盖了用法',rule:'“不可思议的力量”没交代怎么用。读者真正需要的是退潮、一次这两项限制。',hint:'留下使用条件和次数。',alt:sample[1][1]}],safe:'不动等级、属性、功效数值与限制。'},
+ {label:'场景',name:'老渡口',icon:'pin',scope:'当前场景',fields:[['外部描写',[sample[2][0]]],['内部描写',['靠河的木墙上钉了一本渡船簿，桌上放着一盏菜油灯。']],['进入方式',['沿着石阶走到底。涨潮后，最后两级没在水里。']]],issues:[
+ {i:0,title:'先把气氛说破了',rule:'岸上无灯，水里却亮着三盏。这个反常的景象，比“神秘气息”更能让人停下来。',hint:'保留灯的数量和位置。',alt:sample[2][1],local:true}],safe:'不动层级、坐标、势力和进入条件。'},
+ {label:'世界观',name:'归潮镇',icon:'globe',scope:'世界观介绍',fields:[['世界观介绍',['镇子建在河汊上。每年入夏，河水便漫过码头最矮的两级台阶。',sample[3][0],'活人过河收一枚铜钱，死人过河要在渡船簿上留名。两岸各有一册，初一、十五对账。']]],issues:[
+ {i:1,title:'同一条限制说了两遍',rule:'“并非毫无限制”没有增加条件。保留后一句，就能说清活人在什么时候可以过河。',hint:'保留“只有”和“才能”，不能放宽限制。',alt:sample[3][1]}],safe:'保留专名、条件、例外和因果关系。',bad:'涨潮时，活人也能过河。'},
+ {label:'设定',name:'渡船簿',icon:'scroll',scope:'当前设定',fields:[['概念解释',['顾名思义，渡船簿是一本有着非凡意义的簿子。守渡人只在簿上登记死者的姓名。']],['使用规则',['上岸时答应了守渡人的呼喊，就能把名字从簿上划去。']]],issues:[
+ {i:0,title:'定义绕了一圈',rule:'“非凡意义”没有说明簿子用来做什么。直接留下谁登记、登记谁，查设定更快。',hint:'保留登记人和登记范围。',alt:'守渡人只在渡船簿上登记死者的姓名。'}],safe:'概念名、关联项目和规则条件不参与改写。'},
+ {label:'伏笔',name:'消失的一页',icon:'flag',scope:'伏笔内容',fields:[['内容（谜面 / 真相 / 兑现计划）',[sample[4][0]]]],issues:[
+ {i:0,title:'空泛的悬念预告',rule:'“才刚刚开始”没有多留一条线索。删去这句，埋下缺页和揭晓撕页人的时间都还在。',hint:'保留第七章和第九章的揭露顺序。',alt:sample[4][1]}],safe:'备注不参与检测或改写。章序、状态和回收位置不变。'}
+]
+const icons={
+ book:'M12 6C9 4 5 4 2 5v14c4-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14',
+ user:'M17 8a5 5 0 1 1-10 0 5 5 0 0 1 10 0M4 21c0-5 4-7 8-7s8 2 8 7',
+ cube:'M12 2 2.8 7v10l9.2 5 9.2-5V7L12 2M3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
+ pin:'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+ globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
+ scroll:'M6 3h12q3 0 3 4h-4M17 20V6a3 3 0 0 1 2-3M6 3C2 3 3 8 3 8v9M2 17h11q0 5 4 4H5q-3 0-3-4M7 8h6M7 12h4',
+ flag:'M5 22V4c5-5 9 4 15-1v11c-5 5-10-4-15 1',
+ scan:'M8 3H5q-2 0-2 2v3m13-5h3q2 0 2 2v3M3 16v3q0 2 2 2h3m13-5v3q0 2-2 2h-3M7 9h10M7 13h7M7 17h4',
+ down:'m6 9 6 6 6-6',right:'m9 6 6 6-6 6',left:'m15 6-6 6 6 6',
+ check:'m5 12 4 4L20 5',ok:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7',
+ close:'M6 6l12 12M18 6 6 18',more:'M5 12h.1M12 12h.1M19 12h.1',
+ search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
+ edit:'m16 3 5 5-13 13-6 1 1-6ZM13 6l5 5M3 16l5 5',
+ feather:'M3 21 16 8M6 18v-6l8-8a5 5 0 0 1 7 7l-3 3h-5l2 2-2 2Z',
+ lock:'M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2M7 10V7a5 5 0 0 1 10 0v3M12 14v3',
+ restart:'M3 4v6h6M3 10a9 9 0 1 1 2 8',undo:'M3 9h11a6 6 0 0 1 0 12h-3M8 4 3 9l5 5',
+ alert:'M12 3 2 21h20ZM12 9v5M12 17v.2',
+ cross:'M4 4v16M20 4v16M8 8h8m-8 4h8m-8 4h5',
+ sun:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1 1m14 14 1 1M4 20l1-1M19 5l1-1',
+ moon:'M20 15A10 10 0 0 1 9 3a9.6 9.6 0 1 0 11 12',
+ panel:'M3 4h18v16H3zM14 4v16',computer:'M3 4h18v13H3zM12 17v4m-5 0h10',
+ save:'M4 3h12l5 5v13H3V3zM8 3v6h8V3M7 21v-7h10v7',
+ info:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0m-10-9v.5M12 11v6',
+ target:'M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M12 2v5M12 17v5M2 12h5M17 12h5M12 12h.1'
+}
+
+
+const $=selector=>document.querySelector(selector)
+const icon=(key,c='')=>`<svg aria-hidden="true" class="${c}" viewBox="0 0 24 24"><path d="${icons[key]}"/></svg>`
+const act=(action,text,c='btn',dis=false)=>`<button class="${c}" data-do="${action}" ${dis?'disabled':''}>${text}</button>`
+const tool=(action,title,key)=>`<button class="icon" title="${title}" aria-label="${title}" data-do="${action}">${icon(key)}</button>`
+const note=(text,key='info')=>`<div class="note">${icon(key)}<span>${text}</span></div>`
+const warn=text=>`<div class="warn">${icon('alert')}<span>${text}</span></div>`
+const count=text=>Array.from(text.replace(/\s/g,'')).length
+const all=()=>work.issues.map((_,i)=>i)
+let idx=0,work,mode,menu,deep,model,scope,fast,results,chosen,drafts,accepted,selected,showNew,timer,blocked,dirty,oldDirty,applied,toast,lastBatch,hadReport
+
+const allowed=()=>all().filter(k=>(scope==='all'||+scope===work.issues[k].i)&&(deep||work.issues[k].local)&&!applied.includes(k))
+const original=k=>work.fields.flatMap(f=>f[1])[work.issues[k].i]
+const source=()=>work.fields.flatMap(f=>f[1]).map((v,i)=>{
+ const k=work.issues.findIndex(q=>q.i===i)
+ return applied.includes(k)?work.issues[k].alt:v
+})
+const fieldName=i=>{let n=0;for(let [label,rows] of work.fields){n+=rows.length;if(i<n)return label}}
+const scopeLabel=()=>scope==='all'?work.scope:idx===0?'选中段落':fieldName(+scope)
+const size=()=>count(scope==='all'?source().join(''):source()[+scope])
+const comparing=()=>mode==='compare'
+const busy=()=>['detecting','writing'].includes(mode)
+const total=()=>comparing()?accepted.length:chosen.length
+const valid=()=>drafts.filter(k=>!blocked)
+const list=()=>comparing()?drafts:results
+const marked=()=>['findings','price','writing','fail','compare','nomodel'].includes(mode)
+function init(next,how='closed'){
+ clearTimeout(timer)
+ idx=next
+ if(how==='blocked')idx=4
+ if(how==='short')idx=2
+ if(how==='none')idx=1
+ if(how==='nomodel')idx=0
+ work=works[idx]; scope='all';deep=how!=='nomodel';model=how!=='nomodel';menu=how==='menu';fast=false
+ selected=0;toast='';applied=[];dirty=false;showNew=true;blocked=how==='blocked'
+ mode=menu?'closed':blocked?'compare':how
+ lastBatch=[]
+ results=allowed();chosen=[...results];drafts=[...results];accepted=valid()
+ hadReport=['findings','compare','fail','nomodel'].includes(mode)
+ if(mode==='nomodel'&&!results.length)mode='none'
+ if(mode==='short'){scope='0';deep=false;results=[];chosen=[];hadReport=true}
+ if(mode==='none'){deep=false;hadReport=true;results=[];chosen=[]}
+
+ if(mode==='setup')deep=false
+ paint(true)
+ if(marked()&&list().length&&$('#app').clientWidth<=810)goto(selected,'page')
+}
+function menuContent(){
+ const same=hadReport&&mode!=='stale'
+ return `<div id="ai-options" class="menu" role="menu" aria-labelledby="ai">
+  <button role="menuitem" data-do="start">${icon('search')}<span>检测 AI 味<span class="sub">定位原句，查看原因</span></span></button>
+  <button role="menuitem" data-do="clean">${icon('feather')}<span>去除 AI 味<span class="sub">${same?'使用本次检测，确认后改写':'先检测，再选择要改的地方'}</span></span></button>
+ </div>`
+}
+function header(){
+ const title=idx===0?'<span class="row sub volume">第一卷　归潮 '+icon('right')+'</span><strong>第七章　夜渡</strong><span class="badge">已生成</span>':
+ `<span class="sub volume">${work.label}</span><strong>${work.name}</strong>${idx===6?'<span class="badge">已埋</span>':''}`
+ return `<nav aria-label="示例内容面板">${works.map((w,i)=>`<button aria-current="${i===idx}" data-tab="${i}">${icon(w.icon)}${w.label} · ${w.name}</button>`).join('')}</nav>
+ <header><div class="crumb">${title}</div>
+ <div class="saved sub ${dirty?'dirty':''}">${icon(dirty?'edit':'ok')}<span>${dirty?'未保存':'已保存'}</span></div>
+ <div class="grow"></div>
+ <div id="ai-tools">
+  <button id="ai" data-do="menu" class="primary" aria-expanded="${menu}" aria-haspopup="menu" aria-controls="ai-options" ${busy()?'disabled':''}>${icon('scan')}AI 味</button>
+  ${menu?menuContent():''}
+ </div>
+ ${idx===6?act('save','保存','btn',!dirty):''}
+ <span class="sub optional" title="原面板其他操作（示意）">•••</span>
+ </header>`
+}
+function manuscript(){
+ let i=0
+ const prose=idx===0
+ const field=(a,b)=>`<div class="field"><label>${a}</label><div class="value">${b}</div></div>`
+ const details={1:['身份','渡口捎信人','称呼','七叔'],2:['名称','渡钱','标签','渡口信物'],3:['场景路径','归潮镇 / 老渡口','坐标','镇西 · 河汊南岸'],6:['预期回收位置','第一卷 · 第九章','预期回收章序号','9']}[idx]
+ const pair=details?`<div class="fields">${field(...details.slice(0,2))}${field(...details.slice(2))}</div>`:''
+ const rows=source()
+ const previewCount=rows.reduce((n,row,i)=>{
+   const k=work.issues.findIndex(q=>q.i===i)
+   return n+count(comparing()&&showNew&&accepted.includes(k)?work.issues[k].alt:row)
+ },0)
+ const show=marked()?list():[]
+ function paragraph(){
+  const n=i++,k=work.issues.findIndex(v=>v.i===n)
+  let text=rows[n]
+  if(show.includes(k)){
+   const x=work.issues[k], active=selected===k
+   const check=(comparing()?accepted:chosen).includes(k)
+   const preview=comparing()&&showNew&&check&&!blocked
+   let quote=(!comparing()&&x.quote)||text
+   const markedText=`<span tabindex="0" role="button" aria-label="定位第 ${k+1} 处，${x.title}" data-hit="${k}" class="annotation ${active?'current':''} ${preview?'ins':''} ${check?'':'muted'}">${preview?x.alt:quote}<span class="pin">${k+1}</span></span>`
+   text=text.replace(quote,markedText)
+  }
+  return `<p data-p="${n}">${text}</p>`
+ }
+ const content=work.fields.map(([label,ps])=>{
+   const inner=ps.map(paragraph).join('')
+   if(prose)return `<h1>第七章　夜渡</h1>${inner}`
+   return `<div class="field"><label>${label}</label><div class="editor">${idx===4?'<h1>归潮镇</h1>':''}${inner}</div></div>`
+ }).join('')
+ return `<section id="page" class="${prose?'chapter':idx===4?'world':'material'}">
+ <div id="sheet">${idx!==6?pair:''}${content}${idx===6?pair+'<div class="field"><label>备注（写作备忘，不进 AI 上下文）</label><div class="editor">留到对账时再查。</div></div><div class="readonly">'+icon('lock')+'备注不参与 AI 味检测和改写</div>':''}</div>
+ <div class="caption"><span>${comparing()&&showNew&&!blocked?'改稿预览':prose?'正文':work.label}　${previewCount} 字</span>
+ <span class="row optional">${comparing()?icon('info')+'预览期间不会更改原文':marked()?icon('target')+'点击标记查看对应建议':icon('book')+work.name}</span></div></section>`
+}
+function setup(){
+ let scopeOpts=`<option value="all">${work.scope} · ${count(source().join(''))} 字</option>`
+ if(idx===0)scopeOpts+=`<option value="8">示例选区 · ${count(source()[8])} 字</option>`
+ else if(work.fields.length>1){
+  let pos=0
+  for(const [name,lines] of work.fields){if(lines.length===1)scopeOpts+=`<option value="${pos}">${name} · ${count(source()[pos])} 字</option>`;pos+=lines.length}
+ }
+ const choice=(d,title,desc)=>`<label class="opt"><span class="row"><input type="radio" name="method" value="${d?'deep':'local'}" ${d===deep?'checked':''} ${d&&!model?'disabled':''}><b>${title}</b></span><span class="sub">${desc}</span></label>`
+ return [fast?'去除 AI 味':'检测 AI 味',fast?'先检测当前内容，再确认要修改的地方。':'仅给出建议，原文保持不变。',
+ `<h3>检测范围</h3><select id="scope" aria-label="检测范围" class="wide">${scopeOpts}</select>${scope!=='all'?`<div class="outline">${source()[+scope]}</div>`:''}${note(work.safe,'lock')}
+ <h3>检测方式</h3>${choice(false,'本机检查','检查重复句式、套话和节奏，不发送文字。')}
+ ${choice(true,'本机检查 + 模型精读',model?'结合上下文，检查语气、叙述和冗余。':'请先在设置中添加文本模型。')}
+ ${deep?modelBox(false):''}`,
+ buttons('取消','close',fast?'先检测 AI 味':'开始检测','detect',deep?'预计 1 次模型请求，可能产生费用。':'仅在本机检查，不消耗模型额度。')]
+}
+function modelBox(edit){
+ return `<h3>文本模型</h3><div class="outline"><div class="row">${icon('computer')}<b>当前模型（演示）</b></div><p>${edit?'发送勾选的原句、相邻文字和相关设定。':'发送所选范围的文字，以及必要的上下文。'}${idx===6?'不发送备注。':''}</p></div>`
+}
+function buttons(back,backId,go,goId,desc='',disable=false){
+ return `${desc?`<div class="sub">${desc}</div>`:''}<div class="row">${back?act(backId,back):''}${act(goId,go,'primary',disable)}</div>`
+}
+function msg(sym,title,text){return `<div class="message">${icon(sym,busy()?'spin':'')}<strong>${title}</strong><p>${text}</p></div>`}
+function diff(a,b){
+ let l=0,r=0
+ while(l<Math.min(a.length,b.length)&&a[l]===b[l])l++
+ while(r<Math.min(a.length,b.length)-l&&a[a.length-r-1]===b[b.length-r-1])r++
+ function parts(t,tag){
+  let end=t.length-r, change=t.slice(l,end)
+  return t.slice(0,l)+(change?'<' + tag + '>'+change+'</' + tag + '>':'')+t.slice(end)
+ }
+ return `<div class="old"><b>原文</b><span>${parts(a,'del')}</span></div><div class="new"><b>改稿</b><span>${parts(b,'ins')}</span></div>`
+}
+function card(k){
+ const x=work.issues[k], review=comparing(),checked=(review?accepted:chosen).includes(k)
+ const label=review?'采用':'改写'
+ return `<article data-card="${k}" class="issue ${selected===k?'active':''} ${checked?'':'off'} ${review&&blocked?'bad':''}">
+ <div class="row"><label class="check"><input type="checkbox" data-check="${k}" aria-label="${label}第 ${k+1} 处" ${checked?'checked':''} ${review&&blocked?'disabled':''}></label>
+ <b class="num">${k+1}</b><strong class="grow">${x.title}</strong>${tool('locate','定位原文', 'target')}</div>
+ ${!review?`<blockquote>${x.quote||original(k)}</blockquote><p>${deep?x.rule:idx===0?['两次使用“不是……而是……”。若在表现刻意复沓，可以保留。','“难以言喻”和“心中涌起”相邻。请对照后面的动作判断是否需要直说情绪。','“这一刻”和“终于明白”同时出现在结尾。请确认这里是否需要点明主题。'][k]:'“说不清道不明”是常用概括。请确认与后面的灯火描写是否重复。'}</p>`:
+ diff(original(k),blocked?work.bad:x.alt)+(blocked?warn('过河条件被改反了。原设定仅允许退潮时过河，这条改稿无法采用。'):`<p>${x.hint}</p>`)}
+ </article>`
+}
+
+
+function inspector(){
+ const title=scopeLabel()+' · '+size()+' 字'
+
+ if(mode==='setup')return setup()
+ if(mode==='detecting')return ['检测 AI 味',title,msg('restart',deep?'正在结合上下文精读':'正在本机检查','检测期间原文保持不变。'),act('stop','停止检测','btn wide')]
+ if(mode==='writing')return ['去除 AI 味',title,msg('restart','正在生成 '+chosen.length+' 处改稿','只改勾选的文字，完成后可以逐处比较。'),act('stop','停止生成','btn wide')]
+ if(mode==='fail')return ['去除 AI 味',title,msg('alert','这次没能生成改稿','模型请求超时。已保留检测结果和选择，原文没有改动。'),buttons('返回结果','report','重新生成','price','再次请求可能产生费用。')]
+ if(mode==='nomodel')return ['去除 AI 味',title,msg('computer','还没有可用的文本模型','可以根据本机提示手动修改，或先在设置中添加文本模型。'),buttons('返回结果','report','查看模型设置','settings')]
+ if(mode==='settings')return ['模型设置','仅供演示',msg('computer','设置 › 模型','正式使用时在这里添加文本模型。演示稿不会读取或修改本机设置。'),act('report','返回检测结果','btn wide')]
+ if(mode==='stale')return ['去除 AI 味',title,msg('alert','原文已更新','上一次检测对应的是旧稿。为保留刚才的编辑，请根据当前内容重新检测。'),buttons('关闭','close','重新检测','start')]
+ if(mode==='none'||mode==='short'){
+  const short=mode==='short',expand=short&&scope!=='all'
+  return ['检测结果',title,msg(short?'info':'ok',short?'文字较短，难以判断节奏':deep?'暂未发现需要改写的地方':'本机未发现明显的句式问题',expand?'没有足够的重复样本。可结合整个条目再看一次。':short?'没有足够的重复样本。可保留原文，或结合上下文精读。':deep?'建议保留原文。':'本机只检查句式和用词。人物口吻和叙述是否自然，还需要结合上下文判断。'),
+  expand?buttons('关闭','close','检测整个条目','start'):deep||!model?buttons('关闭','close','重新检测','start'):buttons('关闭','close','试试模型精读','deep','由你确认后才会发送文字。')]
+ }
+ if(mode==='price')return ['去除 AI 味',title,
+ `<h3>只改勾选的 ${chosen.length} 处</h3><div class="outline">${chosen.map(k=>`<div class="row"><span class="num">${k+1}</span>${work.issues[k].title}</div>`).join('<div style="height:9px"></div>')}</div>
+ ${note(work.safe,'lock')}${modelBox(true)}${note('先预览差异，采用后才会更改原文。')}`,
+ buttons('返回','report','生成改稿','write','预计 1 次模型请求，可能产生费用。')]
+ const review=comparing(), ids=review?valid():results, n=total()
+ const revisedSize=size()+accepted.reduce((sum,k)=>sum+count(work.issues[k].alt)-count(original(k)),0)
+ const reason=deep?'模型精读':'本机检查'
+ const tools=`<div class="tools"><label><input id="all" type="checkbox" ${ids.length===n?'checked':''} ${!ids.length?'disabled':''}>${review?'全选改稿':'全选'} · 已选 ${n} / ${ids.length}</label>
+ ${review?`<div class="segment" role="group" aria-label="阅读模式">${act('original','看原文',showNew?'':'on')+act('preview','看改稿',showNew?'on':'')}</div>`:
+ (deep?act('start',icon('restart')+'重新检测','link'):model?act('deep','模型精读','link'):act('settings','未配置模型','link'))}</div>`
+ const body=(blocked&&review?'':tools)+list().map(card).join('')+(!review&&idx===6?note(work.safe,'lock'):'')
+ const footer=review?
+  `<div class="sub">${blocked?'保留原文，可重新生成。':idx===6?'仅更新伏笔草稿，仍需点击「保存」。':idx===0?'采用后记录版本，可撤销本次修改。':'采用后按当前面板的方式保存，可撤销。'}</div>
+  <div class="row">${act('report','放弃')+act('price','重试')+act('apply',icon('check')+'采用 '+n+' 处','primary',!n)}</div>`:
+  buttons('关闭','close',icon('feather')+'去除 AI 味'+(n?'（'+n+' 处）':''),'price',model?'只生成勾选处的改稿，预览后再决定是否采用。':'本机检查已完成。生成改稿需要文本模型。',!n)
+ return [review?'改稿对照':'检测结果',title+(review?(blocked?' · 1 处冲突':' → '+revisedSize+' 字 · 原文未改动'):' · '+reason+' · '+list().length+' 处建议'),body,footer]
+}
+// Keep the editor and focus in place while the pointer moves through the menu.
+let leaveTimer
+function showMenu(focusItem){
+ clearTimeout(leaveTimer)
+ if(busy())return
+ if(!menu){
+  menu=true
+  $('#ai-tools').insertAdjacentHTML('beforeend',menuContent())
+  $('#ai').setAttribute('aria-expanded','true')
+  $('#stage').value='menu'
+ }
+ if(focusItem)$('#ai-options button:'+focusItem+'-child').focus({preventScroll:true})
+}
+function hideMenu(restoreFocus=false){
+ clearTimeout(leaveTimer)
+ if(!menu)return
+ menu=false
+ $('#ai').setAttribute('aria-expanded','false')
+ if(restoreFocus)$('#ai').focus({preventScroll:true})
+ $('#ai-options')?.remove()
+ $('#stage').value=blocked&&comparing()?'blocked':mode
+}
+function bindMenu(){
+ clearTimeout(leaveTimer)
+ const tools=$('#ai-tools')
+ tools.addEventListener('pointerenter',e=>{
+  if(e.pointerType==='mouse')showMenu()
+ })
+ tools.addEventListener('pointerleave',e=>{
+  if(e.pointerType!=='mouse'||!menu)return
+  leaveTimer=setTimeout(()=>hideMenu(),150)
+ })
+ tools.addEventListener('focusout',e=>{
+  if(e.relatedTarget&&!tools.contains(e.relatedTarget))hideMenu()
+ })
+}
+document.addEventListener('pointerdown',e=>{
+ if(menu&&!e.target.closest('#ai-tools'))hideMenu()
+})
+function paint(reset=false,focus=''){
+ const pageY=reset?0:($('#sheet')?.scrollTop||0), asideY=reset?0:($('.body')?.scrollTop||0),navX=$('nav')?.scrollLeft||0
+ let html=''
+ if(mode!=='closed'){
+  const [title,meta,body,foot]=inspector()
+  html=`<aside id="inspect" aria-label="AI 味"><div class="head"><div class="row"><h2 class="grow">${icon(comparing()?'feather':'scan')}${title}</h2>${busy()?'':tool('close','关闭面板','close')}</div><div class="sub" role="status">${meta}</div></div><div class="body">${body}</div><div class="foot">${foot}</div></aside>`
+ }
+ $('#app').innerHTML=header()+'<main>'+manuscript()+html+'</main>'+(toast?`<div id="toast" role="status">${icon('ok')}<span>${toast}</span>${lastBatch.length?act('undo','撤销','link'):''}${tool('dismiss','关闭提示','close')}</div>`:'')
+ bindMenu()
+ if($('#scope'))$('#scope').value=scope
+ if($('#all'))$('#all').indeterminate=total()>0&&total()<(comparing()?valid():results).length
+ $('#sheet').scrollTop=pageY
+ if($('.body'))$('.body').scrollTop=asideY
+ $('nav').scrollLeft=navX
+ $('nav [aria-current=true]').scrollIntoView({inline:'nearest',block:'nearest'})
+ if(focus)$(focus)?.focus({preventScroll:true})
+ $('#stage').value=menu?'menu':blocked&&comparing()?'blocked':mode
+ document.querySelector('#app').dataset.state=mode
+}
+function goto(k,where){
+ selected=k
+ document.querySelectorAll('[data-card]').forEach(c=>c.classList.toggle('active',+c.dataset.card===k))
+ document.querySelectorAll('[data-hit]').forEach(c=>c.classList.toggle('current',+c.dataset.hit===k))
+ const node=where==='page'?$('section [data-hit="'+k+'"]'):$('[data-card="'+k+'"]')
+ if(node){
+  let box=where==='page'?$('#sheet'):$('.body')
+  const rect=node.getBoundingClientRect(),wrap=box.getBoundingClientRect()
+  if(rect.top<wrap.top+6||rect.bottom>wrap.bottom-6||where==='page'){
+   box.scrollTop+=rect.top-wrap.top-Math.max(8,(box.clientHeight-rect.height)/2)
+  }
+ }
+}
+function openMode(next){
+ menu=false;mode=next;toast=''
+ paint()
+ if($('.body'))$('.body').scrollTop=0
+ if(marked()&&list().length)goto(selected,'page')
+}
+function detect(){
+ blocked=false;hadReport=false
+ openMode('detecting')
+ timer=setTimeout(()=>{
+  hadReport=true
+  results=allowed()
+  chosen=[...results];selected=results[0]??0
+  openMode(results.length?'findings':!deep&&size()<45?'short':'none')
+ },deep?1250:770)
+}
+function run(action){
+ const prev=mode
+ if(action==='menu'){showMenu('first');return}
+ if(action==='start'||action==='clean'||action==='deep'){
+  fast=action==='clean'
+  if(fast&&hadReport){
+   openMode(results.length?'findings':!deep&&size()<45?'short':'none');return
+  }
+  if(action==='deep')deep=true
+  else if(prev==='closed'||prev==='short'||prev==='stale'||prev==='none'){
+   scope='all';deep=false
+  }
+  hadReport=false;blocked=false;openMode('setup');return
+ }
+ if(action==='detect'){detect();return}
+ if(action==='stop'){clearTimeout(timer);openMode(prev==='writing'?'findings':'setup');return}
+ if(action==='price'&&hadReport&&chosen.length){openMode(model?'price':'nomodel');return}
+ if(action==='settings'){openMode('settings');return}
+ if(action==='write'&&hadReport&&chosen.length&&prev==='price'){
+  openMode('writing')
+  timer=setTimeout(()=>{
+   blocked=false;drafts=[...chosen].sort((a,b)=>a-b);accepted=[...drafts];showNew=true
+   selected=drafts[0];openMode('compare')
+  },1350);return
+ }
+ if(action==='report'){blocked=false;selected=results[0]??0;openMode(results.length?'findings':'none');return}
+ if(action==='original'||action==='preview'){showNew=action==='preview';paint(false,'[data-do="'+action+'"]');return}
+ if(action==='apply'&&prev==='compare'&&hadReport&&accepted.length&&!blocked){
+  oldDirty=dirty
+  lastBatch=[...accepted];applied=[...applied,...accepted];hadReport=false
+  dirty=idx===6;mode='closed'
+  toast=dirty?'已更新伏笔草稿，尚未保存':'已采用 '+accepted.length+' 处改稿'
+  paint(false,'#ai');return
+ }
+ if(action==='undo'){
+  applied=applied.filter(k=>!lastBatch.includes(k));lastBatch=[];dirty=idx===6?oldDirty||!dirty:false
+  toast='已撤销本次修改';hadReport=false;paint();return
+ }
+ if(action==='save'){dirty=false;toast='伏笔已保存';paint();return}
+ if(action==='dismiss'){toast='';paint();return}
+ if(action==='close'){
+  menu=false;mode='closed';paint(false,'#ai');return
+ }
+}
+$('#app').addEventListener('click',e=>{
+ const tab=e.target.closest('[data-tab]')
+ if(tab){init(+tab.dataset.tab);return}
+ const op=e.target.closest('[data-do]')?.dataset.do
+ if(e.target.closest('label'))return
+ const hit=e.target.closest('[data-hit]'), item=e.target.closest('[data-card]')
+ if(hit){goto(+hit.dataset.hit,'card');return}
+ if(item){goto(+item.dataset.card,'page');goto(+item.dataset.card,'card');return}
+ if(op)run(op)
+})
+$('#app').addEventListener('change',e=>{
+ const el=e.target
+ if(el.name==='method'){deep=el.value==='deep';paint(false,'[value="'+el.value+'"][name=method]');return}
+ if(el.id==='scope'){scope=el.value;paint(false,'#scope');$('#sheet').scrollTop=0;if(scope!=='all')$('[data-p="'+scope+'"]')?.scrollIntoView({block:'center'});return}
+ if(el.matches('#all,[data-check]')){
+  const k=+el.dataset.check
+  const entries=comparing()?accepted:chosen
+  const next=el.id==='all'?(el.checked?[...(comparing()?valid():results)]:[]):(el.checked?[...entries,k].sort((a,b)=>a-b):entries.filter(x=>x!==k))
+  if(comparing())accepted=next;else chosen=next
+  paint(false,el.id==='all'?'#all':'[data-check="'+k+'"]')
+  if(el.id!=='all'){goto(k,'page');goto(k,'card')}
+ }
+})
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){
+  if(menu)hideMenu($('#ai-tools').contains(document.activeElement))
+  else if(busy())run('stop');else if(mode!=='closed')run('close')
+  else run('dismiss')
+ }else if(e.target.closest('#ai-tools')&&['ArrowDown','ArrowUp'].includes(e.key)){
+  e.preventDefault()
+  if(e.target.id==='ai'){showMenu(e.key==='ArrowDown'?'first':'last');return}
+  const opts=[...document.querySelectorAll('.menu button')]
+  opts[(opts.indexOf(document.activeElement)+1)%2].focus()
+ }else if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-hit]')){e.preventDefault();e.target.click()}
+})
+$('#stage').addEventListener('change',e=>init(idx,e.target.value))
+$('#restart').onclick=()=>init(0)
+function chrome(){
+ for(const [id,name,on,off,image] of [['night','ink','宣纸','玄墨',document.body.classList.contains('ink')?'sun':'moon'],['narrow','slim','宽栏','窄栏','panel']]){
+  const b=$('#'+id),active=document.body.classList.contains(name)
+  b.classList.toggle('on',active)
+  b.setAttribute('aria-pressed',active)
+  b.innerHTML=icon(image)+(active?on:off)
+  b.onclick=()=>{document.body.classList.toggle(name);chrome();if(marked())goto(selected,'page')}
+ }
+ $('#restart').innerHTML=icon('restart')+'重置'
+}
+chrome()
+init(0)
+</script>
+</body>
+</html>

@@ -31,6 +31,8 @@ export interface LoadRecoveryInput {
   record: (event: string, failure: LoadFailure) => void
   /** 关闭、迁移或作品锁交接进行中：只记录，不提示。 */
   shouldSkip?: () => boolean
+  /** A selection applies only to the document that requested it. */
+  currentDocument?: () => unknown
 }
 
 export function createLoadRecovery(input: LoadRecoveryInput) {
@@ -56,8 +58,10 @@ export function createLoadRecovery(input: LoadRecoveryInput) {
       armed = false
       asking = true
       try {
+        const document = input.currentDocument?.()
         record("dialog-asked", failure)
         const choice = await input.ask()
+        if (input.shouldSkip?.() || input.currentDocument?.() !== document) return
         record(choice === "reopen" ? "reopen" : "quit", failure)
         if (choice === "reopen") input.reopen()
         else input.quit()

@@ -22,12 +22,23 @@ const pane = elements.find(node => className(node).startsWith("chatpane "))!
 assert(pane, "The actual ChatPanel pane root must be available")
 
 test("DRAG-01 AI title is the first pane row, before recovery/creation notices", () => {
-  const first = pane.children.find(node => !ts.isJsxText(node) && !(ts.isJsxExpression(node) && !node.expression))
+  const children = pane.children.filter(node => !ts.isJsxText(node) && !(ts.isJsxExpression(node) && !node.expression))
+  // The only node allowed before the first row is the out-of-flow image drop indicator.
+  const [overlay, first] = children
+  assert(ts.isJsxExpression(overlay) && overlay.expression && ts.isBinaryExpression(overlay.expression))
+  assert.equal(overlay.expression.left.getText(source), "chatImages.dragging")
+  assert.equal(overlay.expression.operatorToken.kind, ts.SyntaxKind.AmpersandAmpersandToken)
+  const drop = overlay.expression.right
+  assert(ts.isJsxElement(drop))
+  assert.match(drop.openingElement.getText(source), /data-testid="chat-image-drop"/)
+  for (const token of ["absolute", "pointer-events-none", "top-12"]) assert(className(drop).split(/\s+/).includes(token))
   assert(first && ts.isJsxElement(first))
   assert.match(className(first), /\bdesktop-drag\b/)
   assert.match(className(first), /\bh-11\b/)
   const text = pane.getText(source)
-  assert(text.indexOf("desktop-drag") < text.indexOf('recoveryStatus !== "ready"'))
+  for (const notice of ['recoveryStatus !== "ready"', "creatingNovel &&"]) {
+    assert(text.indexOf("desktop-drag") < text.indexOf(notice))
+  }
 })
 
 test("DRAG-04 AI drag contract is restricted to its title, preserving body/composer and notices", () => {

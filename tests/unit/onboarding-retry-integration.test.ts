@@ -7,7 +7,7 @@ import {join} from 'node:path'
 import {transformSync} from 'esbuild'
 import {ModelRepository} from '../../desktop/main/model-repository'
 import {defaultState,settingsSchema,parseContextWindow} from '../../desktop/core/settings'
-import {PROVIDER_PRESETS,presetsFor} from '../../desktop/shared/model-catalog'
+import {PROVIDER_PRESETS,presetsFor,textPlanFor,textPlans} from '../../desktop/shared/model-catalog'
 import {modelChoices,excludedBuiltinModel} from '../../desktop/shared/builtin-model-catalog'
 import {onboardingStartup,onboardingDialogGuard} from '../../src/lib/desktop/onboarding-flow'
 import * as store from '../../src/stores/desktop'
@@ -33,7 +33,7 @@ function screen(){
    if(name==='@/components/ui/select-field')return primitives(['SelectField'])
    if(name==='./ModelChoiceSelect')return primitives(['ModelChoiceSelect'])
    if(name==='@desktop/core/settings')return{settingsSchema,parseContextWindow}
-   if(name==='@desktop/shared/model-catalog')return{PROVIDER_PRESETS,presetsFor}
+   if(name==='@desktop/shared/model-catalog')return{PROVIDER_PRESETS,presetsFor,textPlanFor,textPlans}
    if(name==='@desktop/shared/builtin-model-catalog')return{modelChoices,excludedBuiltinModel}
    if(name==='@/lib/desktop/onboarding-flow')return{onboardingStartup,onboardingDialogGuard}
    if(name==='@/stores/desktop')return{...store,useDesktopStore:(select:any)=>select(store.useDesktopStore.getState())}

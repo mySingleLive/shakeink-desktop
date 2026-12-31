@@ -4,7 +4,7 @@ import {civilDays} from '../../src/lib/planning/era-calendar'
 import {z} from 'zod'
 import {sceneIdentityLedgerSchema,sceneCleanupStateSchema,type SceneIdentityLedger,type SceneCleanupState} from '../shared/novel-import-scene-identity'
 import {assertSceneIdentityLedger} from './novel-import-scene-identity'
-import {WIZARD_STEPS,WIZARD_SETTING_STEPS,type WizardStep,type WizardCandidate,type WizardTropeKind} from '../shared/novel-import-wizard'
+import {IMPORT_AUTO_RETRIES,WIZARD_STEPS,WIZARD_SETTING_STEPS,type WizardStep,type WizardCandidate,type WizardTropeKind} from '../shared/novel-import-wizard'
 import {wizardSkippedSteps,type WizardSelection} from './novel-import-wizard'
 
 import {WIZARD_IMAGE_KINDS,WIZARD_IMAGE_OWNER,WIZARD_LIMITS,WORLD_ROSTER_SETTINGS_LIMIT,type WizardImageKind,type WizardStepState,type WizardTaskState,type WizardTask} from '../shared/novel-import-wizard'
@@ -33,8 +33,8 @@ export interface ImportWizardState {
  deferredImages?:Partial<Record<'character'|'scene'|'item',WizardDeferredImages>>
  tasks:WizardTask[]
  skipped:{taskId:string;label:string}[]
- dropped:{kind:'touch'|'materialRef'|'missingTarget'|'relationship'|'parent'|'settings'|'lines'|'verify'|'roster';label:string;reason:string;rosterKind?:'character'|'scene'|'item'|'world';invalid?:number;unlocatable?:number;unfinishedUnits?:number}[]
- /** docs/539: step-21 review packets that still failed after 3 attempts, conflict repair attempts, automatic fixes. */
+ dropped:{kind:'touch'|'materialRef'|'missingTarget'|'relationship'|'parent'|'settings'|'lines'|'lineGap'|'verify'|'roster';label:string;reason:string;rosterKind?:'character'|'scene'|'item'|'world';invalid?:number;unlocatable?:number;unfinishedUnits?:number}[]
+ /** docs/539: step-21 review packets that exhausted their attempts, conflict repair attempts, automatic fixes. */
  verify?:WizardVerifyState
  deferredConflicts:string[]
  checks?:WizardCheck[]
@@ -45,6 +45,8 @@ export interface ImportWizardState {
  /** docs/570: written when step 17 has placed every inferred event on the one worldline. */
  /** docs/570 4R: chapters without an event were asked once more in this step 17. */
  worldGapsAsked?:true
+ /** Filtered unit IDs (timeline uses event IDs). Never credit these as validated work. */
+ lineFiltered?:Partial<Record<'worldline'|'gaps'|'narrative'|'timeline',string[]>>
  /** docs/587: written when step 17 has grouped and graded the placed events; `parents` are the made parent ids. */
  worldGrouped?:{groups:number;parents:string[];graded:number;dropped:number}
  worldTimeline?:WorldTimelineState
@@ -70,10 +72,11 @@ const sorted=(values:number[])=>values.every((v,i)=>i===0||v>values[i-1])
 const settingType=z.enum(['LEVEL_SYSTEM','POWER_SYSTEM','CONCEPT','MAP','FACTION','SOCIETY','CULTURE','GEOGRAPHY','WORLD_HISTORY'])
 const candidate=z.object({id:candidateId,kind:z.enum(['character','scene','item','world','world-setting']),name:text(300).min(1),aliases:z.array(text(300)).max(50),roleType:z.enum(['PROTAGONIST','SUPPORTING','ANTAGONIST']).optional(),parentId:candidateId.optional(),settingType:settingType.optional(),itemType:text(100).optional(),important:z.boolean().optional(),chapterCount:index,sources:z.array(z.enum(['source','body'])).min(1).max(2),sourceArtifactIds:z.array(text(200)).max(200),selected:z.boolean(),evidenceUnitIds:z.array(text(200)).max(50000).optional(),sceneIdentityState:z.enum(['concrete','source-scoped','unresolved']).optional(),sceneExcluded:z.literal(true).optional(),sceneHint:text(60).min(1).optional()}).strict().refine(c=>(c.sceneIdentityState===undefined&&c.sceneExcluded===undefined&&c.sceneHint===undefined||c.kind==='scene')&&((c.evidenceUnitIds?.length??0)<=200||c.kind==='scene'&&c.sceneIdentityState!==undefined))
 const stepState=z.enum(['pending','running','waiting','done','skipped','failed'])
-const task=z.object({id:taskId,kind:z.enum(['entity','image','settings']),candidateId:candidateId.optional(),imageKind:z.enum(WIZARD_IMAGE_KINDS).optional(),settingsKind:z.enum(['theme','style','goldenFinger','trope','thrill','tear']).optional(),dependsOn:taskId.optional(),state:z.enum(['waiting','running','done','failed','paused','skipped']),attempts:index.max(1000),autoRetries:index.max(3).optional(),retryAt:z.number().int().nonnegative().optional(),batchId:index.min(1).optional(),error:text(400).optional(),resultSha256:z.string().regex(/^[0-9a-f]{64}$/u).optional(),image:z.object({mime:z.enum(['image/png','image/jpeg','image/webp']),bytes:index.max(WIZARD_LIMITS.imageBytes),prompt:text(8000)}).strict().optional()}).strict()
+const task=z.object({id:taskId,kind:z.enum(['entity','image','settings']),candidateId:candidateId.optional(),imageKind:z.enum(WIZARD_IMAGE_KINDS).optional(),settingsKind:z.enum(['theme','style','goldenFinger','trope','thrill','tear']).optional(),dependsOn:taskId.optional(),state:z.enum(['waiting','running','done','failed','paused','skipped']),attempts:index.max(1000),autoRetries:index.max(IMPORT_AUTO_RETRIES).optional(),retryAt:z.number().int().nonnegative().optional(),batchId:index.min(1).optional(),error:text(400).optional(),resultSha256:z.string().regex(/^[0-9a-f]{64}$/u).optional(),image:z.object({mime:z.enum(['image/png','image/jpeg','image/webp']),bytes:index.max(WIZARD_LIMITS.imageBytes),prompt:text(8000)}).strict().optional()}).strict()
 const record=z.object({taskId,label:text(400)}).strict()
+const filteredIds=z.array(text(200).min(1)).max(1_000_000).optional()
 const lineRepair=z.object({droppedEvidence:z.number().int().nonnegative().max(1_000_000),droppedLinks:z.number().int().nonnegative().max(1_000_000),droppedGrades:z.number().int().nonnegative().max(1_000_000).optional()}).strict()
-const dropped=z.object({kind:z.enum(['touch','materialRef','missingTarget','relationship','parent','settings','lines','verify','roster']),label:text(400),reason:text(400),rosterKind:z.enum(['character','scene','item','world']).optional(),invalid:index.max(1_000_000).optional(),unlocatable:index.max(1_000_000).optional(),unfinishedUnits:index.max(1_000_000).optional()}).strict().refine(d=>d.kind==='roster'?!!d.rosterKind:!d.rosterKind&&d.invalid===undefined&&d.unlocatable===undefined&&d.unfinishedUnits===undefined)
+const dropped=z.object({kind:z.enum(['touch','materialRef','missingTarget','relationship','parent','settings','lines','lineGap','verify','roster']),label:text(400),reason:text(400),rosterKind:z.enum(['character','scene','item','world']).optional(),invalid:index.max(1_000_000).optional(),unlocatable:index.max(1_000_000).optional(),unfinishedUnits:index.max(1_000_000).optional()}).strict().refine(d=>d.kind==='roster'?!!d.rosterKind:!d.rosterKind&&d.invalid===undefined&&d.unlocatable===undefined&&d.unfinishedUnits===undefined)
 const structureItem=z.object({start:index,end:index,title:text(300).min(1),volume:text(300).optional()}).strict()
 export const importWizardStateSchema=z.object({
  version:z.literal(1),step:z.enum(WIZARD_STEPS),stepState:z.partialRecord(z.enum(WIZARD_STEPS),stepState),stepError:text(400).optional(),
@@ -94,6 +97,7 @@ export const importWizardStateSchema=z.object({
  verify:z.object({failedPackets:z.array(z.object({unitIds:z.array(text(200)).min(1).max(5000),error:text(400),attempts:index.max(1_000_000)}).strict()).max(5000),repairs:z.array(z.object({conflictId:text(200),attempts:index.max(1_000_000)}).strict()).max(WIZARD_LIMITS.records),fixed:z.array(z.object({label:text(400),field:text(200)}).strict()).max(WIZARD_LIMITS.records),droppedConflicts:index.max(1_000_000),outlineAttempts:index.max(1_000_000),repairable:z.boolean().optional()}).strict().optional(),
  returnStep:z.enum(WIZARD_STEPS).optional(),returnState:stepState.optional(),returnPhase:z.enum(['paused','select','running','conflicts']).optional(),
  worldGapsAsked:z.literal(true).optional(),
+ lineFiltered:z.object({worldline:filteredIds,gaps:filteredIds,narrative:filteredIds,timeline:filteredIds}).strict().optional(),
  worldGrouped:z.object({groups:index.max(1_000_000),parents:z.array(text(200).min(1)).max(5000),graded:index.max(1_000_000),dropped:index.max(1_000_000)}).strict().optional(),
  // docs/579 #5: a docs/570 gregorian timeline is upgraded on read (see upgradeLegacyWorldTimeline).
  worldTimeline:z.preprocess(upgradeLegacyWorldTimeline,z.union([z.object({version:z.literal(1),calendar:z.literal('fixed'),epoch:text(40).min(1),events:z.number().int().nonnegative().max(1_000_000)}).strict(),z.object({version:z.literal(1),calendar:z.literal('gregorian'),epoch:text(40).min(1),events:z.number().int().nonnegative().max(1_000_000),eras:z.array(z.object({name:text(40),start:z.number().finite()}).strict()).min(1).max(20).refine(l=>l.every((e,i)=>i===0||e.start>l[i-1].start),'纪元起点必须严格递增'),precisions:z.record(text(200).min(1),z.enum(['day','month','year','era'])).refine(r=>Object.keys(r).length<=5000,'精度记录过多')}).strict()]).optional()),

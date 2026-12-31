@@ -52,6 +52,8 @@ ids("deepseek", ["deepseek-flash", "deepseek-v4-pro"], "TEXT", "https://api-docs
 ids("deepseek", ["deepseek-chat", "deepseek-reasoner"], "OTHER", "https://api-docs.deepseek.com/quick_start/pricing/", { deprecated: true })
 ids("moonshot", ["kimi-k3", "kimi-k2.6", "kimi-k2.7-code", "kimi-k2.7-code-highspeed"], "TEXT", "https://platform.kimi.com/docs/openapi.json")
 add("moonshot", { ...officialModel("moonshot", "kimi-k3")!, thinkingLevels: ["low", "high", "max"], defaultThinking: "max", testEffort: "low" })
+// This SDK remaps medium and xhigh. Advertise only the efforts that round-trip unchanged.
+add("moonshot", { id: "kimi-k3.2-flash", kind: "TEXT", source: "https://platform.kimi.com/docs/guide/kimi-k3-2-flash-quickstart", contextWindow: 1_048_576, thinkingLevels: ["low", "high", "max"], defaultThinking: "max", testEffort: "low" })
 const zai = "https://docs.bigmodel.cn/cn/guide/start/model-overview"
 ids("zai", ["glm-5.3", "glm-5.3-flash", "glm-5.3-flashx", "glm-5.2", "glm-5.1", "glm-5", "glm-5-turbo", "glm-4.7", "glm-4.7-flash", "glm-4.7-flashx", "glm-4.6", "glm-4.5", "glm-4.5-air", "glm-4.5-airx", "glm-4.5-flash", "glm-4-long", "glm-4-flashx-250414", "glm-4-flash-250414", "glm-5v-turbo", "glm-4.6v", "glm-4.6v-flash", "glm-4.1v-thinking-flashx", "glm-4.1v-thinking-flash", "glm-4v-flash"], "TEXT", zai)
 for (const id of ["glm-5.3", "glm-5.3-flash", "glm-5.3-flashx"]) add("zai", { ...officialModel("zai", id)!, thinkingLevels: ["low", "high", "max"], defaultThinking: "max", testEffort: "low" })

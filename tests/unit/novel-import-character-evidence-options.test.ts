@@ -69,7 +69,7 @@ test('CP-07: exact Unicode-safe evidence options are bounded, span material, and
  }finally{await f.dispose()}
 })
 
-for(const permanent of [false,true])test(`CP-08: no-match ${permanent?'remains rejected after four generations':'recovers by copying a real option on generation three'}`,async()=>{
+for(const permanent of [false,true])test(`CP-08: no-match ${permanent?'remains rejected after six generations':'recovers by copying a real option on generation three'}`,async()=>{
  const f=await fixture(undefined,rosterAi()),base=f.handler(),counts=new Map<string,number>();let selected:string|undefined
  f.setAi(async r=>{
   if(r.intent!=='entity')return base(r)
@@ -83,7 +83,7 @@ for(const permanent of [false,true])test(`CP-08: no-match ${permanent?'remains r
  })
  try{
   await toImportChar(f);const v=await f.settle(),j=await f.journal(),requests=f.requests.filter(r=>r.intent==='entity'&&r.entityTarget!.id===selected)
-  assert.equal(requests.length,permanent?4:3);assert.equal(counts.get(selected!),requests.length)
+  assert.equal(requests.length,permanent?6:3);assert.equal(counts.get(selected!),requests.length)
   for(const next of requests.slice(1))assert.ok(!next.instruction!.includes('完全虚构的合成引用'))
   if(permanent){assert.equal(v.wizard!.step,'import-char');assert.match(v.wizard!.tasks.find(t=>t.candidateId===selected)!.error!,/无法定位/)}
   else{assert.equal(v.wizard!.step,'detect-scene');assert.ok(v.wizard!.tasks.every(t=>t.state==='done'));const a=j.artifacts.find(a=>a.id===selected)!;assert.ok(a.text);assert.equal(JSON.parse(a.facts.relationships).length,1);assert.deepEqual(a.evidence,options(requests[1])!.slice(0,1))}

@@ -49,7 +49,7 @@ test('SR-02: a single unit that keeps failing stops after a bounded number of fr
   const view=await toSceneRoster(f),s=await f.journal()
   assert.equal(view.wizard!.stepState['detect-scene'],'failed');assert.equal(view.wizard!.stepError,'模型返回的场景清单结构无效（修复事务），请重新识别')
   const single=rosterRequests(f).filter(r=>r.units.length===1&&touches(r,places[2])).length
-  assert.equal(single,3,'one split request plus two fresh attempts for the isolated unit');assert.ok(failing>=3)
+  assert.equal(single,5,'one split request plus four fresh attempts for the isolated unit');assert.ok(failing>=5)
   const covered=new Set(s.coverage['roster:scene']);assert.ok(!s.workingUnits!.filter(u=>u.text.includes(places[2])).some(u=>covered.has(u.id)),'the failed unit is never marked covered')
   assert.ok(covered.size>0,'successful parts are kept for redetect')
  }finally{await f.dispose()}
@@ -112,4 +112,22 @@ test('SR-08: appending batches together gives the same members, records, relatio
  const base=createSceneIdentityLedger(sources);let one=base;for(const b of batches)one=appendSceneRosterBatch(one,b.records,b.units,sources)
  const all=appendSceneRosterBatches(base,batches,sources),shape=(l:typeof one)=>({members:l.members,records:l.records,relations:l.relations,identities:l.identities.map(({id,memberKeys,recordKeys,state,nameParts,parent})=>({id,memberKeys,recordKeys,state,nameParts,parent}))})
  assert.deepEqual(shape(all),shape(one));assert.equal(all.identities.length,places.length)
+})
+
+import {LINE_CONTENT_FILTERED,IMPORT_ATTEMPTS} from '../../desktop/shared/novel-import-wizard'
+test('717 场景清单过滤后遇到格式错误仍保持原批范围和重试上限',async()=>{
+ const requests:string[][]=[]
+ const f=await sceneFixture(r=>{
+  if(r.sceneIdentity?.mode!=='roster'||!touches(r,places[3]))return
+  requests.push(r.units.map(u=>u.id))
+  if(requests.length<IMPORT_ATTEMPTS)throw Error(requests.length===1?LINE_CONTENT_FILTERED:'模型返回结构不完整')
+ })
+ try{
+  const v=await toSceneRoster(f)
+  assert.equal(v.wizard!.stepState['detect-scene'],'waiting',v.wizard!.stepError)
+  assert.ok(requests[0].length>1)
+  assert.deepEqual(requests,Array(IMPORT_ATTEMPTS).fill(requests[0]))
+  const s=await f.journal()
+  assert.deepEqual([...s.coverage['roster:scene']!].sort(),s.workingUnits!.map(u=>u.id).sort())
+ }finally{await f.dispose()}
 })

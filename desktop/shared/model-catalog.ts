@@ -89,3 +89,4 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
 export function presetsFor(kind: ConfigurationKind): ProviderPreset[] {
   return PROVIDER_PRESETS.filter(preset => kind === "IMAGE" ? preset.id === "bytedance" || preset.id === "openai" : preset.id === "custom" || !!preset.textEndpoint).map(preset => ({ ...preset, sources: [...preset.sources] }))
 }
+export { textPlans, textPlanFor, type TextPlan } from "./model-plans"

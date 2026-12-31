@@ -429,3 +429,99 @@ test("CLM-U59: discovery still works for a keyless custom text model", async () 
     assert.equal(headers.get("authorization"), null)
   } finally { await f.close() }
 })
+
+const planRoutes = [
+  ["moonshot", "https://api.kimi.com/coding/v1", "k3.2-flash"],
+  ["alibaba", "https://coding.dashscope.aliyuncs.com/v1", "qwen3.7-plus"],
+  ["alibaba", "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1", "qwen3.8-flash"],
+  ["tencent", "https://tokenhub.tencentmaas.com/plan/v3", "tc-code-latest"],
+  ["minimax", "https://api.minimax.cn/anthropic", "MiniMax-M4"],
+  ["bytedance", "https://ark.cn-beijing.volces.com/api/coding/v3", "ark-code-latest"],
+  ["xiaomi", "https://token-plan-cn.xiaomimimo.com/v1", "mimo-v2.6-flash"],
+  ["zai", "https://open.bigmodel.cn/api/coding/paas/v4", "glm-5.4"],
+] as const
+const kimiCode: ConfigurationDraft = { ...draft("moonshot"), endpoint: planRoutes[0][1], modelId: "k3.2-flash" }
+for (const [provider, endpoint, modelId] of planRoutes) test("P3: explicit test uses only plan endpoint " + endpoint, async () => {
+  const messages = provider === "minimax"
+  const input: ConfigurationDraft = { ...draft(provider), endpoint, modelId, protocol: messages ? "anthropic" : "openai" }
+  const calls: { url: string; headers: Headers; body: Record<string, unknown> }[] = []
+  const f = await fixture(async (url, init) => {
+    calls.push({ url: String(url), headers: new Headers(init?.headers), body: JSON.parse(String(init?.body ?? "{}")) })
+    return json(messages ? { content: [{ type: "text", text: "OK" }] } : { choices: [{ message: { content: "OK" } }] })
+  })
+  try {
+    failure(await f.service.discover("window", randomUUID(), input), "UNSUPPORTED_DISCOVERY")
+    assert.equal(calls.length, 0)
+    const result = await f.service.test("window", randomUUID(), input, { authorizeCharge: true })
+    assert.equal(result.ok, true)
+    assert.equal(calls.length, 1)
+    const {url, headers, body} = calls[0]
+    assert.equal(url, endpoint + (messages ? "/v1/messages" : "/chat/completions"))
+    assert.equal(headers.get(messages ? "x-api-key" : "authorization"), messages ? secret : "Bearer " + secret)
+    assert.equal(body.model, modelId)
+    assert.equal(body.stream, false)
+    assert.ok(Number(body.max_tokens ?? body.max_completion_tokens) > 0)
+    if (messages) { assert.equal(body.max_completion_tokens, undefined); assert.equal(body.reasoning_effort, undefined) }
+    if (provider === "moonshot") assert.equal(body.reasoning_effort, "low")
+    assert.ok(!JSON.stringify(result).includes(secret))
+  } finally { await f.close() }
+})
+test("P3: reject mismatched subscription model, path, provider, protocol and kind before sending", async () => {
+  let calls = 0
+  const f = await fixture(async () => { calls++; return json({}) })
+  try {
+    for (const change of [{ modelId:"kimi-k3.2-flash" }, { endpoint:draft("moonshot").endpoint }, { provider:"tencent" }, { kind:"IMAGE" }, { protocol:"anthropic" }, { endpoint:kimiCode.endpoint+"/other" }, {endpoint:"https://api.kimi.com.invalid/coding/v1"}] as Partial<ConfigurationDraft>[]) {
+      const wrong = {...kimiCode,...change}
+      failure(await f.service.test("window",randomUUID(),wrong,{authorizeCharge:true}),"INVALID_DRAFT")
+      await assert.rejects(save(f,wrong))
+    }
+    assert.equal(calls,0)
+    assert.equal((await f.repository.read()).revision,0)
+  } finally { await f.close() }
+})
+test("P4: allow same model across billing scopes, never reuse a different scope's key or authorization", async () => {
+  let calls = 0
+  const f = await fixture(async () => { calls++; return json({}) })
+  try {
+    const api = {...draft("minimax"),modelId:"MiniMax-M4"}
+    const plan = {...api,protocol:"anthropic" as const,endpoint:"https://api.minimax.cn/anthropic"}
+    const a = (await save(f,api)).models[0]
+    const lease = f.gateway.begin(a.id,"TEXT")
+    const switching = {...plan,id:a.id,apiKey:""}
+    await assert.rejects(save(f,switching), /API Key/)
+    failure(await f.service.test("window",randomUUID(),switching,{authorizeCharge:true}),"SAVED_SCOPE_MISMATCH")
+    assert.equal(lease.signal.aborted,false)
+    const b = await save(f,{...switching,apiKey:"replacement"})
+    assert.equal(lease.signal.aborted,true)
+    assert.equal(b.models[0].authRevision,a.authRevision+1)
+    const together = await save(f,api)
+    assert.equal(together.models.length,2)
+    assert.equal(new Set(together.models.map(m=>m.endpoint)).size,2)
+    assert.equal(await f.repository.keyFor(a.id,b.models[0].authRevision),"replacement")
+    assert.equal(calls,0)
+  } finally { await f.close() }
+})
+test("P3: subscription authentication, quota and redirect errors never retry on ordinary API",async()=>{
+  for (const status of [401,402,403,429,307]) {
+    const sent:string[]=[]
+    const f=await fixture(async url=>{
+      sent.push(String(url))
+      return status===307 ? Response.redirect(draft("moonshot").endpoint+"/chat/completions",307) : json({error:{message:secret}},status)
+    })
+    try {
+      const r=await f.service.test("window",randomUUID(),kimiCode,{authorizeCharge:true})
+      assert.equal(r.ok,false);assert.equal(JSON.stringify(r).includes(secret),false)
+      assert.deepEqual(sent,[kimiCode.endpoint+"/chat/completions"])
+    } finally {await f.close()}
+  }
+})
+test("P3: subscription-only aliases do not go to normal catalog or paid API",async()=>{
+  const f=await fixture(async()=>json({data:[]}))
+  try {
+    for(const [provider,modelId] of [["tencent","tc-code-latest"],["bytedance","ark-code-latest"],["moonshot","k3.2-flash"]] as const) {
+      const d={...draft(provider),modelId}
+      failure(await f.service.test("window",randomUUID(),d,{authorizeCharge:true}),"INVALID_DRAFT")
+      await assert.rejects(save(f,d))
+    }
+  } finally { await f.close() }
+})

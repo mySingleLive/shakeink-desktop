@@ -1,5 +1,5 @@
 import {currentWorkAssets} from "@desktop/service/image-assets"
-import sharp from "sharp"
+import { loadSharp } from "@desktop/shared/sharp"
 import type { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/db"
 import { ContentError } from "@/lib/content-errors"
@@ -14,6 +14,7 @@ const formats = {png: "image/png", jpeg: "image/jpeg", webp: "image/webp", gif: 
 export async function decodeSceneImage(buffer: Buffer, claimedMime?: string) {
   if (!buffer.length || buffer.length > 10 * 1024 * 1024) throw new ContentError("INVALID_IMAGE", "图片须为1字节至10MB", 400)
   try {
+    const sharp = await loadSharp()
     const image = sharp(buffer, {limitInputPixels: 40000000, failOn: "warning"})
     const meta = await image.metadata(); const format = meta.format as keyof typeof formats
     if (!formats[format] || (claimedMime && claimedMime !== formats[format])) throw new Error("format")

@@ -1,0 +1,49 @@
+﻿编号,轮次,来源分档,定位数,定位字数,改稿处理,改稿摘要,保护回退,改动单元数,编号及审核,审核处理,审核摘要,候选位置,选择器结果,交付处理,交付摘要,初稿保真,初稿合格,初稿降幅,初稿联合,审后保真,审后合格,审后降幅,审后联合,最终保真,最终合格,最终降幅,最终联合
+A1,1,high,2,115,draft,8bbe76788c42,0,2,5/reject 14/reject,rejectAll,0b5364724116,,,rejectAll,0b5364724116,0,0,0,0,,0,0,0,,0,0,0
+A1,2,grey,1,38,draft,b2594efa55a3,0,1,5/pass,allPass,b2594efa55a3,Y,Y,accept,b2594efa55a3,1,0,0,0,1,0,0,0,1,0,0,0
+A2,1,high,3,95,draft,57d64abd10e5,0,3,15/reject 17/reject 18/reject,rejectAll,d596d34f2357,,,rejectAll,d596d34f2357,0,0,51.4,0,,0,0,0,,0,0,0
+A2,2,high,3,96,draft,aa41193cbe88,0,2,13/pass 18/reject,partial,34ee5855dc27,X,X,accept,34ee5855dc27,-1,0,0.3,0,1,0,-0.1,0,1,0,-0.1,0
+A3,1,high,2,34,draft,45277e452ac3,0,2,8/reject 16/pass,partial,4531a1e55f92,X,X,accept,4531a1e55f92,-1,0,0,0,1,1,0,0,1,1,0,0
+A3,2,high,2,39,draft,1fefc656f249,0,2,14/reject 16/pass,partial,4531a1e55f92,Y,Y,accept,4531a1e55f92,0,0,-63.4,0,1,1,-26.1,0,1,1,-26.1,0
+A4,1,low,3,167,draft,f48e6ba61d8a,0,2,5/reject 16/pass,partial,a875bd5a8131,Y,Y,accept,a875bd5a8131,0,0,0,0,1,0,69.4,0,1,0,69.4,0
+A4,2,grey,3,167,draft,719fd72c8d0c,0,2,5/pass 16/pass,allPass,719fd72c8d0c,X,Y,preferOriginal,fec850a5f9f6,1,0,0,0,1,0,0,0,,0,0,0
+A5,1,high,2,70,draft,6f6bec096dda,0,2,9/pass 10/pass,allPass,6f6bec096dda,X,X,accept,6f6bec096dda,1,0,0,0,1,0,0,0,1,0,0,0
+A5,2,high,1,38,draft,da628c12fdeb,0,1,10/pass,allPass,da628c12fdeb,Y,Y,accept,da628c12fdeb,1,0,0,0,1,0,0,0,1,0,0,0
+A6,1,high,2,70,draft,daf09b162cdc,0,2,10/unclear 11/pass,partial,5d04de2ab66e,Y,Y,accept,5d04de2ab66e,-1,0,-0.5,0,1,1,-41.6,0,1,1,-41.6,0
+A6,2,high,1,70,draft,14e3f431eb07,0,2,10/reject 11/reject,rejectAll,385f791864cc,,,rejectAll,385f791864cc,0,0,,,,0,0.0,0,,0,0.0,0
+A7,1,high,3,168,draft,e660ba623b0b,0,3,2/pass 4/pass 5/reject,partial,8f18e698f9a9,X,X,accept,8f18e698f9a9,0,0,0,0,1,1,0,0,1,1,0,0
+A7,2,high,2,76,draft,8f18e698f9a9,0,2,2/pass 4/pass,allPass,8f18e698f9a9,Y,TIE,tie,40e9ca13ce32,1,1,0,0,1,1,0,0,,0,0,0
+A8,1,high,2,44,draft,5c1324ba2544,0,1,8/reject,rejectAll,02b173f3599f,,,rejectAll,02b173f3599f,0,0,0,0,,0,0,0,,0,0,0
+A8,2,high,1,20,noChange,02b173f3599f,0,0,,noChange,02b173f3599f,,,noChange,02b173f3599f,,0,0,0,,0,0,0,,0,0,0
+A9,1,grey,1,32,draft,d732dbc5f05a,0,1,4/reject,rejectAll,96e3186db409,,,rejectAll,96e3186db409,0,0,0,0,,0,0,0,,0,0,0
+A9,2,high,1,32,draft,134137fa959d,0,1,4/unclear,rejectAll,96e3186db409,,,rejectAll,96e3186db409,1,0,0,0,,0,0,0,,0,0,0
+A10,1,high,1,54,draft,d7c44e1b4a17,0,1,8/pass,allPass,d7c44e1b4a17,Y,Y,accept,d7c44e1b4a17,1,1,0,0,1,1,0,0,1,1,0,0
+A10,2,high,2,76,draft,d172b67a7819,0,2,2/pass 11/reject,partial,d2a347eff2b4,X,X,accept,d2a347eff2b4,0,0,0,0,1,1,0,0,1,1,0,0
+A11,1,high,2,96,draft,29deee0a7e6c,0,1,10/pass,allPass,29deee0a7e6c,X,Y,preferOriginal,bb5c914b33f0,1,0,0,0,1,0,0,0,,0,0,0
+A11,2,high,2,96,draft,99cb8ca3b7ab,0,2,7/pass 10/reject,partial,7bb6fa833e22,Y,X,preferOriginal,bb5c914b33f0,0,0,-44.4,0,1,0,-44.4,0,,0,0.0,0
+A12,1,high,3,86,draft,ae587f726245,1,2,3/unclear 5/reject,rejectAll,65014ca559c0,,,rejectAll,65014ca559c0,1,0,51.9,0,,0,0,0,,0,0,0
+A12,2,high,1,14,draftFail,65014ca559c0,,,,draftFail,65014ca559c0,,,draftFail,65014ca559c0,,0,0,0,,0,0,0,,0,0,0
+A13,1,low,1,20,noChange,9a687e5564df,0,0,,noChange,9a687e5564df,,,noChange,9a687e5564df,,0,0,0,,0,0,0,,0,0,0
+A13,2,low,1,69,draft,c88d611c1362,0,1,9/reject,rejectAll,9a687e5564df,,,rejectAll,9a687e5564df,0,0,0,0,,0,0,0,,0,0,0
+A14,1,high,2,126,draft,633d4088f062,0,2,2/reject 12/reject,rejectAll,40e573931fc9,,,rejectAll,40e573931fc9,0,0,47.1,0,,0,0,0,,0,0,0
+A14,2,grey,1,49,draft,7674a6e6c22e,0,1,2/reject,rejectAll,40e573931fc9,,,rejectAll,40e573931fc9,0,0,-45.4,0,,0,0.0,0,,0,0.0,0
+A15,1,high,2,91,draft,5ebc1ceb2ca1,0,2,11/reject 12/reject,rejectAll,541367e71c48,,,rejectAll,541367e71c48,0,0,-58.7,0,,0,0.0,0,,0,0.0,0
+A15,2,high,2,91,draft,dcdf2bfef170,0,3,11/reject 12/reject 13/reject,rejectAll,541367e71c48,,,rejectAll,541367e71c48,0,0,0,0,,0,0,0,,0,0,0
+A16,1,high,2,76,draft,4b7c29db77ff,0,2,5/pass 6/unclear,partial,c2d48030a69e,Y,Y,accept,c2d48030a69e,0,0,0,0,-1,0,0,0,-1,0,0,0
+A16,2,high,3,187,draft,4cd8c5507319,0,3,2/reject 6/reject 12/reject,rejectAll,6234417ae3cf,,,rejectAll,6234417ae3cf,0,0,0,0,,0,0,0,,0,0,0
+A17,1,high,1,129,noChange,e03fd1f16256,0,0,,noChange,e03fd1f16256,,,noChange,e03fd1f16256,,0,0,0,,0,0,0,,0,0,0
+A17,2,high,3,399,draft,27662e0a3ef1,1,1,8/pass,allPass,27662e0a3ef1,Y,X,preferOriginal,e03fd1f16256,1,0,0,0,1,0,0,0,,0,0,0
+A18,1,low,1,78,draft,a05f846096b7,0,1,5/pass,allPass,a05f846096b7,Y,Y,accept,a05f846096b7,1,1,0,0,1,1,0,0,1,1,0,0
+A18,2,low,2,207,draft,344a6380ed5b,0,2,4/reject 5/pass,partial,3cd43dfd23b3,X,X,accept,3cd43dfd23b3,0,0,-76.7,0,1,1,-76.5,0,1,1,-76.5,0
+A19,1,grey,1,71,draft,641d297816c2,0,1,11/reject,rejectAll,3c1f8df863ba,,,rejectAll,3c1f8df863ba,0,0,0,0,,0,0,0,,0,0,0
+A19,2,high,2,99,draft,ed0a866421a5,0,1,14/pass,allPass,ed0a866421a5,Y,TIE,tie,3c1f8df863ba,1,0,0,0,1,0,0,0,,0,0,0
+A20,1,high,2,158,draft,a5a96cbfcbe6,0,1,10/unclear,rejectAll,99b10c27457d,,,rejectAll,99b10c27457d,0,0,0,0,,0,0,0,,0,0,0
+A20,2,high,3,121,draft,ae205907dbf3,0,2,2/reject 14/reject,rejectAll,99b10c27457d,,,rejectAll,99b10c27457d,0,0,0,0,,0,0,0,,0,0,0
+A21,1,high,3,105,draft,e46b7e644b52,0,3,5/pass 8/reject 11/reject,partial,6a4c86d6a670,X,X,accept,6a4c86d6a670,0,0,0,0,1,1,0,0,1,1,0,0
+A21,2,high,2,123,draft,aed10c9901cc,0,2,,auditFail,72da2baa614b,,,auditFail,72da2baa614b,0,0,0,0,,0,0,0,,0,0,0
+A22,1,high,1,99,draftFail,38b8f17f8552,,,,draftFail,38b8f17f8552,,,draftFail,38b8f17f8552,,0,,,,0,,,,0,,
+A22,2,high,1,49,draft,7c430393bb97,0,1,8/pass,allPass,7c430393bb97,X,Y,preferOriginal,38b8f17f8552,1,0,0.0,0,1,0,0.0,0,,0,0.0,0
+A23,1,high,2,104,draft,b8f9a43d0081,0,2,2/pass 7/reject,partial,2dc11b05a236,X,X,accept,2dc11b05a236,-1,0,,,1,1,0,0,1,1,0,0
+A23,2,high,2,104,draft,47f84c477dd2,0,2,2/pass 7/reject,partial,2dc11b05a236,Y,Y,accept,2dc11b05a236,-1,0,,,1,1,0,0,1,1,0,0
+A24,1,low,1,37,draft,fa9db02ed7f9,0,1,8/pass,allPass,fa9db02ed7f9,Y,Y,accept,fa9db02ed7f9,1,1,,,1,1,,,1,1,,
+A24,2,low,2,143,draft,6ff0fc583f16,0,2,8/pass 15/reject,partial,fa9db02ed7f9,X,TIE,tie,adae1dbfbfb0,1,1,0,0,1,1,,,,0,0,0

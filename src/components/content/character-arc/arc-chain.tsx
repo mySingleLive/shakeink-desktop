@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { ARC_STAGE_DESCRIPTION_MAX, ARC_STAGES_MAX, debutIndex, type ArcStage, type ArcStageChapterRef } from "@/lib/arc-stage"
 import { cn } from "@/lib/utils"
+import { manuscriptChapterReference } from "@/lib/manuscript-hierarchy"
 import type { StoryWorkflowView } from "@/lib/story-workflow"
 import { focusStoryArtifact } from "@/components/chat/story-focus"
 import { apiGet } from "../api"
@@ -34,7 +35,7 @@ export function useOutlineVolumes(novelId: string) {
 }
 
 /**
- * 起始章节展示解析：outline 中按 chapterId 解析实时「第 X 卷 … · 第 Y 章 …」；
+ * 起始章节按 ID 解析当前路径和原题。
  * 解析不到（卷/章已删除）回退快照 label 并标记失效（调用方加删除线样式）
  */
 export function resolveStageChapter(
@@ -45,7 +46,7 @@ export function resolveStageChapter(
   const chapter = volume?.chapters.find((c) => c.id === ref.chapterId)
   if (!volume || !chapter) return { label: ref.label, broken: true }
   return {
-    label: `第${volume.index}卷 ${volume.title} · 第${chapter.index}章 ${chapter.title}`,
+    label: manuscriptChapterReference(volume, chapter),
     broken: false,
   }
 }

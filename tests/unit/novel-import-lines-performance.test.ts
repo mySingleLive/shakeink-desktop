@@ -5,6 +5,7 @@ import {importAiPrompt} from '../../desktop/core/novel-import-ai-payload'
 import {mergeImportArtifacts,importHash} from '../../desktop/core/novel-import'
 import {wizardLinePlan,wizardLineIds,countLineFailure,lineStepRetryableForTest,LINE_STEP_RETRY_DELAYS} from '../../desktop/main/novel-import'
 import type {ImportAiRequest,ImportAiResult,ImportArtifact,ImportSession,ImportUnit} from '../../desktop/shared/novel-import'
+import {LINE_CONTENT_FILTERED} from '../../desktop/shared/novel-import-wizard'
 import type {ResolvedModel} from '../../src/lib/ai/provider'
 import {acquireLongTask,longTaskQueue} from '../../src/lib/long-task'
 import {fixture,source,rosterAi,model,sleep,linesAi,worldsAi,toStep,outlineTargets,type Ai} from '../helpers/novel-import-wizard-fixture'
@@ -392,6 +393,39 @@ test('LP-29: when both early halves fail for good the original is adopted and th
   assert.deepEqual([...j.coverage.worldline].sort(),j.workingUnits!.map(u=>u.id).sort())
  }finally{delete process.env.SHAKEINK_LINES_EARLY_MS;await x.f.dispose()}
 })
+test('715 世界线抢跑半包已发出时原包先报 HTTP 401，半包的 HTTP 500 不能触发重试或掩盖鉴权失败',async()=>{
+ const previous=process.env.SHAKEINK_LINES_EARLY_MS
+ process.env.SHAKEINK_LINES_EARLY_MS='2000'
+ let original:ImportAiRequest|undefined,denied=false
+ const halves:ImportAiRequest[]=[]
+ const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{
+  if(!isLine(r)||r.kind!=='worldline')return inner(r)
+  if(!original&&r.units.length>1){
+   original=r
+   await until(()=>halves.length>=2,20000)
+   denied=true
+   throw Error('模型接口请求失败（HTTP 401）')
+  }
+  if(original&&r.units.some(u=>original!.units.some(v=>u.id===v.id))){
+   halves.push(r)
+   await until(()=>denied,20000)
+   throw Error('模型接口请求失败（HTTP 500）')
+  }
+  return inner(r)
+ }})
+ try{
+  await toLines(f);const v=await f.settle()
+  assert.ok(denied)
+  assert.equal(v.wizard!.stepState.worldline,'failed')
+  assert.equal(halves.length,2,'仅允许鉴权失败前已在途的两个半包')
+  assert.match(v.wizard!.stepError??'',/401/u)
+  const covered=new Set((await f.journal()).coverage.worldline??[])
+  assert.ok(covered.size>0&&original!.units.every(u=>!covered.has(u.id)))
+ }finally{
+  if(previous===undefined)delete process.env.SHAKEINK_LINES_EARLY_MS;else process.env.SHAKEINK_LINES_EARLY_MS=previous
+  await f.dispose()
+ }
+})
 test('LP-30: no early split below three finished batches or for a single-chapter batch; at most one per batch',async()=>{
  process.env.SHAKEINK_LINES_EARLY_MS='100'
  // Every multi-unit worldline batch is slow, so no batch finishes before the others: fewer than three samples exist
@@ -428,14 +462,14 @@ test('WT-31: a timeline failure is re-run once; the event batches are not sent a
   assert.ok(j.artifacts.filter(a=>a.kind==='worldline').every(a=>a.facts.timeKind==='exact'&&a.facts.lineId==='import-main-worldline'))
  }finally{await f.dispose()}
 })
-test('WT-32: a timeline failing twice fails step 17; a retry sends only the timeline request',async()=>{
+test('WT-32: a timeline exhausting five retries fails step 17; a retry sends only the timeline request',async()=>{
  let broken=true
  const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{if(isTimeline(r)&&broken)throw Error('模型接口请求失败（HTTP 500）');return inner(r)}})
  try{
   await toLines(f);let v=await f.settle();assert.equal(v.wizard!.step,'worldline');assert.equal(v.wizard!.stepState.worldline,'failed');assert.ok(v.wizard!.stepError)
-  let j=await f.journal();assert.equal(j.wizard!.worldTimeline,undefined);assert.equal(f.requests.filter(isTimeline).length,12,'1+5 step tries of 2 requests (docs/590)')
+  let j=await f.journal();assert.equal(j.wizard!.worldTimeline,undefined);assert.equal(f.requests.filter(isTimeline).length,6,'one original request and five retries (docs/712)')
   const batches=worldBatches(f);broken=false;await f.act('wizard-redetect');v=await toStep(f,'narrative').catch(async()=>f.settle())
-  assert.equal(worldBatches(f),batches,'no event batch is sent again');assert.equal(f.requests.filter(isTimeline).length,13)
+  assert.equal(worldBatches(f),batches,'no event batch is sent again');assert.equal(f.requests.filter(isTimeline).length,7)
   j=await f.journal();assert.ok(j.wizard!.worldTimeline);assert.equal(v.wizard!.stepState.worldline,'done')
  }finally{await f.dispose()}
 })
@@ -510,14 +544,14 @@ test('WG-30/WG-38: step 17 sends grouping after the timeline; the parent and gra
   assert.equal(f.requests.filter(isGrouping).length,1)
  }finally{await f.dispose()}
 })
-test('WG-31/WG-32: grouping failing twice fails step 17 with the timeline kept; a retry sends only grouping',async()=>{
+test('WG-31/WG-32: grouping exhausting five retries fails step 17 with the timeline kept; a retry sends only grouping',async()=>{
  let broken=true
  const f=await linesFixture(base=>{const inner=groupingAi(linesAi(base));return async r=>{if(isGrouping(r)&&broken)throw Error('模型接口请求失败（HTTP 500）');return inner(r)}})
  try{
-  await toLines(f);let v=await f.settle();assert.equal(v.wizard!.stepState.worldline,'failed');assert.equal(f.requests.filter(isGrouping).length,12,'1+5 step tries of 2 requests (docs/590)')
+  await toLines(f);let v=await f.settle();assert.equal(v.wizard!.stepState.worldline,'failed');assert.equal(f.requests.filter(isGrouping).length,6,'one original request and five retries (docs/712)')
   let j=await f.journal();assert.ok(j.wizard!.worldTimeline,'the timeline stays');assert.equal(j.wizard!.worldGrouped,undefined);assert.ok(!j.artifacts.some(a=>a.facts.parentId))
   const batches=worldBatches(f),timelines=f.requests.filter(isTimeline).length;broken=false;await f.act('wizard-redetect');v=await toStep(f,'narrative').catch(async()=>f.settle())
-  assert.equal(worldBatches(f),batches);assert.equal(f.requests.filter(isTimeline).length,timelines,'no timeline again');assert.equal(f.requests.filter(isGrouping).length,13)
+  assert.equal(worldBatches(f),batches);assert.equal(f.requests.filter(isTimeline).length,timelines,'no timeline again');assert.equal(f.requests.filter(isGrouping).length,7)
   j=await f.journal();assert.equal(j.wizard!.worldGrouped!.parents.length,1);assert.equal(v.wizard!.stepState.worldline,'done')
  }finally{await f.dispose()}
 })
@@ -551,7 +585,7 @@ test('WG-35: step-21 review packets leave out made parents',async()=>{
 test('WG-13: the controller refuses artifacts or notFound in a grouping reply',async()=>{
  for(const bad of [{groups:[],grades:[],artifacts:[{id:'x'}]},{notFound:true}]){
   const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>isGrouping(r)?bad as never:inner(r)})
-  try{await toLines(f);const v=await f.settle();assert.equal(v.wizard!.stepState.worldline,'failed');assert.equal(f.requests.filter(isGrouping).length,12)}finally{await f.dispose()}
+  try{await toLines(f);const v=await f.settle();assert.equal(v.wizard!.stepState.worldline,'failed');assert.equal(f.requests.filter(isGrouping).length,6)}finally{await f.dispose()}
  }
 })
 test('WT-35b/587: every cleanup site that drops the timeline also drops the grouping marker',async()=>{
@@ -592,19 +626,19 @@ test('AR-00: the waits and the place counter',()=>{
  assert.equal(lineStepRetryableForTest(new DOMException('导入操作已暂停','AbortError')),false)
 })
 test('AR-01: a timeline failing three tries passes on the fourth; the event batches are not sent again',async()=>{
- let fail=6
+ let fail=3
  const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{if(isTimeline(r)&&fail-->0)throw Error('模型接口请求失败（HTTP 500）');return inner(r)}})
  try{
   await toLines(f);const batches0=await (async()=>{await until(()=>timelines(f)>0,20000);return worldBatches(f)})()
   const v=await toStep(f,'narrative').catch(async()=>f.settle());assert.equal(v.wizard!.stepState.worldline,'done',v.wizard!.stepError)
-  assert.equal(timelines(f),7);assert.equal(worldBatches(f),batches0,'no event batch is sent again')
+  assert.equal(timelines(f),4);assert.equal(worldBatches(f),batches0,'no event batch is sent again')
  }finally{await f.dispose()}
 })
 test('AR-02: a timeline failing every time fails after 1+5 tries; the author retry gets 1+5 more',async()=>{
  const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{if(isTimeline(r))throw Error('模型接口请求失败（HTTP 500）');return inner(r)}})
  try{
-  await toLines(f);let v=await f.settle();assert.equal(v.wizard!.stepState.worldline,'failed');assert.match(v.wizard!.stepError??'',/HTTP 500/u);assert.equal(timelines(f),12)
-  await f.act('wizard-redetect');v=await f.settle();assert.equal(v.wizard!.stepState.worldline,'failed');assert.equal(timelines(f),24)
+  await toLines(f);let v=await f.settle();assert.equal(v.wizard!.stepState.worldline,'failed');assert.match(v.wizard!.stepError??'',/HTTP 500/u);assert.equal(timelines(f),6)
+  await f.act('wizard-redetect');v=await f.settle();assert.equal(v.wizard!.stepState.worldline,'failed');assert.equal(timelines(f),12)
  }finally{await f.dispose()}
 })
 test('AR-03: the waits between tries are 0, 1, 2, 4 and 8 units',async()=>{
@@ -612,20 +646,23 @@ test('AR-03: the waits between tries are 0, 1, 2, 4 and 8 units',async()=>{
  const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{if(isTimeline(r)){at.push(Date.now());throw Error('模型接口请求失败（HTTP 500）')}return inner(r)}})
  process.env.SHAKEINK_LINE_RETRY_UNIT_MS='100'
  try{
-  await toLines(f);await f.settle();assert.equal(at.length,12)
-  // Requests 2k and 2k+1 belong to try k+1; the gap is from the end of try k to the start of try k+1.
-  const gaps=[1,2,3,4,5].map(k=>at[2*k]-at[2*k-1]);for(const [i,ms] of [0,100,200,400,800].entries())assert.ok(gaps[i]>=ms-5,'gap '+(i+1)+': '+JSON.stringify(gaps))
-  assert.ok(gaps[0]<100,'the first retry does not wait: '+gaps[0])
+  const {lines}=await retryLines(async()=>{await toLines(f);await f.settle()})
+  assert.equal(at.length,6)
+  // Source checks and runtime journal writes also happen before the next dispatch.
+  // Check the exact backoff chosen by the controller independently of that I/O.
+  assert.deepEqual(lines.filter(l=>l.stage==='timeline').map(l=>l.delayMs),[0,100,200,400,800])
+  // No request can run earlier than its scheduled delay.
+  const gaps=[1,2,3,4,5].map(k=>at[k]-at[k-1]);for(const [i,ms] of [0,100,200,400,800].entries())assert.ok(gaps[i]>=ms-5,'gap '+(i+1)+': '+JSON.stringify(gaps))
  }finally{process.env.SHAKEINK_LINE_RETRY_UNIT_MS='1';await f.dispose()}
 })
 test('AR-04: a passed place resets the count; the next place starts again at 1',async()=>{
- let bad:string|undefined,badTries=0,fail=10
+ let bad:string|undefined,badTries=0,fail=5
  const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{
   if(isLine(r)&&r.kind==='worldline'){bad??=r.units[0].id;if(r.units.some(u=>u.id===bad)&&badTries++<3)throw Error('模型接口请求失败（HTTP 500）')}
   if(isTimeline(r)&&fail-->0)throw Error('模型接口请求失败（HTTP 500）');return inner(r)}})
  try{
   await toLines(f);const v=await toStep(f,'narrative').catch(async()=>f.settle());assert.equal(v.wizard!.stepState.worldline,'done',v.wizard!.stepError)
-  assert.equal(timelines(f),11,'the timeline passes on its sixth try');assert.ok(batchesWith(f,'worldline',bad!)>=4)
+  assert.equal(timelines(f),6,'the timeline passes on its sixth try');assert.ok(batchesWith(f,'worldline',bad!)>=4)
  }finally{await f.dispose()}
 })
 test('AR-05: a different batch failing on each try is counted per place and the step passes',async()=>{
@@ -664,12 +701,13 @@ test('AR-07: a gap re-ask failing every time fails after 1+5 tries, not forever'
  }finally{await f.dispose()}
 })
 test('AR-08/AR-12: step 18 counts from 1 after step 17 retried; a narrative batch failing every time fails after 1+5 tries and the author retry completes it',async()=>{
- let fail=8,bad:string|undefined,healed=false
+ let fail=4,bad:string|undefined,healed=false
  const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{if(isTimeline(r)&&fail-->0)throw Error('模型接口请求失败（HTTP 500）')
   if(isLine(r)&&r.kind==='narrative'){bad??=r.units[0].id;if(!healed&&r.units.some(u=>u.id===bad))throw Error('模型接口请求失败（HTTP 500）')}return inner(r)}})
  try{
   const {value:v,lines}=await retryLines(async()=>{await toLines(f);return toStep(f,'outline').catch(async()=>f.settle())})
   assert.equal(v.wizard!.stepState.worldline,'done');assert.equal(v.wizard!.step,'narrative');assert.equal(v.wizard!.stepState.narrative,'failed')
+  assert.deepEqual(lines.filter(l=>l.stage==='timeline').map(l=>l.attempt),[1,2,3,4])
   assert.deepEqual(lines.filter(l=>l.kind==='narrative').map(l=>l.attempt),[1,2,3,4,5])
   const j=await f.journal(),covered=new Set(j.coverage.narrative??[]),before=f.requests.length;healed=true;await f.act('wizard-redetect');const w=await toStep(f,'outline').catch(async()=>f.settle())
   assert.notEqual(w.wizard!.stepState.narrative,'failed',w.wizard!.stepError);assert.ok(f.requests.slice(before).filter(r=>isLine(r)&&r.kind==='narrative').every(r=>r.units.every(u=>!covered.has(u.id))))
@@ -681,18 +719,18 @@ test('AR-09/AR-10: pausing or cancelling during a wait ends it at once; resuming
   const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{if(isTimeline(r)&&broken)throw Error('模型接口请求失败（HTTP 500）');return inner(r)}})
   process.env.SHAKEINK_LINE_RETRY_UNIT_MS='2000'
   try{
-   await toLines(f);await until(()=>timelines(f)>=4,20000);const sent=f.requests.length,t0=Date.now()
+   await toLines(f);await until(()=>timelines(f)>=2,20000);const sent=f.requests.length,t0=Date.now()
    await f.act(stop);await f.settle();assert.ok(Date.now()-t0<1000,stop+' took '+(Date.now()-t0));assert.equal(f.requests.length,sent,'no request during the wait')
    if(stop==='pause'){const j=await f.journal();assert.notEqual(j.wizard!.stepState.worldline,'failed');process.env.SHAKEINK_LINE_RETRY_UNIT_MS='1';const before=timelines(f)
-    // Still failing after the resume: a fresh count gives 1+5 more tries (12 requests) before the step fails.
-    await f.act('resume',{consent:true});let v=await f.settle();assert.equal(v.wizard!.stepState.worldline,'failed');assert.equal(timelines(f)-before,12)
+    // Still failing after the resume: a fresh count gives 1+5 more tries (6 requests) before the step fails.
+    await f.act('resume',{consent:true});let v=await f.settle();assert.equal(v.wizard!.stepState.worldline,'failed');assert.equal(timelines(f)-before,6)
     broken=false;await f.act('wizard-redetect');v=await toStep(f,'narrative').catch(async()=>f.settle());assert.equal(v.wizard!.stepState.worldline,'done',v.wizard!.stepError)}
   }finally{process.env.SHAKEINK_LINE_RETRY_UNIT_MS='1';await f.dispose()}
  }
 })
 test('AR-11: authorization failures are not retried',async()=>{
  const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{if(isTimeline(r))throw Error('所选模型的密钥不可用，请在设置中重新配置');return inner(r)}})
- try{await toLines(f);const v=await f.settle();assert.equal(v.wizard!.stepState.worldline,'failed');assert.equal(timelines(f),2,'one try only')}finally{await f.dispose()}
+ try{await toLines(f);const v=await f.settle();assert.equal(v.wizard!.stepState.worldline,'failed');assert.equal(timelines(f),1,'one try only')}finally{await f.dispose()}
  // A model change during the step is refused before the next request and not retried.
  const g=await linesFixture(base=>{const inner=linesAi(base);return async r=>{if(isTimeline(r)){g.setModels({text:{...model,authRevision:2},review:model});throw Error('模型接口请求失败（HTTP 500）')}return inner(r)}})
  try{await toLines(g);const v=await g.settle();assert.equal(v.wizard!.stepState.worldline,'failed');assert.match(v.wizard!.stepError??'',/模型配置或授权已变化|重新允许/u);assert.equal(g.requests.filter(isTimeline).length,1)}finally{await g.dispose()}
@@ -701,13 +739,13 @@ test('AR-14: retries in progress are not shown; the author retry is refused whil
  const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{if(isTimeline(r))throw Error('模型接口请求失败（HTTP 500）');return inner(r)}})
  process.env.SHAKEINK_LINE_RETRY_UNIT_MS='200'
  try{
-  await toLines(f);await until(()=>timelines(f)>=4,20000)
+  await toLines(f);await until(()=>timelines(f)>=2,20000)
   for(let i=0;i<5;i++){const v=await f.view();assert.equal(v.wizard!.stepState.worldline,'running');assert.equal(v.wizard!.stepError,undefined);await sleep(20)}
   await assert.rejects(f.act('wizard-redetect'),/导入正在处理|当前步骤没有失败/u)
  }finally{process.env.SHAKEINK_LINE_RETRY_UNIT_MS='1';await f.act('pause').catch(()=>undefined);await f.settle().catch(()=>undefined);await f.dispose()}
 })
 test('AR-15: the retry debug line has no source text',async()=>{
- let fail=2
+ let fail=1
  const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{if(isTimeline(r)&&fail-->0)throw Error('模型接口请求失败（HTTP 500）');return inner(r)}})
  try{const {lines}=await retryLines(async()=>{await toLines(f);return toStep(f,'narrative').catch(async()=>f.settle())})
   assert.deepEqual(lines,[{kind:'worldline',stage:'timeline',attempt:1,delayMs:0,reason:'模型接口请求失败'}]);assert.doesNotMatch(JSON.stringify(lines),/风声|渡口/u)}finally{await f.dispose()}
@@ -849,5 +887,271 @@ test('652 missing narrative selection ignores skipped, unauthorized and heading-
   assert.deepEqual(engine.missingNarratives(s),[])
   s.wizard!.stepState.narrative='done';delete s.analysisGrant
   assert.deepEqual(engine.missingNarratives(s),[])
+ }finally{await f.dispose()}
+})
+
+test('713 叙事线额度拒绝优先于临时错误，恢复前只发一个未完成包，恢复后重新并发',async()=>{
+ let mode:'mixed'|'denied'|'restored'='mixed',count=0,active=0,peak=0
+ const held=Promise.withResolvers<void>()
+ const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{
+  if(!isLine(r)||r.kind!=='narrative')return inner(r)
+  const index=++count
+  active++;peak=Math.max(peak,active)
+  try{
+   if(mode==='mixed'){
+    if(index===1){await sleep(20);throw Error('模型接口请求失败（HTTP 500）')}
+    await sleep(65)
+    if(index===2)throw Error('模型接口请求失败（HTTP 402）')
+   }else if(mode==='denied'){
+    await sleep(30);throw Error('Insufficient Balance')
+   }else{
+    if(index===1)await held.promise
+    await sleep(40)
+   }
+   return await inner(r)
+  }finally{active--}
+ }})
+ try{
+  const {lines}=await retryLines(async()=>{await toLines(f);return f.settle()})
+  const v=await f.view()
+  assert.equal(v.wizard!.stepState.worldline,'done')
+  assert.equal(v.wizard!.stepState.narrative,'failed')
+  assert.match(v.wizard!.stepError!,/402|余额/u)
+  assert.equal(lines.filter(l=>l.kind==='narrative').length,0)
+  assert.ok(peak>1)
+  const j=await f.journal(),completed=new Set(j.coverage.narrative)
+  assert.ok(completed.size>0)
+  const before=f.requests.length
+  mode='denied';count=0
+  await f.act('wizard-redetect');await f.settle()
+  assert.equal(count,1)
+  assert.deepEqual((await f.journal()).coverage.narrative,j.coverage.narrative)
+  mode='restored';count=0;peak=0
+  await f.act('wizard-redetect');await until(()=>count>0);await sleep(80)
+  assert.equal(count,1)
+  held.resolve()
+  const after=await f.settle()
+  assert.equal(after.wizard!.stepState.narrative,'done',after.wizard!.stepError)
+  assert.ok(peak>1)
+  assert.ok(f.requests.slice(before).filter(isLine).every(r=>r.kind==='narrative'&&r.units.every(u=>!completed.has(u.id))))
+ }finally{held.resolve();await f.dispose()}
+})
+
+for(const status of [429,500])test('713 叙事线临时服务错误按原范围重试，不拆包或追加引文纠错 HTTP '+status,async()=>{
+ let first:ImportAiRequest|undefined
+ const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{
+  if(!first&&isLine(r)&&r.kind==='narrative'){
+   first=r
+   throw Error('模型接口请求失败（HTTP '+status+'）')
+  }
+  return inner(r)
+ }})
+ try{
+  await toLines(f)
+  const v=await f.settle()
+  assert.equal(v.wizard!.stepState.narrative,'done',v.wizard!.stepError)
+  assert.ok(first&&first.units.length>1)
+  const ids=new Set(first.units.map(u=>u.id))
+  const repeats=f.requests.filter(r=>isLine(r)&&r.kind==='narrative'&&r.operationId!==first!.operationId&&r.units.some(u=>ids.has(u.id)))
+  assert.equal(repeats.length,1,'同一包只重发一次')
+  assert.deepEqual(repeats[0].units.map(u=>u.id),[...ids])
+  assert.equal(repeats[0].instruction,undefined)
+ }finally{await f.dispose()}
+})
+
+test('713 叙事线引文错误拆分后遇到 HTTP 429，只原样重发限流的半包，保留成功半包',async()=>{
+ let original:ImportAiRequest|undefined,accepted:ImportAiRequest|undefined,limited:ImportAiRequest|undefined
+ const ids=new Set<string>()
+ const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{
+  if(!isLine(r)||r.kind!=='narrative')return inner(r)
+  if(!original){
+   original=r
+   for(const unit of r.units)ids.add(unit.id)
+   throw Error('模型证据无法定位（no-match）')
+  }
+  if(r.units.some(u=>ids.has(u.id))){
+   // Leave the larger half pending until the sibling has actually been dispatched.
+   if(!limited&&r.units.length>1){
+    limited=r
+    await until(()=>!!accepted)
+    throw Error('模型接口请求失败（HTTP 429）')
+   }
+   accepted??=r
+  }
+  return inner(r)
+ }})
+ try{
+  await toLines(f)
+  const v=await f.settle()
+  assert.equal(v.wizard!.stepState.narrative,'done',v.wizard!.stepError)
+  assert.ok(original&&accepted&&limited&&limited.units.length>1)
+  assert.match(limited.instruction??'',/上一次引文未通过定位校验/u)
+  assert.deepEqual([...accepted.units,...limited.units].map(u=>u.id).sort(),[...ids].sort())
+  const related=f.requests.filter(r=>isLine(r)&&r.kind==='narrative'&&r.units.some(u=>ids.has(u.id)))
+  const committed=new Set(accepted.units.map(u=>u.id))
+  assert.equal(related.filter(r=>r.operationId!==original!.operationId&&r.units.some(u=>committed.has(u.id))).length,1,'成功半包没有重复请求')
+  assert.equal(related.length,4,'原包、两个半包和一次限流重试')
+  assert.deepEqual(related[3].units.map(u=>u.id),limited.units.map(u=>u.id))
+  assert.equal(related[3].instruction,limited.instruction)
+  const journal=await f.journal()
+  assert.ok([...ids].every(id=>journal.coverage.narrative.includes(id)))
+ }finally{await f.dispose()}
+})
+
+test('713 叙事线恢复队列再次限流时，尚未发出的纠错半包保留范围与引文提示',async()=>{
+ const {WIZARD_LINE_CONCURRENCY:lanes,wizardTouchHalves}=await import('../../desktop/main/novel-import')
+ const calls:ImportAiRequest[]=[]
+ const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{
+  if(!isLine(r)||r.kind!=='narrative')return inner(r)
+  const i=calls.push(r)-1
+  // The first 429 stops dispatch before the other in-flight originals fail
+  // their quote checks. Their halves now exceed the next wave's capacity.
+  if(i<lanes){
+   await until(()=>calls.length>=lanes)
+   if(i===0)throw Error('模型接口请求失败（HTTP 429）')
+   await sleep(20)
+   throw Error('模型证据无法定位（no-match）')
+  }
+  if(i===lanes)throw Error('模型接口请求失败（HTTP 429）')
+  if(i<2*lanes)await sleep(20)
+  return inner(r)
+ }})
+ try{
+  await toLines(f)
+  const v=await f.settle()
+  assert.equal(v.wizard!.stepState.narrative,'done',v.wizard!.stepError)
+  const ids=(units:ImportUnit[])=>units.map(u=>u.id)
+  assert.deepEqual(ids(calls[lanes].units),ids(calls[0].units))
+  const halves=calls.slice(1,lanes).flatMap(r=>wizardTouchHalves(r.units,r.chapters!,r.executionBudget!))
+  assert.ok(halves.length>lanes,'纠错包数量必须超过一次并发上限')
+  for(const half of halves){
+   const matches=calls.slice(lanes).filter(r=>r.units.some(u=>u.id===half[0].id))
+   assert.equal(matches.length,1,'每个纠错半包恰好送出一次')
+   assert.deepEqual(ids(matches[0].units),ids(half),'尚未发出的半包不得重新组包')
+   assert.match(matches[0].instruction??'',/上一次引文未通过定位校验/u,'尚未发出的半包保留纠错提示')
+  }
+ }finally{await f.dispose()}
+})
+
+const sameNarrativePacket=(a:ImportAiRequest,b:ImportAiRequest)=>{
+ assert.deepEqual(a.units,b.units)
+ assert.deepEqual(a.models,b.models)
+ assert.equal(a.instruction,b.instruction)
+}
+test('716 叙事线过滤和限流并发，重试五次后记录缺口，校验不再发相同范围',async()=>{
+ const calls:ImportAiRequest[]=[]
+ const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{
+  if(!isLine(r)||r.kind!=='narrative')return inner(r)
+  const i=calls.push(r)-1
+  if(!i)await until(()=>calls.length>=3)
+  if(r.units.some(u=>u.id===calls[0].units[0].id))throw Error(LINE_CONTENT_FILTERED)
+  if(i===1){await until(()=>calls.length>=3);throw Error('模型接口请求失败（HTTP 429）')}
+  return inner(r)
+ }})
+ try{
+  await toLines(f)
+  const v=await f.settle(),j=await f.journal()
+  const affected=new Set(calls[0].units.map(u=>u.id)),done=new Set(j.coverage.narrative)
+  assert.equal(v.wizard!.stepState.narrative,'done',v.wizard!.stepError)
+  assert.ok(v.wizard!.dropped.some(d=>d.kind==='lineGap'&&d.label==='叙事线提取'))
+  const filtered=calls.filter(r=>r.units.some(u=>affected.has(u.id)))
+  assert.equal(filtered.length,6)
+  for(const r of filtered)sameNarrativePacket(r,calls[0])
+  const throttled=new Set(calls[1].units.map(u=>u.id))
+  const limited=calls.filter(r=>r.units.some(u=>throttled.has(u.id)))
+  assert.equal(limited.length,2)
+  sameNarrativePacket(limited[1],calls[1])
+  assert.ok(j.workingUnits!.every(u=>done.has(u.id)!==affected.has(u.id)))
+  for(const id of done)assert.equal(batchesWith(f,'narrative',id),throttled.has(id)?2:1)
+  assert.ok(!f.requests.some(r=>r.kind==='narrative'&&outlineTargets(r)&&r.units.some(u=>affected.has(u.id))))
+ }finally{await f.dispose()}
+})
+
+test('715 叙事线过滤在第五次重试恢复，界面依次显示重试进度并在完成后清除',async()=>{
+ const sent:ImportAiRequest[]=[],progress:number[]=[]
+ const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{
+  if(isLine(r)&&r.kind==='narrative'&&(!sent.length||r.units.some(u=>u.id===sent[0].units[0].id))){
+   if(sent.push(r)<=5)throw Error(LINE_CONTENT_FILTERED)
+  }
+  return inner(r)
+ }})
+ Object.assign(f.options,{changed:(v:Awaited<ReturnType<typeof f.view>>|null)=>{
+  const w=v?.wizard
+  if(w?.step==='narrative'&&w.stepState.narrative==='running'&&w.lineRetry&&progress.at(-1)!==w.lineRetry)progress.push(w.lineRetry)
+ }})
+ try{
+  await toLines(f);const v=await f.settle()
+  assert.equal(sent.length,6)
+  for(const r of sent)sameNarrativePacket(r,sent[0])
+  assert.deepEqual(progress,[1,2,3,4,5])
+  assert.equal(v.wizard!.lineRetry,undefined)
+  assert.equal(v.wizard!.stepState.narrative,'done',v.wizard!.stepError)
+  const j=await f.journal()
+  assert.equal(new Set(j.coverage.narrative).size,j.workingUnits!.length)
+  assert.equal(j.coverage.narrative.length,j.workingUnits!.length)
+ }finally{await f.dispose()}
+})
+
+test('715 叙事线服务自行中断且本次导入未暂停，自动恢复同一批次',async()=>{
+ const sent:ImportAiRequest[]=[]
+ const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{
+  if(isLine(r)&&r.kind==='narrative'&&(!sent.length||r.units.some(u=>u.id===sent[0].units[0].id))){
+   if(sent.push(r)===1)throw new DOMException('服务端关闭连接','AbortError')
+  }
+  return inner(r)
+ }})
+ try{
+  await toLines(f);const v=await f.settle()
+  assert.equal(sent.length,2)
+  sameNarrativePacket(sent[1],sent[0])
+  assert.equal(v.wizard!.stepState.narrative,'done',v.wizard!.stepError)
+ }finally{await f.dispose()}
+})
+
+test('715 叙事线由用户暂停时的 AbortError 不触发补发或失败提示',async()=>{
+ const pending=new Map<string,ReturnType<typeof Promise.withResolvers<void>>>()
+ const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{
+  if(isLine(r)&&r.kind==='narrative'){
+   const hold=Promise.withResolvers<void>()
+   pending.set(r.operationId,hold)
+   try{await hold.promise}finally{pending.delete(r.operationId)}
+  }
+  return inner(r)
+ }})
+ f.options.cancelAi=async id=>{pending.get(id)?.reject(new DOMException('用户暂停','AbortError'))}
+ try{
+  await toLines(f)
+  await until(()=>pending.size>=3)
+  await f.act('pause')
+  const v=await f.settle()
+  assert.equal(v.phase,'paused')
+  assert.equal(v.wizard!.step,'narrative')
+  assert.equal(v.wizard!.stepError,undefined)
+  assert.equal(v.wizard!.lineRetry,undefined)
+  assert.equal(pending.size,0)
+  const ids=f.requests.filter(r=>isLine(r)&&r.kind==='narrative').flatMap(r=>r.units.map(u=>u.id))
+  assert.equal(new Set(ids).size,ids.length)
+  assert.equal((await f.journal()).coverage.narrative?.length??0,0)
+ }finally{for(const hold of pending.values())hold.resolve();await f.dispose()}
+})
+
+test('715 叙事线拆分后的失败单元沿用父请求次数，原请求和所有子包合计至多六次',async()=>{
+ const path:ImportAiRequest[]=[]
+ const f=await linesFixture(base=>{const inner=linesAi(base);return async r=>{
+  if(isLine(r)&&r.kind==='narrative'&&(!path.length||r.units.some(u=>u.id===path[0].units[0].id))){
+   path.push(r)
+   throw Error('模型证据无法定位（no-match）')
+  }
+  return inner(r)
+ }})
+ try{
+  await toLines(f);const v=await f.settle(),j=await f.journal()
+  assert.equal(v.wizard!.stepState.narrative,'failed')
+  assert.ok(path[0].units.length>1&&path.some(r=>r.units.length===1))
+  assert.equal(path.length,6,'首次完整包的请求也必须计入失败单元总次数')
+  const failed=path[0].units[0].id
+  assert.ok(!j.coverage.narrative.includes(failed))
+  for(const u of j.workingUnits!)assert.ok(batchesWith(f,'narrative',u.id)<=6)
+  for(const u of path[0].units.slice(1))assert.ok(j.coverage.narrative.includes(u.id))
  }finally{await f.dispose()}
 })

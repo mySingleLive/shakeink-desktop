@@ -1,3 +1,4 @@
+import { withManuscriptPaths } from "@desktop/service/manuscript-paths";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getOwnedNovel } from "../lib";
@@ -49,8 +50,14 @@ export async function GET(_request: Request, ctx: Context) {
       planningHistory(scope),
       planningProposals(scope),
     ]);
+    // Display metadata is separate from editable, versioned planning data.
+    const volumes = await withManuscriptPaths(id, planning.data.volumes.map(v => ({
+      id: v.id, index: v.order + 1, title: v.title,
+    })));
+    const manuscriptPaths = Object.fromEntries(volumes.flatMap(v => v.parents ? [[v.id, v.parents]] : []));
     return NextResponse.json({
       ...planning,
+      manuscriptPaths,
       history,
       proposals,
       readonly: result.novel.status !== "ACTIVE",

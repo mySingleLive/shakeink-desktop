@@ -1,3 +1,4 @@
+import { withManuscriptPaths } from "@desktop/service/manuscript-paths"
 import { NextResponse } from "next/server"
 import { z } from "zod"
 
@@ -23,7 +24,8 @@ export async function GET(_request: Request, ctx: RouteContext) {
   if (!chapter || chapter.volume.novelId !== id) {
     return NextResponse.json({ error: "章节不存在" }, { status: 404 })
   }
-  return NextResponse.json({ chapter })
+  const [volume] = await withManuscriptPaths(id, [chapter.volume])
+  return NextResponse.json({ chapter: { ...chapter, volume } })
 }
 
 /** 手动修改正文：version+1 + 快照 + 字数重算 */

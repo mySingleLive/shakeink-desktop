@@ -1,4 +1,5 @@
-import { createManuscriptExport, manuscriptBlocks, manuscriptTitle, type ExportBlock, type ManuscriptExportFormat } from "./manuscript-export"
+import { manuscriptChapterLabel, manuscriptGroups, manuscriptVolumeLabel } from "./manuscript-hierarchy"
+import { createManuscriptExport, manuscriptBlocks, type ExportBlock, type ManuscriptExportFormat } from "./manuscript-export"
 import type { OutlineCollection } from "./outline-collection"
 
 const markdownTitle = (text: string) => text.replace(/[\r\n]+/g, " ").replace(/([\\`*_{}\[\]<>#+.!|~\-])/g, "\\$1")
@@ -10,11 +11,11 @@ export function collectionDocument(collection: OutlineCollection) {
   const selected = collection.volumeId ? volumes.find(volume => volume.id === collection.volumeId) : undefined
   if (collection.volumeId && !selected) throw new Error("待导出的卷不存在")
   const scope = selected ? [selected] : volumes
-  const title = [collection.title, selected && manuscriptTitle(selected.index, selected.title, "卷"), collection.kind === "content" ? "正文" : "大纲"].filter(Boolean).join(" · ")
+  const title = [collection.title, selected && manuscriptVolumeLabel(selected), collection.kind === "content" ? "正文" : "大纲"].filter(Boolean).join(" · ")
   const blocks: ExportBlock[] = []
   const markdown: string[] = []
-  const heading = (text: string, level: number) => {
-    blocks.push({ runs: [{ text }], heading: level, role: level === 1 ? "volume" : "chapter" })
+  const heading = (text: string, level: number, role: "volume" | "chapter") => {
+    blocks.push({ runs: [{ text }], heading: level, role })
     markdown.push(`${"#".repeat(level + 1)} ${markdownTitle(text)}`)
   }
   const body = (source: string, depth: number) => {
@@ -29,12 +30,18 @@ export function collectionDocument(collection: OutlineCollection) {
     }
     markdown.push(source + (fence ? `\n${fence}` : ""))
   }
-  for (const volume of scope) {
-    heading(manuscriptTitle(volume.index, volume.title, "卷"), 1)
-    if (collection.kind === "outline" && volume.summary.trim()) body(volume.summary, 1)
-    for (const chapter of [...volume.chapters].sort((a, b) => a.index - b.index)) {
-      heading(manuscriptTitle(chapter.index, chapter.title), 2)
-      body(chapter.text, 2)
+  for (const group of manuscriptGroups(scope)) {
+    if (group.type === "group") heading(group.title, 1, "volume")
+    for (const volume of group.type === "group" ? group.volumes : [group.volume]) {
+      const label = manuscriptVolumeLabel(volume)
+      const depth = volume.parents?.length ?? 1
+      if (label) heading(label, depth, "volume")
+      if (collection.kind === "outline" && volume.summary.trim()) body(volume.summary, depth)
+      for (const chapter of [...volume.chapters].sort((a, b) => a.index - b.index)) {
+        const plain = depth === 0 && chapter.title === "未分章正文"
+        if (!plain) heading(manuscriptChapterLabel(volume, chapter), depth + 1, "chapter")
+        body(chapter.text, plain ? 0 : depth + 1)
+      }
     }
   }
   return { title, blocks, markdown: `# ${markdownTitle(title)}\n\n${markdown.join("\n\n")}\n` }

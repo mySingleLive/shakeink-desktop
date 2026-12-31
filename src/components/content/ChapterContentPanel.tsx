@@ -35,7 +35,9 @@ import { useRegisterCommentSave } from "@/components/comments/comment-save-coord
 import { apiGet, apiSend, readError } from "./api"
 import { CHAPTER_STATUS_LABELS } from "./labels"
 import { useChapterReader } from "./ChapterReader"
+import { useAiFlavor } from "@/components/ai-flavor/useAiFlavor"
 import { useSelectionAiLayer } from "./selection-ai/useSelectionAiLayer"
+import { manuscriptChapterLabel } from "@/lib/manuscript-hierarchy"
 import { chapterHeading } from "@/lib/chapter-reader"
 import { countChineseWords } from "@/lib/text"
 import type { ContentPanelProps } from "./registry"
@@ -127,7 +129,7 @@ function ChapterContentEditor({
     try { await flush(); setHistory({ mode, boundary: { expectedVersion: versionRef.current, localRevision: controller.revision, content: contentRef.current } }) }
     catch (error) { toast.error((error as Error).message) }
   }
-  const receiveCommit = (receipt: ContentReceipt, value: string, boundary: ChapterBoundary) => {
+  const receiveCommit = (receipt: Pick<ContentReceipt, "version">, value: string, boundary: ChapterBoundary) => {
     if (receipt.version < versionRef.current) return
     onChanged(receipt.version)
     if (controller.revision !== boundary.localRevision) {
@@ -206,7 +208,7 @@ function ChapterContentEditor({
     const draft = improveDraftFor({
       targetType: "CHAPTER_CONTENT",
       targetId: chapter.id,
-      targetLabel: `第 ${chapter.index} 章《${chapter.title}》正文`,
+      targetLabel: chapter.volume.parents ? manuscriptChapterLabel(chapter.volume, chapter) : `第 ${chapter.index} 章《${chapter.title}》正文`,
       score: null,
     })
     useChatStore.getState().requestNewConversation({ novelId, draft, action: { kind: "improve", targetType: "CHAPTER_CONTENT", targetId: chapter.id }, autoSend: true })
@@ -260,8 +262,8 @@ function ChapterContentEditor({
     setExporting(true)
     const notification = toast.loading("正在生成导出文件…")
     try {
-      const { createManuscriptExport, downloadManuscript, manuscriptFilename, manuscriptTitle } = await import("@/lib/manuscript-export")
-      const title = manuscriptTitle(chapter.index, chapter.title)
+      const { createManuscriptExport, downloadManuscript, manuscriptFilename } = await import("@/lib/manuscript-export")
+      const title = manuscriptChapterLabel(chapter.volume, chapter)
       const metadata = format === "docx" || format === "pdf"
         ? await apiGet<NovelExportMetadata>(`/api/novels/${novelId}/manuscript?kind=metadata`, "读取小说简介失败") : undefined
       if (job.signal.aborted) return
@@ -292,11 +294,37 @@ function ChapterContentEditor({
     onHistory: versions => setFreshVersions(previous => [...previous, ...versions]),
   })
 
+  const flavor = useAiFlavor({
+    novelId, objectId: chapter.id, kind: "chapter",
+    fields: [{ field: "content", label: "本章正文", text: content }],
+    getSelection: () => editorRef.current?.captureTextRange?.(contentRef.current) ?? null,
+    disabled: streaming || !!history || !!comparison || !!conflict || !!finalization || selectionAi.busy,
+    onApply: async (next, expected) => {
+      await flush()
+      if (controller.dirty || contentRef.current !== expected.content) throw new Error("正文已变化，请重新检测。")
+      const boundary = { expectedVersion: versionRef.current, localRevision: controller.revision, content: expected.content }
+      controller.pause()
+      try {
+        // Both a staged edit and an immediate save return the current chapter.
+        const { chapter: updated } = await apiSend<{ chapter: ChapterDetail }>(
+          `/api/novels/${novelId}/chapters/${chapter.id}`, "PATCH",
+          { content: next.content, expectedVersion: boundary.expectedVersion, operationId: crypto.randomUUID() },
+          "保存正文失败"
+        )
+        receiveCommit(updated, next.content, boundary)
+        selectionAi.onEdited()
+      } catch (error) {
+        controller.resume()
+        throw error
+      }
+    },
+  })
+
   /* docs/611: reader layout for the preview; the word count matches the editor toolbar. */
   const words = useMemo(() => countChineseWords(content), [content])
   const reader = useChapterReader(chapter, words, streaming, !!content.trim())
   const heading = useMemo(() => chapterHeading(chapter), [chapter])
-  const crumb = `${heading.crumbVolume} › ${heading.crumbChapter}`
+  const crumb = [heading.crumbVolume, heading.crumbChapter].filter(Boolean).join(" › ")
 
   return (
     <div className="relative flex h-full flex-col">
@@ -306,8 +334,10 @@ function ChapterContentEditor({
       <div className="flex shrink-0 items-center gap-2 border-b bg-card px-4 py-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <h2 className="chapter-crumb" title={crumb}>
-            <span className="chapter-crumb-volume">{heading.crumbVolume}</span>
-            <span className="chapter-crumb-sep" aria-hidden="true">›</span>
+            {heading.crumbVolume && <>
+              <span className="chapter-crumb-volume">{heading.crumbVolume}</span>
+              <span className="chapter-crumb-sep" aria-hidden="true">›</span>
+            </>}
             <span className="chapter-crumb-chapter">{heading.crumbChapter}</span>
           </h2>
           <Badge variant={chapter.status === "FINAL" ? "default" : "secondary"}>
@@ -315,6 +345,7 @@ function ChapterContentEditor({
           </Badge>
           <SaveStatusIndicator status={status} />
         </div>
+        {flavor.button}
         <DropdownMenu onOpenChange={open => {
           if (open) {
             focusEditorOnClose.current = false
@@ -422,6 +453,8 @@ function ChapterContentEditor({
       {streaming && <div role="status" className="shrink-0 border-b bg-card px-4 py-2 text-sm text-muted-foreground">正在生成候选稿 · 已收到 {Array.from(draftPreview.replace(/\s/g, "")).length} 字</div>}
 
       {/* 编辑器铺满剩余区域（底部评审区已移除：评审信息统一在编辑器「评审」视图） */}
+      <div className="ai-flavor-layout">
+      <div className={flavor.preview ? "hidden" : "relative flex min-h-0 min-w-0 flex-1 flex-col"}>
       <MarkdownEditor
         foreshadowTarget={{ novelId, targetType: "CHAPTER_CONTENT", targetId: chapter.id }}
         ref={editorRef}
@@ -432,7 +465,7 @@ function ChapterContentEditor({
           if (!streaming) { onDirtyChange(true); schedule(v) }
           selectionAi.onEdited()
         }}
-        readOnly={streaming}
+        readOnly={streaming || flavor.applying}
         novel
         mode={editorMode}
         onModeChange={setEditorMode}
@@ -453,6 +486,10 @@ function ChapterContentEditor({
         className={selectionAi.panelOffset ? "absolute right-4 z-30 transition-[bottom] duration-200" : undefined}
         style={selectionAi.panelOffset ? { bottom: selectionAi.panelOffset + 40 } : undefined}
       />
+      </div>
+      {flavor.preview}
+      {flavor.panel}
+      </div>
       </div>
       {history && <ChapterHistory novelId={novelId} chapterId={chapter.id} mode={history.mode} boundary={history.boundary} freshVersions={freshVersions} onClose={() => {
         setHistory(null)

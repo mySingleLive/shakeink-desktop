@@ -36,7 +36,9 @@ import {
   type ItemEffect,
   type ItemRecord,
 } from "./types"
-import { SaveStatusIndicator, useAutosave } from "./use-autosave"
+import { SaveStatusIndicator, useAutosave, useExternalSyncKey, useOwnSyncTokens } from "./use-autosave"
+import { itemMaterial } from "./ai-flavor-material"
+import { MaterialFlavorLayout, useMaterialFlavor } from "./MaterialFlavorLayout"
 
 /** 功效条数/单条长度上限（与 item-schema 的 itemEffectSchema 一致） */
 const EFFECTS_MAX = 20
@@ -110,7 +112,7 @@ function ItemFormEditor({
 }: {
   novelId: string
   item: ItemRecord
-  onSaved: () => void
+  onSaved: (updatedAt: string) => void
   onDeleted: () => void
 }) {
   const openTab = useTabsStore((s) => s.openTab)
@@ -119,13 +121,13 @@ function ItemFormEditor({
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const save = async (value: ItemForm) => {
-    await apiSend(
+    const saved = await apiSend<{ item: ItemRecord }>(
       `/api/novels/${novelId}/items/${item.id}`,
       "PATCH",
       toPayload(value),
       "保存物品失败"
     )
-    onSaved()
+    onSaved(saved.item.updatedAt)
   }
 
   const { status, schedule, saveNow } = useAutosave<ItemForm>(save)
@@ -173,12 +175,20 @@ function ItemFormEditor({
     onError: (err) => toast.error(err.message),
   })
 
+  const flavor = useMaterialFlavor({
+    novelId, objectId: item.id, kind: "item",
+    disabled: !form.name.trim() || status === "error" || deleteMutation.isPending,
+    material: itemMaterial(form),
+    commit: commitNow,
+  })
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-3 border-b px-6 py-3">
-        <span className="text-lg font-medium">{item.name}</span>
+        <span className="truncate text-lg font-medium">{item.name}</span>
         <SaveStatusIndicator status={status} />
         <div className="ml-auto flex items-center gap-2">
+          {flavor.button}
           <Button
             variant="ghost"
             size="icon"
@@ -190,6 +200,7 @@ function ItemFormEditor({
         </div>
       </div>
 
+      <MaterialFlavorLayout flavor={flavor}>
       <div className="min-h-0 flex-1 overflow-y-auto p-6">
         <div className="mx-auto grid max-w-3xl gap-5">
           {/* 档案区：左 120px 图标位 + 右 名称/别名/标签/等级 */}
@@ -362,6 +373,7 @@ function ItemFormEditor({
         </div>
       </div>
 
+      </MaterialFlavorLayout>
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent>
           <DialogHeader>
@@ -399,6 +411,9 @@ export function ItemPanel({ novelId, refId }: ContentPanelProps) {
       apiGet<{ items: ItemRecord[] }>(`/api/novels/${novelId}/items`, "加载物品失败"),
   })
 
+  const item = data?.items.find(x => x.id === refId)
+  const ownSaves = useOwnSyncTokens<string>()
+  const syncKey = useExternalSyncKey(item?.updatedAt ?? "", ownSaves.isOwn)
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ["items", novelId] })
 
@@ -417,7 +432,6 @@ export function ItemPanel({ novelId, refId }: ContentPanelProps) {
     )
   }
 
-  const item = (data?.items ?? []).find((x) => x.id === refId)
   if (!item) {
     return (
       <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
@@ -428,10 +442,10 @@ export function ItemPanel({ novelId, refId }: ContentPanelProps) {
 
   return (
     <ItemFormEditor
-      key={`${item.id}:${item.updatedAt}`}
+      key={`${item.id}:${syncKey}`}
       novelId={novelId}
       item={item}
-      onSaved={invalidate}
+      onSaved={updatedAt => { ownSaves.track(updatedAt); void invalidate() }}
       onDeleted={invalidate}
     />
   )

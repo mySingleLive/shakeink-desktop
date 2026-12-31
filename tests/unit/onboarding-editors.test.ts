@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { transformSync } from "esbuild"
 import { defaultState, settingsSchema, parseContextWindow, type PublicModel } from "../../desktop/core/settings"
-import { PROVIDER_PRESETS, presetsFor, type CatalogResult, type CatalogScope } from "../../desktop/shared/model-catalog"
+import { PROVIDER_PRESETS, presetsFor, textPlanFor, textPlans, type CatalogResult, type CatalogScope } from "../../desktop/shared/model-catalog"
 import { modelChoices, excludedBuiltinModel, offlineCatalog } from "../../desktop/shared/builtin-model-catalog"
 import { onboardingDialogGuard } from "../../src/lib/desktop/onboarding-flow"
 
@@ -43,7 +43,7 @@ function editor(file: "ProfileSettings" | "ModelConfigurationDialog", exportName
     if (name === "@/components/ui/select-field") return primitives(["SelectField"])
     if (name === "./ModelChoiceSelect") return primitives(["ModelChoiceSelect"])
     if (name === "@desktop/core/settings") return { settingsSchema, parseContextWindow }
-    if (name === "@desktop/shared/model-catalog") return { PROVIDER_PRESETS, presetsFor }
+    if (name === "@desktop/shared/model-catalog") return { PROVIDER_PRESETS, presetsFor, textPlanFor, textPlans }
     if (name === "@desktop/shared/builtin-model-catalog") return { modelChoices, excludedBuiltinModel, offlineCatalog }
     if (name === "@/lib/desktop/onboarding-flow") return { onboardingDialogGuard }
     if (name === "@/stores/desktop") return { useDesktopStore: (select: (value: unknown) => unknown) => select({ bootstrap: state }), saveDesktopModel: async (draft: any) => { saves.push(draft) }, saveDesktopProfile: async (...args: any[]) => { saves.push(args) } }
@@ -130,6 +130,33 @@ test("ONB editor: confirmed model is edited with the same id; suspension cancels
 test("ONB editor: built-in providers put DeepSeek and domestic options first without unsupported image providers", () => {
   assert.deepEqual(presetsFor("TEXT").map(preset => preset.id), ["deepseek", "alibaba", "moonshot", "zai", "xiaomi", "minimax", "tencent", "bytedance", "openai", "anthropic", "google", "xai", "custom"])
   assert.deepEqual(presetsFor("IMAGE").map(preset => preset.id), ["bytedance", "openai"])
+})
+
+test("P4/P5: first-run setup can add the same model through M Plan without reusing the ordinary API configuration", async () => {
+  const ordinary = { ...textModel, provider: "minimax", endpoint: "https://api.minimax.cn/v1", modelId: "MiniMax-M4" }
+  const submissions: Props[] = []
+  const ui = editor("ModelConfigurationDialog", "ModelConfigurationDialog", {
+    kind: "TEXT", onClose() {}, onboarding: { onSubmit: async (draft: Props) => { submissions.push(draft) } },
+  }, { models: [ordinary] })
+  try {
+    ui.select("供应商", "minimax")
+    const duplicate = () => ui.find("可用模型").element.props.options.find((row: Props) => row.id === ordinary.modelId).disabled
+    assert.equal(duplicate(), true)
+    ui.click("M Plan")
+    assert.equal(duplicate(), false)
+    ui.select("可用模型", ordinary.modelId)
+    ui.fill("API Key", "plan-fixture")
+    ui.setProps({open:false});ui.setProps({open:true})
+    assert.equal(ui.find("M Plan").element.props["aria-pressed"], true)
+    ui.click("继续");await ui.settle()
+    assert.equal(submissions.length, 1)
+    assert.equal(submissions[0].modelId, ordinary.modelId)
+    assert.equal(submissions[0].protocol, "anthropic")
+    assert.equal(submissions[0].endpoint, "https://api.minimax.cn/anthropic")
+    assert.match(submissions[0].name, /M Plan/)
+    assert.equal(ui.tests.length + ui.discoveries.length + ui.saves.length, 0)
+    assert.deepEqual(ui.state.models, [ordinary])
+  } finally { ui.finish() }
 })
 
 test("IP-01/IP-05: shared settings and onboarding image editors have two providers and preserve legacy drafts", async () => {

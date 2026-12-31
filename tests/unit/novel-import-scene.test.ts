@@ -105,7 +105,7 @@ for(const failure of ['模型返回结构不完整','模型接口请求失败（
    // docs/503 splits malformed batches, then exposes the unresolved unit in the list.
    assert.equal(first.wizard!.stepState['detect-scene'],'waiting')
    assert.equal(first.wizard!.rosterIncomplete,1);assert.equal(missing.length,1)
-   assert.equal(calls.filter(ids=>ids.length===1&&ids[0]===missing[0].id).length,3)
+   assert.equal(calls.filter(ids=>ids.length===1&&ids[0]===missing[0].id).length,5)
   }else{
    assert.equal(first.wizard!.stepState['detect-scene'],'failed')
    assert.ok(calls[0].every(id=>!coverage.includes(id)))

@@ -4,6 +4,7 @@ import {assertImportChapterVersion,importVolumeGroups} from '../core/novel-impor
 import {worldlineGradeFromFacts} from '../core/novel-import-worldline-facts'
 import {worldlineFamilyRanges} from '../core/novel-import-wizard-grouping'
 import {verifiedImportStructureVolumeCuts} from '../core/novel-import-structure'
+import {formatPublishedImportChapters} from '../core/novel-import-editions'
 import {WORLD_TIMELINE_LINE_ID} from '../core/novel-import-wizard-timeline'
 import {sourceTextSummary} from '../core/novel-import-pdf-source-text'
 import {pdfReviewAudit,validatePdfStoredFields} from '../core/novel-import-pdf'
@@ -13,7 +14,8 @@ import {relationshipKeys} from '../../src/lib/relationship-fingerprint'
 import {ContentError} from '../../src/lib/content-errors'
 import {lockContentOperation} from '../../src/lib/services/content-commit'
 import {emptyPlanning,validatePlanning,eventSchema,worldlineSchema,periodSchema,lineSchema,volumeSchema,chapterSchema,cardSchema} from '../../src/lib/planning/domain'
-import {importChapters,importHash,importPlanHash,importBudgetAudit,sourceBody,sourceImportArtifacts,safeImportBoundary,validateImportCoverage,validateImportEvidence} from '../core/novel-import'
+import {IMPORT_STRUCTURE_RECORD,type SavedVolumePath} from "./manuscript-paths"
+import {importParentPaths,importChapters,importHash,importPlanHash,importBudgetAudit,sourceBody,sourceImportArtifacts,safeImportBoundary,validateImportCoverage,validateImportEvidence} from '../core/novel-import'
 import {validateImportBudgetState} from '../core/novel-import-budget-policy'
 import {validateDetailedOutlines} from '../core/novel-import-outline'
 import {validateImportSemanticState,importNativeMappings,importSemanticAudit,importSemanticResultHash,importSemanticInputHash,importSemanticDecisionHash,assertImportSemanticLocks} from '../core/novel-import-semantic-state'
@@ -33,7 +35,7 @@ import {anchorContext} from '../../src/lib/comment-anchor'
 import type {ImportNativeProfile} from '../core/novel-import-semantics'
 import type {PlannedTouch} from '../core/novel-import-foreshadow'
 import {LOCAL_AUTHOR_ID} from './context'
-import {formatImportChapterProse,importContentAnchor,type ImportFormattedProse} from '../core/novel-import-prose'
+import {importContentAnchor,type ImportFormattedProse} from '../core/novel-import-prose'
 import type {Workspaces,WorkImportInitializer} from './workspaces'
 import type {ImportPublishInput,ImportArtifact,ImportReceipt,ImportSession} from '../shared/novel-import'
 import type {WizardCandidate} from '../shared/novel-import-wizard'
@@ -52,8 +54,6 @@ const continuation=(name:string,index:number)=>index?name.slice(0,280)+' · 续�
 /** docs/542/544 publish gate: inferred prose is cleaned of knowledge notes. A block that is not a well-formed note
  * (e.g. unclosed) is kept as written rather than blocking the whole save. */
 function clean(text:string){return stripImportKnowledgeAnnotations(text)}
-/** docs/610: the stored chapter body drops leading heading lines and becomes blank-line paragraphs; the session keeps the source. */
-function formattedChapters(s:ImportSession):ImportFormattedProse[]{return s.chapters.map(c=>formatImportChapterProse(c.content,{title:c.title,...(c.volume!==undefined?{volume:c.volume}:{})}))}
 function cleanDeep<T>(value:T):T{return (typeof value==='string'?clean(value):Array.isArray(value)?value.map(cleanDeep):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([k,v])=>[k,cleanDeep(v)])):value) as T}
 function assertPlan(input:ImportPublishInput){
  const s=input.session
@@ -174,7 +174,7 @@ export async function publishNovelImport(works:Workspaces,input:ImportPublishInp
    const themePosition=[...profiles.values()].find((p):p is Extract<typeof p,{kind:'theme'}>=>p.kind==='theme')?.value
    // docs/545 §7: copied source themes stay verbatim and first; only the inferred themes are cut by the fallback.
    const themeText=importThemeSynopsis(byKind('theme').filter(a=>a.id!==IMPORT_THEME_PROFILE_ID).map(a=>({origin:a.origin,text:nativeText(a)})))
-   const prose=formattedChapters(s)
+   const prose=formatPublishedImportChapters(s)
    const chapterCharacters=s.chapters.reduce((n,c)=>n+Array.from(c.content).length,0)
    if(byKind('theme').length||s.chapters.length)await tx.theme.update({where:{novelId},data:{
     // Each inferred theme is already cleaned by nativeText; copied source themes stay verbatim (docs/543 review M2).
@@ -194,10 +194,14 @@ export async function publishNovelImport(works:Workspaces,input:ImportPublishInp
    // Chapter outlines projected from inferred outlines are cleaned too (sessions saved before docs/542 may still hold notes).
    const inferredOutline=new Set(Object.entries(s.detailedOutlineIds??{}).flatMap(([index,id])=>s.artifacts.some(a=>a.id===id&&a.origin!=='source')?[Number(index)]:[]))
    const chapterOutline=(i:number)=>{const value=s.chapters[i].outline??'';return inferredOutline.has(i)?clean(value):value}
+   const paths=importParentPaths(s),savedPaths:SavedVolumePath[]=[]
    for(const [groupIndex,group] of groups.entries()){
-    // An unassigned chapter group remains explicit; source names are never
-    // inferred. The complete source outline stays on the first volume.
-    const summary=groupIndex===0?outline:'',volume=await tx.volume.create({data:{novelId,index:groupIndex+1,title:('name'in group?group.name:undefined)??'导入内容',summary}})
+    // Keep the physical foreign key for editing even when the source has no parent.
+    const name='name'in group?group.name:undefined
+    const parents=name?paths.get(name)??[{title:name,start:s.chapters[group.start].start}]:[]
+    const title=parents.length===2?parents[1].title:name??(s.wizardVersion===1&&s.chapters.length?'正文':'导入内容')
+    const summary=groupIndex===0?outline:'',volume=await tx.volume.create({data:{novelId,index:groupIndex+1,title,summary}})
+    savedPaths.push({id:volume.id,index:volume.index,title,parents})
     data.volumes.push(volumeSchema.parse({id:volume.id,line:'import-reading-line',title:volume.title,summary:summary.length<=100000?summary:'原始大纲全文见导入记录',order:groupIndex}))
     for(let i=group.start;i<group.end;i++){const c=s.chapters[i];const body=prose[i].text,row=await tx.chapter.create({data:{volumeId:volume.id,index:i-group.start+1,title:c.title,content:body,outline:chapterOutline(i),wordCount:Array.from(body).length,status:'WRITTEN'}});data.chapters.push(chapterSchema.parse({id:row.id,line:'import-reading-line',volume:volume.id,title:row.title,order:i,wordBudget:Math.min(200000,Math.max(1,row.wordCount))}));if(c.outline)data.cards.push(cardSchema.parse({id:'import-chapter-card-'+row.id,line:'import-reading-line',chapter:row.id,title:c.title,order:i,tellings:[{id:'import-telling-'+row.id,intent:chapterOutline(i),source:'导入大纲'}]}))}
    }
@@ -231,9 +235,19 @@ export async function publishNovelImport(works:Workspaces,input:ImportPublishInp
     const refs=list(f.refs).map(value=>{if(!value||typeof value!=='object'||!('eventId' in value)||typeof value.eventId!=='string')throw Error('叙事线事件引用格式无效');const event=eventMap.get(value.eventId);if(!event)throw Error('叙事线事件引用不存在');const ref=value as Record<string,string>;return {line:event.line,event:event.id,reveal:'',...(mapping?{source:'导入语义关系：'+(ref.kind??'happen'),reliability:ref.reliability,character:ref.character?characterIds.get(ref.character)!:null}:{source:a.origin==='source'?'导入原设定':'根据正文分析'})}})
     for(const [part,text] of chunks(nativeText(a),100000).entries()){const intent=text;data.cards.push(cardSchema.parse({id:'import-narrative-'+a.id+'-'+part,line:'import-reading-line',chapter:index===undefined?null:actualChapters[index].id,title:continuation(a.name,part),order:(index??actualChapters.length)*1000000+order*1000+part,tellings:[{id:'import-narrative-telling-'+a.id+'-'+part,character:narrator,narrator:f.narrator||'待定',intent,refs:refs.map(ref=>({...ref,reveal:intent})),source:a.origin==='source'?'导入原设定':'根据正文分析',...(mapping?{reliability:f.reliability}:{})}]}))}
    }
-   if(s.wizardVersion===1)await publishWizardLinks(tx,{novelId,session:s,prose,data,chapterRows:data.chapters.map(c=>{const v=data.volumes.find(v=>v.id===c.volume),k=data.chapters.filter(x=>x.volume===c.volume).indexOf(c);return {id:c.id,volume:c.volume??'',title:c.title,label:`第${(v?.order??0)+1}卷 ${v?.title??''} · 第${k+1}章 ${c.title}`.slice(0,100)}}),characterIds,sceneIds,itemIds,foreshadowIds,profiles,images:input.images??[],stored:storedImages})
+   if(s.wizardVersion===1){
+    const parentTitles=new Map(savedPaths.map(v=>[v.id,v.parents.map(p=>p.title)]))
+    const chapterRows=data.chapters.map(c=>{
+     const volume=c.volume??'',parents=parentTitles.get(volume)??[]
+     const leaf=!parents.length&&c.title==='未分章正文'?'正文':c.title
+     const label=[...parents,leaf].join(' · ').slice(0,100).replace(/[\uD800-\uDBFF]$/u,'')
+     return {id:c.id,volume,title:c.title,label}
+    })
+    await publishWizardLinks(tx,{novelId,session:s,prose,data,chapterRows,characterIds,sceneIds,itemIds,foreshadowIds,profiles,images:input.images??[],stored:storedImages})
+   }
    await tx.planningDocument.update({where:{novelId},data:{data:json(validatePlanning(data))}})
    if(s.chapters.length)await tx.novel.update({where:{id:novelId},data:{currentStage:'WRITING'}})
+   if(s.chapters.length)await tx.contentVersion.create({data:{targetType:IMPORT_STRUCTURE_RECORD,targetId:novelId,version:1,snapshot:json({novelId,volumes:savedPaths}),reason:'导入原书层级'}})
    await tx.contentVersion.create({data:{targetType:'NOVEL_IMPORT',targetId:novelId,version:1,snapshot:json(record),reason:'导入作品'}})
    await tx.contentMutation.create({data:{userId:LOCAL_AUTHOR_ID,novelId,targetType:'NOVEL_IMPORT',targetId:novelId,operationId:op,requestHash:input.importHash,beforeHash:importHash(null),afterHash:input.importHash,beforeVersion:0,afterVersion:1,result:{novelId,requestId:s.id,importHash:input.importHash}}})
    assertCurrent()

@@ -1,0 +1,128 @@
+{
+  "source": "9a3ffe05c915190204f893b2a4a7206a97df4eac",
+  "runs": {
+    "core": {
+      "tests": 7027,
+      "pass": 7016,
+      "fail": 11,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "browser": {
+      "tests": 2299,
+      "pass": 2239,
+      "fail": 60,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "electron": {
+      "tests": 13,
+      "pass": 11,
+      "fail": 0,
+      "cancelled": 2,
+      "skipped": 0
+    },
+    "package": {
+      "tests": 51,
+      "pass": 49,
+      "fail": 2,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "vm-tests": {
+      "tests": 17,
+      "pass": 17,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "lotm-retry": {
+      "tests": 25,
+      "pass": 25,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "core-targeted": {
+      "tests": 10,
+      "pass": 0,
+      "fail": 10,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "chromium-retry": {
+      "tests": 31,
+      "pass": 31,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "browser-exact": {
+      "tests": 26,
+      "pass": 2,
+      "fail": 24,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "lease-4": {
+      "tests": 4,
+      "pass": 0,
+      "fail": 4,
+      "cancelled": 0,
+      "skipped": 0
+    }
+  },
+  "browserRecheck": {
+    "matched": 60,
+    "pass": 32,
+    "fail": 28,
+    "remainingCases": [
+      "AIDRAG-05 vertically clipped real ThinkingRow buttons do not exclude the caption icon or first character",
+      "AIDRAG-06 body controls remain interactive and caption restore buttons retain their exclusions",
+      "AIDRAG-07 visible floating roots retain exclusions while their clipped options do not register separately",
+      "CFG62-C01: actual installed two-context generation equals both shipped trusted/runtime command catalogs without writing production artifacts",
+      "CFG62-C02: actual build verifier accepts its complete pinned source snapshot and rejects a stale assembly file",
+      "E-WU90 narrow panel: at the 470px content width beside chat, table cards keep a usable width; the tree overlays",
+      "LUI23-01 pending repair uses only the narrow retry command with no backup or work-selection bridge",
+      "LUI23-02 pending repair is single-flight and disables retry until the authoritative reply",
+      "LUI23-04-pending repair does not claim success or release the barrier after pending",
+      "LUI23-04-restarting repair does not claim success or release the barrier after restarting",
+      "LUI23-05 failed repair is safely described, retains the barrier, and permits deliberate retry",
+      "LUI23-06 missing repair bridge never invents an executable repair action or releases the barrier",
+      "LUI23-07 a late repair reply after unmount does not alter the detached view",
+      "LUI23-08 DesktopApp keeps the post-close repair dialog through close-cancelled and Escape, including disabled background save",
+      "LUI23-09 DesktopApp retries only the narrow repair API once and retains the barrier on rejection/cancelled",
+      "LUI23-10 restarting repair remains blocked, hides retry and does not call any new work command",
+      "LUI23-11 pending event still shows the restricted retry surface during bootstrap and survives late bootstrap",
+      "LUI23-12 an in-flight retry survives bootstrap completion without remounting or granting a second request",
+      "LUI23-13 actual pending dialog and Button remain readable without overflow in both themes at 360px",
+      "LUI23-14 unmounted retry ignores a late rejection and subscribed pending event without changing a new workspace",
+      "RH33-01 actual Home gives restricted relocation priority and never mounts workbench/maintenance leaves",
+      "SN-01/03/05/08/16 real navigation has compact creation, brand and single-row entries",
+      "SS-06 real business Dialog stays above a still-existing hover card",
+      "TS-ABOUT standalone production About document prevents selecting all UI text",
+      "WL90-U01: a late ordinary state reply cannot release the pending repair barrier or change the retained workspace",
+      "WL90-U02: malformed retry replies retain the barrier without leaking their cause and only deliberate retry sends another narrow command",
+      "WL90-U03: a pending retry survives bootstrap failure with the same DOM flight and disabled reload",
+      "WL90-U04: native and custom settings, templates and recovery commands cannot reopen background surfaces after lease pending"
+    ]
+  },
+  "coreRecheck": {
+    "remainingCases": [
+      "DRAG-01 AI title is the first pane row, before recovery/creation notices",
+      "M71-02: image protocol reads belong to the same drain and cannot reopen a worker database after close",
+      "M71-10: reopening the normal macOS workbench after a committed window-only close restores the business gate for its new bootstrap",
+      "RL100-08 modern same-document details and installed legacy replaceState events keep the exact restricted bridge live",
+      "RL100-09 explicit new-document false overrides legacy true and drains the real pending picker; unknown navigation is also denied",
+      "RPM-12: native message boxes remain only where no window can show a React prompt",
+      "W71-01: actual maintenance launch synchronously selects bootstrap profile and creates only a memory session, without opening source session",
+      "W71-02: maintenance IPC accepts only current main frame and its narrow actions, while native navigation/network/permissions are denied",
+      "W71-03: native window close and before-quit share cancellation wait; continue only schedules cold relaunch and requires lock",
+      "WCO-F03 maintenance uses its saved paper snapshot for the native source before construction on a dark OS"
+    ]
+  },
+  "electronCancelled": [
+    "E-03 处理器内部抛出：主文档显示中文说明页，无 Chromium 错误页",
+    "E-04 持续失败：只询问一次并按用户选择退出"
+  ]
+}

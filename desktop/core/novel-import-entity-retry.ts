@@ -1,3 +1,4 @@
+export const ITEM_CONTENT_FILTERED='模型服务因内容过滤未返回这件物品的资料，已保留其他结果。'
 // The same transport failures are retryable for a whole entity and for a
 // name-only subrequest. Retrying a name must never regenerate the entity.
 export function importHttpStatus(message:string){return /HTTP[ (（]+(\d{3})/iu.exec(message)?.[1]}

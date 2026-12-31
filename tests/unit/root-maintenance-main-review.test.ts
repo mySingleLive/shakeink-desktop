@@ -2,14 +2,18 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {readFileSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
+import {EventEmitter} from 'node:events'
 import ts from 'typescript'
 import {transformSync} from 'esbuild'
 import {BusinessGate} from '../../desktop/main/business-gate'
 import {localImageRequest} from '../../desktop/shared/local-images'
-import {CloseCoordinator,type CloseServices} from '../../desktop/main/close-coordinator'
+import {CloseCoordinator,type CloseOwner,type CloseServices} from '../../desktop/main/close-coordinator'
 import {ApplicationMetadataGate} from '../../desktop/main/application-metadata-gate'
 import {ConversationDirectoryAuthorizations} from '../../desktop/main/conversation-directory-authorizations'
 import {nativeWindowAppearance} from '../../desktop/main/window-appearance'
+import {createLoadRecovery} from '../../desktop/main/window-load-recovery'
+import {attachWindowLoadRecovery} from '../../desktop/main/window-load-wiring'
+import {guardProtocolHandler} from '../../desktop/main/protocol-guard'
 const nativeOrder:Record<string,string[]>={'仍有创作任务运行':['cancel','stop'],'作品锁修复交接尚未完成':['retry','cancel'],'尚不能关闭':['retry','export','cancel'],'修复异常退出锁':['cancel','repair'],'作品锁恢复结果':['ok'],'迁移应用数据':['cancel','migrate'],'修复导入保存目录的异常退出锁':['cancel','repair']}
 // Prompts now render in the workbench; route them through each test's former native stub (same response indexes).
 const promptsVia=(dialog:{showMessageBox:(...args:any[])=>any})=>({ask:async(options:any,extra:{signal?:AbortSignal}={})=>{const order=nativeOrder[options.title]??options.buttons.map((b:any)=>b.value),result=await dialog.showMessageBox({},{type:options.tone,title:options.title,message:options.message,detail:options.detail,buttons:order,signal:extra.signal});return order[result?.response]??options.cancelValue}})
@@ -24,8 +28,8 @@ function evaluate<T>(code:string,dependencies:Record<string,unknown>):T{const no
 function closeRig(overrides:Record<string,unknown>={}){
  let servicesCode='';const visit=(node:ts.Node)=>{if(ts.isNewExpression(node)&&node.expression.getText(main)==='CloseCoordinator')servicesCode=node.arguments![0].getText(main);ts.forEachChild(node,visit)};visit(main);assert.ok(servicesCode)
  const calls:string[]=[],gate=new BusinessGate(),owner={owner:71,id:randomUUID(),ready:true}
- const dependencies={workLease:null,workRestore:null,workBackups:undefined,resumeWorkBackups:async()=>{},CloseCoordinator,businessGate:gate,window:{webContents:{id:71},close(){calls.push('window-close')}},draftSession:owner,
-  modelService:{activeCount:0,close:async()=>{calls.push('models-stop')},resume:()=>calls.push('models-resume')},modelConfiguration:{activeCount:0,cancelOwner:()=>calls.push('model-config-cancel')},avatarAssets:{cancelOwner:()=>calls.push('avatar-cancel')},
+ const dependencies={windowDiagnostics:null,workLease:null,workRestore:null,workBackups:undefined,resumeWorkBackups:async()=>{},CloseCoordinator,businessGate:gate,window:{webContents:{id:71},close(){calls.push('window-close')}},draftSession:owner,
+  modelService:{activeCount:0,close:async()=>{calls.push('models-stop')},resume:()=>calls.push('models-resume')},modelConfiguration:{activeCount:0,cancelOwner:()=>calls.push('model-config-cancel')},zhuque:{activeCount:0,cancelOwner(){}},avatarAssets:{cancelOwner:()=>calls.push('avatar-cancel')},
   recoveryExports:{cancelWindow(){},flush:async()=>{}},fileExports:{cancelWindow(){},flush:async()=>{}},configurationFiles:{cancelWindow:()=>calls.push('configuration-cancel'),flush:async()=>{calls.push('configuration-flush')}},repository:{read:async()=>{calls.push('repository-read')}},
   service:{call:async(method:string)=>{calls.push(`worker:${method}`);return{active:0}}},responseOwners:new Map(),
   flushDraftForClose:async()=>{calls.push('draft-flush')},closeChannel:{cancel:()=>calls.push('channel-cancel')},migrationHandoff:null,
@@ -39,6 +43,20 @@ function closeRig(overrides:Record<string,unknown>={}){
  `,{...dependencies,appPrompts:(dependencies as any).appPrompts??promptsVia((dependencies as any).dialog)})
  return{...rig,calls,gate}
 }
+
+test('an active Zhuque request alone requires a stop decision, and declining leaves its owner intact',async()=>{
+ const cancelled:string[]=[],zhuque={activeCount:1,cancelOwner(owner:string){cancelled.push(owner)}}
+ let asked=0
+ const r=closeRig({zhuque,appPrompts:{ask:async()=>{asked++;return 'cancel'}}})
+ assert.equal(await r.services.busy(),true)
+ assert.equal(await r.begin('window'),false)
+ assert.equal(asked,1)
+ assert.deepEqual(cancelled,[])
+ assert.equal(r.gate.closed,false)
+ assert.ok(!r.calls.includes('worker:close'))
+ zhuque.activeCount=0
+ assert.equal(await r.services.busy(),false)
+})
 
 test('M71-01: native file-open cannot bypass the closed business gate after a migration cancellation remains pending',async()=>{
  const gate=new BusinessGate();await gate.close();const calls:string[]=[]
@@ -54,7 +72,14 @@ test('M71-01: native file-open cannot bypass the closed business gate after a mi
 test('M71-02: image protocol reads belong to the same drain and cannot reopen a worker database after close',async()=>{
  const gate=new BusinessGate(),release=Promise.withResolvers<void>(),entered=Promise.withResolvers<void>();let drained=false,rpcs=0
  const code=expression((node):node is ts.CallExpression=>ts.isCallExpression(node)&&node.expression.getText(main)==='protocol.handle'&&node.arguments[0]?.getText(main)==='"shakeink"')
- const read=evaluate<(request:Request)=>Promise<Response>>(`return ${code}`,{
+ const guards:string[]=[]
+ function visit(node:ts.Node){
+  if(ts.isVariableDeclaration(node)&&['guardedShakeink','guardedFailure'].includes(node.name.getText(main)))guards.push(`const ${node.getText(main)}`)
+  ts.forEachChild(node,visit)
+ }
+ visit(main);assert.equal(guards.length,2)
+ const read=evaluate<(request:Request)=>Promise<Response>>(`${guards.join(';')}\nreturn ${code}`,{
+  guardProtocolHandler,testFailureHooks:{outer:()=>false,inner:()=>false},recordDiagnostic:()=>assert.fail('unexpected protocol error'),
   businessGate:gate,businessClosed:false,localImageRequest,service:{async call(){rpcs++;entered.resolve();await release.promise;return{bytes:new Uint8Array([137,80,78,71]),mime:'image/png'}}},
   avatarAssets:{readAsset:async()=>{throw Error('not a global avatar')}},staticUiResponse:async()=>new Response(null,{status:404}),
  })
@@ -63,7 +88,7 @@ test('M71-02: image protocol reads belong to the same drain and cannot reopen a 
  try{
   await new Promise(setImmediate);assert.equal(drained,false,'an admitted asset RPC must finish before the source is declared drained')
   const late=await read(request());assert.ok(late.status>=400,'new asset RPC after close must be denied');assert.equal(rpcs,1)
- }finally{release.resolve();await work;await close}
+ }finally{release.resolve();const response=await work;await close;assert.equal(response.status,200);assert.deepEqual([...new Uint8Array(await response.arrayBuffer())],[137,80,78,71])}
 })
 
 test('M71-03: asynchronous release remains part of the single close flight and never becomes an early close acknowledgement',async()=>{
@@ -91,6 +116,23 @@ test('M71-04: actual main close waits for draft ACK, admitted work, configuratio
   workerDone.resolve();await armEntered.promise;assert.equal(r.state().businessClosed,true);assert.ok(!trace.includes('relaunch'));assert.ok(!r.calls.includes('app-quit'))
   armDone.resolve();assert.equal(await close,true);assert.deepEqual(trace.slice(-4),['worker:closed','arm','arm-ack','relaunch']);assert.ok(r.calls.includes('worker-terminate'));assert.ok(r.calls.includes('app-quit'));assert.equal(r.state().closeCommitted,true)
  }finally{flushDone.resolve();admittedDone.resolve();responseDone.resolve();workerDone.resolve();armDone.resolve();await Promise.allSettled([admitted,close])}
+})
+
+test('M71-20: app quit waits for queued window decisions but logging failures cannot cancel the close',async()=>{
+ const written=Promise.withResolvers<void>()
+ let waiting=false
+ const rig=closeRig({windowDiagnostics:{flush(){waiting=true;return written.promise}}})
+ const quit=rig.begin('quit')
+ try{
+  await new Promise(setImmediate)
+  assert.equal(waiting,true)
+  assert.equal(rig.calls.includes('app-quit'),false)
+ }finally{written.resolve()}
+ assert.equal(await quit,true)
+ assert.equal(rig.calls.filter(event=>event==='app-quit').length,1)
+ const unavailable=closeRig({windowDiagnostics:{async flush(){throw Error('diagnostics unavailable')}}})
+ assert.equal(await unavailable.begin('quit'),true)
+ assert.equal(unavailable.calls.filter(event=>event==='app-quit').length,1)
 })
 
 test('M71-05: actual main release keeps gate and model paused on uncertain cancel, then explicit retry restores business only after ACK',async()=>{
@@ -140,19 +182,23 @@ test('M71-09: an already-open native file picker is drained but its late selecti
  picked.resolve({id:'late-grant'});await assert.rejects(work,/正在关闭/);await close;assert.deepEqual(calls,[])
 })
 
-async function reopenRig(overrides:Record<string,unknown>={}){
+async function reopenRig(overrides:Record<string,unknown>={},load?: (contents:EventEmitter)=>Promise<void>){
  const gate=new BusinessGate();await gate.close();let created=0,loads=0
+ const contents=Object.assign(new EventEmitter(),{id:71,destroyed:false,reload(){},setZoomFactor(){},setIgnoreMenuShortcuts(){},setWindowOpenHandler(){}})
  class Window{
-  webContents={id:71,setZoomFactor(){},setIgnoreMenuShortcuts(){},setWindowOpenHandler(){},on(){}};constructor(_options:unknown){created++}
-  on(){}once(){}setMenu(){}show(){}async loadURL(){loads++}
+  webContents=contents;constructor(_options:unknown){created++}
+  isDestroyed(){return contents.destroyed}
+  on(){}once(){}setMenu(){}show(){}async loadURL(){loads++;await load?.(contents)}
  }
- const run=evaluate<()=>Promise<{closed:boolean;businessClosed:boolean}>>(`let window=null,businessClosed=true;
+ const {run,session}=evaluate<{run:()=>Promise<{closed:boolean;businessClosed:boolean}>;session:()=>{owner:number;id:string}}>(`let window=null,businessClosed=true;
  ${declaration('restoreBusiness')}\nfunction applyWindowButtonPosition(){}\nfunction trafficLightPosition(){return null}\n${declaration('createWindow')}
- return async()=>{await createWindow();return{closed:businessGate.closed,businessClosed}}
+ return {run:async()=>{await createWindow();return{closed:businessGate.closed,businessClosed}},session:()=>draftSession}
  `,{worker:{threadId:1},workLease:null,workRestore:null,workBackups:undefined,resumeWorkBackups:async()=>{},businessGate:gate,modelService:{resume(){}},repository:{read:async()=>({settings:{appearance:{theme:'paper',zoom:1}}})},nativeTheme:{shouldUseDarkColors:false},nativeWindowAppearance,BrowserWindow:Window,join:(...args:string[])=>args.join('/'),__dirname:'/bundle/main',refreshMenus(){},send(){},
-  closeChannel:{cancel(){}},recoveryExports:{cancelWindow(){},flush:async()=>{}},fileExports:{cancelWindow(){},flush:async()=>{}},configurationFiles:{cancelWindow(){}},authority:{revokeOwner(){}},modelConfiguration:{cancelOwner(){}},avatarAssets:{cancelOwner(){}},responseOwners:new Map(),draftSession:null,closePermits:new WeakSet(),quitting:false,closingFlow:null,migrationHandoff:null,beginClose(){},draftJournal:{activate:()=>()=>{}},randomUUID,...overrides,
+  process:{platform:'darwin'},createLoadRecovery,attachWindowLoadRecovery,recordDiagnostic(){},testLoadFailureChoice:'quit',askLoadFailure:async()=>'quit',
+  workEntry:{revokeOwner(){}},appPrompts:{cancelAll(){}},
+  closeChannel:{cancel(){}},recoveryExports:{cancelWindow(){},flush:async()=>{}},fileExports:{cancelWindow(){},flush:async()=>{}},configurationFiles:{cancelWindow(){}},authority:{revokeOwner(){}},modelConfiguration:{cancelOwner(){}},zhuque:{cancelOwner(){}},avatarAssets:{cancelOwner(){}},responseOwners:new Map(),draftSession:null,closePermits:new WeakSet(),quitting:false,closingFlow:null,migrationHandoff:null,beginClose(){},draftJournal:{activate:()=>()=>{}},randomUUID,...overrides,
  })
- return{run,gate,counts:()=>({created,loads})}
+ return{run,gate,contents,session,counts:()=>({created,loads})}
 }
 
 test('M71-10: reopening the normal macOS workbench after a committed window-only close restores the business gate for its new bootstrap',async()=>{
@@ -162,5 +208,155 @@ test('M71-10: reopening the normal macOS workbench after a committed window-only
 test('M71-11: reopening cannot bypass an active close, retained pending migration, or committed process quit',async()=>{
  for(const barrier of [{closingFlow:Promise.resolve(false)},{migrationHandoff:{pending:true}},{quitting:true}]){
   const r=await reopenRig(barrier);await assert.rejects(r.run());assert.equal(r.gate.closed,true);assert.deepEqual(r.counts(),{created:0,loads:0})
+ }
+})
+
+test('M71-12: only the current failed, unready main document can close without a renderer receipt',async()=>{
+ const url='shakeink://app/',owner={owner:71,sessionId:randomUUID()}
+ const session={owner:owner.owner,id:owner.sessionId,ready:false,release(){}}
+ let requests=0
+ const closeChannel={cancel(){},async request(){requests++;return {status:'unmodified'}}}
+ const r=await reopenRig({draftSession:session,closeChannel});await r.run()
+ const flush=evaluate<(owner:CloseOwner)=>Promise<void>>(`${declaration('flushDraftForClose')}\nreturn flushDraftForClose`,{draftSession:session,closeChannel})
+ r.contents.emit('did-navigate',{},url,200)
+ r.contents.emit('did-fail-load',{},-9,'ERR_UNEXPECTED',url,false)
+ r.contents.emit('did-navigate',{},url+'asset',404)
+ await flush(owner);assert.equal(requests,1,'normal unready boot still needs confirmation')
+ r.contents.emit('did-navigate',{},url,404)
+ await flush(owner);assert.equal(requests,1,'a static document error has no React host')
+ await assert.rejects(flush({...owner,sessionId:randomUUID()}),/窗口/)
+ assert.equal(requests,1,'do not send a stale close to the replacement session')
+ r.contents.emit('did-navigate',{},url,200)
+ r.contents.emit('did-fail-load',{},-9,'ERR_UNEXPECTED',url,true)
+ await flush(owner);assert.equal(requests,2,'a late error after successful navigation cannot exempt the new document')
+ r.contents.emit('did-navigate',{},url,500)
+ await flush(owner);assert.equal(requests,2,'a guarded handler error has no React host')
+ session.ready=true
+ const before=requests
+ r.contents.emit('did-fail-load',{},-9,'ERR_UNEXPECTED',url,true)
+ await assert.rejects(flush(owner),/保存/);assert.equal(requests,before+1,'an active draft still needs a saved receipt')
+})
+
+test('M71-13: network failure is scoped to a matching main document and does not discard drafts',async()=>{
+ const url='shakeink://app/'
+ for(const kind of ['did-fail-provisional-load','did-fail-load']){
+  const session={owner:71,id:randomUUID(),ready:false,release(){}},owner={owner:71,sessionId:session.id}
+  let requests=0
+  const closeChannel={cancel(){},async request(){requests++;return {status:'unmodified'}}}
+  const r=await reopenRig({draftSession:session,closeChannel});await r.run()
+  const flush=evaluate<(owner:CloseOwner)=>Promise<void>>(`${declaration('flushDraftForClose')}\nreturn flushDraftForClose`,{draftSession:session,closeChannel})
+  r.contents.emit(kind,{},-9,'ERR_UNEXPECTED',url,false)
+  r.contents.emit(kind,{},-9,'ERR_UNEXPECTED',url+'asset',true)
+  r.contents.emit(kind,{},-3,'ERR_ABORTED',url,true)
+  await flush(owner);assert.equal(requests,1,'aborted navigation, subframe and resource failures do not qualify')
+  r.contents.emit(kind,{},-9,'ERR_UNEXPECTED',url,true)
+  await flush(owner);assert.equal(requests,1,'network failure cannot reply to a close request')
+  r.contents.emit('did-navigate',{},url,200)
+  await flush(owner);assert.equal(requests,2,'reopening restores the close handshake')
+ }
+})
+
+test('M71-14: a close already waiting on a failed document is released immediately, without a false save',async()=>{
+ const session={owner:71,id:randomUUID(),ready:false,release(){}},owner={owner:71,sessionId:session.id}
+ let cancelled=false
+ const pending=Promise.withResolvers<never>()
+ const closeChannel={cancel(){cancelled=true;pending.reject(Error('窗口保存等待已取消'))},request:()=>pending.promise}
+ const r=await reopenRig({draftSession:session,closeChannel});await r.run()
+ const flush=evaluate<(owner:CloseOwner)=>Promise<void>>(`${declaration('flushDraftForClose')}\nreturn flushDraftForClose`,{draftSession:session,closeChannel})
+ const work=flush(owner)
+ r.contents.emit('did-navigate',{},'shakeink://app/',500)
+ assert.equal(cancelled,true)
+ await work
+})
+
+test('M71-15: a late network event must not launch a native prompt over the committed workbench',async()=>{
+ for(const ready of [false,true]){
+  let asked=0
+  const r=await reopenRig({draftSession:{owner:71,id:randomUUID(),ready,release(){}},askLoadFailure:async()=>{asked++;return 'quit'}})
+  await r.run()
+  r.contents.emit('did-navigate',{},'shakeink://app/',200)
+  r.contents.emit('did-fail-load',{},-9,'ERR_UNEXPECTED','shakeink://app/',true)
+  await new Promise(setImmediate)
+  assert.equal(asked,0)
+ }
+})
+
+test('M71-16: an asynchronous loadURL rejection belongs to its first document only',async()=>{
+ for(const replaced of [false,true]){
+  let asked=0,requested=0
+  const closeChannel={cancel(){},async request(){requested++;return {status:'unmodified'}}}
+  const r=await reopenRig({closeChannel,askLoadFailure:async()=>{asked++;return 'quit'}},async contents=>{
+   await new Promise(setImmediate)
+   const navigate=()=>contents.emit('did-start-navigation',{url:'shakeink://app/',isMainFrame:true,isSameDocument:false})
+   navigate()
+   if(replaced)navigate()
+   throw Object.assign(Error('initial document rejected'),{code:-9})
+  })
+  await r.run()
+  const session=r.session()
+  const flush=evaluate<(owner:CloseOwner)=>Promise<void>>(`${declaration('flushDraftForClose')}\nreturn flushDraftForClose`,{draftSession:session,closeChannel})
+  await flush({owner:session.owner,sessionId:session.id})
+  assert.equal(requested,replaced?1:0)
+  assert.equal(asked,replaced?0:1)
+ }
+})
+
+const startDocument=(contents:EventEmitter)=>contents.emit('did-start-navigation',{url:'shakeink://app/',isMainFrame:true,isSameDocument:false})
+
+test('M71-17: cancelled, non-document and subframe failures preserve the one native recovery choice',async()=>{
+ for(const kind of ['did-fail-provisional-load','did-fail-load']){
+  let asked=0,quits=0
+  const r=await reopenRig({askLoadFailure:async()=>{asked++;return 'quit'},beginClose:()=>{quits++}})
+  await r.run();startDocument(r.contents)
+  r.contents.emit(kind,{},-3,'ERR_ABORTED','shakeink://app/',true)
+  r.contents.emit(kind,{},-9,'ERR_UNEXPECTED','shakeink://app/asset',true)
+  r.contents.emit(kind,{},-9,'ERR_UNEXPECTED','shakeink://app/',false)
+  await new Promise(setImmediate)
+  assert.deepEqual({asked,quits},{asked:0,quits:0})
+  r.contents.emit(kind,{},-9,'ERR_UNEXPECTED','shakeink://app/',true)
+  await new Promise(setImmediate)
+  assert.deepEqual({asked,quits},{asked:1,quits:1})
+ }
+})
+
+test('M71-18: a terminal failure paired with the previous provisional failure must not exempt a reloaded workbench',async()=>{
+ for(const frame of [[],[345,12]]){
+  let requested=0,reloads=0,asked=0
+  const closeChannel={cancel(){},async request(){requested++;return {status:'unmodified'}}}
+  const r=await reopenRig({closeChannel,askLoadFailure:async()=>{asked++;return 'reopen'}})
+  r.contents.reload=()=>{reloads++;startDocument(r.contents)}
+  await r.run();startDocument(r.contents)
+  const first=r.session()
+  r.contents.emit('did-fail-provisional-load',{},-9,'ERR_UNEXPECTED','shakeink://app/',true,...frame)
+  await new Promise(setImmediate)
+  assert.equal(reloads,1)
+  const session=r.session()
+  assert.notEqual(first.id,session.id)
+  r.contents.emit('did-fail-load',{},-9,'ERR_UNEXPECTED','shakeink://app/',true,...frame)
+  const flush=evaluate<(owner:CloseOwner)=>Promise<void>>(`${declaration('flushDraftForClose')}\nreturn flushDraftForClose`,{draftSession:session,closeChannel})
+  await flush({owner:session.owner,sessionId:session.id})
+  assert.equal(requested,1)
+  // A fresh failure still needs the exception, but never a second prompt.
+  r.contents.emit('did-fail-provisional-load',{},-9,'ERR_UNEXPECTED','shakeink://app/',true,...frame)
+  await flush({owner:session.owner,sessionId:session.id})
+  assert.deepEqual({requested,reloads,asked},{requested:1,reloads:1,asked:1})
+ }
+})
+
+test('M71-19: a pending native decision cannot quit or reload a destroyed, replaced or recovered document',async()=>{
+ for(const choice of ['quit','reopen'] as const)for(const change of ['destroyed','replaced','loaded','recovered']){
+  const answer=Promise.withResolvers<string>(),decisions:string[]=[]
+  let asked=0
+  const r=await reopenRig({askLoadFailure:async()=>{asked++;return answer.promise},beginClose:()=>decisions.push('quit'),recordDiagnostic:(event:string)=>{if(event==='quit'||event==='reopen')decisions.push('record:'+event)}})
+  r.contents.reload=()=>{decisions.push('reopen')}
+  await r.run();startDocument(r.contents)
+  r.contents.emit('did-fail-load',{},-9,'ERR_UNEXPECTED','shakeink://app/',true)
+  assert.equal(asked,1)
+  if(change==='destroyed')r.contents.destroyed=true
+  if(change==='replaced'||change==='loaded')startDocument(r.contents)
+  if(change==='loaded'||change==='recovered')r.contents.emit('did-navigate',{},'shakeink://app/',200)
+  answer.resolve(choice)
+  await new Promise(setImmediate)
+  assert.deepEqual(decisions,[],change+' '+choice)
  }
 })

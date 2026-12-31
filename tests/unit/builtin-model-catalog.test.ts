@@ -31,6 +31,20 @@ test('MC-02/05: exact live metadata wins and missing/denied IDs do not survive r
   assert.deepEqual(modelChoices('deepseek','TEXT',live('deepseek','TEXT',[{...publicRow,available:false}])),[])
   assert.ok(!modelChoices('deepseek','TEXT',live('openai','TEXT',[newRow])).some(row=>row.id==='new-live'))
 })
+test('P2: ordinary Moonshot uses the platform K3.2 Flash id and yields to an authoritative catalog', () => {
+  const id = 'kimi-k3.2-flash'
+  const seeds = builtinModels('moonshot', 'TEXT')
+  const entry = seeds.find(row => row.id === id)
+  assert.ok(entry)
+  assert.equal(entry.permission, 'unknown')
+  assert.equal(entry.contextWindow, 1_048_576)
+  assert.equal(entry.defaultThinking, 'max')
+  assert.deepEqual(entry.thinkingLevels, ['low', 'high', 'max'])
+  assert.deepEqual(thinkingEffortOptionsFor('moonshot', id).map(level => level.value), entry.thinkingLevels)
+  assert.equal(officialModel('moonshot', id)?.testEffort, 'low')
+  assert.equal(seeds.some(row => row.id === 'k3.2-flash'), false)
+  assert.deepEqual(modelChoices('moonshot', 'TEXT', live('moonshot', 'TEXT', [])), [])
+})
 test('MC-07: subscription grants require current confirmation and are stripped from offline snapshots', () => {
   const restricted:CatalogEntry={id:'MiniMax-M3.1-Flash-Preview',name:'Restricted',kind:'TEXT',source:'https://fixture.invalid',permission:'listed-unverified'}
   assert.deepEqual(modelChoices('minimax','TEXT',live('minimax','TEXT',[restricted])),[])
@@ -102,8 +116,12 @@ function researchRecords() {
 
 test('MM-11: every seed matches exactly one independently checked research record', () => {
   const records = researchRecords()
-  assert.deepEqual(records.map(row => row.path), ['minimax-m4-catalog/official-seeds-research.json','model-catalog-fix/official-seeds-research.json'])
+  assert.deepEqual(records.map(row => row.path), ['kimi-k32-catalog/official-seeds-research.json','minimax-m4-catalog/official-seeds-research.json','model-catalog-fix/official-seeds-research.json'])
+  const kimi = records.find(row => row.path.startsWith('kimi-k32-catalog'))!.record
   const newer = records.find(row => row.path.startsWith('minimax-m4-catalog'))!.record, older = records.find(row => row.path.startsWith('model-catalog-fix'))!.record
+  assert.equal(kimi.checkedAt, '2026-12-31')
+  assert.deepEqual(Object.keys(kimi).sort(), Object.keys(older).sort())
+  assert.deepEqual(kimi.providers.map(row => [row.provider, row.kind, row.ids]), [['moonshot','TEXT',['kimi-k3.2-flash']]])
   assert.deepEqual(Object.keys(newer).sort(), Object.keys(older).sort())
   for (const seed of seeds) {
     const matched = records.filter(row => row.record.checkedAt === seed.checkedAt)

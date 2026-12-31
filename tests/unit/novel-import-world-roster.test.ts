@@ -149,13 +149,32 @@ test('WR-M04: an unfinished roster reply is re-run on the same units and the ste
   assert.equal(v.wizard!.stepState['detect-char'],'waiting',v.wizard!.stepError);assert.equal(v.wizard!.candidates.character!.length,3)
  }finally{await f.dispose()}
 })
-test('WR-M05: exhausted unit failures stay incomplete without blocking retry or other results',async()=>{
+test('WR-M04 R2: a fifth single-unit reply completes the roster after malformed batches',async()=>{
+ const attempts=new Map<string,number>()
+ const f=await fixture(filesF(),rosterAi({'roster:character':r=>{
+  if(r.units.length===1){
+   const key=r.units[0].id,n=(attempts.get(key)??0)+1
+   attempts.set(key,n)
+   if(n>=5)return undefined
+  }
+  throw Error('模型输出未完整结束')
+ }}))
+ try{
+  await toTree(f);await f.act('wizard-next',{consent:true});const v=await f.settle(),j=await f.journal()
+  assert.ok(attempts.size>0)
+  for(const count of attempts.values())assert.equal(count,5)
+  assert.equal(v.wizard!.rosterIncomplete??0,0)
+  assert.equal(v.wizard!.candidates.character!.length,3)
+  assert.deepEqual(new Set(j.coverage['roster:character']),new Set(attempts.keys()))
+ }finally{await f.dispose()}
+})
+test('WR-M05 R2: exhausted unit failures stay incomplete without blocking retry or other results',async()=>{
  let fail=true,calls=0
  const f=await fixture(filesF(),rosterAi({'roster:character':()=>{if(fail){calls++;throw Error('模型输出未完整结束')}return undefined}}));try{
   await toTree(f);await f.act('wizard-next',{consent:true});let v=await f.settle(),j=await f.journal(),units=j.workingUnits??[]
   assert.equal(v.wizard!.stepState['detect-char'],'waiting');assert.equal(v.wizard!.stepError,undefined);assert.equal(v.error,undefined);assert.equal(v.wizard!.rosterIncomplete,units.length);assert.equal(j.coverage['roster:character']?.length??0,0)
   const attempts=new Map<string,number>();for(const r of f.requests.filter(r=>r.intent==='roster'&&r.kind==='character'&&r.units.length===1))attempts.set(r.units[0].id,(attempts.get(r.units[0].id)??0)+1)
-  assert.equal(attempts.size,units.length);for(const [id,count] of attempts)assert.equal(count,3,id);assert.ok(calls>0)
+  assert.equal(attempts.size,units.length);for(const [id,count] of attempts)assert.equal(count,5,id);assert.ok(calls>0)
   const before=f.requests.length,covered=new Set(j.coverage['roster:character']??[]),uncovered=units.filter(u=>!covered.has(u.id)).map(u=>u.id).sort();fail=false;await f.act('wizard-redetect');v=await f.settle();j=await f.journal()
   const resent=f.requests.slice(before).filter(r=>r.intent==='roster'&&r.kind==='character');assert.deepEqual([...new Set(resent.flatMap(r=>r.units.map(u=>u.id)))].sort(),uncovered)
   assert.equal(v.wizard!.stepState['detect-char'],'waiting');assert.equal(v.wizard!.candidates.character!.length,3);assert.equal(v.wizard!.rosterIncomplete??0,0);assert.equal(j.wizard!.rosterStash?.character,undefined)

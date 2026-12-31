@@ -51,6 +51,13 @@
   {
     "provider": "moonshot",
     "kind": "TEXT",
+    "id": "kimi-k3.2-flash",
+    "source": "https://platform.kimi.com/docs/guide/kimi-k3-2-flash-quickstart",
+    "checkedAt": "2026-12-31"
+  },
+  {
+    "provider": "moonshot",
+    "kind": "TEXT",
     "id": "kimi-k3",
     "source": "https://platform.kimi.com/docs/openapi.json",
     "checkedAt": "2026-10-15"

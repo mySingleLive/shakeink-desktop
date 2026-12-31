@@ -29,6 +29,56 @@ export function wizardVolumeToggle<T extends {title:string}>(chapters:readonly T
  const q=query.trim();return q?chapters.filter(c=>c.title.includes(q)):[...chapters]
 }
 
+type WizardChapter={title:string;volume?:string;parents?:readonly {title:string;start:number}[]}
+type ChapterNode={id:string;parentId?:string;title:string;index?:number}
+// These labels are for counting only. Structure and titles always come from the original import.
+function headingUnit(title:string){
+ const text=title.normalize('NFKC').replace(/^[\s#*]+/u,'')
+ const match=text.match(/^(?:第?\s*[0-9零〇一二三四五六七八九十百千万萬两兩廿卅上下中前后後]+\s*([集部卷篇章回目节節])|([集部卷篇章回目节節])\s*第?\s*[0-9零〇一二三四五六七八九十上下中])/u)
+ return match?.[1]??match?.[2]
+}
+export function wizardLeafUnit(chapters:readonly WizardChapter[]){
+ if(chapters.length===1&&chapters[0].title==='未分章正文')return null
+ for(const chapter of chapters){
+  const unit=headingUnit(chapter.title)
+  if(unit)return unit
+ }
+ return '章'
+}
+export const wizardHasPreface=(chapters:readonly WizardChapter[])=>chapters[0]?.title==='正文序言'
+export function wizardChapterTree(chapters:readonly WizardChapter[],selected?:ReadonlySet<number>){
+ const nodes:ChapterNode[]=[],seen=new Set<string>(),counts=new Map<string,Set<string>>()
+ const leafUnit=wizardLeafUnit(chapters),unheaded=leafUnit===null
+ let legacyStart=0
+ const leaves=chapters.map(({title,volume,parents},index)=>{
+  if(!index||chapters[index-1].parents||chapters[index-1].volume!==volume)legacyStart=index
+  const path=parents??(volume?[{title:volume,start:legacyStart}]:[])
+  let parentId:string|undefined
+  for(const [depth,parent] of path.entries()){
+   // Offsets identify siblings even when titles repeat across books or within the same book.
+   const id:string=(parentId??(parents?'source':'legacy'))+'/'+parent.start
+   if(!seen.has(id)){
+    nodes.push({id,parentId,title:parent.title})
+    seen.add(id)
+   }
+   if(!selected||selected.has(index)){
+    const label=parents?headingUnit(parent.title)??(depth===0&&path.length>1?'部':'卷'):'卷'
+    if(!counts.has(label))counts.set(label,new Set())
+    counts.get(label)!.add(id)
+   }
+   parentId=id
+  }
+  const name=unheaded?'正文':title
+  nodes.push({id:String(index),parentId,title:name,index})
+  return {index,name,group:path.map(parent=>parent.title).join(' / ')}
+ })
+ const groups=Array.from(counts,([label,ids])=>ids.size+' '+label),unit=leafUnit??'章'
+ const preface=wizardHasPreface(chapters),includePreface=preface&&(!selected||selected.has(0))
+ const count=(selected?.size??chapters.length)-Number(includePreface)
+ const totals=unheaded?['未分章']:[...(includePreface?['序言']:[]),...groups,...(count?[count+' '+unit]:[])]
+ return {nodes,leaves,unheaded,preface,groups,unit,totals}
+}
+
 export function wizardProgressText(tasks:readonly Pick<WizardTask,'kind'|'state'|'imageKind'>[],options:{paused:boolean;entities:number}){
  const entity=tasks.filter(t=>t.kind!=='image'),done=entity.filter(t=>t.state==='done').length
  const failed=tasks.filter(t=>t.state==='failed').length,skipped=entity.filter(t=>t.state==='skipped').length

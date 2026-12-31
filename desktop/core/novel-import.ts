@@ -1,5 +1,8 @@
+import {annotatedEdition} from './novel-import-annotated-edition'
+import {mergeRanges,novelCleaningRanges} from './novel-import-cleaning'
 import {distinctNarratives} from './novel-import-narrative'
-import type {ImportWizardView} from '../shared/novel-import'
+import {detectImportHierarchy,importHeadingTitle,isImportParentHeading} from './novel-import-hierarchy'
+import type {ImportParent,ImportWizardView} from '../shared/novel-import'
 import {sourceTextSummary} from './novel-import-pdf-source-text'
 import {mergeWizardRoster,wizardItemRejected} from './novel-import-wizard'
 import {normalizeWizardName} from '../shared/novel-import-wizard'
@@ -84,34 +87,42 @@ export function classifyLocalUnits(files:ImportFile[],units:ImportUnit[]):Import
   const first=lineStart?unit.text.split(/\r?\n/u).find(line=>line.trim())??'':''
   const heading=labelKind(first)
   if(heading)current=heading
-  else if(/^\s*(?:#{1,6}\s*)?(?:第[\d零〇一二三四五六七八九十百千]+[章节回卷部]|chapter\s*\d)/iu.test(first))current='body'
+  // Only the original strong markers may switch a classified setting to prose.
+  // Spaced or decorated labels also occur in unverified tables of contents.
+  else if(/^\s*(?:#{1,6}\s*)?(?:第[\d零〇一二三四五六七八九十百千]+[章节回卷部]|chapter\s*\d)/iu.test(first)||
+    current==='unknown'&&isBodyHeading(first))current='body'
   return {...unit,kind:attachment?'unknown':current}
  })
 }
 const NUMERAL='[\\d零〇一二三四五六七八九十百千万两]+'
-const BODY_HEADING=new RegExp(`^(?:第${NUMERAL}[章节回][^\\r\\n]{0,150}|第${NUMERAL}[卷部](?:[\\t \\u3000]+|[：:])[^。！？!?，,；;\\r\\n]{1,150}|番外|序章[^\\r\\n]{0,150}|楔子[^\\r\\n]{0,150})$`,'u')
+const BODY_HEADING=/^(?:第\s*[\d０-９零〇一二三四五六七八九十百千万两]+\s*(?:[章节回目][^\r\n]{0,150}|[册编](?:[\t \u3000：:][^。！？!?，,；;\r\n]{1,150})?)|番外|序章[^\r\n]{0,150}|楔子[^\r\n]{0,150})$/u
+function isBodyHeading(raw:string){
+ const title=importHeadingTitle(raw)
+ return BODY_HEADING.test(title)||isImportParentHeading(raw)||/^chapter\s*\d/iu.test(title)
+}
 const NOTE_HEADING=new RegExp(`^(?:第${NUMERAL}[卷部](?:总结|感言|后记)|(?:完本|上架|作者)感言)(?:[（(][^）)]{1,4}[）)])?[：:]?$`,'u')
 const SYNOPSIS_HEADING=/^(?:内容简介|作品简介|简介)[：:]?$/u
 const FRONT_MARKER=/^(?:[=\-*_~#·.]{3,}|.*https?:\/\/.*|(?:作者|书名|来源|类别|状态|字数)[：:].*)$/u
 /** Non-narrative text in a novel file: front matter before the first heading, author notes such as
- * “第一部总结” or “完本感言” up to the next heading, and a PS block after the last heading. Only whole
+ * “第一部总结” or “完本感言” up to the next heading, and verified single-line postscripts. Only whole
  * lines are matched, and setting files are never cut. */
 export function importExcludedRanges(file:ImportFile):[number,number][]{
  if(!['txt','md'].includes(file.format)||file.parts?.length||labelKind(file.name.split(/[\\/]/).pop()!.replace(/\.[^.]+$/,'')))return []
  const lines:{start:number;text:string}[]=[];let cursor=0
  for(const newline of file.text.matchAll(/\r\n|\r|\n/gu)){lines.push({start:cursor,text:file.text.slice(cursor,newline.index).trim()});cursor=newline.index+newline[0].length}
  lines.push({start:cursor,text:file.text.slice(cursor).trim()})
- const headings=lines.filter(line=>BODY_HEADING.test(line.text));if(!headings.length)return []
- const ranges:[number,number][]=[],first=headings[0]
+ const headings=lines.filter(line=>isBodyHeading(line.text));if(!headings.length)return []
+ const ranges:[number,number][]=file.format==='txt'?novelCleaningRanges(file.text,headings.map(h=>h.start)):[],first=headings[0]
  // Front matter needs a real marker; a bare title line stays part of the first chapter.
  let marked=false,synopsis=false,front=first.start>0
- for(const line of lines){if(line.start>=first.start)break;if(!line.text||synopsis)continue;if(SYNOPSIS_HEADING.test(line.text)){synopsis=marked=true;continue}if(FRONT_MARKER.test(line.text)){marked=true;continue}if(line.text.length>30||/[。！？!?，,；;]/u.test(line.text)){front=false;break}}
- if(front&&marked)ranges.push([0,first.start])
+ for(const line of lines){if(line.start>=first.start)break;if(/^目\s*[录錄][：:]?$/u.test(importHeadingTitle(line.text))){front=false;break}if(!line.text||synopsis)continue;if(SYNOPSIS_HEADING.test(line.text)){synopsis=marked=true;continue}if(FRONT_MARKER.test(line.text)){marked=true;continue}if(line.text.length>30||/[。！？!?，,；;]/u.test(line.text)){front=false;break}}
+ // A fenced transcription may have both front and back matter. Defer both
+ // edges until the classifier is authorized instead of confirming only one.
+ if(front&&marked&&!annotatedEdition(file.text))ranges.push([0,first.start])
  let open:number|undefined
- for(const line of lines){if(line.start<first.start)continue;if(open===undefined){if(NOTE_HEADING.test(line.text))open=line.start}else if(BODY_HEADING.test(line.text)){ranges.push([open,line.start]);open=undefined}}
+ for(const line of lines){if(line.start<first.start)continue;if(open===undefined){if(NOTE_HEADING.test(line.text))open=line.start}else if(isBodyHeading(line.text)){ranges.push([open,line.start]);open=undefined}}
  if(open!==undefined)ranges.push([open,file.text.length])
- else{const last=headings.at(-1)!,ps=lines.find(line=>line.start>last.start&&file.text.length-line.start<=2000&&/^PS\d*[：:]/iu.test(line.text));if(ps)ranges.push([ps.start,file.text.length])}
- return ranges
+ return mergeRanges(ranges)
 }
 /** Units for a newly read source: split at excluded edges, then classified locally. */
 export function importSourceUnits(file:ImportFile):ImportUnit[]{
@@ -121,8 +132,8 @@ export function importSourceUnits(file:ImportFile):ImportUnit[]{
 }
 /** Chapter headings in the selected body text are the file's outline: volume and chapter names in order. */
 export function importStructureAvailable(session:Pick<ImportSession,'files'|'units'>):boolean{
- const included=new Set(session.files.filter(f=>f.included&&!f.error).map(f=>f.id)),heading=/^[\t 　]*(?:#{1,6}[\t ]*)?(?:第[\d零〇一二三四五六七八九十百千万两]+[章节回卷部]|chapter[\t ]+\d)/imu
- return session.units.some(u=>u.kind==='body'&&included.has(u.fileId)&&heading.test(u.text))
+ const included=new Set(session.files.filter(f=>f.included&&!f.error).map(f=>f.id))
+ return session.units.some(u=>u.kind==='body'&&included.has(u.fileId)&&u.text.split(/\r\n|\r|\n/u).some(isBodyHeading))
 }
 export function validateImportCoverage(session:Pick<ImportSession,'files'|'units'>):void{
  const included=session.files.filter(file=>file.included)
@@ -401,11 +412,37 @@ export function importSteps(session:ImportSession){
  const rows:[string,string,ImportKind[]][]=[['body','导入正文',['body']],['outline-structure','确认卷章结构',['outline']],['character','导入与分析角色',['character']],['scene-item','导入场景与物品',['scene','item']],['world','导入与分析世界观',['world']],['settings','导入主题、文风与爽点/泪点',['theme','style','foreshadow','goldenFinger','trope']],['worldline','构建世界线',['worldline']],['narrative','构建叙事线',['narrative']],['outline','补充章节细纲',['outline']],['review','一致性复核',[]],['publish','保存作品',[]]]
  return rows.map(([key,label,kinds])=>({key,label,state:(key==='review'&&!infer||kinds.length&&!kinds.some(k=>session.selected.includes(k)||infer&&session.targets.includes(k as ImportTarget))?'skipped':'pending') as 'skipped'|'pending',completed:0}))
 }
+// The original, complete structure owns the parent paths. In particular, a
+// selection may omit the only chapter that contains the printed parent line.
+// Cache only the immutable wizard tree, not mutable session or model state.
+const pathCache=new WeakMap<object,Map<string,ImportParent[]>>()
+export function importParentPaths(s:ImportSession){
+ const tree=s.wizard?.structure,rows=tree??s.chapters
+ const cached=tree&&pathCache.get(tree)
+ if(cached)return cached
+ const paths=new Map<string,ImportParent[]>()
+ if(rows.some(row=>row.volume!==undefined)){
+  const text=sourceBody(s)||s.originalProse
+  const recognized=detectImportHierarchy(text)
+  const cuts=new Map(recognized?.cuts.map(c=>[c.start,c.volume]))
+  for(const {start,volume} of rows){
+   if(volume===undefined||paths.has(volume))continue
+   const parents=cuts.get(start)===volume?recognized?.paths.get(volume):undefined
+   paths.set(volume,parents??[{title:volume,start}])
+  }
+ }
+ if(tree)pathCache.set(tree,paths)
+ return paths
+}
+function viewGroup(paths:Map<string,ImportParent[]>,volume?:string){
+ return volume===undefined?{parents:[]}:{volume,parents:paths.get(volume)?.map(p=>({...p}))}
+}
 export function toImportView(session:ImportSession):ImportView{
+ const paths=session.wizardVersion===1?importParentPaths(session):undefined
  const included=new Set(session.files.filter(f=>f.included&&!f.error).map(f=>f.id));const found=Object.fromEntries(IMPORT_KINDS.map(kind=>[kind,new Set(session.units.filter(u=>u.kind===kind&&included.has(u.fileId)).map(u=>u.fileId)).size])) as Record<ImportKind,number>
  // Wizard: body chapter headings count as the file outline (volume and chapter names in order).
  if(!found.outline&&session.wizardVersion===1&&importStructureAvailable(session))found.outline=1
- return {id:session.id,revision:session.revision,phase:session.phase,title:session.title,files:session.files.map(f=>({id:f.id,name:f.name,format:f.format,bytes:f.bytes,hash:f.hash,included:f.included,error:f.error,encoding:f.encoding,requiresEncodingConfirmation:f.requiresEncodingConfirmation,characters:f.text.length,unitCount:session.units.filter(u=>u.fileId===f.id).length,unknownCount:session.units.filter(u=>u.fileId===f.id&&u.kind==='unknown').length,...(f.format==='pdf'?pdfFileView(f):{})})),...(session.files.some(f=>f.format==='pdf')?{pdfReady:pdfReviewsReady(session.files),pdfPendingPages:session.files.filter(f=>f.included&&f.format==='pdf').reduce((total,f)=>total+pdfPendingPages(f),0)}:{}),found,selected:[...session.selected],targets:[...session.targets],infer:session.infer,steps:structuredClone(session.steps),conflicts:structuredClone(session.conflicts),patches:structuredClone(session.patches),models:structuredClone(session.models??{}),targetLabel:session.target?.path,targetReady:!!session.target&&!session.targetNeedsAuthorization,sourceReady:importSourceReady(session),error:session.error??((session.chapterVersion===2||session.chapterDetection?.mode==='auto')&&['source','select','confirm'].includes(session.phase)?session.chapterDetection?.diagnostic:undefined),chapters:session.chapters.map(({id,title,start,end,volume})=>({id,title,start,end,...(volume!==undefined?{volume}:{})})),notFound:[...session.notFound],modified:session.workingRevision>0,publication:session.publication?{requestId:session.publication.requestId,workId:session.publication.workId,novelId:session.publication.novelId}:undefined,summary:session.phase==='completed'?{source:session.artifacts.filter(a=>a.origin==='source').length,inferred:session.artifacts.filter(a=>a.origin==='inferred').length,decisions:session.decisions.length,modified:session.workingRevision}:undefined,...(session.wizardVersion===1&&session.wizard?{wizard:{...wizardView(session.wizard,session.artifacts),...wizardLineProgress(session),...wizardRosterFound(session.wizard),...wizardRosterIncomplete(session),...wizardForeshadowFound(session,session.wizard)},targetLabel:session.target?.path.split(/[\\/]/u).filter(Boolean).at(-1)}:{})}
+ return {id:session.id,revision:session.revision,phase:session.phase,title:session.title,files:session.files.map(f=>({id:f.id,name:f.name,format:f.format,bytes:f.bytes,hash:f.hash,included:f.included,error:f.error,encoding:f.encoding,requiresEncodingConfirmation:f.requiresEncodingConfirmation,characters:f.text.length,unitCount:session.units.filter(u=>u.fileId===f.id).length,unknownCount:session.units.filter(u=>u.fileId===f.id&&u.kind==='unknown').length,...(f.format==='pdf'?pdfFileView(f):{})})),...(session.files.some(f=>f.format==='pdf')?{pdfReady:pdfReviewsReady(session.files),pdfPendingPages:session.files.filter(f=>f.included&&f.format==='pdf').reduce((total,f)=>total+pdfPendingPages(f),0)}:{}),found,selected:[...session.selected],targets:[...session.targets],infer:session.infer,steps:structuredClone(session.steps),conflicts:structuredClone(session.conflicts),patches:structuredClone(session.patches),models:structuredClone(session.models??{}),targetLabel:session.target?.path,targetReady:!!session.target&&!session.targetNeedsAuthorization,sourceReady:importSourceReady(session),error:session.error??((session.chapterVersion===2||session.chapterDetection?.mode==='auto')&&['source','select','confirm'].includes(session.phase)?session.chapterDetection?.diagnostic:undefined),chapters:session.chapters.map(({id,title,start,end,volume})=>({id,title,start,end,...(paths?viewGroup(paths,volume):volume!==undefined?{volume}:{})})),notFound:[...session.notFound],modified:session.workingRevision>0,publication:session.publication?{requestId:session.publication.requestId,workId:session.publication.workId,novelId:session.publication.novelId}:undefined,summary:session.phase==='completed'?{source:session.artifacts.filter(a=>a.origin==='source').length,inferred:session.artifacts.filter(a=>a.origin==='inferred').length,decisions:session.decisions.length,modified:session.workingRevision}:undefined,...(session.wizardVersion===1&&session.wizard?{wizard:{...wizardView(session.wizard,paths!,session.artifacts),...wizardLineProgress(session),...wizardRosterFound(session.wizard),...wizardRosterIncomplete(session),...wizardForeshadowFound(session,session.wizard)},targetLabel:session.target?.path.split(/[\\/]/u).filter(Boolean).at(-1)}:{})}
 }
 /** Renderer projection of the wizard: titles and states only, no text, paths or image bytes. */
 /** Steps 17–20 count chapters whose units are all covered (NIW-C11). */
@@ -443,10 +480,10 @@ export function wizardSettingResults(artifacts:ImportArtifact[],kind:NonNullable
   ?a.kind==='trope'&&a.facts.tropeKind===(kind==='tear'?'TEAR':'SATISFACTION')
   :a.kind===kind)
 }
-function wizardView(w:NonNullable<ImportSession['wizard']>,artifacts:ImportArtifact[]=[]):ImportWizardView{
- const {rosterStash:_stash,touchStash:_touches,foreshadowRefs:_refs,structureDecision:_decision,structureHash:_hash,materializedVolumes:_volumes,selectionHash:_selection,sceneIdentity:ledger,sceneCleanup:_cleanup,imageGrants,deferredImages,tasks,...rest}=w
+function wizardView(w:NonNullable<ImportSession['wizard']>,paths:Map<string,ImportParent[]>,artifacts:ImportArtifact[]=[]):ImportWizardView{
+ const {rosterStash:_stash,touchStash:_touches,foreshadowRefs:_refs,structureDecision:_decision,structureHash:_hash,materializedVolumes:_volumes,selectionHash:_selection,sceneIdentity:ledger,sceneCleanup:_cleanup,lineFiltered:_lineFiltered,imageGrants,deferredImages,tasks,...rest}=w
  const selected=new Set((w.candidates.scene??[]).filter(c=>c.selected).map(c=>c.id)),generated=new Set(artifacts.filter(a=>a.kind==='scene'&&selected.has(a.id)&&ledger?.identities.some(i=>i.id===a.id&&i.state!=='unresolved')).map(a=>a.id)),currentKeys=new Set(ledger?expectedSceneOwnershipKeys(ledger,artifacts,generated):[]),sceneIdentitySummary=ledger?{version:1 as const,ledgerHash:ledger.ledgerHash,identityRevision:ledger.identityRevision,concreteCount:ledger.identities.filter(i=>i.state==='concrete').length,sourceScopedCount:ledger.identities.filter(i=>i.state==='source-scoped').length,unresolvedCount:ledger.identities.filter(i=>i.state==='unresolved').length,ownershipDone:new Set(ledger.ownershipReviewed.filter(key=>currentKeys.has(key))).size,ownershipTotal:ledger.identities.filter(i=>selected.has(i.id)).reduce((n,i)=>n+i.memberKeys.length,0),...wizardDeferredScenes(w,ledger,selected)}:undefined
- return {...structuredClone(rest),...(sceneIdentitySummary?{sceneIdentitySummary}:{}),structure:w.structure?.map(({title,volume})=>({title,...(volume!==undefined?{volume}:{})})),imageGrants:Object.fromEntries(Object.entries(imageGrants).map(([k,g])=>[k,g?{model:{id:g.model.id,name:g.model.name}}:undefined])),...(deferredImages?{deferredImages:Object.fromEntries(Object.entries(deferredImages).map(([k,d])=>[k,d?{images:[...d.images],model:{id:d.model.id,name:d.model.name}}:undefined]))}:{}),tasks:tasks.map(({resultSha256:_sha,image,...t})=>({...t,
+ return {...structuredClone(rest),...(sceneIdentitySummary?{sceneIdentitySummary}:{}),structure:w.structure?.map(({title,volume})=>({title,...viewGroup(paths,volume)})),imageGrants:Object.fromEntries(Object.entries(imageGrants).map(([k,g])=>[k,g?{model:{id:g.model.id,name:g.model.name}}:undefined])),...(deferredImages?{deferredImages:Object.fromEntries(Object.entries(deferredImages).map(([k,d])=>[k,d?{images:[...d.images],model:{id:d.model.id,name:d.model.name}}:undefined]))}:{}),tasks:tasks.map(({resultSha256:_sha,image,...t})=>({...t,
   ...(t.state==='done'&&t.kind==='settings'&&t.settingsKind?{resultCount:wizardSettingResults(artifacts,t.settingsKind).length}:{}),
   ...(image?{image:{mime:image.mime,bytes:image.bytes}}:{})}))}
 }

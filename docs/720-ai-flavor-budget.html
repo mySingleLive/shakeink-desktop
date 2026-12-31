@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>AI 味处理预算 · 玄印写作</title>
+<style>
+:root{
+  --paper:#f5f3ed;--white:#fffefa;--ink:#1c302a;--sub:#586861;--rule:#dfdfd5;
+  --pine:#194c40;--jade:#2b6554;--mint:#e8f1ea;--seal:#a83e2c;--rose:#f8e9e2;
+  --song:"Songti SC","STSong","Noto Serif CJK SC",serif;
+  font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  font-variant-numeric:tabular-nums;color:var(--ink);background:var(--paper)
+}
+*{box-sizing:border-box}
+body,h1,h2,p,fieldset{margin:0}
+body{padding:28px clamp(16px,4vw,60px) 36px}
+main{max-width:1160px;margin:auto}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{margin-bottom:22px}
+.brand{display:flex;align-items:center;gap:9px;font-size:13px;letter-spacing:.08em;color:var(--sub)}
+.stamp{display:inline-grid;place-items:center;width:24px;height:24px;font:700 17px/1 var(--song);border-radius:5px;color:#fff7ec;background:var(--seal)}
+h1{font:700 clamp(29px,4vw,42px)/1.3 var(--song);letter-spacing:.025em;margin:12px 0 5px}
+h2{font:700 19px/1.4 var(--song)}
+.muted,small{font-size:13px;color:var(--sub)}
+button,input,select{font:inherit;color:inherit}
+button,select,input[type=range],.segment label,summary{cursor:pointer}
+button,select,.field{border:1px solid #d3d9d0;border-radius:8px;background:var(--white)}
+button{padding:7px 12px;display:flex;align-items:center;gap:6px;font-size:13px}
+button:hover,select:hover,.field:hover{border-color:#81a295}
+button:focus-visible,select:focus-visible,.field:focus-within,input[type=range]:focus-visible,summary:focus-visible,.segment label:focus-within{
+  outline:2px solid var(--jade);outline-offset:2px
+}
+.layout{display:grid;grid-template-columns:304px minmax(0,1fr);align-items:start;gap:20px}
+.panel{background:var(--white);border:1px solid var(--rule);border-radius:16px;box-shadow:0 4px 14px #303f3104}
+form{padding:21px;display:grid;gap:17px}
+fieldset{border:0;padding:0;min-width:0}
+legend,.label,.group>label{font-weight:550;font-size:13px;padding:0;margin-bottom:6px;display:block}
+.segment,.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.segment{background:#eeefe9;border-radius:9px;padding:4px;gap:4px}
+.segment label{position:relative;text-align:center;padding:6px 0;border-radius:6px;font-size:14px;color:var(--sub)}
+.segment input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.segment label:has(:checked){background:var(--pine);color:white;font-weight:550}
+.field{display:flex;align-items:center;min-width:0;gap:5px;padding:6px 10px;height:39px}
+.field span{color:var(--sub);font-size:12px;white-space:nowrap}
+input[type=number]{width:100%;min-width:0;border:0;outline:0;padding:0;background:none;font-size:15px;appearance:textfield}
+input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{-webkit-appearance:none}
+.field:has(:invalid){border-color:var(--seal);background:var(--rose)}
+select{padding:6px 8px;width:100%;height:39px;font-size:14px}
+.percent{width:76px;height:32px}
+input[type=range]{accent-color:var(--jade);width:100%;margin:10px 0 0}
+.section{padding-top:16px;border-top:1px solid var(--rule)}
+.prices{margin-top:12px}
+.hint{font-size:12px;color:var(--sub);line-height:1.65}
+#results{display:grid;gap:16px;min-width:0}
+.hero{border-radius:16px;background:var(--pine);color:#fffdf4;padding:20px 24px;position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;width:200px;height:200px;right:-114px;top:-100px;border-radius:50%;border:1px solid #ffffff18;
+  box-shadow:0 0 0 16px #194c40,0 0 0 17px #ffffff12,0 0 0 34px #194c40,0 0 0 35px #ffffff12;pointer-events:none}
+.hero>*{position:relative;z-index:1}
+.hero h2{display:flex;align-items:center;gap:9px}
+.badge{font:500 12px/1.7 -apple-system,"PingFang SC",sans-serif;background:#efd8c1;color:#71311e;border-radius:5px;padding:0 6px}
+.hero .metrics{display:grid;align-items:end;grid-template-columns:1.2fr 1fr 1fr;gap:10px;margin-top:16px}
+.metrics span{display:block;font-size:13px;color:#cde1d5}
+.metrics strong{display:block;font-weight:550;font-size:clamp(21px,2.2vw,30px);line-height:1.4;overflow-wrap:anywhere}
+.metrics div:first-child strong{font-size:clamp(25px,3vw,36px);line-height:1.2;margin-top:4px}
+.metrics small{color:inherit;font-size:14px;font-weight:400;margin-left:3px}
+.compare,.savings,details{padding:19px 22px}
+table{border-spacing:0;width:100%;text-align:right;font-size:14px;margin:13px 0 10px}
+th,td{border-bottom:1px solid #e8e9e1;padding:11px 9px;overflow-wrap:anywhere}
+thead th{font-size:12px;font-weight:500;color:var(--sub);padding-top:4px}
+th:first-child{text-align:left}
+tbody th{font-weight:550}
+tbody tr:last-child>*{border-bottom:none}
+tbody td:last-child{font-weight:650}
+tr[data-plan=risk]{background:var(--mint);color:var(--pine);font-weight:600}
+tr[data-plan=risk] th{border-left:3px solid var(--jade);border-radius:6px 0 0 6px;padding-left:6px}
+tr[data-plan=risk] td:last-child{border-radius:0 6px 6px 0}
+.savings .row{flex-wrap:wrap}
+#comparePlan{width:auto;height:33px;font-size:13px}
+.bars{display:grid;grid-template-columns:max-content 1fr minmax(65px,max-content);gap:9px 14px;align-items:center;font-size:13px;margin:16px 0 12px}
+.track{height:9px;border-radius:4px;background:#edece6;overflow:hidden}
+.bar{height:100%;border-radius:4px;background:var(--jade)}
+#batchBar{background:#acb6aa}
+.bars b{text-align:right;font-weight:550}
+.saving-line{padding:10px 13px;background:#f8f3eb;border-radius:8px;margin:12px 0 8px;font-size:14px}
+.saving-line strong{color:var(--seal);font-size:16px}
+details{margin-top:20px}
+summary{font-weight:600}
+details p{font-size:14px;margin-top:10px;max-width:84ch}
+details table{max-width:750px}
+footer{margin-top:15px;color:var(--sub);font-size:12px}
+a{color:var(--jade);text-underline-offset:3px}
+#invalid{color:var(--seal);padding:16px}
+[hidden]{display:none!important}
+@media(max-width:950px){
+  body{padding-inline:18px}.layout{grid-template-columns:255px minmax(0,1fr);gap:12px}
+  form,.compare,.savings,.hero,details{padding:16px}th,td{padding-inline:5px}table{font-size:13px}
+}
+@media(max-width:795px){
+  .layout{grid-template-columns:1fr;gap:14px}form{grid-template-columns:1fr 1fr;gap:14px 18px}
+  form h2,form>.hint{grid-column:1/-1}.section{border:0;padding:0}
+  .prices{margin-top:8px}form>.group:last-of-type{align-self:start}
+  .metrics strong{font-size:24px}
+}
+@media(max-width:570px){
+  body{padding:16px 10px 26px}header{margin:0 4px 14px}h1{font-size:26px}
+  .brand,button,.muted{font-size:12px}button{padding:6px 9px}
+  form{grid-template-columns:1fr;gap:12px}form,.hero,.compare,.savings,details{padding:14px}
+  h2{font-size:17px}.hero .metrics{grid-template-columns:1fr 1fr;margin-top:10px}
+  .metrics div:first-child{grid-column:1/-1}.metrics strong{font-size:21px}
+  .metrics div:first-child strong{font-size:31px}
+  table{table-layout:fixed;font-size:12px}th,td{padding:10px 2px}thead th{font-size:11px}
+  .compare table th:first-child{width:25%}.compare table th:nth-child(2){width:15%}
+  .compare table th:nth-child(4){width:24%}
+  thead span,tbody th span{display:block}tr[data-plan=risk] th{padding-left:3px}
+  .bars{gap:9px}.saving-line{padding:9px 10px}
+  footer.row{display:block}footer a{display:inline-block;margin-top:5px}
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="row">
+      <div class="brand"><span class="stamp" aria-hidden="true">印</span>玄印写作　/　方案讨论</div>
+      <button id="reset" type="reset" form="settings">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11a9 9 0 1 1 3 8M3 4v7h7"/></svg>恢复默认
+      </button>
+    </div>
+    <h1>AI 味处理预算</h1>
+    <p class="muted">每章 3,000 字，先检测，再将 3 处改稿合并为一次请求。全部为离线算例。</p>
+  </header>
+  <div class="layout">
+    <form class="panel" id="settings" autocomplete="off">
+      <h2>试算条件</h2>
+      <fieldset>
+        <legend>检测方式</legend>
+        <div class="segment">
+          <label><input type="radio" name="scan" value="local">本机检测</label>
+          <label><input type="radio" name="scan" value="deep" checked>模型精读</label>
+        </div>
+      </fieldset>
+      <div class="pair">
+        <div class="group"><label for="chapters">章节数</label><div class="field"><input id="chapters" type="number" required min="1" step="1" value="100"><span>章</span></div></div>
+        <div class="group"><label for="rounds">每章额外优化</label><div class="field"><input id="rounds" type="number" required min="0" step="1" value="2"><span>轮</span></div></div>
+      </div>
+      <div>
+        <div class="row">
+          <label class="label" for="review">按需复核比例 p</label>
+          <div class="field percent"><input id="reviewPct" type="number" aria-label="按需复核百分比" required value="20" min="0" max="100" step="1"><span>%</span></div>
+        </div>
+        <input id="review" type="range" min="0" max="100" value="20">
+        <p class="hint">按改写请求计算，合批和单条优化均计入。</p>
+      </div>
+      <div class="group section">
+        <label for="model">模型与单价</label>
+        <select id="model">
+          <option value="flash">DeepSeek Flash</option>
+          <option value="pro">DeepSeek Pro</option>
+          <option value="custom">自定义价格</option>
+        </select>
+        <div class="pair prices">
+          <div class="group"><label for="inputPrice">输入价</label><div class="field"><input id="inputPrice" required type="number" min="0" step="any" value="2"><span>元</span></div></div>
+          <div class="group"><label for="outputPrice">输出价</label><div class="field"><input id="outputPrice" required type="number" min="0" step="any" value="8"><span>元</span></div></div>
+        </div>
+        <small class="hint">每百万 token，非思考模式，未命中缓存。</small>
+      </div>
+      <div class="group">
+        <label for="tps">输出速度</label>
+        <div class="field"><input id="tps" type="number" required min="0.01" step="any" value="50"><span>token / 秒</span></div>
+        <small class="hint">每次请求另计 1 秒固定开销。</small>
+      </div>
+    </form>
+    <p class="panel" id="invalid" role="alert" hidden>请检查标红的参数。章节数与轮数需为整数，复核比例为 0 至 100%，速度需大于零。</p>
+    <div id="results">
+      <section class="hero" aria-live="polite" aria-atomic="true">
+        <h2>B · 按风险复核 <span class="badge">推荐</span></h2>
+        <div class="metrics">
+          <div><span id="costLabel">预计总费用</span><strong id="recommendedCost"></strong></div>
+          <div><span>每章耗时</span><strong id="recommendedTime"></strong></div>
+          <div><span>预计总请求</span><strong id="recommendedCalls"></strong></div>
+        </div>
+      </section>
+      <section class="panel compare">
+        <div class="row"><h2>四种方案比较</h2><span class="hint" id="scanSummary"></span></div>
+        <table aria-label="四种方案的请求数、耗时和模型费用">
+          <thead><tr><th scope="col">方案</th><th scope="col">请求<span> / 章</span></th><th scope="col">秒<span> / 章</span></th><th scope="col">元<span> / 章</span></th><th scope="col">总计<span>（元）</span></th></tr></thead>
+          <tbody id="plans"></tbody>
+        </table>
+        <p class="hint">按需复核一行显示期望值。耗时按请求串行估算，未计本机处理、额外详情、排队及失败重试。</p>
+      </section>
+      <section class="panel savings">
+        <div class="row">
+          <h2>只改一处，能省多少？</h2>
+          <select id="comparePlan" aria-label="比较优化开销的方案" form="settings">
+            <option value="A">A · 逐句修订</option><option value="B">B · 上下文改写</option><option value="risk" selected>B · 按风险复核</option><option value="C">C · 全量复核</option>
+          </select>
+        </div>
+        <div class="bars">
+          <span>单条继续优化</span><div class="track"><div id="singleBar" class="bar"></div></div><b id="singleCost"></b>
+          <span>整批重新生成</span><div class="track"><div id="batchBar" class="bar"></div></div><b id="batchCost"></b>
+        </div>
+        <p class="saving-line" id="savingLine"></p>
+        <p class="hint" id="extraNote"></p>
+      </section>
+    </div>
+  </div>
+  <details class="panel">
+    <summary>用量假设与计算方法</summary>
+    <p>下表为单次请求的输入 / 输出 token 假设。选本机检测时，精读费用和请求数均为零，后续模型改写仍计费。</p>
+    <table aria-label="每次模型请求的输入和输出 token 假设">
+      <thead><tr><th>步骤</th><th>A</th><th>B 与 C</th></tr></thead>
+      <tbody>
+        <tr><th>精读一章</th><td>3600 / 400</td><td>4000 / 600</td></tr>
+        <tr><th>合批改 3 处</th><td>1000 / 300</td><td>1600 / 400</td></tr>
+        <tr><th>单条优化</th><td>700 / 150</td><td>1000 / 200</td></tr>
+        <tr><th>合批复核</th><td>无</td><td>2000 / 200</td></tr>
+        <tr><th>单条复核</th><td>无</td><td>900 / 100</td></tr>
+      </tbody>
+    </table>
+    <p>A 和 B 均做本机校验。C 在 B 基础上每次改写后追加一次模型复核。B 按风险复核的期望值为 B + p × (C − B)，p 取 0 至 1。各方案每章只在最初检测一次。独立来源分类器和第三方服务的费用另计。</p>
+    <p>费用（元）＝（输入 token × 输入单价 ＋ 输出 token × 输出单价）÷ 1,000,000。耗时（秒）＝ 请求数 ＋ 输出 token ÷ 输出速度。先按原始数值计算，再对展示结果取舍。</p>
+  </details>
+  <footer class="row"><span>供技术选型讨论。价格、用量与速度均为示例，实际账单与耗时以运行记录为准。</span>
+    <a href="https://api-docs.deepseek.com/zh-cn/quick_start/pricing/" target="_blank" rel="noopener noreferrer">查看 DeepSeek 定价 ↗</a>
+  </footer>
+</main>
+<script>
+(() => {
+  'use strict'
+  const $ = id => document.getElementById(id)
+  const num = id => $(id).valueAsNumber
+  const presets = {flash:[2,8], pro:[9,27]}
+  const plans = [
+    ['A','A · <span>逐句修订</span>', [3600,400], [1000,300], [700,150]],
+    ['B','B · <span>上下文改写</span>', [4000,600], [1600,400], [1000,200]],
+    ['risk','B · <span>按风险复核</span>', [4000,600], [1600,400], [1000,200]],
+    ['C','C · <span>全量复核</span>', [4000,600], [1600,400], [1000,200]]
+  ]
+  const metrics = ['requests','seconds','perChapter','total']
+  const rows = {}
+  for (const [id,title] of plans) {
+    const tr = $('plans').insertRow()
+    tr.dataset.plan = id
+    const th = document.createElement('th')
+    th.scope = 'row'
+    th.innerHTML = title
+    tr.appendChild(th)
+    rows[id] = {}
+    for (const key of metrics) {
+      const td = tr.insertCell()
+      td.dataset.metric = key
+      rows[id][key] = td
+    }
+  }
+  const fmt = (x,max=2,min=0) => x.toLocaleString('zh-CN',{minimumFractionDigits:min,maximumFractionDigits:max})
+  const money = x => fmt(x,Math.abs(x)>0&&Math.abs(x)<0.01?8:4,2)
+  const put = (id,text) => { $(id).textContent = text }
+  function update() {
+    const invalid = $('settings').matches(':invalid')
+    $('invalid').hidden = !invalid
+    $('results').hidden = invalid
+    if (invalid) return
+    const chapters = num('chapters'), rounds = num('rounds'), p = num('reviewPct')/100
+    const deep = $('settings').elements.scan.value === 'deep'
+    const speed = num('tps'), input = num('inputPrice'), output = num('outputPrice')
+    const request = ([i,o]) => ({calls:1,seconds:1+o/speed,cost:(i*input+o*output)/1e6})
+    const add = (a,b,n) => ({calls:a.calls+n*b.calls,seconds:a.seconds+n*b.seconds,cost:a.cost+n*b.cost})
+    put('scanSummary',deep?'精读每章 1 次':'本机检测免费')
+    for (const [id,,read,write,edit] of plans) {
+      const share = id==='C'?1:id==='risk'?p:0
+      const batch = add(request(write),request([2000,200]),share)
+      const single = add(request(edit),request([900,100]),share)
+      const each = add(add(batch,request(read),deep?1:0),single,rounds)
+      const row = rows[id]
+      row.requests.textContent = fmt(each.calls)
+      row.seconds.textContent = fmt(each.seconds)
+      row.perChapter.textContent = fmt(each.cost,8,4)
+      row.total.textContent = money(each.cost*chapters)
+      if (id==='risk') {
+        put('costLabel',fmt(chapters)+' 章预计总费用')
+        put('recommendedCost','¥ '+money(each.cost*chapters))
+        put('recommendedTime',fmt(each.seconds)+' 秒')
+        put('recommendedCalls',fmt(each.calls*chapters)+' 次')
+      }
+      if (id===$('comparePlan').value) {
+        const n = chapters*rounds, a = single.cost*n, b = batch.cost*n
+        const saved = (batch.seconds-single.seconds)*n
+        put('singleCost','¥ '+money(a))
+        put('batchCost','¥ '+money(b))
+        $('singleBar').style.width = (b?100*a/b:0)+'%'
+        $('batchBar').style.width = b?'100%':'0%'
+        const duration = saved>=3600?fmt(saved/3600,1)+' 小时':saved>=60?fmt(saved/60,1)+' 分钟':fmt(saved)+' 秒'
+        $('savingLine').innerHTML = n
+          ? '共省 <strong id="savedCost">¥ '+money(b-a)+'</strong>'+(b?'（'+fmt((1-a/b)*100,1)+'%）':'')+'，累计少等约 '+duration+'。'
+          : '没有额外优化，两种方式的追加开销均为 <strong id="savedCost">¥ 0.00</strong>。'
+        put('extraNote','只比较 '+fmt(chapters)+' 章 × 每章 '+fmt(rounds)+' 轮的追加开销。两种方式都不重复计入检测和首次合批。')
+      }
+    }
+  }
+  $('settings').addEventListener('input', e => {
+    const id = e.target.id
+    if (id==='review') $('reviewPct').value = e.target.value
+    if (id==='reviewPct'&&e.target.validity.valid) $('review').value = e.target.value
+    if (id==='model'&&presets[e.target.value]) {
+      const [input,output] = presets[e.target.value]
+      $('inputPrice').value = input
+      $('outputPrice').value = output
+    }
+    if (id==='inputPrice'||id==='outputPrice') $('model').value = 'custom'
+    update()
+  })
+  $('comparePlan').addEventListener('input',update)
+  $('settings').addEventListener('reset',()=>setTimeout(update,0))
+  $('settings').addEventListener('submit',e=>e.preventDefault())
+  update()
+})()
+</script>
+</body>
+</html>

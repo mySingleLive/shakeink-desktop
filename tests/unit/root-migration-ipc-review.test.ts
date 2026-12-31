@@ -42,7 +42,7 @@ async function fixture(){
   repository:{read:async()=>{trace.push('read-settings');return{settings:{general:{defaultParent:source}}}}},homedir:()=>source,
   dialog:{showOpenDialog:async()=>{trace.push('picker');pickerEntered.resolve();if(holdPicker)await pickerGate.promise;return{canceled:cancelledPicker,filePaths:cancelledPicker?[]:[target]}},showMessageBox:async(_owner:unknown,options:{title:string})=>{if(options.title==='迁移应用数据'){trace.push('confirm');confirmEntered.resolve();if(holdConfirm)await confirmGate.promise;return{response:declined?0:1}}return{response:2}}},
   app:{hasSingleInstanceLock:()=>true,relaunch:()=>trace.push('relaunch'),quit:()=>trace.push('quit')},readdir,
-  modelService:{activeCount:0,close:async()=>trace.push('stop-models'),resume:()=>trace.push('resume-models')},modelConfiguration:{activeCount:0,cancelOwner(){}},avatarAssets:{cancelOwner(){}},
+  modelService:{activeCount:0,close:async()=>trace.push('stop-models'),resume:()=>trace.push('resume-models')},modelConfiguration:{activeCount:0,cancelOwner(){}},zhuque:{activeCount:0,cancelOwner(){}},avatarAssets:{cancelOwner(){}},
   configurationFiles:{cancelWindow(){},flush:async()=>{trace.push('flush-configuration')}},responseOwners:new Map(),
   service:{call:async(method:string)=>{trace.push(`worker:${method}`);if(method==='stop-tasks')assert.equal(JSON.parse(await readFile(join(bootstrap,'root-migration-request.json'),'utf8')).active.phase,'prepared');return{active:0}}},
   flushDraftForClose:async()=>{trace.push('flush-draft');flushEntered.resolve();if(holdFlush)await flushGate.promise;trace.push('draft-ack')},closeChannel:{cancel(){}},worker:{terminate:async()=>trace.push('terminate')},send:(value:{type:string})=>trace.push(`event:${value.type}`),

@@ -202,6 +202,28 @@ test("ALIGN-05 Windows app menu is self-drawn from desktopMenu, matches menuTemp
   await page.locator('[role="menuitem"][data-command-id="window.minimize"]').click()
   assert.deepEqual(await page.evaluate(() => (window as any).__dispatched), ["file.templates", "text.undo", "window.minimize"])
 }))
+test("WH-01 Windows 标题栏帮助菜单逐项转发到桌面桥且每次只执行一次", () => controllerScenario("win32", async page => {
+  const button = page.getByRole("button", { name: "应用程序菜单" })
+  const menu = page.getByRole("menu", { name: "应用程序菜单" })
+  const expected: string[] = []
+  for (const [label, id] of [
+    ["官方网站", "help.website"], ["帮助文档", "help.docs"], ["常见问题", "help.faq"],
+    ["问题反馈", "help.feedback"], ["关于玄印写作", "app.about"],
+  ]) {
+    await button.click()
+    await menu.locator('[data-menu-group="help"]').hover()
+    await page.getByRole("menuitem", { name: label, exact: true }).click()
+    await menu.waitFor({ state: "hidden" })
+    expected.push(id)
+    assert.deepEqual(await page.evaluate(() => (window as any).controllerFixture.calls), expected, label)
+  }
+}))
+test("WH-02 用户指南可通过命令打开，未知帮助命令不透传", () => controllerScenario("win32", async page => {
+  await page.evaluate(() => {
+    for (const detail of ["help.guide", "help.unknown"]) window.dispatchEvent(new CustomEvent("desktop:command", { detail }))
+  })
+  assert.deepEqual(await page.evaluate(() => (window as any).controllerFixture.calls), ["help.guide"])
+}))
 test("ALIGN-06 Windows menu commands open host groups and menu items route text.* in renderer / native commands through the bridge", async () => {
   await controllerScenario("win32", async page => {
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("desktop:command", { detail: "menu.file" })))

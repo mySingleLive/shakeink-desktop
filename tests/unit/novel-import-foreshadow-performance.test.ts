@@ -123,7 +123,7 @@ test('FP-04b: within one batch the first non-empty content of a key is kept',asy
  try{await toForeshadow(f);await toStep(f,'verify');const fs=foreshadows(await f.journal());assert.equal(fs.length,1);assert.equal(fs[0].text,'先说明')}finally{await f.dispose()}
 })
 
-test('FP-05: retryable failures split by chapters or units, single units get three tries, and the step budget is capped',async()=>{
+test('FP-05: retryable failures split by chapters or units and the step budget is capped',async()=>{
  for(const message of ['模型返回结构不完整（touches）','模型输出未完整结束','模型未返回可解析的 JSON']){
   let failed=false;const f=await fsFixture(base=>{const inner=multiTouchesAi()(base);return async r=>{if(isTouch(r)&&!failed&&chaptersOf(r).length>1){failed=true;throw Error(message)}return inner(r)}})
   try{
@@ -139,15 +139,16 @@ test('FP-05: retryable failures split by chapters or units, single units get thr
  try{await toForeshadow(f);const v=await f.settle();assert.equal(v.wizard!.stepState.foreshadow,'failed');const planned=touchRequests(f).filter((r,k,all)=>!all.slice(0,k).some(p=>p.units.some(u=>r.units.some(x=>x.id===u.id)))).length;assert.ok(touchRequests(f).length<=2*planned,`${touchRequests(f).length} > 2×${planned}`)}finally{await f.dispose()}
 })
 
-test('FP-05b: a single unit is re-run, succeeding on the third try and failing after three',async()=>{
- for(const [failures,state] of [[2,'done'],[3,'failed']] as const){
+test('FP-05b R2: a single unit is re-run, succeeding on the fifth try and failing after five',async()=>{
+ for(const [failures,state] of [[4,'done'],[5,'failed']] as const){
   // Only the batch holding chapter 0 fails while it has several units, so its halves reach a single unit.
   let seen=0;const f=await fsFixture(base=>{const inner=multiTouchesAi()(base);return async r=>{const zero=isTouch(r)&&quotedChapters(r).includes(0);if(zero&&r.units.length>1)throw Error('模型返回结构不完整（touches）');if(zero&&seen<failures){seen++;throw Error('模型返回结构不完整（touches）')}return inner(r)}})
   try{
    await toForeshadow(f);const v=await f.settle()
    const singles=touchRequests(f).filter(r=>r.units.length===1&&quotedChapters(r).includes(0)).length
-   if(state==='done'){assert.equal(singles,3);assert.ok(v.wizard!.step==='verify'||v.wizard!.stepState.foreshadow==='done',v.wizard!.stepError)}
-   else{assert.equal(v.wizard!.stepState.foreshadow,'failed');assert.equal(singles,3,'three tries, no fourth')}
+   assert.equal(singles,5,'five tries, no sixth')
+   if(state==='done')assert.ok(v.wizard!.step==='verify'||v.wizard!.stepState.foreshadow==='done',v.wizard!.stepError)
+   else assert.equal(v.wizard!.stepState.foreshadow,'failed')
   }finally{await f.dispose()}
  }
 })

@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query"
 export interface SelectableModel {
   id: string; name: string; provider: string; modelId: string; tier: "NORMAL" | "ADVANCED"
-  contextWindow: number; free: boolean
+  contextWindow: number; free: boolean; authRevision?: number
   thinkingEfforts: { value: string; label: string; description?: string }[]
 }
 export interface ModelsResponse { defaultModelId: string | null; models: SelectableModel[] }

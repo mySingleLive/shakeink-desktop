@@ -1,3 +1,4 @@
+import { withManuscriptPaths } from "@desktop/service/manuscript-paths"
 import { NextResponse } from "next/server"
 
 import { getOutlineTree } from "@/lib/services/outline"
@@ -13,5 +14,5 @@ export async function GET(_request: Request, ctx: RouteContext) {
   if ("error" in result) return result.error
 
   const volumes = await getOutlineTree(id)
-  return NextResponse.json({ volumes })
+  return NextResponse.json({ volumes: await withManuscriptPaths(id, volumes) })
 }

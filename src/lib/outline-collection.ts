@@ -12,6 +12,7 @@ export interface OutlineCollection extends NovelExportMetadata {
     index: number
     title: string
     summary: string
+    parents?: import("@desktop/shared/novel-import").ImportParent[]
     chapters: { id: string; index: number; title: string; text: string }[]
   }[]
 }

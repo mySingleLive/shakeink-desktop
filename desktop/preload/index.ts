@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron"
 import type { DesktopBridge, DesktopEvent } from "../shared/ipc"
 const bridge: DesktopBridge = {
+  zhuque: action => ipcRenderer.invoke("desktop:zhuque", action),
+  cancelZhuque: id => ipcRenderer.invoke("desktop:zhuque-cancel", id),
   novelImport: action=>ipcRenderer.invoke('desktop:novel-import',action),
   novelImportSources: action=>ipcRenderer.invoke('desktop:novel-import-sources',action),
   workEntry: ((action: unknown)=>ipcRenderer.invoke('desktop:work-entry',action)) as DesktopBridge['workEntry'],

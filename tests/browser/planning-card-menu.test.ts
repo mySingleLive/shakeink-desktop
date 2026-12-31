@@ -92,7 +92,7 @@ test.before(async () => {
 })
 test.after(async () => { await browser?.close() })
 
-async function scenario(mode: "world" | "narrative", run: (page: Page) => Promise<void>) {
+async function scenario(mode: "world" | "narrative", run: (page: Page) => Promise<void>, fixture: unknown = FIXTURE) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 })
   const errors: string[] = []
   page.setDefaultTimeout(5000)
@@ -106,7 +106,7 @@ async function scenario(mode: "world" | "narrative", run: (page: Page) => Promis
     const compiled = await bundle
     await page.addStyleTag({ content: `${await stylesheet}\n${compiled.css}` })
     await page.addScriptTag({ content: compiled.js })
-    await page.evaluate(options => (window as any).mountPlanning(options.mode, options.fixture), { mode, fixture: FIXTURE })
+    await page.evaluate(options => (window as any).mountPlanning(options.mode, options.fixture), { mode, fixture })
     // docs/581 §7 (redesign run): expand the world card under test before waiting for its menu.
     if (mode === "world") await expandWorldCard(page, "东溪看水与抬高的桥址")
     await page.locator(`button[aria-label="${mode === "world" ? "东溪看水与抬高的桥址" : "序列一·穷县"}更多操作"]`).waitFor()
@@ -245,4 +245,26 @@ test("CM-10 菜单项「详情」打开对话框时菜单关闭且焦点入对�
   await expectMenuClosed(trigger, menu)
   await expect(page.getByRole("dialog")).toBeVisible()
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true)
+}))
+
+for (const nested of [false, true]) test("707 " + (nested ? "有父级时显示原书路径" : "未分卷作品增改章节不产生新分组"), () => scenario("narrative", async page => {
+  await page.getByRole("button", { name: "卷章大纲", exact: true }).click()
+  await page.getByText("第一回 雨停", { exact: true }).first().waitFor()
+  assert.equal(await page.getByText("未分卷", { exact: true }).count(), 0)
+  if (nested) {
+    await page.getByRole("region", { name: "第一部 雪 › 第一篇 风" }).waitFor()
+    await page.getByRole("heading", { name: "第一篇 风", exact: true }).waitFor()
+  } else {
+    for (const button of ["＋ 章", "修改章节"]) {
+      await page.getByRole("button", { name: button, exact: true }).click()
+      const dialog = page.getByRole("dialog", { name: "章节设置" })
+      await dialog.waitFor()
+      assert.equal(await dialog.getByText("所属卷").count(), 0)
+      assert.equal(await dialog.locator('[name="volume"]').inputValue(), "v-a")
+      await dialog.getByRole("button", { name: "取消", exact: true }).click()
+    }
+  }
+}, {
+  ...FIXTURE, manuscriptPaths: { "v-a": nested ? [{ title: "第一部 雪", start: 0 }, { title: "第一篇 风", start: 7 }] : [] },
+  data: { ...FIXTURE.data, volumes: [{ id: "v-a", line: "line-a", title: "正文" }], chapters: [{ id: "c-a", volume: "v-a", line: "line-a", title: "第一回 雨停" }] },
 }))

@@ -46,12 +46,12 @@ test('B5: at least 32 cleanup packets run exactly 31 at a time',async()=>{
  const f=await listed(rows,{before},small);try{waiting(f);assert.ok(f.cleanupRequests().length>=32,'packets '+f.cleanupRequests().length);assert.equal(peak,31)}finally{await f.dispose()}
 })
 
-test('B6: one packet failing after bounded attempts applies nothing; redetect resends only cleanup',async()=>{
+test('B6 R2: one packet failing after five attempts applies nothing; redetect resends only cleanup',async()=>{
  const {rows,at}=spaced([one('甲港','的码头很宽。'),one('乙港','的码头很窄。'),one('丙港','有座灯塔。')]);rows.splice(at[1]-6,6);at[1]-=6;at[2]-=6
  let broken=true,snapshot:{hash:string;candidates:unknown;cleanup:unknown}|undefined,session:()=>ImportSession=()=>{throw Error()}
  const f=await listed(rows,{before:r=>{if((r.sceneIdentity as {mode?:string}|undefined)?.mode==='cleanup'&&!snapshot){const s=session();snapshot={hash:s.wizard!.sceneIdentity!.ledgerHash,candidates:structuredClone(s.wizard!.candidates.scene),cleanup:structuredClone(s.wizard!.sceneCleanup)}}},cleanup:h=>broken&&h.ctx.focus.some(x=>h.rowOf(x.index)===at[2])?[]:decide(h,{merge:[[at[1],at[0]]]})},small,undefined,g=>{session=g.session})
  try{const first=f.cleanupRequests(),packets=new Set(first.map(r=>JSON.stringify((r.sceneIdentity as unknown as {focus:unknown}).focus)));assert.ok(packets.size>=2,'packets '+packets.size)
-  const w=f.session().wizard!;assert.equal(w.stepState['detect-scene'],'failed');assert.ok(w.stepError);const failing=first.filter(r=>(r.sceneIdentity as unknown as {focus:{index:number}[]}).focus.some(x=>(r.sceneIdentity as unknown as {catalog:{index:number;name:string}[]}).catalog.find(c=>c.index===x.index)!.name==='丙港'));assert.equal(failing.length,3)
+  const w=f.session().wizard!;assert.equal(w.stepState['detect-scene'],'failed');assert.ok(w.stepError);const failing=first.filter(r=>(r.sceneIdentity as unknown as {focus:{index:number}[]}).focus.some(x=>(r.sceneIdentity as unknown as {catalog:{index:number;name:string}[]}).catalog.find(c=>c.index===x.index)!.name==='丙港'));assert.equal(failing.length,5)
   assert.ok(snapshot);assert.equal(w.sceneIdentity!.ledgerHash,snapshot.hash);assert.deepEqual(w.candidates.scene,snapshot.candidates);assert.deepEqual(w.sceneCleanup,snapshot.cleanup)
   broken=false;const roster=f.requests.filter(r=>r.sceneIdentity?.mode==='roster').length,links=f.requests.filter(r=>r.sceneIdentity?.mode==='links').length,cleanup=first.length
   await f.act('wizard-redetect');await f.settle();waiting(f);assert.equal(f.requests.filter(r=>r.sceneIdentity?.mode==='roster').length,roster);assert.equal(f.requests.filter(r=>r.sceneIdentity?.mode==='links').length,links);assert.ok(f.cleanupRequests().length>cleanup);assert.deepEqual(names(f),['甲港','丙港'].sort())
@@ -164,9 +164,9 @@ test('C14: an imported place that becomes unresolved in the omission flow still 
  }finally{await f.dispose()}
 })
 
-test('H1: a wide cleanup quote is corrected by the packet retry instead of failing recognition',async()=>{
+test('H1 R2: a wide cleanup quote is corrected on the fifth packet attempt',async()=>{
  const rows=[one('青石镇','的码头有灯塔。'),one('铜铃','挂在门口。')]
- const f=await listed(rows,{cleanup:h=>{const out=decide(h,{drop:[1]});return h.call===1?out.map(d=>d.action==='drop'?{...d,evidence:{...d.evidence!,quote:d.evidence!.quote+'其余'}}:d):out}});try{waiting(f)
-  assert.ok(f.calls.cleanup>=2,'the first, wide reply was refused and the packet asked again');const bell=byName(f,'铜铃');assert.equal(bell.sceneExcluded,true);assert.equal(bell.selected,false)
+ const f=await listed(rows,{cleanup:h=>{const out=decide(h,{drop:[1]});return h.call<5?out.map(d=>d.action==='drop'?{...d,evidence:{...d.evidence!,quote:d.evidence!.quote+'其余'}}:d):out}});try{
+  assert.equal(f.calls.cleanup,5);waiting(f);const bell=byName(f,'铜铃');assert.equal(bell.sceneExcluded,true);assert.equal(bell.selected,false)
  }finally{await f.dispose()}
 })

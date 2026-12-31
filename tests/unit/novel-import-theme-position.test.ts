@@ -111,9 +111,20 @@ test('TP-20: the position sample starts with the first working unit, in book ord
   assert.ok(p.artifacts.every(a=>a.evidence.every(e=>p.units.some(u=>u.id===e.unitId))))
  }finally{await f.dispose()}
 })
-test('TP-21/26: three failures — the third is lean — then a channel-only fallback position from the body',async()=>{
+function assertPositionAttempts(ps:ImportAiRequest[]){
+ assert.equal(ps.length,5)
+ assert.ok(ps[0].artifacts.length>0)
+ assert.deepEqual(ps[1].artifacts,ps[0].artifacts)
+ assert.deepEqual(ps[1].units,ps[0].units)
+ assert.ok(ps[2].units.length>0&&ps[2].units.length<=3)
+ for(const p of ps.slice(2)){
+  assert.deepEqual(p.artifacts,[])
+  assert.deepEqual(p.units,ps[2].units)
+ }
+}
+test('TP-21/26 R2: two full and three lean position failures then a channel-only fallback from the body',async()=>{
  const {f,v}=await runSettings({position:'fail'});try{
-  const ps=positions(f);assert.equal(ps.length,3);assert.equal(ps[2].artifacts.length,0);assert.ok(ps[2].units.length<=3)
+  assertPositionAttempts(positions(f))
   assert.equal(v.wizard!.tasks.find(t=>t.settingsKind==='theme')!.state,'done')
   const j=await f.journal(),p=j.artifacts.find(a=>a.id===IMPORT_THEME_PROFILE_ID)
   // The synthetic body has no 她 and several 他-free lines; the result depends on counts, so both outcomes are checked against localThemeChannel.
@@ -123,9 +134,9 @@ test('TP-21/26: three failures — the third is lean — then a channel-only fal
   assert.equal(note.reason.includes('频道已按正文推断'),!!expected)
  }finally{await f.dispose()}
 })
-test('TP-22: failing twice then succeeding adopts the position without a note',async()=>{
- const {f,v}=await runSettings({position:n=>n<3?'fail':'ok'});try{
-  assert.equal(positions(f).length,3);const j=await f.journal();assert.equal(j.artifacts.find(a=>a.id===IMPORT_THEME_PROFILE_ID)?.facts.genre,'历史')
+test('TP-22 R2: the fifth position request succeeds and is adopted without a note',async()=>{
+ const {f,v}=await runSettings({position:n=>n<5?'fail':'ok'});try{
+  assertPositionAttempts(positions(f));const j=await f.journal();assert.equal(j.artifacts.find(a=>a.id===IMPORT_THEME_PROFILE_ID)?.facts.genre,'历史')
   assert.ok(!v.wizard!.dropped.some(d=>d.kind==='settings'&&d.label==='主题定位'))
  }finally{await f.dispose()}
 })
@@ -211,14 +222,14 @@ test('547-M3b: an aborted position request is not retried and the theme task is 
  const abort=(base:Ai):Ai=>{const inner=themeAi(base,{});return async r=>{if(r.themeProfile)throw new DOMException('合成中止','AbortError');return inner(r)}}
  const {f,v}=await withFits(()=>undefined,abort);try{assert.equal(positions(f).length,1);assert.notEqual(v.wizard!.tasks.find(t=>t.settingsKind==='theme')!.state,'done')}finally{await f.dispose()}
 })
-test('547-M3c: three failures over a 他-rich body adopt a 男频 channel-only position with the inferred note',async()=>{
+test('547-M3c R2: five failures over a 他-rich body adopt a 男频 channel-only position with the inferred note',async()=>{
  const body=Array.from({length:6},(_,i)=>`第${i+1}章 篇${i}\n\n沈砚在渡口停下，他听见钟声，他回头看见旧城。他握紧钥匙，他走进雾里。\n\n`).join('')
  const f=await fixture([source(body,'正文.txt','f-body')],rosterAi());f.setAi(themeAi(f.handler(),{position:'fail'}))
  try{
   await f.act('choose',{mode:'files'});await f.act('wizard-next');await f.act('set-title',{title:'合成兜底作品'});await f.act('choose-target');await f.act('wizard-next')
   await f.act('classify',{mode:'ai',consent:true});await f.settle();await f.act('select',{selected:['body'],targets:['theme'],infer:true});await f.act('wizard-next',{consent:true});await f.settle()
   await f.act('wizard-next',{consent:true});const v=await f.settle()
-  const ps=positions(f);assert.equal(ps.length,3);assert.equal(ps[2].artifacts.length,0);assert.ok(ps[0].artifacts.length>0)
+  const ps=positions(f);assertPositionAttempts(ps)
   const j=await f.journal(),head=(j.workingUnits??[]).slice(0,ps[2].units.length).map(u=>u.id);assert.deepEqual(ps[2].units.map(u=>u.id),head,'the lean attempt holds exactly the opening units')
   const p=j.artifacts.find(a=>a.id===IMPORT_THEME_PROFILE_ID)!;assert.equal(p.facts.channel,'男频');assert.equal(p.facts.genre,undefined);assert.equal(p.schema,2)
   assert.equal(v.wizard!.dropped.find(d=>d.kind==='settings'&&d.label==='主题定位')!.reason,'主题定位未能推断，频道已按正文推断，题材、标签、卖点与受众已留空')

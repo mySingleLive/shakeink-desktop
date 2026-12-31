@@ -73,11 +73,11 @@ test('651 malformed JSON and truncation get fixed escaping advice, replaced on t
  assert.match(hints[2],/依据原文言行推定/)
 })
 
-test('651 the longest mixed correction stays bounded and stops after three retries',async()=>{
+test('651 the longest mixed correction stays bounded and stops after five retries',async()=>{
  const message=fields('动机、信念、角色资料、性格五维、人物关系、可靠性')
- const {hints,task}=await capture(Array(5).fill(message))
+ const {hints,task}=await capture(Array(6).fill(message))
  assert.equal(task.state,'failed')
- assert.equal(hints.length,3)
+ assert.equal(hints.length,5)
  assert.equal(new Set(hints).size,1)
  for(const key of ['motivations','beliefs','bigFive','reliability','客观事实','角色有限事实','人物推测','可能不可靠'])assert.ok(hints[0].includes(key),key)
 })

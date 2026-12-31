@@ -105,8 +105,8 @@ test('CD-M08/M08b/M12: one failed segment cancels its siblings, sends no merge; 
   await toRoster(f);await f.act('wizard-next');const v=await f.settle()
   const segs=entityRequests(f).filter(r=>nameOf(r)==='沈砚'&&r.entityTarget!.segment)
   assert.ok(!entityRequests(f).some(r=>nameOf(r)==='沈砚'&&r.entityTarget!.drafts),'no merge after a failed segment')
-  const second=segs.filter(r=>r.entityTarget!.segment!.index===1);assert.equal(second.length,4,'one initial generation and three scheduled retries')
-  const others=segs.filter(r=>r.entityTarget!.segment!.index!==1);assert.ok(others.length>=1);for(const r of others)assert.ok(cancelled.includes(r.operationId),'sibling cancelled');assert.ok(others.every(r=>others.filter(x=>x.entityTarget!.segment!.index===r.entityTarget!.segment!.index).length<=4),'each cancelled sibling starts at most once per scheduled attempt')
+  const second=segs.filter(r=>r.entityTarget!.segment!.index===1);assert.equal(second.length,6,'one initial generation and five scheduled retries')
+  const others=segs.filter(r=>r.entityTarget!.segment!.index!==1);assert.ok(others.length>=1);for(const r of others)assert.ok(cancelled.includes(r.operationId),'sibling cancelled');assert.ok(others.every(r=>others.filter(x=>x.entityTarget!.segment!.index===r.entityTarget!.segment!.index).length<=6),'each cancelled sibling starts at most once per scheduled attempt')
   const task=v.wizard!.tasks.find(t=>t.candidateId===v.wizard!.candidates!.character!.find(c=>c.name==='沈砚')!.id)!;assert.equal(task.state,'failed');assert.equal(task.error,'模型未返回该项内容','the task keeps the original segment failure, not a sibling cancellation')
   assert.ok(v.wizard!.tasks.filter(t=>t.id!==task.id&&t.kind==='entity').every(t=>t.state==='done'),'other characters complete')
   // CD-M12
@@ -131,17 +131,17 @@ test('CD-M09/M09b: skipping a task mid-segments sends no merge and the step cont
  }finally{await f.dispose()}
 })
 
-test('CD-M11/M11b: cut-off output gets one resend; merge resends insist on Big Five',async()=>{
- const seen=new Set<string>()
+test('CD-M11/M11b: cut-off output gets one resend; all five merge retries reuse completed segments and insist on Big Five',async()=>{
+ let baiAttempts=0,mergeAttempts=0
  const f=await setup(async r=>{
   const key=nameOf(r)+(r.entityTarget!.drafts?':merge':r.entityTarget!.segment?':'+r.entityTarget!.segment.index:'')
-  if((key==='白鹭'||key==='沈砚:merge')&&!seen.has(key)){seen.add(key);throw Error('模型输出未完整结束')}
+  if(key==='白鹭'&&++baiAttempts===1||key==='沈砚:merge'&&++mergeAttempts<=5)throw Error('模型输出未完整结束')
   return profile(r)
  })
  try{
   await toRoster(f);await f.act('wizard-next');const v=await f.settle();assert.equal(v.wizard!.step,'detect-scene')
   const bai=entityRequests(f).filter(r=>nameOf(r)==='白鹭');assert.equal(bai.length,2);assert.ok(bai[1].instruction!.includes('完整闭合的合法JSON'));assert.ok(bai[1].instruction!.includes('bigFive不属于可省略字段'))
-  const merge=entityRequests(f).filter(r=>nameOf(r)==='沈砚'&&r.entityTarget!.drafts);assert.equal(merge.length,2);assert.ok(merge[1].instruction!.includes('bigFive不属于可省略字段'))
+  const merge=entityRequests(f).filter(r=>nameOf(r)==='沈砚'&&r.entityTarget!.drafts);assert.equal(merge.length,6);assert.ok(merge.slice(1).every(r=>r.instruction!.includes('bigFive不属于可省略字段')))
   const segments=entityRequests(f).filter(r=>nameOf(r)==='沈砚'&&r.entityTarget!.segment)
   assert.equal(segments.length,6,'merge retry reuses every valid segment')
   assert.equal(new Set(segments.map(r=>r.entityTarget!.segment!.index)).size,6)
@@ -173,7 +173,7 @@ test('CD-M08b: a segment whose resend comes after a sibling failed sends nothing
  try{
   await toRoster(f);await f.act('wizard-next');await f.settle()
   const first=entityRequests(f).filter(r=>nameOf(r)==='沈砚'&&r.entityTarget!.segment?.index===0)
-  assert.equal(first.length,4,'each cancelled segment runs once per scheduled attempt, without nested corrections')
+  assert.equal(first.length,6,'each cancelled segment runs once per scheduled attempt, without nested corrections')
   assert.ok(first.every(r=>cancelled.has(r.operationId)))
   assert.ok(!entityRequests(f).some(r=>nameOf(r)==='沈砚'&&r.entityTarget!.drafts))
  }finally{await f.dispose()}
@@ -196,6 +196,7 @@ test('CD-M10: pausing during segments cancels them; resuming runs every segment 
 })
 
 for(const [reason,message] of [
+ ['filter','模型服务因内容过滤未返回本批结果，已保留其他结果。'],
  ['field','模型返回的角色字段结构无效（信念），请核对后重试'],
  ['truncation','模型输出未完整结束'],
  ['JSON','模型未返回可解析的 JSON'],
@@ -221,6 +222,12 @@ for(const [reason,message] of [
   assert.equal(calls.size,6)
   for(const [i,n] of calls)assert.equal(n,i===1?2:1)
   const retry=entityRequests(f).filter(r=>nameOf(r)==='沈砚'&&r.entityTarget?.segment?.index===1)[1]
+  if(reason==='filter'){
+   const original=entityRequests(f).find(r=>nameOf(r)==='沈砚'&&r.entityTarget?.segment?.index===1)!
+   assert.equal(retry.instruction,original.instruction)
+   assert.deepEqual(retry.units,original.units)
+   return
+  }
   assert.match(retry.instruction!,reason==='field'?/beliefs/:/完整闭合的合法JSON对象/)
   assert.doesNotMatch(retry.instruction!,/facts各值均为字符串|先转JSON字符串|先编码为JSON字符串/)
   assert.match(retry.instruction!,/原生JSON/)

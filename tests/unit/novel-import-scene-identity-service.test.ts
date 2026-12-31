@@ -52,7 +52,7 @@ test('CI01: fresh scene wire compiles once, preserves complete records and rejec
  assert.equal(importAiResponseSchema(r).safeParse(output).success,true,'the final canonical parser retains the sidecar')
  for(const change of [()=>({...output,sceneRosterRecords:raw.roster.slice(1)}),()=>({...output,roster:[{name:'另一个名称',aliases:[],evidence:evidence()}]}),()=>({...output,[secret]:undefined})])assert.equal(importAiResponseSchema(r).safeParse(change()).success,false)
  await t.test('persistent old or forged wire is bounded and private',async()=>{
-  for(const invalid of [{roster:[{name:'书房',aliases:[]}]},{...raw,sceneRosterRecords:raw.roster},{roster:[{...record(),[secret]:secret}]}]){const calls:string[]=[];await assert.rejects(bridge(r,[invalid],calls),error=>error instanceof StructuredGenerationError&&error.kind==='invalid_schema');guidance(calls,4);if(Object.hasOwn(invalid,'sceneRosterRecords'))for(const prompt of calls)assert.ok(!prompt.includes('<scene-roster-targeted-repair>'))}
+  for(const invalid of [{roster:[{name:'书房',aliases:[]}]},{...raw,sceneRosterRecords:raw.roster},{roster:[{...record(),[secret]:secret}]}]){const calls:string[]=[];await assert.rejects(bridge(r,[invalid],calls),error=>error instanceof StructuredGenerationError&&error.kind==='invalid_schema');guidance(calls,6);if(Object.hasOwn(invalid,'sceneRosterRecords'))for(const prompt of calls)assert.ok(!prompt.includes('<scene-roster-targeted-repair>'))}
  })
  await t.test('own undefined extras are rejected before JSON serialization can erase them',()=>{assert.equal(importAiResponseSchema(r).safeParse({...output,sceneRosterRecords:[{...record(),[secret]:undefined}]}).success,false)})
 })

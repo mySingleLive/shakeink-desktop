@@ -2,7 +2,7 @@ import {readFile,lstat,realpath} from 'node:fs/promises'
 import {createRequire} from 'node:module'
 import {createHash} from 'node:crypto'
 import {gunzipSync} from 'node:zlib'
-import {dirname,join,resolve,sep} from 'node:path'
+import {dirname,join,resolve} from 'node:path'
 import manifest from './novel-import-pdf-resource-manifest.json'
 
 const hash=(bytes:Uint8Array|string)=>createHash('sha256').update(bytes).digest('hex')
@@ -23,7 +23,7 @@ async function loadPdfResourcesChecked(appRoot:string){
  const compressed=await regular(path,8*1024*1024);if(hash(compressed)!==manifest.fontGzipHash)throw Error('PDF_RESOURCE')
  const font=gunzipSync(compressed,{maxOutputLength:12*1024*1024});if(hash(font)!==manifest.fontHash)throw Error('PDF_RESOURCE')
  const license=await regular(join(dirname(path),'LICENSE'),16*1024);if(hash(license)!=='6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2')throw Error('PDF_RESOURCE')
- return {base,font,profile:PDF_RESOURCE_PROFILE_HASH,cMapUrl:join(base,'cmaps')+sep,standardFontDataUrl:join(base,'standard_fonts')+sep,wasmUrl:join(base,'wasm')+sep}
+ return {base,font,profile:PDF_RESOURCE_PROFILE_HASH,cMapUrl:join(base,'cmaps')+'/',standardFontDataUrl:join(base,'standard_fonts')+'/',wasmUrl:join(base,'wasm')+'/'}
 }
 /** The packaged OFL font must have a real glyph for a permitted fallback. */
 export function fontHasGlyph(font:Uint8Array,codepoint:number){

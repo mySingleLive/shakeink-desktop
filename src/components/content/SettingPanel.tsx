@@ -24,6 +24,8 @@ import type { SettingType } from "@/generated/prisma/enums"
 import { buildTabId, useTabsStore } from "@/stores/tabs"
 
 import { apiGet, apiSend } from "./api"
+import { settingMaterial } from "./ai-flavor-material"
+import { MaterialFlavorLayout, useMaterialFlavor } from "./MaterialFlavorLayout"
 import { SETTING_TYPE_LABELS } from "./labels"
 import { isSingletonSettingType } from "@/lib/setting-types"
 import type { ContentPanelProps } from "./registry"
@@ -224,6 +226,15 @@ export function SettingEditor({
     toast.success("已采用 AI 生成内容")
   }
 
+  const flavor = useMaterialFlavor({
+    novelId, objectId: setting.id, kind: "setting",
+    disabled: !name.trim() || !!conflict || status === "error" ||
+      deleteMutation.isPending || assistMutation.isPending,
+    material: settingMaterial(settingType, content),
+    latest: () => settingMaterial(settingType, contentRef.current),
+    commit: updateContent,
+  })
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
       {conflict && <div role="alert" className="text-sm text-destructive">{conflict}<Button size="sm" variant="ghost" onClick={() => void retry().catch(error => toast.error(error.message))}>重试原保存</Button>
@@ -248,7 +259,7 @@ export function SettingEditor({
           }}
         />
       </div>}
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         {!singleton && (
           <Input
             value={name}
@@ -261,6 +272,7 @@ export function SettingEditor({
         {!singleton && <Badge variant="secondary">v{setting.version}</Badge>}
         <SaveStatusIndicator status={status} />
         <div className="ml-auto flex items-center gap-2">
+          {flavor.button}
           <Button
             variant="outline"
             size="sm"
@@ -285,6 +297,7 @@ export function SettingEditor({
         </div>
       </div>
 
+      <MaterialFlavorLayout flavor={flavor}>
       <div className="min-h-0 flex-1 overflow-y-auto pr-1">
         <SettingContentEditor
           settingType={settingType}
@@ -298,6 +311,7 @@ export function SettingEditor({
         />
       </div>
 
+      </MaterialFlavorLayout>
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent>
           <DialogHeader>

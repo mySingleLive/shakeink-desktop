@@ -126,14 +126,14 @@ test('IE-03: a no-match item quote gets bounded controller corrections asking fo
    return runImportAi(r,new AbortController().signal,{resolve:async()=>r.models.text,assert:async()=>{},generate:async(input,_m,signal,prompt)=>generateImportAiJson(input,{userId:'item-synthetic-user',resolvedModel:{} as ResolvedModel,maxNetworkRetries:0},signal,prompt,{generateText:async()=>({text:JSON.stringify(answer),promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'})})})})
   try{
    await toImportItem(f);await f.settle();const s=await f.journal(),task=s.wizard!.tasks.find(t=>t.candidateId===target)!,requests=f.requests.filter(r=>r.intent==='entity'&&r.entityTarget!.id===target)
-   assert.equal(requests.length,persistent?4:2,'no extra generations after success or the third correction');assert.ok(requests[1].entityTarget!.evidenceOptions?.length,'the correction keeps the verified options');assert.ok(requests[1].instruction!.includes('原文引文未通过定位校验'));assert.ok(requests[1].instruction!.includes('optionIndex'))
+   assert.equal(requests.length,persistent?6:2,'no extra generations after success or the fifth correction');assert.ok(requests[1].entityTarget!.evidenceOptions?.length,'the correction keeps the verified options');assert.ok(requests[1].instruction!.includes('原文引文未通过定位校验'));assert.ok(requests[1].instruction!.includes('optionIndex'))
    if(persistent){assert.equal(task.state,'failed');assert.match(task.error!,/模型证据无法定位（no-match）/u)}
    else{assert.equal(task.state,'done');const a=s.artifacts.find(a=>a.id===target)!,option=requests[1].entityTarget!.evidenceOptions![0];assert.deepEqual(a.evidence,[{unitId:option.unitId,quote:option.quote}]);assert.deepEqual(a.sourceUnitIds,[option.unitId])}
   }finally{await f.dispose()}
  }
 })
 
-test('IC-02 controller: persistent invalid item facts fail after three automatic retries; valid panel facts map natively',async()=>{
+test('IC-02 controller: persistent invalid item facts fail after five automatic retries; valid panel facts map natively',async()=>{
  const f=await itemFixture(),base=f.handler();let target:string|undefined;const generations=new Map<string,number>()
  const panel={appearance:'合成外观',effects:JSON.stringify([{name:'合成',description:'合成作用'}]),aliases:'[]',tags:JSON.stringify(['合成'])}
  f.setAi(async r=>{if(r.intent!=='entity')return base(r);const name=r.entities!.find(e=>e.id===r.entityTarget!.id)!.name,bad=name===names[9];if(bad)target=r.entityTarget!.id
@@ -141,8 +141,11 @@ test('IC-02 controller: persistent invalid item facts fail after three automatic
   return runImportAi(r,new AbortController().signal,{resolve:async()=>r.models.text,assert:async()=>{},generate:async(input,_m,signal,prompt)=>generateImportAiJson(input,{userId:'item-synthetic-user',resolvedModel:{} as ResolvedModel,maxNetworkRetries:0},signal,prompt,{generateText:async()=>{generations.set(r.entityTarget!.id,(generations.get(r.entityTarget!.id)??0)+1);return {text:JSON.stringify(raw),promptTokens:0,completionTokens:0,cost:0,finishReason:'stop'}}})})})
  try{
   await toImportItem(f);await f.settle();const s=await f.journal(),task=s.wizard!.tasks.find(t=>t.candidateId===target)!
-  assert.equal(f.requests.filter(r=>r.intent==='entity'&&r.entityTarget!.id===target).length,4,'the controller owns a single shared retry budget');assert.equal(generations.get(target!),4)
-  assert.equal(task.state,'failed');assert.equal(task.attempts,4);assert.equal(task.autoRetries,3);assert.equal(task.error,'模型返回结构不完整（artifacts.0.facts）')
+  assert.equal(f.requests.filter(r=>r.intent==='entity'&&r.entityTarget!.id===target).length,6,'the controller owns a single shared retry budget');assert.equal(generations.get(target!),6)
+  assert.equal(task.state,'failed');assert.equal(task.attempts,6);assert.equal(task.autoRetries,5);assert.equal(task.error,'模型返回结构不完整（artifacts.0.facts）')
+  const failedView=await f.view()
+  assert.ok(!failedView.wizard!.tasks.find(t=>t.id===task.id)?.canKeepExcerpt)
+  await assert.rejects(f.act('wizard-item-excerpt',{taskId:task.id}),/没有可单独保留的原文摘录/u)
   const stored=s.artifacts.filter(a=>a.kind==='item');assert.equal(stored.length,63);assert.ok(stored.every(a=>a.schema===2&&a.facts.appearance==='合成外观'))
   const mapped=importNativeMappings(stored);assert.equal(mapped.projectableIds.length,63);assert.deepEqual(mapped.mappingWarnings,[])
  }finally{await f.dispose()}
@@ -172,5 +175,72 @@ test('653 only recognized item anchor failures retry with the original evidence 
    assert.match(next.instruction!,/optionIndex/)
    assert.doesNotMatch(next.instruction!,/外部文本|no-match|too-short|unknown-unit|ambiguous/)
   }
+ }finally{await f.dispose()}
+})
+
+test('713 物品输出中断才追加简洁 JSON 要求，证据和授权保持不变，明确拒绝不重发',async()=>{
+ const f=await itemFixture(),base=f.handler(),seen=new Map<string,ImportAiRequest[]>()
+ f.setAi(async r=>{
+  if(r.intent!=='entity'||r.kind!=='item')return base(r)
+  const name=r.entities!.find(e=>e.id===r.entityTarget!.id)!.name
+  const calls=seen.get(name)??[];calls.push(r);seen.set(name,calls)
+  if(calls.length===1){
+   if(name===names[0])throw Error('模型输出未完整结束')
+   if(name===names[1])throw Error('模型接口请求失败（HTTP 503）')
+   if(name===names[2])return runImportAi(r,new AbortController().signal,{resolve:async()=>r.models.text,assert:async()=>{},generate:async(input,_m,signal,prompt)=>generateImportAiJson(input,{userId:'item-synthetic-user',resolvedModel:{} as ResolvedModel,maxNetworkRetries:0},signal,prompt,{generateText:async()=>({text:'',promptTokens:0,completionTokens:0,cost:0,finishReason:'content-filter'})})})
+  }
+  return entityResult(r)
+ })
+ try{
+  await toImportItem(f);await f.settle()
+  const [first,next]=seen.get(names[0])!,network=seen.get(names[1])!
+  assert.ok(first&&next&&network.length===2)
+  assert.deepEqual(first.entityTarget,next.entityTarget);assert.deepEqual(first.units,next.units)
+  const {importAiPrompt}=await import('../../desktop/core/novel-import-ai-payload')
+  assert.match(importAiPrompt(next),/只返回一件物品的完整 JSON/u)
+  assert.equal(network[1].instruction,network[0].instruction)
+  assert.equal(seen.get(names[2])!.length,1)
+  const task=(await f.journal()).wizard!.tasks.find(t=>t.candidateId===seen.get(names[2])![0].entityTarget!.id)
+  assert.equal(task?.state,'failed');assert.match(task?.error??'',/内容过滤/u)
+ }finally{await f.dispose()}
+})
+
+test('713 单项保留原文要求明确过滤、已选物品和不变来源，手动操作只采纳一次',async()=>{
+ const f=await itemFixture(),base=f.handler()
+ const {ITEM_CONTENT_FILTERED}=await import('../../desktop/core/novel-import-entity-retry')
+ let blocked=''
+ f.setAi(async r=>{
+  if(r.intent!=='entity'||r.kind!=='item')return base(r)
+  if(r.entities!.find(e=>e.id===r.entityTarget!.id)!.name===names[7]){
+   blocked=r.entityTarget!.id;throw Error(ITEM_CONTENT_FILTERED)
+  }
+  return entityResult(r)
+ })
+ try{
+  await toImportItem(f);const v=await f.settle()
+  const t=v.wizard!.tasks.find(t=>t.candidateId===blocked)!
+  assert.ok(t.canKeepExcerpt)
+  const taskId=t.id,initial=await f.journal()
+  assert.equal(initial.artifacts.filter(a=>a.id===blocked).length,0)
+  const action={type:'wizard-item-excerpt',id:v.id,revision:v.revision,taskId}
+  await assert.rejects(f.controller.act({...action,text:'不能注入'}))
+  await assert.rejects(f.controller.act({...action,taskId:v.wizard!.tasks.find(t=>t.state==='done')!.id}))
+  f.options.verifySources=async()=>{throw Error('来源已变化')}
+  await assert.rejects(f.controller.act(action),/来源已变化/u)
+  assert.equal((await f.view()).wizard!.tasks.find(t=>t.id===taskId)?.state,'failed')
+  f.options.verifySources=async()=>{}
+  const controller=f.controller as unknown as {save:()=>Promise<void>},save=controller.save
+  controller.save=async()=>{throw Error('保存失败')}
+  try{await assert.rejects(f.controller.act(action),/保存失败/u)}finally{controller.save=save}
+  assert.equal((await f.view()).wizard!.tasks.find(t=>t.id===taskId)?.state,'failed')
+  assert.equal(f.controller.active,0)
+  await f.controller.act(action);await f.settle()
+  await assert.rejects(f.controller.act(action))
+  const session=await f.journal(),a=session.artifacts.find(a=>a.id===blocked)!
+  assert.equal(session.wizard!.stepState['import-item'],'done')
+  assert.equal(session.wizard!.skipped.length,0)
+  assert.match(a.text,/原文摘录（本机提取）/u)
+  assert.ok(a.evidence.length&&a.evidence.every(e=>e.quote.includes(a.name)&&session.workingUnits!.some(u=>u.id===e.unitId&&u.text.includes(e.quote))))
+  assert.equal(f.requests.filter(r=>r.intent==='entity'&&r.entityTarget?.id===blocked).length,1)
  }finally{await f.dispose()}
 })

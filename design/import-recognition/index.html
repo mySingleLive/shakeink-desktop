@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="zh-CN" class="ink">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>选择内容 · 正文识别交互设计稿 | 玄印写作</title>
+<style>
+/* 审核稿与桌面版保持同一套宣纸和玄墨色值。 */
+.ink {
+  color-scheme:dark; --bg:#100e0d;--panel:#211e1b;--side:#1b1917;--float:#282420;
+  --fg:#ece7e1;--muted:#ada39a;--quiet:#9a918a;--input:#ffffff29;--line:#fff8f018;
+  --primary:#e07a5f;--on-primary:#1d110b;--hover:#ffffff0e;--good:#8fbd97;--warn:#e5b572;
+  --leaf:#3d2b23;--leaf-top:#503329;--bookline:#f1a07b;--edge:#c57355;--sun:#dca26a;
+  --mountain:#d3a47b;--guide:#c0b7ad;--red:#ef877e;
+}
+.paper {
+  color-scheme:light;--bg:#e8e0cf;--panel:#fcf9f1;--side:#f4ecda;--float:#fffaf0;
+  --fg:#2b251b;--muted:#70634b;--quiet:#74694f;--input:#cfc29b;--line:#2b251b1b;
+  --primary:#b03524;--on-primary:#faf3e3;--hover:#2b251b0c;--good:#507741;--warn:#895613;
+  --leaf:#f9ebd4;--leaf-top:#fff7e8;--bookline:#a63927;--edge:#ae563a;--sun:#b68836;
+  --mountain:#906c40;--guide:#655b48;--red:#9b2c1f;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:none;border:1px solid transparent;border-radius:7px;padding:5px 11px;min-height:32px;white-space:nowrap}
+button:hover:not(:disabled),select:hover{background:var(--hover);color:var(--fg)}
+button:disabled{cursor:default;opacity:.52}
+button:focus-visible,select:focus-visible,input:focus-visible,[tabindex="0"]:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+svg{display:block;flex:none} .icon{width:16px;height:16px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}
+h1,h2,h3,p,ol{margin:0}a{color:var(--primary)}
+.primary,button.primary:hover:not(:disabled){background:var(--primary);color:var(--on-primary);font-weight:600;padding-inline:15px}
+button.primary:hover:not(:disabled){filter:brightness(1.08)}
+.outline{border-color:var(--input)}
+.danger,button.danger:hover{background:#a9362d;color:white}
+.quiet{color:var(--muted)}
+.sq{width:32px;padding:5px;color:var(--muted)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+body{min-height:100dvh;display:flex;flex-direction:column}
+.review{width:min(1100px,calc(100% - 32px));margin:0 auto;padding:12px 0;display:flex;align-items:center;gap:12px;font-size:12px;color:var(--guide)}
+.review strong{color:var(--fg);font-size:13px;letter-spacing:.5px;font-weight:550}
+.review .sample{margin-right:auto;color:var(--muted);display:flex;align-items:center;gap:10px}
+.review .sample:before{content:"";height:11px;border-left:1px solid var(--input)}
+.review button{min-height:30px;padding:4px 9px;gap:6px}
+.review .icon{width:14px;height:14px}
+.review .picker{display:flex;align-items:center;gap:8px}
+.review select{padding:4px 26px 4px 10px;min-height:30px;border:1px solid var(--input);border-radius:6px;background:var(--side);color:var(--fg);appearance:none}
+.review .picker svg{margin-left:-31px;margin-right:8px;pointer-events:none}
+.review option{background:var(--float)}
+.review .tools{display:flex;align-items:center;gap:4px}
+.review .divider{width:1px;height:16px;background:var(--input);margin:0 4px}
+.review [aria-pressed=true]{background:var(--hover);color:var(--primary)}
+#play{border:1px solid var(--input)}
+#play .icon{color:var(--primary)}
+.stage{display:grid;flex:1;place-items:center;padding:0 16px 16px}
+.shell{display:grid;grid-template-columns:226px minmax(0,1fr);width:min(1100px,calc(100vw - 32px));height:min(786px,calc(100dvh - 72px));min-height:334px;grid-template-rows:minmax(0,1fr);border:1px solid var(--line);border-radius:15px;overflow:hidden;background:var(--panel)}
+aside,main{display:flex;flex-direction:column;position:relative;min-width:0;min-height:0}
+aside{background:var(--side);border-right:1px solid var(--line);isolation:isolate}
+.brand,.work,.sub,.group>span{display:flex;align-items:center}
+.brand{padding:24px 23px 18px;gap:11px;font-size:18px;font-weight:600;letter-spacing:.55px}
+.brand .icon{width:22px;height:22px;color:var(--primary)}
+.work{margin:0 21px 17px;gap:11px;padding-bottom:20px;border-bottom:1px solid var(--line)}
+.work b{font-size:14px;letter-spacing:.4px}
+.work small{display:block;color:var(--muted);margin-top:3px;font-size:11.5px}
+.spine{display:grid;place-items:center;width:40px;height:53px;color:#f9dbb0;background:linear-gradient(125deg,#50605e,#2a494c);border-left:3px solid #2f4443;border-radius:2px 4px 4px 2px}
+.spine .icon{width:21px;height:21px}
+#groups{flex:1;min-height:0;overflow:auto;padding:0 14px}
+.group{width:100%;min-height:38px;gap:10px;padding:6px 9px;color:var(--muted)}
+.group>span{width:21px;height:21px;border:1px solid var(--input);border-radius:50%;justify-content:center;font-size:11px}
+.group .icon{margin-left:auto;width:14px}
+.group[aria-current=step]{font-weight:600;color:var(--fg)}
+.group[aria-current=step]>span{background:var(--primary);color:var(--on-primary);border-color:transparent}
+.subs{border-left:1px solid var(--line);padding-left:11px;margin:1px 0 5px 19px}
+.sub{gap:9px;min-height:33px;padding:5px 10px;color:var(--muted);border-radius:7px;margin-block:1px}
+.sub .icon{color:var(--good);width:15px}
+.sub i{width:5px;height:5px;background:currentColor;margin:0 5px;border-radius:100%;opacity:.5}
+.sub.active{background:color-mix(in srgb,var(--primary) 11%,transparent);color:var(--primary);font-weight:600}
+.sub.active i{opacity:1;box-shadow:0 0 0 4px color-mix(in srgb,var(--primary) 11%,transparent)}
+.all{align-self:flex-start;margin:14px 16px 19px;color:var(--muted);font-size:12px;background:var(--side)}
+.hills{position:absolute;bottom:0;width:100%;height:auto;z-index:-1;color:var(--quiet)}
+.head,.foot{display:flex;align-items:center;gap:12px;flex:none;padding:15px 32px}
+.head{min-height:72px;border-bottom:1px solid var(--line)}
+h1{font-size:22px;letter-spacing:.7px;font-weight:600}
+#stageInfo{color:var(--muted);font-size:11px;display:none}
+.count{margin-left:auto;color:var(--muted);font-size:12px;padding-inline:8px}
+.foot{border-top:1px solid var(--line);min-height:68px;padding-block:14px;gap:9px;flex-wrap:wrap;justify-content:flex-end}
+.foot button{min-height:36px}
+.hint{display:flex;align-items:center;gap:7px;margin-right:auto;color:var(--muted);font-size:12px}
+.hint .icon{width:15px;height:15px}
+.content{min-height:0;overflow:auto;flex:1;display:flex;flex-direction:column;padding:24px 32px;overscroll-behavior:contain}
+.content:focus{outline:none}
+.center{margin:auto;width:min(478px,100%);text-align:center;padding:0 0 32px}
+.illustration{margin:0 auto 13px;position:relative;width:min(100%,320px);height:144px}
+.illustration>svg{width:100%;height:100%;overflow:visible}
+.center h2{font-size:21px;letter-spacing:.55px;font-weight:600;line-height:1.5}
+.lead{font-size:14px;margin:9px auto 0;color:var(--muted);line-height:1.85;text-wrap:pretty}
+.meter{margin:34px auto 0;text-align:left;max-width:438px}
+.stats{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;flex-wrap:wrap}
+.stats strong{font-weight:600;color:var(--primary);font-size:16px;margin:0 2px}
+.elapsed{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;line-height:25px}
+.elapsed .icon{width:14px;height:14px}
+.elapsed time{color:var(--fg);font-size:13px;font-variant-numeric:tabular-nums}
+.track{height:6px;margin:11px 0 0;overflow:hidden;border-radius:999px;background:color-mix(in srgb,var(--fg) 10%,transparent)}
+.bar{height:100%;border-radius:inherit;background:var(--primary);overflow:hidden;position:relative;transition:width .44s ease-out}
+.bar:after{content:"";position:absolute;top:0;bottom:0;width:62px;background:linear-gradient(90deg,transparent,#fff5,transparent);left:-64px;animation:shine 2.2s ease infinite}
+@keyframes shine{to{left:100%}}
+.track.indeterminate .bar{width:27%;animation:glide 1.9s ease-in-out infinite}
+@keyframes glide{from{transform:translateX(-103%)}to{transform:translateX(375%)}}
+.still .bar:after,.still .turn,.still .speck,.still .air{display:none}
+.still .bar{background:var(--quiet)}
+.still .stats strong{color:var(--fg)}
+.badge{position:absolute;display:grid;place-items:center;border-radius:50%;width:36px;height:36px;bottom:21px;left:calc(50% + 23px);background:var(--panel);color:var(--primary);border:1.5px solid currentColor;outline:4px solid var(--panel)}
+.badge .icon{width:19px;height:19px;stroke-width:2.3}
+.still .badge.warn{color:var(--warn)}
+.still .badge.done{color:var(--good)}
+.still .badge.pause{color:var(--fg)}
+.book{color:var(--bookline)}
+.turn{transform-origin:160px 105px;animation:turn 1.85s linear infinite}
+.turn.back{animation-delay:-.21s;animation-duration:1.85s;color:var(--edge)}
+@keyframes turn{
+  0%,9%{transform:scaleX(1) skewY(0);opacity:0}
+  14%{opacity:1}
+  24%{transform:scaleX(.93) skewY(-14deg)}
+  36%{transform:scaleX(.68) skewY(-27deg)}
+  49%{transform:scaleX(0) skewY(-33deg)}
+  62%{transform:scaleX(-.68) skewY(-27deg)}
+  74%{transform:scaleX(-.93) skewY(-14deg)}
+  88%{opacity:1;transform:scaleX(-1) skewY(0)}
+  93%,100%{opacity:0;transform:scaleX(-1) skewY(0)}
+}
+.speck{transform-origin:center;transform-box:fill-box;animation:twinkle 2.4s ease-in-out infinite alternate}
+.speck.late{animation-delay:-1.5s}
+@keyframes twinkle{0%{opacity:.24;transform:scale(.65)}70%,100%{opacity:1;transform:scale(1)}}
+.air{animation:air 3.8s ease-in-out infinite alternate}
+@keyframes air{to{transform:translateX(6px)}}
+.note{max-width:438px;margin:22px auto 0;color:var(--muted);font-size:12px;text-align:left;line-height:1.8;display:flex;align-items:flex-start;gap:7px}
+.note .icon{width:15px;height:15px;margin-top:3px}
+.warning{color:var(--warn)}
+#canvas .actionrow{display:flex;justify-content:center;gap:10px;margin-top:24px;flex-wrap:wrap}
+#canvas .actionrow button{min-height:36px}
+.fileinfo{margin-top:24px;color:var(--muted);display:inline-flex;align-items:center;gap:7px}
+.fileinfo .icon{color:var(--primary)}
+.form h2{font-size:15px;font-weight:600}
+.form p{margin:8px 0 12px;color:var(--muted);line-height:1.75}
+.form .note{max-width:none;margin:15px 0 0}
+.direct,.choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.direct{margin:18px 0 22px}
+.direct>div,.choices label{border-radius:8px;padding:9px 12px;background:var(--hover)}
+.direct small{display:block;font-size:11px;margin:5px 0 0 25px;color:var(--muted)}
+.form label{cursor:pointer;display:flex;align-items:center;gap:9px}
+input[type=checkbox]{margin:0;width:16px;height:16px;accent-color:var(--primary)}
+.form section{border-top:1px solid var(--line);padding-top:22px}
+.form label:has(:disabled){cursor:default}
+.choices label{min-height:44px;font-weight:500;border:1px solid transparent;gap:9px;white-space:nowrap}
+.choices label:has(:disabled){opacity:.5}
+.choices label:has(:checked){background:color-mix(in srgb,var(--primary) 11%,transparent);border-color:color-mix(in srgb,var(--primary) 45%,transparent)}
+.form .choice-top{display:flex;align-items:center;justify-content:space-between;min-height:32px}
+.form .choice-top button{color:var(--primary)}
+.form fieldset{display:flex;gap:18px;border:1px solid var(--line);border-radius:8px;padding:9px 14px 12px;margin:18px 0 0}
+.form legend{font-size:12px;color:var(--muted);padding-inline:4px}
+dialog{border-radius:14px;border:1px solid var(--input);padding:22px 24px;background:var(--float);color:var(--fg);width:min(438px,calc(100% - 28px));max-height:90dvh}
+dialog::backdrop{background:#08070587}
+dialog h2{font-size:17px}
+dialog p{font-size:13px;line-height:1.8;color:var(--muted);margin:10px 0 20px}
+dialog footer{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+dialog.wide{width:min(776px,calc(100% - 28px))}
+#overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:0;margin:14px 0 18px;list-style:none;font-size:12px}
+#overview li{display:flex;gap:8px;align-items:center;min-height:35px;padding:5px 8px;border-radius:6px}
+#overview small{color:var(--muted);margin-left:auto}
+#overview li.active{background:var(--hover);color:var(--primary)}
+@media(max-width:1050px){
+  .shell{grid-template-columns:194px minmax(0,1fr)}
+  .head,.content,.foot{padding-inline:20px}#groups{padding:0 8px}
+  .review{gap:8px}.review .sample{gap:7px}
+}
+@media(max-width:875px){
+  aside,.review .sample:before,.review strong,.picker>span{display:none}
+  .shell{grid-template-columns:minmax(0,1fr)} h1{font-size:18px} #stageInfo{display:block}
+  .head{gap:6px;padding-block:12px}.count{padding-inline:4px}
+  #overview{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .foot{gap:6px}.foot button{font-size:12px;padding-inline:9px}
+}
+@media(max-width:700px){
+  .review{width:calc(100% - 16px);padding:7px 0;gap:4px;justify-content:space-between}
+  .review .tools{gap:1px}.review button{padding:4px 6px}.review .divider,.review .sample,.review .words{display:none}
+  .review select{padding-left:7px;padding-right:22px;font-size:12px}
+  .review .picker{gap:5px}.review .picker svg{margin-left:-24px;margin-right:5px}
+  .review strong{display:inline;font-size:11px;color:var(--muted)}
+  .stage{padding:0 7px 7px}.shell{height:min(786px,calc(100dvh - 52px));width:calc(100vw - 14px)}
+  .content{padding:15px 14px}.center{padding-bottom:12px}
+  .head,.foot{padding-inline:13px}.foot{padding-block:10px}
+  .choices{grid-template-columns:repeat(2,minmax(0,1fr))}.direct{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .center h2{font-size:19px}.lead{font-size:13px}.meter{margin-top:26px}
+  .foot .hint:not(:only-child):nth-last-child(n+3){flex-basis:100%}
+}
+@media(max-width:500px){
+  #overview{grid-template-columns:1fr}.review strong{font-size:0}.review strong:before{content:"模拟稿";font-size:11px}
+  .stats{font-size:12px}.stats strong{font-size:14px}.elapsed{font-size:11px}
+  .elapsed time{font-size:12px}.head{gap:4px}.count{font-size:11px;gap:3px}
+  .hint{font-size:11px;gap:4px}.hint .icon{width:13px}.foot{gap:5px}
+  .review button{gap:4px}.review button .icon{width:13px}
+}
+@media(max-width:370px){
+  .review strong{display:none}.review button{padding:4px}.review select{max-width:108px}
+  .hint{flex-basis:100%}.head{padding-inline:8px}
+}
+@media(max-height:630px){
+  .center{padding-bottom:4px}.illustration{height:105px;margin-bottom:6px}
+  .badge{bottom:14px;left:calc(50% + 17px);width:29px;height:29px}
+  .center h2{font-size:18px}.lead{margin-top:5px;font-size:13px}
+  .meter{margin-top:19px}.note{margin-top:12px}.content{padding-block:12px}
+  .head,.foot{min-height:54px;padding-block:9px}
+  .brand{padding-block:13px 10px}.work{margin-bottom:10px;padding-bottom:12px}
+  #canvas .actionrow,.fileinfo{margin-top:12px}
+}
+@media(max-height:490px){.illustration{height:74px}.badge{bottom:7px;width:24px;height:24px}.badge .icon{width:14px}}
+@media(prefers-reduced-motion:reduce){
+  *,*::after{transition:none!important;animation:none!important}
+  .turn,.bar:after,.air,.track.indeterminate{display:none}
+}
+html.reduce *,html.reduce *::after{transition:none!important;animation:none!important}
+html.reduce :is(.turn,.air,.track.indeterminate){display:none}
+html.reduce .bar:after{display:none}
+</style>
+</head>
+<body>
+<!-- Lucide icons, license retained below. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-Play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"></path></symbol>
+<symbol id="i-StepForward" viewBox="0 0 24 24"><path d="M10.029 4.285A2 2 0 0 0 7 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z"></path><path d="M3 4v16"></path></symbol>
+<symbol id="i-Waves" viewBox="0 0 24 24"><path d="M2 12q2.5 2 5 0t5 0 5 0 5 0"></path><path d="M2 19q2.5 2 5 0t5 0 5 0 5 0"></path><path d="M2 5q2.5 2 5 0t5 0 5 0 5 0"></path></symbol>
+<symbol id="i-Sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></symbol>
+<symbol id="i-BookOpenText" viewBox="0 0 24 24"><path d="M12 5v16"></path><path d="M16 13h2"></path><path d="M16 9h2"></path><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"></path><path d="M6 13h2"></path><path d="M6 9h2"></path></symbol>
+<symbol id="i-Layers3" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"></path><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"></path><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"></path></symbol>
+<symbol id="i-ListTree" viewBox="0 0 24 24"><path d="M8 5h13"></path><path d="M13 12h8"></path><path d="M13 19h8"></path><path d="M3 10a2 2 0 0 0 2 2h3"></path><path d="M3 5v12a2 2 0 0 0 2 2h3"></path></symbol>
+<symbol id="i-ChevronDown" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></symbol>
+<symbol id="i-ChevronRight" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></symbol>
+<symbol id="i-X" viewBox="0 0 24 24"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></symbol>
+<symbol id="i-ShieldCheck" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path></symbol>
+<symbol id="i-CircleAlert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></symbol>
+<symbol id="i-Info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></symbol>
+<symbol id="i-Clock3" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6h4"></path></symbol>
+<symbol id="i-FileText" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"></path><path d="M14 2v5a1 1 0 0 0 1 1h5"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></symbol>
+<symbol id="i-Pause" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1"></rect><rect x="5" y="3" width="5" height="18" rx="1"></rect></symbol>
+<symbol id="i-ChevronLeft" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"></path></symbol>
+<symbol id="i-Sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"></path><path d="M20 2v4"></path><path d="M22 4h-4"></path><circle cx="4" cy="20" r="2"></circle></symbol>
+<symbol id="i-RefreshCw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M8 16H3v5"></path></symbol>
+<symbol id="i-RotateCcw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></symbol>
+<symbol id="i-Check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"></path></symbol>
+<symbol id="i-Square" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"></rect></symbol>
+<symbol id="i-Moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"></path></symbol>
+</defs></svg>
+<!--
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+—-
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->
+<header class="review" aria-label="设计稿控制区">
+  <strong>交互设计稿</strong><span class="sample">模拟数据 · 不调用模型</span>
+  <label class="picker"><span>预览状态</span>
+    <select aria-label="预览状态" id="scene">
+      <option value="before">等待授权</option>
+      <option value="first">等待首批结果</option>
+      <option value="active" selected>识别中</option>
+      <option value="slow">等待较久</option>
+      <option value="structure">核对卷章</option>
+      <option value="pausing">正在暂停</option>
+      <option value="paused">已暂停</option>
+      <option value="uncertain">停止未确认</option>
+      <option value="timeout">识别超时</option>
+      <option value="failed">识别中断</option>
+      <option value="partial">部分待分类</option>
+      <option value="ready">识别完成</option>
+      <option value="offline">未配置模型</option>
+      <option value="local">已设为正文</option>
+    </select><i data-icon="ChevronDown"></i>
+  </label>
+  <div class="tools">
+    <button id="play" title="用模拟回执播放完整识别流程"><i data-icon="Play"></i>播放流程</button>
+    <button id="advance" title="模拟下一批结果" aria-label="模拟下一批结果"><i data-icon="StepForward"></i><span class="words">下一批</span></button>
+    <span class="divider"></span>
+    <button id="motion" title="减少动态效果" aria-label="减少动态效果" aria-pressed="false"><i data-icon="Waves"></i></button>
+    <button id="theme" title="切换到宣纸" aria-label="切换主题"><i data-icon="Sun"></i><span class="words">宣纸</span></button>
+  </div>
+</header>
+<div class="stage">
+  <div class="shell" id="shell">
+    <aside>
+      <div class="brand"><i data-icon="BookOpenText"></i>导入作品</div>
+      <div class="work"><div class="spine"><i data-icon="Layers3"></i></div><div><b>雾海长歌</b><small>TXT · 1 个文件</small></div></div>
+      <nav id="groups" aria-label="导入阶段"></nav>
+      <button class="all" data-action="overview"><i data-icon="ListTree"></i>全部步骤</button>
+      <svg viewBox="0 0 226 110" class="hills" aria-hidden="true">
+        <defs><linearGradient id="sun" x2="0" y2="1"><stop stop-color="var(--primary)" stop-opacity=".09"/><stop offset="1" stop-color="var(--primary)" stop-opacity=".4"/></linearGradient></defs>
+        <circle cx="168" cy="30" r="19" fill="url(#sun)"/>
+        <g fill="currentColor" fill-opacity=".085" stroke="currentColor" stroke-opacity=".14">
+          <path d="M0 85L12 76 30 80 50 63 64 67 78 56 94 49 100 40 125 53 147 56 157 72 181 64 194 77 214 75 226 55V110H0"/>
+          <path d="M0 75L22 82 50 88 78 72 108 67 123 56 146 64 170 55 184 48 202 46 226 22V110H0"/>
+          <path d="M0 99L42 78 54 84 78 92 106 90 126 97 140 86 164 72 190 67 205 73 226 93V110H0"/>
+        </g>
+      </svg>
+    </aside>
+    <main>
+      <header class="head">
+        <div><h1>选择内容</h1><p id="stageInfo">阶段 1 / 7 · 准备 · 第 4 / 27 步</p></div>
+        <button class="count" data-action="overview" aria-label="第 4 / 27 步 · 选择内容">第 4 / 27 步<i data-icon="ChevronDown"></i></button>
+        <button class="sq" data-action="close" title="关闭导入窗口" aria-label="关闭导入窗口"><i data-icon="X"></i></button>
+      </header>
+      <div class="content" id="canvas" tabindex="-1"></div>
+      <footer class="foot" id="actions"></footer>
+      <div class="sr" role="status" aria-live="polite" aria-atomic="true" id="status"></div>
+    </main>
+  </div>
+  <div class="center" id="closed" hidden><h2>已退出本次演示</h2><p class="lead">演示没有读写文件或调用模型。</p><br><button data-action="restart" class="outline">重新查看设计稿</button></div>
+</div>
+<dialog id="popup" aria-labelledby="dialogTitle"></dialog>
+<template id="art">
+  <div class="illustration" aria-hidden="true">
+    <svg viewBox="0 0 320 144" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="range" x1="0" y1="0" x2="0" y2="1">
+          <stop stop-color="var(--mountain)" stop-opacity=".24"/><stop offset="1" stop-color="var(--mountain)" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="mist">
+          <stop stop-color="var(--mountain)" stop-opacity="0"/><stop offset=".26" stop-color="var(--mountain)" stop-opacity=".52"/>
+          <stop offset=".74" stop-color="var(--mountain)" stop-opacity=".52"/><stop offset="1" stop-color="var(--mountain)" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="moon" x2="0" y2="1">
+          <stop stop-color="var(--sun)" stop-opacity=".36"/><stop offset="1" stop-color="var(--sun)" stop-opacity=".03"/>
+        </linearGradient>
+        <g id="page" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M160 62Q175 49 204 52L204 101Q180 98 160 110Z" stroke="currentColor" fill="var(--leaf-top)" stroke-width="1.85"/>
+          <path d="M169 68Q178 62 195 62M169 76Q181 70 195 70M169 84Q177 80 189 79" fill="none" stroke="currentColor" stroke-opacity=".7" stroke-width="1.55"/>
+        </g>
+        <path id="star" d="M0 -6Q1 -1 5 0Q1 1 0 6Q-1 1 -5 0Q-1 -1 0 -6Z" fill="var(--sun)"/>
+      </defs>
+      <circle cx="202" cy="41" r="21" fill="url(#moon)"/>
+      <g fill="url(#range)" stroke="url(#mist)" stroke-width=".8" stroke-linejoin="round">
+        <path d="M8 104L29 98 50 84 58 87 82 69 90 71 111 50 128 66 143 65 160 76 180 61 196 72 215 58 232 73 242 71 258 85 267 83 280 93 309 104" />
+        <path d="M23 109L54 98 61 99 87 83 95 88 107 84 121 93 172 85 201 86 218 76 226 82 232 80 254 96 262 94 298 109"/>
+      </g>
+      <g fill="none" stroke="url(#mist)" stroke-linecap="round">
+        <path d="M20 110H300M33 115H94M229 115H290M82 120H236M133 125H191"/>
+        <path class="air" d="M46 59H85M64 55H96M215 47H255M238 42H270"/>
+      </g>
+      <g stroke="var(--sun)" stroke-width="1.2" fill="none" stroke-linecap="round">
+        <path d="M92 33Q97 32 100 36Q101 31 106 30M108 41Q111 40 113 43Q114 40 117 39" opacity=".8"/>
+      </g>
+      <g class="book" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M160 75Q139 56 108 61V109Q133 106 156 115H164Q187 106 212 109V61Q182 56 160 75Z" fill="var(--leaf)" stroke="var(--edge)" stroke-width="2"/>
+        <path d="M160 70Q139 54 112 57V105Q135 102 160 113Q185 102 208 105V57Q180 54 160 70Z" fill="var(--leaf)" stroke="var(--edge)" stroke-width="1.5"/>
+        <use href="#page" transform="translate(320 0) scale(-1 1)"/>
+        <use href="#page"/>
+        <path d="M128 52V69L132 65 136 68V53" fill="var(--primary)" stroke="var(--edge)" stroke-width=".6"/>
+        <use href="#page" class="turn back"/>
+        <use href="#page" class="turn"/>
+        <path d="M160 64V110" stroke="var(--edge)" stroke-width="1.6"/>
+      </g>
+      <g transform="translate(126 26)"><use href="#star" class="speck"/></g>
+      <g transform="translate(230 62) scale(.85)"><use href="#star" class="speck late"/></g>
+      <g transform="translate(87 78) scale(.7)"><use href="#star" class="speck"/></g>
+    </svg>
+  </div>
+</template>
+<script>
+'use strict'
+// 离线设计稿。所有回执与时间基数均为合成示意，不接入应用或模型。
+const $ = id => document.getElementById(id)
+const icon = name => '<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="#i-'+name+'"/></svg>'
+document.querySelectorAll('[data-icon]').forEach(el => el.outerHTML=icon(el.dataset.icon))
+const stages=['准备','结构与正文','角色 · 场景 · 物品','世界观','创作设定','剧情','校验与完成']
+const steps=[
+  ['选择来源','确认文件','作品与目录','选择内容'],
+  ['识别卷章','选择卷章','导入大纲结构','导入正文'],
+  ['识别角色','导入角色','识别场景','导入场景','识别物品','导入物品'],
+  ['识别世界观','导入世界观'],
+  ['导入主题','导入文风','导入金手指','导入爽点','导入泪点'],
+  ['世界线','叙事线','补充细纲','导入伏笔'],['校验与保存','导入完成']
+]
+const action=(id,title,kind='',symbol='')=>'<button data-action="'+id+'" class="'+kind+'">'+(symbol?icon(symbol):'')+title+'</button>'
+const hint=(title,symbol='ShieldCheck')=>'<span class="hint">'+icon(symbol)+title+'</span>'
+const note=(text,warning=false)=>'<div class="note'+(warning?' warning':'')+'">'+icon(warning?'CircleAlert':'Info')+'<span>'+text+'</span></div>'
+const format=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>String(n).padStart(2,'0')).join(':')
+let openGroup=0
+function sidebar(){
+  $('groups').innerHTML=stages.map((title,i)=>{
+    const open=i===openGroup
+    return '<button class="group" data-group="'+i+'" aria-expanded="'+open+'" '+(i===0?'aria-current="step"':'')+'><span>'+(i+1)+'</span>'+title+icon(open?'ChevronDown':'ChevronRight')+'</button>'+
+      (open?'<div class="subs">'+steps[i].map((name,j)=>'<div class="sub'+(!i&&j===3?' active':'')+'">'+(!i&&j<3?icon('Check'):'<i></i>')+name+'</div>').join('')+'</div>':'')
+  }).join('')
+}
+sidebar()
+const TOTAL=840, initialDone=336
+const live=['first','active','slow','structure']
+const locked=['paused','timeout','failed']
+const footerInfo='原文件不会被修改'
+const labels={before:'等待授权',first:'识别中',active:'识别中',slow:'等待结果',structure:'核对卷章中',pausing:'正在暂停',paused:'已暂停',uncertain:'停止未确认',timeout:'已超时',failed:'已中断',partial:'待核对',ready:'待确认',offline:'待确认',local:'待确认'}
+const sampleSeconds={first:0,active:42,slow:96,structure:126,paused:42,pausing:42,uncertain:53,timeout:356,failed:63}
+let scene='active', elapsed=0, done=initialDone, lastResult=0, phase='pieces', startAt=0
+let playing=false, nextTick=0, pauseHandle=0, lastFocus, noModel=false, playHeld=false
+let choices=new Set(), direct=true, infer=false, authorized=false, effects=new Set()
+const options=Array.from($('scene').options).map(o=>o.value)
+const getTime=()=>elapsed+(live.includes(scene)?Math.floor((performance.now()-startAt)/1000):0)
+const countText=()=> '已处理 <strong>'+done+'</strong> / '+TOTAL+' 个片段'
+const file='<div class="fileinfo">'+icon('FileText')+'雾海长歌.txt · 1 个文件</div>'
+const pause=action('pause','暂停识别','outline','Pause')
+const previous=action('back','返回核对文件','','ChevronLeft')
+const local=action('local','整篇设为正文','outline','FileText')
+const license='允许后，将向文本模型「示例模型」发送纳入的文件内容，用于分类，必要时还会识别卷章。调用可能产生费用。'
+const resumeLicense='继续后会向文本模型「示例模型」发送文件内容，完成分类和必要的卷章识别。未完成的请求可能重复计费。'
+function tick(){
+  const t=getTime()
+  if($('timer')) $('timer').textContent=format(t)
+  if($('waiting')) $('waiting').textContent=format(t-lastResult)
+}
+function drawMeter(still){
+  const structure=phase==='structure'
+  const label=structure?'文件内容已分类':done||still?countText():'等待首批结果'
+  const fixed=done&&!structure
+  const progress=fixed?' aria-valuemin="0" aria-valuemax="'+TOTAL+'" aria-valuenow="'+done+'"':''
+  return '<div class="meter"><div class="stats"><span>'+label+'</span><span class="elapsed">'+icon('Clock3')+'已用时 <time id="timer">'+format(getTime())+'</time></span></div>'+
+    (still&&!fixed?'':'<div role="progressbar" aria-label="'+(structure?'核对卷章':'处理文件片段')+'"'+progress+' class="track'+(fixed?'':' indeterminate')+'"><div class="bar" '+(fixed?'style="width:'+100*done/TOTAL+'%"':'')+'></div></div>')+'</div>'
+}
+function drawHero(){
+  let title='',desc='',extras='',buttons='',symbol='',badgeClass='',meter=false
+  const still=!live.includes(scene)
+  if(scene==='before'||scene==='offline'||scene==='partial'){
+    const offline=scene==='offline', partial=scene==='partial'
+    title=partial?'还有 3 个片段待分类':'需要确认文件内容'
+    desc=partial?'部分片段未能确定类别。你可以返回核对文件，或重新识别。':
+      offline?'尚未配置文本模型。如果这份文件只有正文，可以直接在本机归类。':'这份文件有 840 个片段尚未分类。识别后，你可以选择要导入的内容。'
+    extras=file+(offline?'':note(partial?'重新识别可能再次向「示例模型」发送纳入的文件内容，用于分类和卷章识别，并产生费用。':license))
+    buttons=previous+'<span style="flex:1"></span>'+(!partial?local:'')+(!offline?action('start',partial?'允许重新识别':'允许识别','primary','Sparkles'):'')
+  }else if(live.includes(scene)){
+    const structure=phase==='structure'
+    title=structure?'正在核对卷章结构':'正在识别文件内容'
+    desc=structure?'核对卷名和章节边界后，即可选择要导入的内容。':'完成后，你可以选择要导入的正文、大纲和设定。'
+    meter=true
+    if(scene==='slow') extras=note('已等待 <span id="waiting">'+format(getTime()-lastResult)+'</span>，尚未收到'+(done?'新的识别结果':'首批结果')+'。你可以继续等待或暂停识别。',true)
+    buttons=hint(footerInfo)+pause
+  }else if(scene==='pausing'){
+    title='正在暂停识别';desc='正在停止当前请求，已处理的结果会保留在本次导入中。'
+    meter=true;symbol='Pause';badgeClass='pause'
+    buttons=hint(footerInfo)+'<button class="outline" disabled>'+icon('Pause')+'正在暂停…</button>'
+  }else if(scene==='uncertain'){
+    title='暂时无法确认请求是否已停止';desc='为避免重复调用，暂时无法重试。你可以查看最新状态，或结束这次导入。'
+    meter=true;symbol='CircleAlert';badgeClass='warn'
+    extras=note('已发出的请求仍可能产生费用。结束导入将删除本次进度。',true)
+    buttons=action('close','结束导入')+'<span style="flex:1"></span>'+action('refresh','查看最新状态','outline','RefreshCw')
+  }else if(locked.includes(scene)){
+    const paused=scene==='paused'
+    title=paused?'识别已暂停':scene==='timeout'?'识别超时':'识别已中断'
+    symbol=paused?'Pause':scene==='timeout'?'Clock3':'CircleAlert';badgeClass=paused?'pause':'warn'
+    desc=(paused?'':scene==='timeout'?'模型未能及时返回结果。':'与模型的连接已断开。')+(done?'已处理的结果保留在本次导入中。':'还没有收到首批结果。')
+    meter=true
+    extras=note(phase==='structure'?'继续后，将向文本模型「示例模型」重新发送核对卷章所需的内容，可能产生费用。':resumeLicense)
+    buttons=previous+'<span style="flex:1"></span>'+action('resume',paused?'继续识别':'重试识别','primary',paused?'Play':'RotateCcw')
+  }
+  $('canvas').innerHTML='<div class="center'+(still?' still':'')+'">'+$('art').innerHTML+'<h2>'+title+'</h2><p class="lead">'+desc+'</p>'+(meter?drawMeter(still):'')+extras+'</div>'
+  if(symbol)$('canvas').querySelector('.illustration').insertAdjacentHTML('beforeend','<span class="badge '+badgeClass+'">'+icon(symbol)+'</span>')
+  $('actions').innerHTML=buttons
+  $('status').textContent=title+(scene==='slow'?'，暂未收到新结果。':'')
+  tick()
+}
+const targets=['大纲','主题','文风','世界观','角色','场景','物品','伏笔','金手指','爽点/泪点','世界线','叙事线']
+function drawForm(reset){
+  if(reset){direct=true;infer=scene==='ready';choices=new Set(targets);effects=new Set(['爽点','泪点'])}
+  const can=direct&&!noModel, enabled=can&&infer
+  const savedScroll=$('canvas').scrollTop
+  const focus=document.activeElement?.id, all=choices.size===targets.length
+  const summary=!direct?'选择正文后可补充设定与剧情。':noModel?'尚未配置文本模型，仅拷贝已选资料。':enabled&&choices.size?'缺少的内容根据所选章节推断。资料与正文矛盾时由你决定。':'仅拷贝已选资料，不向模型发送正文。'
+  $('canvas').innerHTML='<div class="form"><h2>从文件导入</h2><p>'+(scene==='local'?'已将整篇文件设为正文。未识别出卷章时，将按一章导入。':'已在文件中识别到的内容默认勾选。')+'</p>'+
+    '<div class="direct"><div><label><input type="checkbox" id="direct" '+(direct?'checked':'')+'>正文</label><small>'+(scene==='local'?'手动确认 · 1 个文件':'识别到 1 处')+'</small></div>'+
+    (scene==='ready'&&direct?'<div><label><input type="checkbox" checked disabled>大纲</label><small>识别到 36 章 · 随正文导入卷章结构</small></div>':'')+'</div>'+
+    '<section><div class="choice-top"><label><input type="checkbox" id="infer" '+(enabled?'checked':'')+(!can?' disabled':'')+'><b>根据正文补充设定与剧情</b></label>'+
+    (enabled?'<button id="allChoices" data-action="allChoices">'+(all?'全不选':'全选')+'</button>':'')+'</div><p>'+summary+'</p>'+
+    '<div class="choices">'+targets.map((text,i)=>'<label><input type="checkbox" id="opt'+i+'" '+(enabled?(choices.has(text)?'checked':''):'disabled')+'>'+text+'</label>').join('')+'</div>'+
+    (enabled&&choices.has('爽点/泪点')?'<fieldset><legend>选择导入的情节效果</legend>'+['爽点','泪点'].map((text,i)=>'<label><input type="checkbox" id="effect'+i+'" '+(effects.has(text)?'checked':'')+(effects.has(text)&&effects.size===1?' disabled':'')+'>'+text+'</label>').join('')+'</fieldset>':'')+
+    (enabled&&choices.size?note('如需识别卷章，将向文本模型「示例模型」发送来源。确认卷章后才向该模型与「示例审核模型」发送所选章节及资料。调用可能产生费用。'):'')+'</section></div>'
+  $('actions').innerHTML=action('work','上一步')+'<span style="flex:1"></span><button data-action="next" class="primary" '+(direct?'':'disabled')+'>识别卷章</button>'
+  if(!reset){$('canvas').scrollTop=savedScroll;if(focus)$(focus)?.focus({preventScroll:true})}
+  else $('status').textContent=scene==='local'?'已设为正文':'识别完成，请选择内容'
+}
+function stopPlayback(){
+  playing=false;clearTimeout(nextTick)
+  $('play').innerHTML=icon('Play')+'播放流程'
+  $('play').title='用模拟回执播放完整识别流程'
+}
+function startPlayback(){
+  playing=true
+  $('play').innerHTML=icon('Square')+'停止演示'
+  $('play').title='停止自动演示，停留在当前示例'
+  queue()
+}
+function queue(){
+  clearTimeout(nextTick)
+  if(playing&&!playHeld)nextTick=setTimeout(advance,scene==='structure'?3300:2800)
+}
+function setScene(name,reset=true,focus=false){
+  clearTimeout(pauseHandle)
+  if(reset){
+    stopPlayback();done=['first','before','offline','local'].includes(name)?0:name==='structure'||name==='ready'?TOTAL:initialDone
+    elapsed=sampleSeconds[name]??0;lastResult=name==='slow'?42:elapsed
+    phase=name==='structure'?'structure':'pieces';noModel=name==='offline';authorized=!['before','offline','local'].includes(name)
+  }else elapsed=getTime()
+  scene=name;startAt=performance.now()
+  $('scene').value=scene;$('closed').hidden=true;$('shell').hidden=false
+  $('canvas').setAttribute('aria-busy',String(live.includes(scene)||scene==='pausing'))
+  $('advance').disabled=!live.includes(scene)
+  $('advance').title=scene==='structure'?'模拟卷章核对完成':'模拟下一批结果'
+  if(scene==='ready'||scene==='local'){stopPlayback();drawForm(true)}
+  else drawHero()
+  $('canvas').scrollTop=0
+  if(focus)$('canvas').focus({preventScroll:true})
+  if(scene==='pausing')pauseHandle=setTimeout(()=>setScene('paused',false),reset?2400:1100)
+  queue()
+}
+function advance(){
+  if(!live.includes(scene))return
+  if(phase==='structure'){setScene('ready',false);return}
+  done=Math.min(TOTAL,done+168);lastResult=getTime()
+  if(done===TOTAL){phase='structure';setScene('structure',false)}
+  else if(scene==='active'){
+    const fill=$('canvas').querySelector('.bar')
+    fill.style.width=100*done/TOTAL+'%'
+    fill.parentElement.setAttribute('aria-valuenow',done)
+    $('canvas').querySelector('.stats span').innerHTML=countText()
+    $('status').textContent='已处理 '+done+' 个片段'
+    queue()
+  }else setScene('active',false)
+}
+const popup=$('popup')
+function dialog(title,content,buttons,wide=false){
+  lastFocus=document.activeElement
+  playHeld=true;clearTimeout(nextTick)
+  popup.classList.toggle('wide',wide)
+  popup.innerHTML='<h2 id="dialogTitle">'+title+'</h2>'+content+'<footer>'+buttons+'</footer>'
+  popup.showModal()
+}
+function dismiss(){
+  if(popup.open)popup.close()
+}
+popup.addEventListener('close',()=>{
+  playHeld=false;queue()
+  if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true})
+})
+function closeImport(){
+  dialog('关闭导入？','<p>关闭将删除这次导入的进度，且无法恢复。原始文件不会更改。'+(scene==='uncertain'?'已发出的模型请求仍可能产生费用。':'')+'</p>',action('dismiss','返回导入','outline')+action('delete','关闭并删除','danger'))
+}
+function overview(){
+  const items=steps.flat().map((s,i)=>'<li class="'+(i===3?'active':'')+'">'+(i+1)+'　'+s+'<small>'+(i===3?labels[scene]:i<3?'已完成':'待处理')+'</small></li>').join('')
+  dialog('全部步骤','<ol id="overview">'+items+'</ol>',action('dismiss','返回','outline'),true)
+}
+function resume(){
+  authorized=true;lastResult=elapsed
+  setScene(phase==='structure'?'structure':done?'active':'first',false,true)
+  startPlayback()
+}
+document.addEventListener('click',event=>{
+  const button=event.target.closest('button')
+  if(!button)return
+  if(button.hasAttribute('data-group')){
+    const n=Number(button.dataset.group);openGroup=openGroup===n?-1:n;sidebar()
+    document.querySelector('[data-group="'+n+'"]').focus({preventScroll:true})
+    return
+  }
+  switch(button.dataset.action){
+    case 'pause':stopPlayback();setScene('pausing',false,true);break
+    case 'resume':if(locked.includes(scene))resume();break
+    case 'start':setScene('first');startPlayback();$('canvas').focus();break
+    case 'local':
+      dialog('整篇设为正文？','<p>将「雾海长歌.txt」中所有内容作为正文，包括可能存在的简介和附记。如果无法在本机识别卷章，将按一章导入。</p><p>这一步不会向模型发送内容。默认关闭根据正文补充设定与剧情。</p>',action('dismiss','取消','outline')+action('confirmLocal','设为正文','primary'));break
+    case 'confirmLocal':dismiss();setScene('local',false,true);break
+    case 'allChoices':choices=choices.size===targets.length?new Set():new Set(targets);drawForm(false);break
+    case 'overview':overview();break
+    case 'close':closeImport();break
+    case 'delete':
+      dismiss();stopPlayback();clearTimeout(pauseHandle)
+      $('shell').hidden=true;$('closed').hidden=false;$('advance').disabled=true
+      $('closed').querySelector('button').focus();break
+    case 'restart':setScene('active',true,true);break
+    case 'refresh':
+      dialog('查看最新状态','<p>演示回执显示，本次识别请求已停止，已处理的结果仍保留在当前导入中。</p>',action('ack','查看暂停状态','primary'));break
+    case 'ack':dismiss();setScene('paused',false,true);break
+    case 'next':
+      dialog('下一步 · 识别卷章','<p>实际向导将按已选范围检查卷章，随后进入卷章选择。本稿只演示第 4 步，不会发送文本或创建作品。</p>',action('dismiss','返回设计稿','outline'));break
+    case 'work':case 'back':
+      dialog(button.dataset.action==='work'?'上一步 · 作品与目录':'返回核对文件','<p>此处衔接现有向导的「'+(button.dataset.action==='work'?'作品与目录':'确认文件')+'」。'+(authorized?'更改来源后，原有识别结果可能失效。':'')+'本稿只演示「选择内容」。</p>',action('dismiss','返回设计稿','outline')+action('reset','重新演示授权','primary'));break
+    case 'reset':dismiss();setScene(noModel?'offline':'before',true,true);break
+    case 'dismiss':dismiss();break
+  }
+})
+$('canvas').addEventListener('change',event=>{
+  const el=event.target
+  if(el.id==='direct')direct=el.checked
+  else if(el.id==='infer')infer=el.checked
+  else if(el.id.startsWith('effect')){
+    const text=['爽点','泪点'][Number(el.id.slice(6))]
+    if(el.checked)effects.add(text);else if(effects.size>1)effects.delete(text)
+  }
+  else if(el.id.startsWith('opt')){
+    const title=targets[Number(el.id.slice(3))]
+    if(el.checked)choices.add(title);else choices.delete(title)
+  }else return
+  drawForm(false)
+})
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!popup.open&&!$('shell').hidden&&event.target!==$('scene')){
+    event.preventDefault();closeImport()
+  }
+})
+$('advance').onclick=advance
+$('scene').onchange=()=>setScene($('scene').value)
+$('play').onclick=()=>{
+  if(playing){stopPlayback();return}
+  setScene('first');startPlayback()
+}
+$('theme').onclick=()=>{
+  const paper=document.documentElement.classList.toggle('paper')
+  document.documentElement.classList.toggle('ink',!paper)
+  $('theme').innerHTML=icon(paper?'Moon':'Sun')+'<span class="words">'+(paper?'玄墨':'宣纸')+'</span>'
+  $('theme').title=paper?'切换到玄墨':'切换到宣纸'
+}
+const lessMotion=matchMedia('(prefers-reduced-motion: reduce)')
+function motion(force){
+  document.documentElement.classList.toggle('reduce',force)
+  $('motion').setAttribute('aria-pressed',String(force))
+  $('motion').title=lessMotion.matches?'已遵循系统的减少动态效果设置':force?'恢复动画':'减少动态效果'
+  $('motion').disabled=lessMotion.matches
+}
+$('motion').onclick=()=>motion(!document.documentElement.classList.contains('reduce'))
+lessMotion.addEventListener('change',()=>motion(lessMotion.matches))
+motion(lessMotion.matches)
+function loadScene(){
+  const start=location.hash.slice(1)
+  setScene(options.includes(start)?start:'active')
+}
+window.addEventListener('hashchange',loadScene)
+setInterval(()=>{
+  if(!$('shell').hidden&&!popup.open&&['first','active','structure'].includes(scene)&&getTime()-lastResult>=30){
+    const restoreFocus=document.activeElement?.dataset.action==='pause'
+    setScene('slow',false)
+    if(restoreFocus)$('actions').querySelector('[data-action="pause"]').focus()
+  }
+  tick()
+},500)
+loadScene()
+</script>
+</body>
+</html>

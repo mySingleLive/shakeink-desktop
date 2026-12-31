@@ -60,7 +60,7 @@ test('CP02: patch decisions form a strict closed set and cannot change bound str
   ['missing all decisions',reply=>{reply.repairs[0].patch.claims=[];return reply}],
   ['wrong root',()=>good()],
  ]
- for(const [label,change]of variants)await t.test(label,async()=>{const options:Parameters<typeof import('../../src/lib/ai/generate').generateText>[0][]=[];await assert.rejects(bridge(bad(),change,{options}),error=>{assert.ok(error instanceof StructuredGenerationError);assert.equal(error.kind,'invalid_schema');assert.ok(!JSON.stringify({message:error.message,feedback:error.feedback}).includes('CP_RAW_ONLY_SECRET'));return true});assert.equal(options.length,4);for(const value of options.slice(1))assertBoundNative(value)})
+ for(const [label,change]of variants)await t.test(label,async()=>{const options:Parameters<typeof import('../../src/lib/ai/generate').generateText>[0][]=[];await assert.rejects(bridge(bad(),change,{options}),error=>{assert.ok(error instanceof StructuredGenerationError);assert.equal(error.kind,'invalid_schema');assert.ok(!JSON.stringify({message:error.message,feedback:error.feedback}).includes('CP_RAW_ONLY_SECRET'));return true});assert.equal(options.length,6);for(const value of options.slice(1))assertBoundNative(value)})
 })
 
 test('CP03: partial groups keep every verified original position and may reject only explicitly unproven positions',async()=>{

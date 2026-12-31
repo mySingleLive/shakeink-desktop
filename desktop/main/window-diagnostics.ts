@@ -40,5 +40,14 @@ export function createWindowDiagnostics(input: { directory: string; appVersion: 
       chain = chain.then(() => write(entry)).catch(() => {})
       return chain
     },
+    /** Give queued decisions a chance to reach disk without hanging on unavailable storage. */
+    async flush(): Promise<void> {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        await Promise.race([chain, new Promise<void>(resolve => { timer = setTimeout(resolve, 1000) })])
+      } finally {
+        clearTimeout(timer)
+      }
+    },
   }
 }

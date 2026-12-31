@@ -177,13 +177,13 @@ test('WP-18: retrying a setting cannot resubmit another step or repeat world req
   assert.equal(entityCount(),before)
  }finally{await f.dispose()}
 })
-test('WP-07b: setting retries retain scoped reference guidance, failing after three scheduled retries',async()=>{
+test('WP-07b: setting retries retain scoped reference guidance, failing after five scheduled retries',async()=>{
  for(const message of ['模型证据无法定位（no-match）','模型证据无法定位（ambiguous）','模型未返回可解析的 JSON']){
   const x=await worldFixture(),{f}=x,base=f.handler(),hints:string[]=[];let calls=0
   f.setAi(async r=>{if(r.intent==='entity'&&r.kind==='world'&&entityName(r)===names[3]){calls++;if(r.instruction!.includes('上一次结果字段结构不合法'))hints.push(r.instruction!);throw Error(message)}if(r.intent==='entity')return entityResult(r);return base(r)})
   try{
    await toWorldImport(x);const v=await f.settle(),task=v.wizard!.tasks.find(t=>v.wizard!.candidates.world!.find(c=>c.id===t.candidateId)?.name===names[3])!
-   assert.equal(calls,4,message);assert.equal(task.state,'failed',message);assert.equal(hints.length,3,'each scheduled retry includes correction feedback')
+   assert.equal(calls,6,message);assert.equal(task.state,'failed',message);assert.equal(hints.length,5,'each scheduled retry includes correction feedback')
    assert.ok(hints.every(h=>h.includes('optionIndex')&&h.includes('sourceUnitIds由应用计算')&&h.includes('unitId,quote')),message)
   }finally{await f.dispose()}
  }

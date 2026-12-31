@@ -9,9 +9,11 @@ export interface ImportFormattedProse {
  end(index:number):number
 }
 
+import {importHeadingNarrative,importHeadingTitle,isImportParentHeading} from './novel-import-hierarchy'
 import {anchorContext} from '../../src/lib/comment-anchor'
+import {isPrintedChapterLabel} from './novel-import-volume-contents'
 
-const NUMBER='[\\d零〇一二三四五六七八九十百千万两]+'
+const NUMBER='\\s*[\\d０-９零〇一二三四五六七八九十百千万两]+\\s*'
 const SENTENCE_END=/[。！？!?…；;：:”」』’"）)】》~～—]$/u
 const CHAPTER_HEADING=new RegExp(`^第${NUMBER}[章节回](?:$|[^。！？!?]{0,58}[^。！？!?，,；;]$)`,'u')
 // Same rule as volumeHeadings (novel-import-chapters.ts): a volume name holds no sentence punctuation.
@@ -20,29 +22,60 @@ const OTHER_HEADING=/^(?:(?:序章|楔子|引子|序言)(?:$|[\t 　：:].{0,60}
 const MARKDOWN_BLOCK=/^(?:#|>|[-+*][\t ]|\d+[.)](?:[\t ]|$)|[-=*_][\t \-=*_]*$|<|\||`{3}|~{3}|\t| {4})/u
 const SHORT_LINE=20
 
-function plain(line:string){
- let title=line.trim().replace(/^#{1,6}[\t ]*/u,'').trim()
- for(const mark of ['**','__','*','_'])if(title.length>mark.length*2&&title.startsWith(mark)&&title.endsWith(mark)){title=title.slice(mark.length,-mark.length).trim();break}
- return title
-}
+const plain=importHeadingTitle
 const squash=(value:string)=>value.replace(/[\s　]+/gu,'')
 function isHeading(line:string,title:string,volume:string|undefined){
  const value=plain(line);if(!value)return true
  if(title&&squash(value)===squash(title))return true
+ if(importHeadingNarrative(value))return false
  if(volume&&new RegExp(`^第${NUMBER}[卷部册编篇][\\t \\u3000：:]*`,'u').test(value)&&squash(value.replace(new RegExp(`^第${NUMBER}[卷部册编篇][\\t \\u3000：:]*`,'u'),''))===squash(volume))return true
- return CHAPTER_HEADING.test(value)||VOLUME_HEADING.test(value)||OTHER_HEADING.test(value)
+ return isImportParentHeading(line)||CHAPTER_HEADING.test(value)||VOLUME_HEADING.test(value)||OTHER_HEADING.test(value)
 }
 const isSpace=(c:string)=>c===' '||c==='\t'||c==='　'||c==='\r'||c==='\n'
 const wordy=(c:string|undefined)=>!!c&&/[A-Za-z0-9]/u.test(c)
 
+/** Only for a chapter anchored by a verified source outline. Never consume
+ * another heading-like line from the opening paragraph. */
+export function editionHeadingEnd(raw:string,title:string,volume?:string){
+ const lines=raw.matchAll(/[^\r\n]+/gu)
+ let label='',first=true
+ for(const line of lines){
+  const value=line[0].trim()
+  if(!value)continue
+  if(first&&value===volume){first=false;continue}
+  first=false
+  const actual=label?label+' '+value:value
+  if(actual===title)return line.index+line[0].trimEnd().length
+  if(label||!isPrintedChapterLabel(value)&&!/^(?:section\s+)?(?:[IVXLCDM]+|\d+)\.?$/iu.test(value))return 0
+  label=value
+ }
+ return 0
+}
+
 interface Line {start:number;end:number}
-export function formatImportChapterProse(raw:string,options:{title:string;volume?:string}):ImportFormattedProse{
+export function formatImportChapterProse(raw:string,options:{title:string;volume?:string;confirmedOuter?:string;editionHeading?:'source'|'generated';printedLines?:readonly number[]}):ImportFormattedProse{
  // Source lines (offsets into raw), CR/LF agnostic.
  const lines:Line[]=[];let cursor=0
  for(const m of raw.matchAll(/\r\n|\r|\n/gu)){lines.push({start:cursor,end:m.index});cursor=m.index+m[0].length}
  lines.push({start:cursor,end:raw.length})
  let first=0
- while(first<lines.length&&isHeading(raw.slice(lines[first].start,lines[first].end),options.title,options.volume))first++
+ if(options.printedLines){
+  // The printed volume and chapter title may enclose a preface or verse.
+  // Preserve all intervening source positions for comment anchors.
+  for(let i=lines.length-1;i>=0;i--)if(options.printedLines.includes(lines[i].start))lines.splice(i,1)
+ }else if(options.editionHeading){
+  const end=options.editionHeading==='source'?editionHeadingEnd(raw,options.title,options.volume):0
+  while(first<lines.length&&lines[first].start<end)first++
+ }else if(options.title!=='未分章正文'){
+  // An ordinary sentence after the confirmed leaf is no longer a heading,
+  // even when it starts with an ordinal such as 第一回合.
+  while(first<lines.length){
+   const text=raw.slice(lines[first].start,lines[first].end)
+   if(plain(text)!==options.confirmedOuter&&!isHeading(text,options.title,options.volume))break
+   first++
+   if(options.title&&squash(plain(text))===squash(options.title))break
+  }
+ }
  // Split merged paragraphs: sentence end + 2 or more full-width spaces inside one line.
  const pieces:{start:number;end:number;indented:boolean}[]=[]
  for(const line of lines.slice(first)){

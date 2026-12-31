@@ -250,3 +250,104 @@ test('REVIEW-STR07: multi-candidate cuts require a selected ID, ignored siblings
  const chapterCuts=[{start:0,title:'第一章 开始',volume:'起源',candidateId:heading.id},...candidates.filter(unit=>unit.start>0).map(unit=>{const meta=importStructureCandidateMetadata(unit);return{start:unit.start,title:meta.chapterTitle??meta.title,volume:'起源',candidateId:unit.id}})],decision={chapterCuts,ignoredStarts:[0]}
  validateImportStructureDecisions(candidates,decision);commitImportStructure(s,decision);assert.equal(s.chapters.length,2);assert.equal(s.chapters.map(c=>c.content).join(''),s.files[0].text)
 })
+
+const starBody='风起🌊。'.repeat(70)
+function starText(numbers=[1,2,3]){
+ return numbers.map(n=>'☆、'+n+'远行\r\n\r\n'+starBody+'\r\n来源标记\r\n').join('')
+}
+function starSession(text:string,prefix=''){
+ const s=session([file(prefix+text)])
+ if(prefix)s.units=[{...s.units[0],kind:'excluded',text:prefix,start:0,end:prefix.length,id:'excluded'},...s.units.filter(u=>u.start>=prefix.length)]
+ return s
+}
+const stars=(s:ImportSession)=>collectImportStructureCandidates(s).candidates.filter(unit=>unit.text.startsWith('☆、')&&importStructureCandidateMetadata(unit).forced)
+
+test('P1 单个 CRLF 不把对白隔成标题，保留候选坐标、旧决定和已有草稿',()=>{
+ const line='　　他指着窗外，说：“那是什么？”'
+ const text=starText().replace(starBody,line+'\r\n'+starBody)
+ const s=starSession(text),collected=collectImportStructureCandidates(s)
+ assert.equal(collected.complete,true)
+ const start=text.indexOf(line)
+ assert.ok(collected.candidates.some(u=>u.start===start&&u.text===line))
+ const decision=localImportStructureDecision(collected.candidates)
+ assert.deepEqual(decision.ignoredStarts,[start])
+ for(const pending of [{workingRevision:1},{structureDraft:{}}]){
+  const existing=collectImportStructureCandidates({...s,...pending} as ImportSession)
+  assert.equal(existing.complete,false)
+  assert.deepEqual(existing.candidates,collected.candidates)
+ }
+ commitImportStructure(s,decision)
+ assert.deepEqual(collectImportStructureCandidates(s).candidates,collected.candidates)
+ assert.ok(verifiedImportStructureVolumeCuts(s,s.chapters,text))
+})
+
+test('P2 不自动合并孤立引语、独立标题、卷标、显式标题或缺少下文的候选',()=>{
+ for(const line of ['“怎么了？”\r\n','“怎么了？”\r\n \t','“怎么了？”\r\n　　','雨中的庭院','卷一 风来','番外','## 她喊道：“快回来！”','第十章 “谁来了？”',
+  '上卷：“出发！”','【番外】“你好？”','大纲：“画龙点睛。”','作者有话要说：“再见！”','【第一篇】“黑暗！”','外传：“你好！”','##春：“初晴！”','“一，二，三。”\r\n　　']){
+  const text=starText().replace(starBody,line+'\r\n'+starBody)
+  const s=starSession(text)
+  assert.equal(requiresImportStructureModel(s),true,line)
+  assert.equal(collectImportStructureCandidates({...s,structureDraft:{} as ImportSession['structureDraft']}).complete,false,line)
+ }
+ const ending=starText()+'\r\n“怎么了？”\r\n'
+ assert.equal(requiresImportStructureModel(starSession(ending)),true)
+ const dialogue='他一边穿上外套，一边打量着窗外的街道，转身问道：“雨已经停了，我们现在就出发去车站好吗？”'
+ assert.equal(requiresImportStructureModel(starSession(starText().replace(starBody,dialogue+'\r\n　　\r\n'+starBody))),false)
+})
+
+test('705-L05: a continuous numbered series survives a nonblank preceding line, with ordinary candidates still undecided',()=>{
+ const text=starText().replace('来源标记','\r\n待确认标题\r\n\r\n来源标记'),prefix='说明🌊\r\n\r\n'
+ const s=starSession(text,prefix),{candidates,complete}=collectImportStructureCandidates(s)
+ assert.equal(sourceBody(s),text)
+ assert.equal(complete,false)
+ assert.equal(requiresImportStructureModel(s),true)
+ const expected=[1,2,3].map(n=>text.indexOf('☆、'+n))
+ assert.deepEqual(stars(s).map(u=>u.start),expected)
+ assert.deepEqual(stars(s).map(u=>importStructureCandidateMetadata(u).fileOffset),expected.map(n=>n+prefix.length))
+ assert.equal(importStructureCandidateMetadata(stars(s)[1]).blankBefore,false)
+ const decision=localImportStructureDecision(candidates)
+ assert.deepEqual(decision.chapterCuts.map(c=>c.title),['☆、1远行','☆、2远行','☆、3远行'])
+ assert.ok(decision.ignoredStarts.includes(text.indexOf('待确认标题')))
+ const invalid=structuredClone(decision)
+ invalid.ignoredStarts.push(invalid.chapterCuts.splice(1,1)[0].start)
+ assert.throws(()=>validateImportStructureDecisions(candidates,invalid),/强制章界/)
+ commitImportStructure(s,decision)
+ assert.equal(s.chapters.map(c=>c.content).join(''),text)
+ assert.ok(verifiedImportStructureVolumeCuts(s,s.chapters,text))
+})
+
+test('705-L06: require complete independent headings and a consistent contiguous TXT source',()=>{
+ const text=starText()
+ assert.equal(stars(starSession(text)).length,3)
+ for(const sample of [starText([1,2]),starText([2,3,4]),starText([1,3,4]),starText([1,2,2]),starText([1,3,2]),text.replace('☆、2','★、2'),text.replaceAll(starBody,'短列表'),text.slice(0,text.lastIndexOf(starBody)),text.replace('☆、2','句中☆、2'),text.replace('☆、2',' '.repeat(300)+'☆、2'),text.replace('☆、2','句中\u2028☆、2')]){
+  assert.ok(stars(starSession(sample)).length<=1)
+ }
+ const notReady=starSession(text),gap=starSession(text),manual=starSession(text)
+ notReady.units[1].kind='unknown'
+ gap.units[1].kind='excluded'
+ manual.chapterDetection={mode:'manual'}
+ for(const s of [notReady,gap,manual,session([file(text),file('其他内容','其他.txt')]),session([file(text,'正文.md','md')])]){
+  assert.ok(stars(s).length<=1)
+ }
+ const cut=starSession(text,'中途')
+ cut.units=[{...cut.units[0],text:'中途',start:0,end:2,kind:'excluded'},{id:'body',start:2,end:text.length+2,text,kind:'body',fileId:cut.files[0].id}]
+ assert.ok(stars(cut).length<=1)
+})
+
+test('705-L07: old decisions keep the legacy candidates and fresh decisions replay the numbered series',()=>{
+ const text=starText(),legacy=starSession(text),fresh=starSession(text)
+ legacy.chapterDetection={mode:'manual'}
+ const old=collectImportStructureCandidates(legacy),next=collectImportStructureCandidates(fresh)
+ assert.notDeepEqual(old.candidates,next.candidates)
+ commitImportStructure(legacy,localImportStructureDecision(old.candidates))
+ assert.equal(legacy.chapters.length,1)
+ assert.equal(legacy.chapterDetection?.structureDecision?.candidateVersion,undefined)
+ assert.ok(verifiedImportStructureVolumeCuts(legacy,legacy.chapters,text))
+ commitImportStructure(fresh,localImportStructureDecision(next.candidates))
+ assert.equal(fresh.chapters.length,3)
+ assert.equal(fresh.chapterDetection?.structureDecision?.normalizationVersion,2)
+ assert.equal(fresh.chapterDetection?.structureDecision?.candidateVersion,2)
+ assert.ok(verifiedImportStructureVolumeCuts(fresh,fresh.chapters,text))
+ delete fresh.chapterDetection!.structureDecision!.candidateVersion
+ assert.throws(()=>verifiedImportStructureVolumeCuts(fresh,fresh.chapters,text))
+})

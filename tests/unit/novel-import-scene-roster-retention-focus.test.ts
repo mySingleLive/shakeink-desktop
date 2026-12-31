@@ -74,7 +74,7 @@ test('RF04: root recovery with every atom present displays complete original own
 })
 test('RF05: repeated incorrect windows remain rejected without automatic proof assembly, and data stays outside public errors',async()=>{
  const f=fixture(),actual=await bridge(f,(prompt,generation)=>{if(generation>2)focusOf(prompt);return{value:{answers:{'1':boundReplacement(prompt,f.narrow,f.r)}}}})
- assert.ok(actual.error instanceof StructuredGenerationError);assert.equal(actual.error.kind,'invalid_schema');assert.equal(actual.options.length,4);assert.equal(actual.result,undefined)
+ assert.ok(actual.error instanceof StructuredGenerationError);assert.equal(actual.error.kind,'invalid_schema');assert.equal(actual.options.length,6);assert.equal(actual.result,undefined)
  assert.ok(!JSON.stringify({message:actual.error.message,feedback:actual.error.feedback,fields:actual.error.invalidFields}).includes(f.r.units[0].text))
 })
 function capacityFixture(padding:string,label='甲室'){

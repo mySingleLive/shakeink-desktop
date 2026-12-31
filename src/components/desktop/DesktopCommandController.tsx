@@ -18,7 +18,12 @@ import {commandScope as scope} from "@/lib/desktop/command-scope"
 import {textShortcutFor,textShortcutAllowed,type TextShortcutId} from "@/lib/desktop/text-shortcuts"
 import {captureTextShortcut,copySpanningSelection} from "@/lib/desktop/text-shortcut-source"
 
-const nativeCommands=["app.settings","app.about","app.quit","app.hide","app.hideOthers","app.showAll","window.close","window.minimize","window.maximize","window.front","view.fullscreen","file.open","file.templates","file.chat","help.feedback"]
+const nativeCommands=[
+ "app.settings","app.about","app.quit","app.hide","app.hideOthers","app.showAll",
+ "window.close","window.minimize","window.maximize","window.front","view.fullscreen",
+ "file.open","file.templates","file.chat",
+ "help.website","help.docs","help.faq","help.guide","help.feedback",
+]
 // The Windows window-local menu is drawn by AppMenuHost. Menu accelerators
 // request the host to open a group; macOS/Linux keep their native system menu bars.
 const appMenuCommand=(group:string|null)=>()=>{if(useDesktopStore.getState().bootstrap?.platform!=="win32")return;if(group==="app")return;window.dispatchEvent(new CustomEvent("desktop:app-menu",{detail:{group}}))}

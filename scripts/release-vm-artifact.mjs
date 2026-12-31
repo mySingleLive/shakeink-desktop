@@ -6,6 +6,7 @@ import {appendFile, copyFile, lstat, mkdir, open, readFile, readdir, writeFile} 
 import {join, resolve} from 'node:path'
 
 const targets = {
+  'win-arm64': {platform: 'win32', arch: 'arm64', suffix: 'win-arm64.exe'},
   'win-x64': {platform: 'win32', arch: 'x64', suffix: 'win-x64.exe'},
   'linux-x64': {platform: 'linux', arch: 'x64', suffix: 'linux-x86_64.AppImage'},
   'mac-arm64': {platform: 'darwin', arch: 'arm64', suffix: 'mac-arm64.dmg'},
@@ -36,8 +37,9 @@ async function locate(source) {
   let root = source
   if (platform !== 'darwin') {
     // The workflow must start with a clean release/.staging. Never pick "latest".
-    const stages = (await directory(source)).filter(item => item.startsWith('local-x64-'))
+    const stages = (await directory(source)).filter(item => item.startsWith('local-'))
     assert.equal(stages.length, 1, 'Expected exactly one native staging directory')
+    assert.ok(stages[0].startsWith(`local-${arch}-`), 'Unexpected staging architecture')
     root = join(source, stages[0])
   }
   const packages = (await directory(root)).filter(item => /\.(exe|AppImage|dmg|zip|deb|rpm)$/i.test(item))

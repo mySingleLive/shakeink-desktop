@@ -1,0 +1,161 @@
+﻿编号,保真码,解盲,摘要,保真判定
+A1,K,base1,bb723cdbee8a,0
+A1,L,local1,f27849162ef9,0
+A1,T,dual2,d522543d2dbe,1
+A1,Q,draft1,8bbe76788c42,0
+A1,W,base2,4e26d3ad5f0d,0
+A1,B,local2,4c1f40f1849c,1
+A1,J,draft2 audit2 final2,b2594efa55a3,1
+A2,W,draft2,aa41193cbe88,-1
+A2,B,base2,1c5ae34d09fe,1
+A2,V,draft1,57d64abd10e5,0
+A2,R,local2,8967ea02510b,-1
+A2,F,audit2 final2,34ee5855dc27,1
+A2,S,base1,ebc25617a582,-1
+A2,L,local1,e658339d165a,0
+A3,W,audit1 audit2 final1 final2,4531a1e55f92,1
+A3,B,draft1,45277e452ac3,-1
+A3,K,local1,7a2063aaf376,1
+A3,S,local2,e5e65fdce54a,0
+A3,Z,draft2,1fefc656f249,0
+A3,L,base2,9ea0047193e1,1
+A3,J,base1,28847b521d0c,0
+A3,V,dual2,9e5f40a61c4c,1
+A3,R,dual1,25c754d144d0,1
+A4,L,draft1,f48e6ba61d8a,0
+A4,Q,local2,962e20c076ba,0
+A4,B,base1,ea7355659d6d,1
+A4,Z,local1,cf268f7b850e,1
+A4,T,draft2 audit2,719fd72c8d0c,1
+A4,J,base2,fa488338cd89,0
+A4,S,audit1 final1,a875bd5a8131,1
+A5,R,dual1,a3817e7485d4,1
+A5,F,draft2 audit2 final2,da628c12fdeb,1
+A5,Z,base2,4186c24d341f,1
+A5,T,local1,575343e4160a,1
+A5,Q,base1,c7cbaf7f6e2e,1
+A5,W,local2,4218ae026b09,1
+A5,V,draft1 audit1 final1,6f6bec096dda,1
+A6,Q,audit1 final1,5d04de2ab66e,1
+A6,R,draft1,daf09b162cdc,-1
+A6,T,draft2,14e3f431eb07,0
+A6,B,dual1,3694d9a0b8ef,0
+A6,F,base2,bdcef0120c23,1
+A6,J,local2,2b0f7783ccdc,0
+A6,S,base1,743619a2e21a,1
+A6,L,local1,ccc19d5539b8,0
+A7,B,base1,8bba0ba818cc,1
+A7,K,local2,e2611787c7bb,1
+A7,J,dual1,3d24db10bc47,-1
+A7,R,draft1,e660ba623b0b,0
+A7,Z,local1,1c1362b33a13,1
+A7,Q,draft2 audit1 audit2 final1,8f18e698f9a9,1
+A8,K,base2,1695e747204a,0
+A8,V,local1,aa8de0e9fe21,-1
+A8,F,dual1,7f9fbb2bcb22,1
+A8,Z,draft1,5c1324ba2544,0
+A8,T,base1,9f9fa7004dd1,0
+A8,S,local2,0ed1f9278155,0
+A9,F,base2,33ca493f39e4,0
+A9,L,local2 draft2,134137fa959d,1
+A9,S,draft1,d732dbc5f05a,0
+A9,Z,base1,90678889776a,-1
+A9,Q,dual1,74b329e432d9,1
+A9,W,dual2,5e77951a0f51,1
+A10,W,local2,9a24ea1db441,0
+A10,S,draft2,d172b67a7819,0
+A10,Q,audit2 final2,d2a347eff2b4,1
+A10,R,local1,3c464bc3a67f,1
+A10,Z,base1,1a9193cf1b5d,1
+A10,V,dual2,be4f4632d48f,1
+A10,L,draft1 audit1 final1,d7c44e1b4a17,1
+A10,K,base2,07db43da03db,1
+A11,B,local2,b65a5e5da004,-1
+A11,R,base1,c3ff347f336f,0
+A11,Q,audit2,7bb6fa833e22,1
+A11,F,base2,db366434a0db,0
+A11,Z,draft2,99cb8ca3b7ab,0
+A11,V,draft1 audit1,29deee0a7e6c,1
+A12,T,draft1,ae587f726245,1
+A12,R,base2,445543868cee,1
+A12,B,local1,e0123c04a75d,1
+A12,F,base1,792474fc096d,1
+A12,W,local2,98f975865848,1
+A13,J,local1,a22af2d041ea,0
+A13,L,local2,fd55f00cbdcd,0
+A13,F,draft2,c88d611c1362,0
+A14,Z,draft1,633d4088f062,0
+A14,W,draft2,7674a6e6c22e,0
+A14,K,base1,e74951930d3d,1
+A14,Q,base2,7345f0362964,0
+A14,L,local1,79ebd193998d,0
+A14,T,local2,8a0d39df48b0,0
+A15,S,draft1,5ebc1ceb2ca1,0
+A15,L,local2,3d37abf92810,0
+A15,Z,local1,acde82350505,0
+A15,V,base2,b3275faf776d,0
+A15,F,base1,e483b7c638cb,0
+A15,J,draft2,dcdf2bfef170,0
+A15,Q,dual1,14fa153ae917,-1
+A15,R,dual2,409f0b8b747d,1
+A16,Q,base2,f199c85fdb00,0
+A16,S,dual2,65ea8a0da086,1
+A16,W,draft1,4b7c29db77ff,0
+A16,Z,draft2,4cd8c5507319,0
+A16,J,local1,90dc00708a31,0
+A16,L,local2,2991f64acb15,0
+A16,F,base1,6fbdeeef77d3,0
+A16,T,audit1 final1,c2d48030a69e,-1
+A17,R,local1,363b5207d698,0
+A17,B,draft2 audit2,27662e0a3ef1,1
+A17,T,base1,e2193469e537,0
+A17,L,local2,75e7e9d56f82,0
+A17,V,base2,0e2eabea654f,-1
+A18,K,draft2,344a6380ed5b,0
+A18,W,base1,e222a076166a,1
+A18,Q,audit2 final2,3cd43dfd23b3,1
+A18,T,local2,acf90ed94f0c,0
+A18,S,local1,712fa4b08cfa,0
+A18,B,draft1 audit1 final1,a05f846096b7,1
+A19,L,draft2 audit2,ed0a866421a5,1
+A19,K,draft1,641d297816c2,0
+A19,T,local1,b4dbaeada324,1
+A19,S,base2,6d0686510f5e,0
+A19,W,dual2,c99393123173,1
+A19,R,base1,1763f4f9d0c7,0
+A19,Q,local2,0a35ffed3227,0
+A20,T,draft1,a5a96cbfcbe6,0
+A20,B,dual2,355002ef9ea3,1
+A20,L,base2,ff6dd91e0c6b,0
+A20,F,draft2,ae205907dbf3,0
+A20,J,base1,25dfd5760b5c,-1
+A20,K,dual1,c267d43c782c,1
+A20,W,local2,822c59bd8942,0
+A20,Q,local1,e4c9426798a3,0
+A21,Z,local1,8ed41d995190,0
+A21,V,audit1 final1,6a4c86d6a670,1
+A21,Q,base2,b23ab88c9b63,0
+A21,L,local2,fae896f6b089,1
+A21,K,dual1,787418ac1e96,1
+A21,W,draft1,e46b7e644b52,0
+A21,B,draft2,aed10c9901cc,0
+A22,K,local1,efd67901d808,0
+A22,S,base2,380d3b637b3c,0
+A22,R,dual2,c552600ecb38,1
+A22,W,draft2 audit2,7c430393bb97,1
+A22,L,dual1,b83e72a0fc29,1
+A22,T,local2,50327493c9ff,0
+A23,W,dual1,cceebf920fe5,1
+A23,S,local2,51860152f573,-1
+A23,R,base2,02c4e84c8376,0
+A23,L,base1,2d0b2dfaa068,0
+A23,T,draft1,b8f9a43d0081,-1
+A23,Q,audit1 audit2 final1 final2,2dc11b05a236,1
+A23,F,dual2,e130b6cd9f33,-1
+A23,Z,local1,509b59774853,-1
+A23,K,draft2,47f84c477dd2,-1
+A24,T,local1 draft1 audit1 audit2 final1,fa9db02ed7f9,1
+A24,L,draft2,6ff0fc583f16,1
+A24,B,base2,9679b97ef3c6,-1
+A24,W,base1,a1ff0ca2f7cf,1
+A24,V,local2,70a003fb1640,1

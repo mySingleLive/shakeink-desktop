@@ -58,7 +58,7 @@ test('NIW-S06/S07/S08/S09/S15: wizard publication writes only selected chapters,
    assert.ok(!all.some(c=>/再起|三起|后记/u.test(c.content)))
    const characters=await prisma.character.findMany({where:{novelId:w.novelId}}),shen=characters.find(c=>c.name==='沈砚')!,lin=characters.find(c=>c.name==='林舟')!
    assert.equal(shen.height,'178cm');assert.equal(shen.habits,'思考时捏袖口');assert.deepEqual(shen.personalityTags,['沉稳']);assert.deepEqual(shen.motivations,[{items:[{text:'找回父亲',importance:5}]}]);assert.deepEqual(shen.beliefs,{values:'守诺'});assert.equal(shen.abilities,'辨识古物')
-   const arc=shen.arcStages as {startChapter:{chapterId:string;volumeId:string;label:string}|null}[];assert.equal(arc[0].startChapter?.chapterId,all[0].id);assert.equal(arc[0].startChapter?.volumeId,all[0].volumeId);assert.match(arc[0].startChapter!.label,/^第1卷 .+ · 第1章 /u)
+   const arc=shen.arcStages as {startChapter:{chapterId:string;volumeId:string;label:string}|null}[];assert.equal(arc[0].startChapter?.chapterId,all[0].id);assert.equal(arc[0].startChapter?.volumeId,all[0].volumeId);assert.equal(arc[0].startChapter!.label,'第一部 甲卷 · 第一章 起')
    assert.deepEqual(shen.relationships,[{target:'林舟',description:'旧识',characterId:lin.id}])
    assert.equal(entriesFor(shen as unknown as CharacterRecord,{})[0].name,'旧识')
    const items=await prisma.item.findMany({where:{novelId:w.novelId}});assert.equal(items.length,1);assert.equal((items[0].aliases as string[]).length,10);assert.equal(items[0].appearance,'锈蚀的青铜')
@@ -403,7 +403,7 @@ test('659 W5 recovered main world and its setting remain bound after publication
   await f.act('select',{selected:['body'],targets:['world'],infer:true})
   await f.act('wizard-next',{consent:true});await f.settle()
   await f.act('wizard-next',{consent:true});await toStep(f,'verify')
-  assert.equal(count,4)
+  assert.equal(count,6)
   const saved=(await f.journal()).artifacts.find(a=>a.facts.entityType==='WORLD')!
   assert.ok(saved.text.includes('原文摘录'))
   await f.act('wizard-next');const done=await f.settle();assert.equal(done.phase,'completed',done.error)
@@ -477,4 +477,56 @@ test('697 R2 published chapter cards keep outline separate, reading order, event
    assert.equal(ref.source,'导入语义关系：recall');assert.equal(ref.reliability,'客观事实')
   })
  }finally{await f.controller.close();await rm(f.root,{recursive:true,force:true})}
+})
+
+test('716 过滤的片段不产生事件，世界线、叙事、细纲和原文章节可保存并从数据库读回',{timeout:180000},async()=>{
+ const text=Array.from({length:12},(_,i)=>'第'+(i+1)+'章 航程'+i+'\n\n'+('渔船在港口停泊，岸上的人听见了汽笛声。'.repeat(55)+'\n\n')).join('')
+ const f=await fixture([source(text,'正文.txt','f-body')],rosterAi())
+ const base=chapterEvents(linesAi(f.handler()))
+ const held=new Set<string>()
+ let refused=0
+ const before=process.env.SHAKEINK_LINE_RETRY_UNIT_MS
+ process.env.SHAKEINK_LINE_RETRY_UNIT_MS='1'
+ f.setAi(async r=>{
+  if(r.kind==='worldline'&&r.phase==='analyze'&&!r.intent){
+   if(!held.size)for(const u of r.units)held.add(u.id)
+   if(r.units.some(u=>held.has(u.id))){
+    refused++
+    throw Error('模型服务因内容过滤未返回本批结果，已保留其他结果。')
+   }
+  }
+  return base(r)
+ })
+ f.options.publish=input=>publishNovelImport(works,input)
+ try{
+  await f.act('choose',{mode:'files'});await f.act('wizard-next');await f.act('choose-target');await f.act('wizard-next')
+  await f.act('classify',{mode:'ai',consent:true});await f.settle()
+  await f.act('select',{selected:['body'],targets:['worldline','narrative','outline'],infer:true})
+  await f.act('wizard-next',{consent:true});await f.settle()
+  await f.act('wizard-next',{consent:true});const check=await f.settle()
+  assert.equal(check.wizard!.step,'verify',check.wizard!.stepError)
+  const draft=await f.journal(),events=draft.artifacts.filter(a=>a.kind==='worldline')
+  assert.equal(refused,6)
+  assert.ok(events.length&&events.every(a=>a.evidence.every(e=>!held.has(e.unitId))))
+  assert.equal(draft.wizard!.worldTimeline?.events,events.length)
+  assert.equal(draft.wizard!.worldGrouped?.graded,events.length)
+  assert.ok(draft.artifacts.some(a=>a.kind==='narrative'))
+  await f.act('wizard-next')
+  const done=await f.settle()
+  assert.equal(done.phase,'completed',done.error??done.wizard?.stepError)
+  assert.ok(done.wizard!.dropped.some(d=>d.kind==='lineGap'))
+  const novelId=done.publication!.novelId!
+  await works.run(done.publication!.workId!,async()=>{
+   const chapters=await prisma.chapter.findMany({where:{volume:{novelId}},orderBy:{index:'asc'}})
+   assert.equal(chapters.length,12)
+   assert.deepEqual(chapters.map(c=>c.content),storedChapterProse(draft))
+   assert.ok(chapters.every(c=>c.outline))
+   const planning=validatePlanning((await prisma.planningDocument.findUnique({where:{novelId}}))!.data)
+   assert.deepEqual(planning.events.map(e=>e.title).sort(),events.map(e=>e.name).sort())
+  })
+ }finally{
+  if(before===undefined)delete process.env.SHAKEINK_LINE_RETRY_UNIT_MS
+  else process.env.SHAKEINK_LINE_RETRY_UNIT_MS=before
+  await works.close();await f.dispose()
+ }
 })

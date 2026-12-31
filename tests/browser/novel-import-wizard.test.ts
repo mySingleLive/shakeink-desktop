@@ -6,6 +6,7 @@ import {build} from 'esbuild'
 import {chromium,type Browser,type Page} from 'playwright-core'
 import type {} from '../helpers/novel-import-wizard-ui-fixture'
 import { chooseSelectField } from '../helpers/select-field'
+import {IMPORT_AUTO_RETRIES,LINE_CONTENT_FILTERED} from '../../desktop/shared/novel-import-wizard'
 
 let browser:Browser,css:string
 const modules=new Map<string,string>()
@@ -293,6 +294,322 @@ test('LP-13: steps 22–25 sit under the 剧情 stage; no 线索 label remains',
  assert.match(current,/剧情/u);assert.doesNotMatch(await d.locator('.ni-w-stages').innerText(),/线索/u)
  assert.match(await d.locator('.ni-w-stage-now').innerText(),/阶段 6 \/ 7 · 剧情 · /u)
 }))
+test('711 世界线提取结束后按实际阶段切换进度，末批未完成不显示整步完成',()=>mount({step:'worldline',phase:'running',lineProgress:{done:110,total:112}},async page=>{
+ const d=dialog(page),hero=d.locator('.ni-progress-hero'),bar=hero.getByRole('progressbar')
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.worldProgress={stage:'extract',done:0,total:0,completed:0,batches:0,active:0,startedAt:Date.now()}}))
+ await hero.getByText('正在提取世界线事件').waitFor()
+ assert.equal(await bar.getAttribute('aria-valuenow'),'110')
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.lineProgress={done:112,total:112}}))
+ await hero.getByText('正在整理提取结果').waitFor()
+ assert.equal(await bar.count(),0)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.worldProgress={stage:'gaps',done:0,total:0,completed:0,batches:0,active:0,startedAt:Date.now()}}))
+ await hero.getByText('正在补查遗漏事件').waitFor()
+ assert.equal(await bar.count(),0)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.worldProgress={stage:'timeline',done:864,total:904,batches:10,completed:9,active:1,startedAt:Date.now()-65000}}))
+ await hero.getByText('正在按故事时间排序').waitFor()
+ assert.equal(await bar.getAttribute('aria-valuenow'),'864')
+ assert.equal(await bar.getAttribute('aria-valuemax'),'904')
+ assert.match((await bar.getAttribute('aria-valuetext'))!,/864 \/ 904 个事件/u)
+ assert.match(await hero.innerText(),/9 \/ 10 批.*1 批处理中/u)
+ assert.doesNotMatch(await hero.innerText(),/112 \/ 112/u)
+ const timer=hero.getByRole('timer')
+ assert.match(await timer.innerText(),/本阶段用时 01:\d\d/u)
+ const elapsed=await timer.innerText()
+ await page.waitForFunction(value=>document.querySelector('[role=timer]')?.textContent!==value,elapsed)
+ await capture(page,'worldline-timeline-narrow')
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.worldProgress={stage:'grouping',done:192,total:904,batches:5,completed:1,active:2,retry:2,resized:true,startedAt:Date.now()}}))
+ await hero.getByText('正在归组并分级').waitFor()
+ assert.equal(await bar.getAttribute('aria-valuenow'),'192')
+ assert.match(await hero.innerText(),/第 2 次自动重试/u)
+ assert.match(await hero.innerText(),/已将未完成的批次拆小/u)
+ assert.ok(await hero.evaluate(el=>el.scrollWidth<=el.clientWidth))
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.worldProgress={stage:'commit',done:904,total:904,batches:5,completed:5,active:0,startedAt:Date.now()}}))
+ await hero.getByText('正在合并世界线结果').waitFor()
+ assert.equal(await bar.count(),0)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.step='narrative';v.wizard!.stepState.narrative='running';v.wizard!.lineProgress={done:3,total:112}}))
+ await hero.getByText('正在整理叙事线').waitFor()
+ assert.equal(await bar.getAttribute('aria-valuenow'),'3')
+ assert.equal(await timer.count(),0)
+},{width:390,height:700}))
+for(const step of ['worldline','narrative'] as const)test(`715 ${step} 重试与退避时提示实际次数、上限和计费风险，暂停、未确认停止及终态隐藏`,()=>mount({step,phase:'running',lineProgress:{done:8,total:11}},async page=>{
+ const d=dialog(page),hero=d.locator('.ni-progress-hero'),body=d.locator('.ni-body')
+ const retry=hero.getByRole('status').filter({hasText:'自动重试'})
+ const label=(n:number)=>`第 ${n} 次自动重试（最多 ${IMPORT_AUTO_RETRIES} 次），可能重复计费。`
+ assert.doesNotMatch(await hero.innerText(),/自动重试|重复计费/u)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  const w=v.wizard!
+  w.stepState[w.step]='waiting'
+  if(w.step==='worldline')w.worldProgress={stage:'extract',done:0,total:0,completed:0,batches:0,active:0,startedAt:Date.now(),filteredUnits:2,retry:1}
+  else w.lineRetry=1
+ }))
+ assert.match(await hero.innerText(),/第 1 次自动重试.*可能重复计费/u)
+ assert.equal(await retry.innerText(),label(1))
+ assert.equal(await hero.getByRole('progressbar').getAttribute('aria-valuenow'),'8')
+ if(step==='worldline'){
+  assert.match(await hero.innerText(),/2 个正文单元因模型过滤暂未处理。已保留现有结果。/u)
+  assert.doesNotMatch(await hero.innerText(),/继续处理其他内容/u)
+ }
+ await page.evaluate(limit=>window.wizardFixture.set(v=>{
+  v.wizard!.stepState[v.wizard!.step]='running'
+  if(v.wizard!.step==='worldline')Object.assign(v.wizard!.worldProgress!,{retry:limit,active:1})
+  else v.wizard!.lineRetry=limit
+ }),IMPORT_AUTO_RETRIES)
+ assert.equal(await retry.innerText(),label(IMPORT_AUTO_RETRIES))
+ assert.doesNotMatch(await hero.innerText(),/继续处理其他内容/u)
+ assert.ok(await hero.evaluate(el=>el.scrollWidth<=el.clientWidth))
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.phase='paused'}))
+ await hero.getByText(/已暂停/u).waitFor()
+ assert.doesNotMatch(await body.innerText(),/自动重试|重复计费/u)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  v.phase='running'
+  if(v.wizard!.step==='worldline')v.wizard!.worldProgress!.uncertain=true
+  else v.wizard!.lineStopPending=true
+ }))
+ await hero.getByText(/尚未确认停止/u).waitFor()
+ assert.doesNotMatch(await body.innerText(),/自动重试|重复计费/u)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  const w=v.wizard!
+  if(w.worldProgress)delete w.worldProgress.uncertain
+  delete w.lineStopPending
+  w.stepState[w.step]='skipped'
+ }))
+ assert.doesNotMatch(await body.innerText(),/自动重试|重复计费/u)
+ await page.evaluate(error=>window.wizardFixture.set(v=>{
+  v.phase='select';v.wizard!.stepState[v.wizard!.step]='failed';v.wizard!.stepError=error
+ }),LINE_CONTENT_FILTERED)
+ await d.getByRole('alert').getByText(/重试会再次发送未完成的内容/u).waitFor()
+ assert.doesNotMatch(await body.innerText(),/自动重试|重复计费|已耗尽|已达上限/u)
+ assert.deepEqual(await businessCalls(page),[])
+},{width:390,height:700}))
+for(const stage of ['extract','gaps'] as const)test(`714 世界线 ${stage} 按实际受限单元数提示过滤，暂停和失败不显示继续处理`,()=>mount({step:'worldline',phase:'running',lineProgress:{done:8,total:11}},async page=>{
+ const d=dialog(page),body=d.locator('.ni-body'),hero=d.locator('.ni-progress-hero'),bar=d.getByRole('progressbar')
+ await page.evaluate(stage=>window.wizardFixture.set(v=>{
+  v.wizard!.worldProgress={stage,done:0,total:0,completed:0,batches:0,active:0,startedAt:Date.now(),filteredUnits:0}
+ }),stage)
+ await hero.getByText(stage==='extract'?'正在提取世界线事件':'正在补查遗漏事件').waitFor()
+ assert.doesNotMatch(await hero.innerText(),/正文单元|模型过滤/u)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.worldProgress!.filteredUnits=2}))
+ assert.match(await hero.innerText(),/2 个正文单元因模型过滤暂未处理。已保留现有结果，正在继续处理其他内容。/u)
+ assert.ok(await hero.evaluate(el=>el.scrollWidth<=el.clientWidth))
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.phase='paused'}))
+ await hero.getByText(/已暂停/u).waitFor()
+ assert.match(await hero.innerText(),/2 个正文单元因模型过滤暂未处理。已保留现有结果。/u)
+ assert.doesNotMatch(await hero.innerText(),/正在继续处理/u)
+ await page.evaluate(error=>window.wizardFixture.set(v=>{
+  v.phase='select';v.wizard!.stepState.worldline='failed';v.wizard!.stepError=error;v.wizard!.worldProgress!.filteredUnits=3
+ }),LINE_CONTENT_FILTERED)
+ await d.getByRole('alert').getByText(/重试会再次发送未完成的内容/u).waitFor()
+ assert.match(await body.innerText(),/3 个正文单元因模型过滤暂未处理。已保留现有结果。/u)
+ assert.doesNotMatch(await body.innerText(),/正在|已暂停|已排序|已完成/u)
+ if(stage==='extract')assert.equal(await bar.getAttribute('aria-valuetext'),'已提取 8 / 11 章')
+ assert.equal(await body.locator('.ni-spinner,[role=timer]').count(),0)
+ assert.ok(await d.getByRole('button',{name:'重试',exact:true}).isEnabled())
+ assert.ok(await d.getByRole('button',{name:'跳过此步骤'}).isEnabled())
+ assert.deepEqual(await businessCalls(page),[])
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.worldProgress!.stage='timeline'}))
+ assert.doesNotMatch(await body.innerText(),/正文单元/u)
+},{width:390,height:700}))
+test('716 过滤重试时说明如何继续，保留提取进度，暂停或失败不承诺继续',()=>mount({step:'worldline',phase:'running',lineProgress:{done:8,total:11}},async page=>{
+ const d=dialog(page),body=d.locator('.ni-body')
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  v.wizard!.worldProgress={stage:'extract',done:0,total:0,completed:0,batches:0,active:1,startedAt:Date.now(),filteredUnits:3,retry:5}
+ }))
+ assert.match(await body.innerText(),/缺口.*自动继续/u)
+ assert.equal(await body.getByRole('progressbar').getAttribute('aria-valuenow'),'8')
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.lineProgress={done:0,total:11}}))
+ assert.doesNotMatch(await body.innerText(),/已保留现有结果|自动继续/u)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.lineProgress={done:8,total:11}}))
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.phase='paused'}))
+ assert.doesNotMatch(await body.innerText(),/自动继续/u)
+ await page.evaluate(error=>window.wizardFixture.set(v=>{
+  v.phase='select';v.wizard!.stepState.worldline='failed';v.wizard!.stepError=error
+  v.wizard!.lineProgress={done:0,total:11}
+ }),LINE_CONTENT_FILTERED)
+ assert.doesNotMatch(await body.innerText(),/自动继续|世界线已完成|已排序/u)
+ assert.ok(await d.getByRole('button',{name:'重试',exact:true}).isEnabled())
+ assert.deepEqual(await businessCalls(page),[])
+}))
+const lineGaps=[
+ {kind:'lineGap',label:'世界线提取',reason:'第 2–3 章的 4 个正文单元因模型过滤未提取'},
+ {kind:'lineGap',label:'叙事线提取',reason:'第 8 章的 1 个正文单元因模型过滤未提取'}
+] as const
+test('716 有缺口的世界线继续排序、归组和叙事，显示已排序数量和缺口，不冒充全部完成',()=>mount({step:'worldline',phase:'running',lineProgress:{done:9,total:11}},async page=>{
+ const d=dialog(page),hero=d.locator('.ni-progress-hero')
+ await page.evaluate(gap=>window.wizardFixture.set(v=>{
+  v.wizard!.dropped=[gap]
+  v.wizard!.worldProgress={stage:'timeline',done:20,total:37,batches:3,completed:1,active:2,startedAt:Date.now()}
+ }),lineGaps[0])
+ for(const stage of ['timeline','grouping'] as const){
+  await page.evaluate(stage=>window.wizardFixture.set(v=>{v.wizard!.worldProgress!.stage=stage}),stage)
+  assert.match(await hero.innerText(),/世界线提取.*第 2–3 章/u)
+  assert.equal(await hero.getByRole('progressbar').getAttribute('aria-valuetext'),'已处理 20 / 37 个事件')
+ }
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  const w=v.wizard!
+  w.stepState.worldline='done';w.step='narrative';w.stepState.narrative='running';w.lineProgress={done:0,total:11}
+  w.worldTimeline={version:1,calendar:'fixed',epoch:'故事开始',events:37}
+  delete w.worldProgress
+ }))
+ await hero.getByText('正在整理叙事线').waitFor()
+ assert.match(await hero.innerText(),/世界线.*已排序 37 个事件/u)
+ assert.doesNotMatch(await d.innerText(),/世界线已完成/u)
+ assert.equal(await hero.getByText(/第 2–3 章/u).count(),1)
+ assert.equal(await d.getByRole('button',{name:'重试',exact:true}).count(),0)
+ assert.ok(await hero.evaluate(el=>el.scrollWidth<=el.clientWidth))
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.dropped=[]}))
+ assert.match(await hero.innerText(),/世界线已完成/u)
+ assert.doesNotMatch(await hero.innerText(),/缺口|模型过滤/u)
+ assert.deepEqual(await businessCalls(page),[])
+},{width:390,height:700}))
+test('716 校验可查看各步的受限范围并正常保存，修正记录独立列出',()=>mount({step:'verify',linesDropped:true},async page=>{
+ const d=dialog(page)
+ await page.evaluate(gaps=>window.wizardFixture.set(v=>{v.wizard!.dropped.push(...gaps)}),lineGaps)
+ const text=await d.innerText()
+ for(const g of lineGaps)assert.ok(text.includes(g.label)&&text.includes(g.reason))
+ assert.match(text,/部分剧情关联已修正/u)
+ assert.doesNotMatch(text,/全部通过/u)
+ assert.ok(await d.getByRole('button',{name:'保存作品',exact:true}).isEnabled())
+ assert.deepEqual(await businessCalls(page),[])
+}))
+test('716 保存回执将缺口单独标识，展开明细能逐条核对，未将缺口混作零项跳过',()=>mount({step:'done',phase:'completed',publication:true},async page=>{
+ const d=dialog(page),report=d.locator('.ni-report')
+ await page.evaluate(gaps=>window.wizardFixture.set(v=>{v.wizard!.dropped.push(...gaps)}),lineGaps)
+ assert.equal(await report.getAttribute('data-partial'),'true')
+ assert.match(await report.innerText(),/未获模型确认/u)
+ assert.doesNotMatch(await report.innerText(),/已跳过 0 项|未导入 0 项/u)
+ await report.getByRole('button',{name:'查看明细'}).click()
+ const list=report.getByRole('region',{name:'导入明细'})
+ for(const g of lineGaps){
+  assert.equal(await list.getByText(g.label,{exact:true}).count(),1)
+  assert.equal(await list.getByText(g.reason,{exact:true}).count(),1)
+ }
+ assert.deepEqual(await businessCalls(page),[])
+},{width:390,height:700}))
+for(const step of ['worldline','narrative'] as const)test(`713 ${step} 内容过滤后如实显示提取进度、重发风险和跳过选择`,()=>mount({step,phase:'select',lineProgress:{done:8,total:11}},async page=>{
+ const d=dialog(page),bar=d.getByRole('progressbar'),alert=d.getByRole('alert')
+ await page.evaluate(error=>window.wizardFixture.set(v=>{
+  const w=v.wizard!
+  w.stepState[w.step]='failed';w.stepError=error
+  if(w.step==='worldline')w.worldProgress={stage:'extract',done:0,total:0,completed:0,batches:0,active:0,startedAt:Date.now()}
+  else w.worldTimeline={version:1,calendar:'fixed',epoch:'故事开始',events:23}
+ }),LINE_CONTENT_FILTERED)
+ await alert.waitFor()
+ assert.equal(await bar.count(),1)
+ assert.equal(await bar.getAttribute('aria-valuetext'),(step==='worldline'?'已提取':'叙事线已处理')+' 8 / 11 章')
+ assert.ok((await alert.innerText()).includes(LINE_CONTENT_FILTERED))
+ assert.match(await alert.innerText(),/重试会再次发送未完成的内容，模型可能仍会拒绝。.*保留已有结果.*跳过/u)
+ assert.doesNotMatch(await d.locator('.ni-body').innerText(),/正在|已暂停|已排序|已完成|重试时只处理/u)
+ assert.equal(await d.locator('.ni-spinner,[role=timer]').count(),0)
+ assert.ok(await d.getByRole('button',{name:'跳过此步骤'}).isEnabled())
+ assert.ok(await d.getByRole('button',{name:'重试',exact:true}).isEnabled())
+ assert.deepEqual(await businessCalls(page),[])
+ if(step==='worldline'){
+  await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.stepError='世界线请求超时'}))
+  await alert.getByText(/世界线请求超时/u).waitFor()
+  assert.doesNotMatch(await alert.innerText(),/模型可能仍会拒绝/u)
+  assert.equal(await bar.getAttribute('aria-valuenow'),'8')
+  await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.worldProgress!.stage='timeline'}))
+  assert.equal(await bar.count(),0)
+ }
+},{width:390,height:700}))
+test('713 叙事线中断时保留已完成的世界线提示和本步覆盖进度，重试仍指向本步',()=>mount({step:'narrative',phase:'running',lineProgress:{done:7,total:11}},async page=>{
+ const d=dialog(page),bar=d.getByRole('progressbar'),hero=d.locator('.ni-progress-hero')
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  v.wizard!.worldTimeline={version:1,calendar:'fixed',epoch:'故事开始',events:37}
+  v.wizard!.worldGrouped={groups:2,parents:['g1','g2'],graded:37,dropped:0}
+ }))
+ await hero.getByText('正在整理叙事线').waitFor()
+ assert.match(await d.innerText(),/世界线已完成.*37 个事件.*2 个父事件/u)
+ assert.match((await bar.getAttribute('aria-valuetext'))!,/叙事线.*7 \/ 11 章/u)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  v.phase='select';v.wizard!.stepState.narrative='failed'
+  v.wizard!.stepError='模型服务拒绝请求（HTTP 402），请检查账户余额。'
+  v.wizard!.lineProgress={done:9,total:11}
+ }))
+ await d.getByRole('alert').getByText(/HTTP 402.*账户余额/u).waitFor()
+ assert.match(await d.getByRole('alert').innerText(),/导入叙事线失败/u)
+ assert.match(await d.innerText(),/世界线已完成.*37 个事件.*2 个父事件/u)
+ assert.match(await d.innerText(),/重试时只处理叙事线未完成的部分/u)
+ assert.equal(await bar.getAttribute('aria-valuenow'),'9')
+ assert.equal(await bar.getAttribute('aria-valuemax'),'11')
+ assert.equal(await d.locator('.ni-spinner').count(),0)
+ assert.ok(await hero.evaluate(el=>el.scrollWidth<=el.clientWidth))
+ await d.getByRole('button',{name:'重试',exact:true}).click();await waitAction(page,'wizard-redetect')
+ assert.deepEqual((await businessCalls(page)).map(a=>a.type),['wizard-redetect'])
+},{width:390,height:700}))
+test('713 叙事线暂停、未分章或未推断世界线时不给出虚假的完成信息',()=>mount({step:'narrative',phase:'paused',lineProgress:{done:0,total:1}},async page=>{
+ const d=dialog(page)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.structure=[{title:'未分章正文'}]}))
+ await d.getByText('叙事线已暂停').waitFor()
+ assert.equal(await d.locator('.ni-spinner').count(),0)
+ assert.doesNotMatch(await d.innerText(),/世界线已完成|0 \/ 1 章|正文处理中/u)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  v.wizard!.worldTimeline={version:1,calendar:'fixed',epoch:'故事开始',events:5}
+  v.wizard!.stepState.worldline='skipped'
+ }))
+ assert.doesNotMatch(await d.innerText(),/世界线已完成/u)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.stepState.worldline='done';v.targets=['narrative']}))
+ assert.doesNotMatch(await d.innerText(),/世界线已完成/u)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.targets.push('worldline');v.infer=false}))
+ assert.doesNotMatch(await d.innerText(),/世界线已完成/u)
+ assert.ok(await d.getByRole('button',{name:'允许并继续导入'}).isEnabled())
+}))
+for(const [step,label] of [['narrative','叙事线'],['outline','细纲']] as const)test(`713 ${label}原请求未确认停止时保留进度和跳过入口，确认停止后才允许继续或重试`,()=>mount({step,phase:'running',lineProgress:{done:5,total:11}},async page=>{
+ const d=dialog(page),resume=d.getByRole('button',{name:'允许并继续导入',exact:true}),retry=d.getByRole('button',{name:'重试',exact:true})
+ const pending=`上次${label}请求尚未确认停止`
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  v.wizard!.worldTimeline={version:1,calendar:'fixed',epoch:'故事开始',events:23}
+  v.wizard!.lineStopPending=true
+ }))
+ await d.getByRole('status').filter({hasText:pending}).waitFor()
+ assert.equal(await d.locator('.ni-spinner').count(),0)
+ assert.equal(await d.getByRole('progressbar').getAttribute('aria-valuenow'),'5')
+ if(step==='narrative')assert.match(await d.innerText(),/世界线已完成.*23 个事件/u)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.phase='paused'}))
+ assert.ok(await resume.isDisabled())
+ assert.ok(await d.getByRole('button',{name:'跳过剩余并继续'}).isEnabled())
+ assert.ok(await d.getByRole('button',{name:'停止导入'}).isEnabled())
+ await page.evaluate(()=>window.wizardFixture.set(v=>{delete v.wizard!.lineStopPending}))
+ assert.ok(await resume.isEnabled())
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  v.phase='select';v.wizard!.lineStopPending=true;v.error='请重新允许发送本次正文及设定范围'
+ }))
+ assert.equal(await d.getByRole('button',{name:'允许并继续',exact:true}).count(),0)
+ assert.ok(await resume.isDisabled())
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  delete v.error;v.wizard!.stepState[v.wizard!.step]='failed';v.wizard!.stepError='本次模型请求超时'
+ }))
+ await d.getByRole('alert').getByText(pending).waitFor()
+ assert.ok(await retry.isDisabled())
+ assert.ok(await d.getByRole('button',{name:'跳过此步骤'}).isEnabled())
+ assert.equal(await d.getByRole('progressbar').getAttribute('aria-valuenow'),'5')
+ assert.deepEqual(await businessCalls(page),[])
+ await page.evaluate(()=>window.wizardFixture.set(v=>{delete v.wizard!.lineStopPending}))
+ await d.getByRole('alert').getByText('本次模型请求超时').waitFor()
+ assert.equal(await d.getByText(pending).count(),0)
+ assert.ok(await retry.isEnabled())
+ await retry.click();await waitAction(page,'wizard-redetect')
+ assert.deepEqual((await businessCalls(page)).map(a=>a.type),['wizard-redetect'])
+},{width:390,height:700}))
+test('711 世界线暂停或失败时停止计时，未确认停止时禁止补发，保留跳过',()=>mount({step:'worldline',phase:'paused',lineProgress:{done:112,total:112}},async page=>{
+ const d=dialog(page),hero=d.locator('.ni-progress-hero'),resume=d.getByRole('button',{name:'允许并继续导入'}),retry=d.getByRole('button',{name:'重试',exact:true})
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.worldProgress={stage:'timeline',done:91,total:210,batches:3,completed:1,active:0,startedAt:Date.now()}}))
+ await hero.getByText(/已暂停.*按故事时间排序/u).waitFor()
+ assert.equal(await hero.locator('.ni-spinner,[role=timer]').count(),0)
+ assert.ok(await resume.isEnabled())
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.worldProgress!.uncertain=true}))
+ await hero.getByText(/尚未确认停止/u).waitFor()
+ assert.ok(await resume.isDisabled())
+ assert.ok(await d.getByRole('button',{name:'跳过剩余并继续'}).isEnabled())
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.phase='select';v.wizard!.stepState.worldline='failed';v.wizard!.stepError='世界线请求超时'}))
+ await d.getByRole('alert').getByText(/尚未确认停止/u).waitFor()
+ assert.ok(await retry.isDisabled())
+ assert.ok(await d.getByRole('button',{name:'跳过此步骤'}).isEnabled())
+ await page.evaluate(()=>window.wizardFixture.set(v=>{delete v.wizard!.worldProgress!.uncertain}))
+ await d.getByRole('alert').getByText(/世界线请求超时/u).waitFor()
+ assert.ok(await retry.isEnabled())
+ assert.equal(await d.getByRole('timer').count(),0)
+}))
 test('NIW-B02: narrow window shows a one-line stage summary',()=>mount({step:'import-char',phase:'running'},async page=>{
  const d=dialog(page);assert.equal(await d.locator('.ni-w-stages').isVisible(),false);assert.match(await d.locator('.ni-w-stage-now').innerText(),/阶段 3 \/ 7 · 角色 · 场景 · 物品 · 第 10 \/ 27 步/)
 },{width:390,height:700}))
@@ -301,12 +618,155 @@ test('NIW-B04: chapter tree tri-state, counts, search scope and consent button',
  await d.getByRole('checkbox',{name:'选择 第一章 再起'}).click();const last=(await calls(page)).at(-1)!;assert.equal(last.type,'wizard-select-chapters');assert.equal((last.indices as number[]).length,10)
  await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.chapterSelection=v.wizard!.chapterSelection!.filter(i=>i!==3)}))
  assert.equal(await d.getByRole('checkbox',{name:'选择 乙卷'}).evaluate(e=>(e as HTMLInputElement).indeterminate),true)
- assert.match(await d.innerText(),/2 \/ 3 章/);assert.match(await d.innerText(),/已选 10 \/ 11 章 · 4 卷/)
+ assert.match(await d.innerText(),/2 \/ 3 章/);assert.match(await d.innerText(),/已选 10 \/ 11 章 · 3 卷/)
+ assert.doesNotMatch(await d.locator('.ni-w-tree').innerText(),/未分卷|无卷标题/)
  await d.getByRole('textbox',{name:'搜索章名'}).fill('再');await d.getByRole('checkbox',{name:'选择匹配的章节：乙卷'}).click()
  const scoped=(await calls(page)).at(-1)!;assert.ok([3,4,5].every(i=>(scoped.indices as number[]).includes(i)))
  assert.match(await d.innerText(),/发送范围/);assert.match(await d.innerText(),/受控文本模型/);await d.getByRole('button',{name:'允许分析并导入'}).waitFor()
  await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.chapterSelection=[]}));assert.equal(await d.getByRole('button',{name:'允许分析并导入'}).isDisabled(),true);assert.match(await d.innerText(),/请至少选择一章/)
 }))
+
+test('707: continuous prose has no invented volume or chapter and can be previewed',()=>mount({step:'tree',noModel:true},async page=>{
+ const d=dialog(page)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  v.wizard!.structure=[{title:'未分章正文',volume:'内部容器',parents:[]}]
+  v.wizard!.chapterSelection=[0]
+ }))
+ await d.getByRole('checkbox',{name:'选择 正文',exact:true}).waitFor()
+ assert.equal(await d.locator('.ni-w-vol').count(),0)
+ assert.equal(await d.getByRole('button',{name:'收起全部'}).count(),0)
+ assert.doesNotMatch(await d.innerText(),/未分章正文|未分卷|内部容器|[01] [卷章]/u)
+ await d.getByRole('button',{name:'预览 正文',exact:true}).click()
+ await page.getByText('受控章节原文 0',{exact:true}).waitFor()
+ await page.getByRole('heading',{name:'正文',exact:true}).waitFor()
+ assert.equal(await page.locator('.ni-reader').getByRole('button',{name:/上一章|下一章/}).count(),0)
+ await page.keyboard.press('Escape')
+ await d.getByRole('checkbox',{name:'选择 正文',exact:true}).click()
+ await waitAction(page,'wizard-select-chapters')
+ assert.deepEqual((await businessCalls(page)).at(-1)?.indices,[])
+}))
+
+test('707: repeated inner titles retain separate folds, matching selections and original preview indices',()=>mount({step:'tree'},async page=>{
+ const d=dialog(page),tree=d.locator('.ni-w-tree')
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  const first={title:'第一部 北岸',start:0},last={title:'第二部 南岸',start:400}
+  v.wizard!.structure=[first,last].flatMap((part,i)=>['第一章 初见','第二章 归程'].map(title=>({
+   title,volume:'内部键'+i,parents:[part,{title:'第一篇 旧城',start:part.start+10}]
+  })))
+  v.wizard!.chapterSelection=[1,2,3]
+ }))
+ await d.getByText('第一部 北岸',{exact:true}).waitFor()
+ assert.deepEqual(await tree.locator('.ni-row-name').allTextContents(),['第一部 北岸','第一篇 旧城','第一章 初见','第二章 归程','第二部 南岸','第一篇 旧城','第一章 初见','第二章 归程'])
+ assert.match(await d.innerText(),/已选 3 \/ 4 章 · 2 部 · 2 篇/)
+ assert.equal(await tree.getByRole('checkbox',{name:'选择 第一部 北岸'}).evaluate(el=>(el as HTMLInputElement).indeterminate),true)
+ await tree.getByRole('button',{name:'收起 第一篇 旧城'}).first().click()
+ assert.equal(await tree.locator('.ni-w-ch').count(),2)
+ await tree.getByRole('button',{name:'收起 第二部 南岸'}).click()
+ assert.equal(await tree.locator('.ni-w-ch').count(),0)
+ const search=d.getByRole('textbox')
+ await search.fill('归程')
+ assert.equal(await tree.locator('.ni-w-ch').count(),2)
+ await tree.getByRole('checkbox',{name:/选择匹配.*第二部 南岸/u}).click()
+ await waitAction(page,'wizard-select-chapters')
+ assert.deepEqual((await businessCalls(page)).at(-1)?.indices,[1,2])
+ await idle(page)
+ await tree.getByRole('button',{name:'预览 第一篇 旧城'}).last().click()
+ await page.getByText('受控章节原文 3',{exact:true}).waitFor()
+ assert.match(await page.locator('.ni-reader').innerText(),/第二部 南岸.*第一篇 旧城/u)
+ await page.keyboard.press('Escape')
+ await search.fill('北岸')
+ assert.deepEqual(await tree.locator('.ni-row-name').allTextContents(),['第一部 北岸','第一篇 旧城','第一章 初见','第二章 归程'])
+ await d.getByRole('checkbox',{name:/全选/}).click()
+ await waitAction(page,'wizard-select-chapters',2)
+ assert.deepEqual((await businessCalls(page)).at(-1)?.indices,[0,1,2,3])
+ await search.fill('')
+ assert.equal(await tree.locator('.ni-w-ch').count(),0)
+ await d.getByRole('button',{name:'展开全部'}).click()
+ assert.equal(await tree.locator('.ni-w-ch').count(),4)
+ assert.ok(await tree.evaluate(el=>el.scrollWidth<=el.clientWidth))
+},{width:390,height:700}))
+
+test('707: chapter parents, ungrouped 回 and 卷目 show the original counting units',()=>mount({step:'tree'},async page=>{
+ const d=dialog(page)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  v.wizard!.structure=['第１回 春','第２回 夏'].map(title=>({title,parents:[{title:'第一章 启程',start:0}]}))
+  v.wizard!.chapterSelection=[1]
+ }))
+ await d.getByText('第一章 启程',{exact:true}).waitFor()
+ assert.match(await d.innerText(),/已选 1 \/ 2 回 · 1 章/)
+ assert.match(await d.locator('.ni-scope').innerText(),/所选 1 回正文/u)
+ await d.getByRole('button',{name:'预览 第１回 春'}).click()
+ await page.getByRole('heading',{name:'第１回 春',exact:true}).waitFor()
+ await page.locator('.ni-reader').getByRole('button',{name:'下一回'}).click()
+ await page.getByText('受控章节原文 1',{exact:true}).waitFor()
+ await page.keyboard.press('Escape')
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.structure=['第一回 春','第二回 夏'].map(title=>({title,parents:[]}))}))
+ await d.getByText('第一回 春',{exact:true}).waitFor()
+ assert.equal(await d.locator('.ni-w-vol').count(),0)
+ assert.match(await d.innerText(),/已选 1 \/ 2 回/)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.structure=['第一目','第二目'].map(title=>({title,parents:[{title:'卷一',start:0}]}))}))
+ await d.getByText('第二目',{exact:true}).waitFor()
+ assert.match(await d.innerText(),/已选 1 \/ 2 目 · 1 卷/)
+}))
+
+test('707: an independent preface stays selectable without inflating printed 回 counts',()=>mount({step:'tree'},async page=>{
+ const d=dialog(page)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  v.wizard!.structure=[{title:'正文序言',parents:[]},...['第一回','第二回'].map(title=>({title,parents:[{title:'第一卷',start:40}]}))]
+  v.wizard!.chapterSelection=[0,2]
+ }))
+ await d.getByRole('checkbox',{name:'选择 正文序言'}).waitFor()
+ assert.match(await d.innerText(),/已选 2 \/ 3 项 · 序言 · 1 卷 · 1 回/u)
+ assert.match(await d.locator('.ni-scope').innerText(),/序言.*1 回/u)
+ assert.doesNotMatch(await d.innerText(),/3 回|2 回正文/u)
+ await d.getByRole('checkbox',{name:'选择 第一卷'}).click()
+ await waitAction(page,'wizard-select-chapters')
+ assert.deepEqual((await businessCalls(page)).at(-1)?.indices,[0,1,2])
+},{width:390,height:700}))
+
+test('707: progress uses the selected leaf unit without counting continuous prose as a chapter',()=>mount({step:'foreshadow',phase:'running',lineProgress:{done:1,total:2}},async page=>{
+ const hero=dialog(page).locator('.ni-progress-hero')
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  v.chapters=['第一目','第二目'].map((title,i)=>({id:String(i),title,start:i*4,end:i*4+4,parents:[]}))
+ }))
+ await hero.getByText('已完成 1 / 2 目').first().waitFor()
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  v.chapters=[{id:'0',title:'未分章正文',start:0,end:4,parents:[]}]
+  v.wizard!.lineProgress={done:0,total:1}
+ }))
+ await hero.getByText('正在处理所选正文').waitFor()
+ assert.doesNotMatch(await hero.innerText(),/[01] 章/u)
+}))
+
+test('707: character detail uses original leaf units and suppresses a fabricated count for unheaded prose',()=>mount({step:'detect-char'},async page=>{
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  v.chapters=['第一回','第二回','第三回'].map((title,i)=>({id:String(i),title,start:i*8,end:i*8+8,parents:[]}))
+ }))
+ await dialog(page).getByRole('button',{name:'详情'}).first().click()
+ assert.match(await page.locator('.ni-list-dialog').innerText(),/出场 3 回/u)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.chapters=[{id:'0',title:'未分章正文',start:0,end:5,parents:[]}]}))
+ assert.doesNotMatch(await page.locator('.ni-list-dialog').innerText(),/出场 \d+ [章回]/u)
+}))
+
+test('707: kinds and completion count original parents and never show internal volume keys',async()=>{
+ for(const step of ['kinds','done'])await mount({step,...(step==='done'?{phase:'completed',publication:true}:{})},async page=>{
+  const d=dialog(page)
+  await page.evaluate(()=>window.wizardFixture.set(v=>{
+   v.selected=['body']
+   v.chapters=[0,1].map(i=>({id:'c'+i,title:'第二章',start:i*10,end:(i+1)*10,volume:'内部键'+i,parents:[
+    {title:'第一部',start:0},{title:'第一卷',start:10+i*100},
+   ]}))
+  }))
+  const area=d.locator(step==='done'?'.ni-receipt':'.ni-direct-options')
+  await area.getByText(step==='done'?'1 部 · 2 卷 · 2 章':/识别到 1 部 2 卷 2 章/u).waitFor()
+  assert.doesNotMatch(await area.innerText(),/内部键/u)
+  if(step==='done'){
+   await page.evaluate(()=>window.wizardFixture.set(v=>{v.chapters=[{id:'c',title:'未分章正文',start:0,end:5,parents:[]}]}))
+   await area.getByText('未分章',{exact:true}).waitFor()
+   assert.doesNotMatch(await area.innerText(),/1 章|1 卷/u)
+  }
+ })
+})
 test('NIW-B05: character rows show only name and type; details and role editing',()=>mount({step:'detect-char'},async page=>{
  const d=dialog(page),row=d.locator('.ni-w-list .ni-w-node').first()
  assert.ok(!/章|资料/u.test(await row.innerText()));assert.match(await d.innerText(),/已选 3 \/ 3/)
@@ -613,12 +1073,14 @@ for(const [step,kind] of [['import-char','character'],['import-scene','scene'],[
   const w=v.wizard!,first=w.candidates[kind]![0]
   const total=kind==='scene'?403:12
   w.candidates[kind]=Array.from({length:total},(_,i)=>({...first,id:'t-'+String(i).padStart(16,'0'),name:'测试条目 '+(i+1)}))
-  w.tasks=w.candidates[kind]!.map((candidate,i)=>({id:'e-'+String(i).padStart(16,'0'),kind:'entity',candidateId:candidate.id,attempts:i===2?4:i===3?1:0,
-   batchId:Math.floor(i/2)+1,state:i===2?'failed':i===3?'waiting':i<6?'running':i>=163?'skipped':'done',...(i===2?{error:'网络连接超时',autoRetries:3}:i===3?{retryAt:Date.now()+50000,autoRetries:1}:i===4?{autoRetries:2}:{})}))
+  w.tasks=w.candidates[kind]!.map((candidate,i)=>({id:'e-'+String(i).padStart(16,'0'),kind:'entity',candidateId:candidate.id,attempts:i===2?6:i===3?4:i===4?5:0,
+   batchId:Math.floor(i/2)+1,state:i===2?'failed':i===3?'waiting':i<6?'running':i>=163?'skipped':'done',...(i===2?{error:'网络连接超时',autoRetries:5}:i===3?{retryAt:Date.now()+50000,autoRetries:4}:i===4?{autoRetries:5}:{})}))
  }),kind)
  assert.equal(await d.locator('.ni-lanes .ni-batch').count(),3)
  assert.equal(await d.locator('.ni-w-ent[data-display=retrying]').count(),1)
  assert.equal(await d.locator('.ni-w-ent[data-display=retryWait]').count(),1)
+ assert.match(await d.locator('.ni-w-ent[data-display=retryWait]').innerText(),/秒后重试 · 4\/5/u)
+ assert.match(await d.locator('.ni-w-ent[data-display=retrying]').innerText(),/重试 5\/5/u)
  const progress=d.getByRole('progressbar')
  assert.equal(await progress.getAttribute('aria-valuenow'),kind==='scene'?'398':'7')
  assert.equal(await d.locator('.ni-batch[data-display=retryWait]').evaluate(el=>getComputedStyle(el,'::after').animationName),'ni-breathe')
@@ -629,6 +1091,40 @@ for(const [step,kind] of [['import-char','character'],['import-scene','scene'],[
  await d.getByRole('button',{name:'重试',exact:true}).click()
  assert.equal((await businessCalls(page)).at(-1)?.op,'retry')
 },{width:1280,height:800},'no-preference'))
+test('713 仅获准的失败物品可手动保留原文摘录，列表与详情均保留重试和跳过',()=>mount({step:'import-item',phase:'select'},async page=>{
+ const d=dialog(page),excerpt={name:'保留原文摘录',exact:true}
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  const w=v.wizard!
+  w.tasks=[{id:'e-0000000000000001',kind:'entity',candidateId:w.candidates.item![0].id,state:'failed',attempts:1,error:'模型拒绝生成该物品的内容'}]
+ }))
+ assert.equal(await d.getByRole('button',excerpt).count(),0)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.tasks[0].canKeepExcerpt=true}))
+ const row=d.locator('.ni-w-ent'),keep=row.getByRole('button',excerpt)
+ assert.equal(await keep.count(),1)
+ assert.equal(await keep.getAttribute('title'),'本机摘录，不重试此物品的资料生成。后续校验仍按已授权范围进行。')
+ for(const name of ['重试','跳过'])assert.ok(await row.getByRole('button',{name,exact:true}).isEnabled())
+ assert.ok(await row.evaluate(el=>el.scrollWidth<=el.clientWidth))
+ await row.getByRole('button',{name:'详情'}).click()
+ const detail=page.locator('.ni-list-dialog')
+ for(const name of ['重试','跳过'])assert.ok(await detail.getByRole('button',{name,exact:true}).isEnabled())
+ assert.deepEqual(await businessCalls(page),[])
+ await detail.getByRole('button',excerpt).click();await waitAction(page,'wizard-item-excerpt')
+ assert.deepEqual((await businessCalls(page)).map(a=>[a.type,a.taskId]),[['wizard-item-excerpt','e-0000000000000001']])
+},{width:320,height:570}))
+test('713 运行中、暂停、成功和非物品任务不显示保留摘录',()=>mount({step:'import-item',phase:'running'},async page=>{
+ const keep=dialog(page).getByRole('button',{name:'保留原文摘录',exact:true})
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  const w=v.wizard!
+  w.tasks=[{id:'e-0000000000000001',kind:'entity',candidateId:w.candidates.item![0].id,state:'failed',attempts:1,canKeepExcerpt:true}]
+ }))
+ assert.equal(await keep.count(),0)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.phase='paused'}))
+ assert.equal(await keep.count(),0)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{v.phase='select';v.wizard!.tasks[0].state='done'}))
+ assert.equal(await keep.count(),0)
+ await page.evaluate(()=>window.wizardFixture.set(v=>{const w=v.wizard!;w.step='import-char';w.tasks[0].state='failed';w.tasks[0].candidateId=w.candidates.character![0].id}))
+ assert.equal(await keep.count(),0)
+}))
 test('v4 separate settings handle empty results and expose successful entries again on verify',()=>mount({step:'verify'},async page=>{
  await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.tasks=[
   {id:'g-thrill',kind:'settings',settingsKind:'thrill',state:'done',attempts:0,resultCount:0},
@@ -666,6 +1162,60 @@ test('v4 completed without a receipt never reports a saved work',()=>mount({step
  const d=dialog(page)
  await d.getByText('已结束，未保存作品').waitFor()
  assert.equal(await d.getByRole('button',{name:'打开作品'}).count(),0)
+}))
+
+for(const separate of ['仅有正文','独立大纲已选','独立大纲未选'] as const)test('v4 卷章随正文导入时大纲锁定勾选，不改写独立大纲选择：'+separate,()=>mount({step:'kinds'},async page=>{
+ const options=dialog(page).locator('.ni-direct-options')
+ const outline=options.getByRole('checkbox',{name:'大纲',exact:true})
+ const body=options.getByRole('checkbox',{name:'正文',exact:true})
+ await page.evaluate(separate=>window.wizardFixture.set(v=>{
+  v.found.outline=separate==='仅有正文'?0:1
+  v.selected=separate==='独立大纲已选'?['outline','body']:['body']
+  v.infer=false
+  v.chapters=[{id:'a',title:'第一章',volume:'卷一',start:0,end:100}]
+ }),separate)
+ await options.getByText('识别到 1 卷 1 章 · 随正文导入卷章结构').waitFor()
+ assert.ok(await outline.isChecked())
+ assert.ok(await outline.isDisabled())
+ assert.equal(await outline.evaluate(el=>!!el.closest('.ni-muted')),false)
+ const box=await outline.boundingBox();assert.ok(box)
+ await page.mouse.click(box.x+box.width/2,box.y+box.height/2)
+ assert.ok(await outline.isChecked())
+ assert.deepEqual(await businessCalls(page),[])
+ await body.click()
+ await waitAction(page,'select');await idle(page)
+ const actions=await businessCalls(page)
+ const selected=separate==='独立大纲已选'
+ assert.deepEqual(actions.map(a=>[a.type,a.selected]),[['select',selected?['outline']:[]]])
+ // The fixture records the request; supply the next view from the controller.
+ await page.evaluate(selected=>window.wizardFixture.set(v=>{v.selected=selected?['outline']:[]}),selected)
+ await options.getByText(/随正文导入卷章结构/u).waitFor({state:'hidden'})
+ if(separate!=='仅有正文'){
+  assert.ok(await outline.isEnabled())
+  assert.equal(await outline.isChecked(),selected)
+ }else assert.equal(await outline.count(),0)
+ await body.click()
+ await waitAction(page,'select',2);await idle(page)
+ assert.deepEqual((await businessCalls(page)).at(-1)?.selected,selected?['outline','body']:['body'])
+ await page.evaluate(selected=>window.wizardFixture.set(v=>{v.selected=selected?['outline','body']:['body']}),selected)
+ await options.getByText(/随正文导入卷章结构/u).waitFor()
+ assert.ok(await outline.isChecked()&&await outline.isDisabled())
+}))
+
+test('v4 无真实卷章时保留独立大纲的原始勾选与取消操作',()=>mount({step:'kinds'},async page=>{
+ const options=dialog(page).locator('.ni-direct-options')
+ await page.evaluate(()=>window.wizardFixture.set(v=>{
+  v.found.outline=1
+  v.selected=['body','outline']
+  v.chapters=[{id:'a',title:'未分章正文',start:0,end:100}]
+ }))
+ const outline=options.getByRole('checkbox',{name:'大纲',exact:true})
+ await outline.waitFor()
+ assert.ok(await outline.isChecked())
+ assert.ok(await outline.isEnabled())
+ assert.equal(await options.getByText(/随正文导入卷章结构/u).count(),0)
+ await outline.click();await waitAction(page,'select');await idle(page)
+ assert.deepEqual((await businessCalls(page)).map(a=>[a.type,a.selected]),[['select',['body']]])
 }))
 
 test('v4 text without a reviewer, and opt-out with both models, cannot send via wizard-next',async()=>{
@@ -811,8 +1361,17 @@ test('LS04 task list, batches, filters and phase changes',()=>mount({step:'impor
  const listStart=await d.locator('.ni-task-list').evaluate(e=>e.getBoundingClientRect().top-e.closest('.ni-main')!.getBoundingClientRect().top)
  assert.ok(listStart<=221,'task area starts at '+listStart)
  await wheelList(page,'.ni-task-list',475)
+ // wheelList allows a one-pixel rounding gap. End can still be animating
+ // on that frame, so measure progress updates only at the exact bottom.
+ await page.waitForFunction(()=>{
+  const list=document.querySelector('.ni-task-list')!
+  return list.scrollTop===list.scrollHeight-list.clientHeight
+ })
+ const firstTask=d.locator('.ni-task-list .ni-w-ent').first()
+ assert.equal(await firstTask.getAttribute('data-s'),'running')
  const top=()=>d.locator('.ni-task-list').evaluate(e=>e.scrollTop),scrolled=await top()
  await page.evaluate(()=>window.wizardFixture.set(v=>{v.wizard!.tasks[0].state='done'}))
+ await firstTask.and(page.locator('[data-s="done"]')).waitFor({state:'attached'})
  assert.equal(await top(),scrolled)
  await d.locator('.ni-batch').nth(3).focus()
  assert.ok(await d.locator('.ni-lanes').evaluate(e=>e.scrollLeft>0))
