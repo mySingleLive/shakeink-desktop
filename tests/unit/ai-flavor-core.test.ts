@@ -1,6 +1,6 @@
 import {test} from "node:test"
 import assert from "node:assert/strict"
-import {scopeFields, localFindings, mergeReadings, rate, level, zhuqueFindings, prepareChanges, changedText, rewriteItems, type Field} from "../../src/lib/ai-flavor/core"
+import {scopeFields, localFindings, mergeReadings, rate, level, zhuqueFindings, prepareChanges, changedText, reviewChanges, rewriteItems, type Field} from "../../src/lib/ai-flavor/core"
 
 const source="雨落在河面上。\n\n那不是风声，而是桨声。那不是一条船，而是三条。\n沈砚心中涌起一股难以言喻的恐惧。他把门闩推了两遍，第三遍手还在抖。\n这一刻，他终于明白了什么叫作真正的告别。"
 const fields:Field[]=[{field:"body",label:"正文",text:source}]
@@ -123,4 +123,98 @@ test("F06 乱序多处按原始偏移一次拼接，拒绝相同对象重复、�
   assert.equal(changedText(input, changes.reverse()).body, "雨停了。\n".repeat(2000))
   assert.throws(() => changedText(input, [changes[0], changes[0]]))
   assert.throws(() => rewriteItems([{ ...scoped[0], offset: 10 }], [hits[0]]))
+})
+
+function rewriteFixture(text:string, pairs:[string,string][]) {
+  const fields = [{field:"body",label:"章节",text}]
+  const hits = pairs.map(([quote],i)=>{
+    const start = text.indexOf(quote)
+    assert.notEqual(start,-1)
+    return {id:String(i), field:"body", quote, start, end:start+quote.length, title:"语序", reason:"重复", hint:"精简"}
+  })
+  const replies = pairs.map(([,text],i)=>({id:String(i),text}))
+  return {fields,hits,replies}
+}
+
+test("G1 逐项保留安全改稿，数字、条件、引语、换行和链接冲突稿不能混入",()=>{
+  const {fields,hits,replies} = rewriteFixture("雨停了。剩下9元。不能回头。他说：“走。”\n甲\n乙\n[旧](url)风起了。",[
+    ["雨停了。","雨歇了。"],["剩下9元。","剩下8元。"],["不能回头。","回头。"],
+    ["他说：“走。”","他说：“跑。”"],["甲\n乙","甲乙"],["[旧](url)","[旧](link)"],["风起了。","起风了。"],
+  ])
+  assert.throws(()=>prepareChanges(hits,replies),/已拦截/)
+  const {safe,blocked} = reviewChanges(fields,hits,replies.reverse(),"chapter")
+  assert.deepEqual(safe.map(h=>h.id),["0","6"])
+  assert.deepEqual(Object.fromEntries(blocked),{"1":"tokens","2":"tokens","3":"quote","4":"markup","5":"markup"})
+  assert.equal(changedText(fields,safe,"chapter").body,"雨歇了。剩下9元。不能回头。他说：“走。”\n甲\n乙\n[旧](url)起风了。")
+})
+
+test("G2 全文复核隔离选区外的引语、数字单位和资料链接边界，允许明确删除",()=>{
+  const {fields,hits,replies} = rewriteFixture("他说：“风歇了。”三天过后，[旧](scene:ref)天亮了。雨落下。",[
+    ["风歇了。","风小了。"],["三","五"],["ref","other"],["天亮了。","破晓了。"],["雨落下。",""],
+  ])
+  const chapter = reviewChanges(fields,hits,replies,"chapter")
+  assert.deepEqual(Object.fromEntries(chapter.blocked),{"0":"quote","1":"tokens","2":"markup"})
+  assert.equal(changedText(fields,chapter.safe,"chapter").body,"他说：“风歇了。”三天过后，[旧](scene:ref)破晓了。")
+  const material = reviewChanges(fields,hits,replies,"scene")
+  assert.deepEqual(Object.fromEntries(material.blocked),{"2":"markup"})
+  assert.equal(material.safe.length,4)
+})
+
+test("G2 相邻项单独通过但合并产生限制词时按原文顺序隔离，重试保留已选版本",()=>{
+  const {fields,hits,replies} = rewriteFixture("今天下雨。", [["今","只"],["天","有"],["下雨。","落雨。"]])
+  const all = prepareChanges(hits,replies)
+  for (const change of all) assert.doesNotThrow(()=>changedText(fields,[change],"chapter"))
+  assert.throws(()=>changedText(fields,all,"chapter"),/限制/)
+  const {safe,blocked} = reviewChanges(fields,hits.slice().reverse(),replies,"chapter")
+  assert.deepEqual(Object.fromEntries(blocked),{"1":"tokens"})
+  assert.equal(changedText(fields,safe,"chapter").body,"只天落雨。")
+  const prior = [all[1],{...all[0],text:"就"}]
+  const retry = reviewChanges(fields,[hits[0],hits[2]],[replies[2],replies[0]],"chapter",prior)
+  assert.deepEqual(Object.fromEntries(retry.blocked),{"0":"tokens"})
+  assert.equal(changedText(fields,[...prior,...retry.safe],"chapter").body,"就有落雨。")
+  const replace = reviewChanges(fields,[hits[0]],[{id:"0",text:"还"}],"chapter",prior)
+  assert.equal(replace.safe[0].text,"还")
+})
+
+test("G4 仅保护冲突可逐项隔离，漏号、重复、控制字符、快照变化和重叠仍整体失败",()=>{
+  const {fields,hits,replies} = rewriteFixture("只剩2元。起风了。",[["只剩2元。","还剩1元。"],["起风了。","风来了。"]])
+  for (const reply of [[replies[0]], [replies[0],replies[0]], [replies[0],{id:"y",text:"稿"}],
+    [replies[0],{id:"1",text:"\0"}],[replies[0],{id:"1",text:" "} ]]) {
+    assert.throws(()=>reviewChanges(fields,hits,reply,"chapter"))
+  }
+  assert.throws(()=>reviewChanges(fields,[{...hits[0],quote:"只剩3元。"},hits[1]],replies,"chapter"),/变化/)
+  assert.throws(()=>reviewChanges(fields,[hits[0],{...hits[0],id:"1"}],replies,"chapter"),/重叠/)
+  assert.throws(()=>reviewChanges(fields,[hits[0],{...hits[1],label:0}],replies,"chapter"))
+  for (const separator of ["\u0085","\u2028","\u2029"]) {
+    const sentence = "风停了。"+separator+"雨落了。"
+    const lines = rewriteFixture(sentence,[[sentence,"风歇了。雨落了。"]])
+    assert.equal(reviewChanges(lines.fields,lines.hits,lines.replies,"chapter").blocked.get("0"),"markup")
+  }
+})
+
+test("G2 整批重试中未勾选项不能掩盖其他冲突，也不参与拦截已勾选项",()=>{
+  const {fields,hits,replies} = rewriteFixture("他有书。",[["他","只"],["有","买"]])
+  const previous = [{...hits[0],text:"她"}]
+  const first = reviewChanges(fields,hits,replies,"chapter",previous,new Set(["1"]))
+  assert.deepEqual(Object.fromEntries(first.blocked),{"0":"tokens"})
+  assert.deepEqual(first.safe.map(c=>c.id),["1"])
+  assert.equal(changedText(fields,previous,"chapter").body,"她有书。")
+  const other = rewriteFixture("他带书。",[["他","只"],["带","有"]])
+  const second = reviewChanges(other.fields,other.hits,other.replies,"chapter",[{...other.hits[1],text:"借"}],new Set(["0"]))
+  assert.equal(second.blocked.size,0)
+  assert.equal(second.safe.length,2)
+  assert.equal(changedText(other.fields,second.safe.filter(c=>c.id==="1"),"chapter").body,"他有书。")
+  assert.throws(()=>changedText(other.fields,second.safe,"chapter"),/限制/)
+})
+
+test("G2 多处对调台词即使整章引语相同也必须隔离，其他改稿仍可用",()=>{
+  const {fields,hits,replies} = rewriteFixture("小张说：“走。”老李点头。窗台落着雨。",[
+    ["小张说：“走。”","小张抬起手。"],["老李点头。","老李说：“走。”"],["窗台落着雨。","雨落在窗台上。"],
+  ])
+  const {safe,blocked} = reviewChanges(fields,hits,replies,"chapter")
+  assert.deepEqual(Object.fromEntries(blocked),{"0":"quote","1":"quote"})
+  assert.equal(changedText(fields,safe,"chapter").body,"小张说：“走。”老李点头。雨落在窗台上。")
+  assert.throws(()=>changedText(fields,prepareChanges(hits,replies),"chapter"),/引语/)
+  const before = rewriteFixture('他说"等等。"转过身。', [['等等。"转过身。','等等。"转过身来。']])
+  assert.equal(reviewChanges(before.fields,before.hits,before.replies,"chapter").safe.length,1)
 })

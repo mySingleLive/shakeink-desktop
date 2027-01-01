@@ -177,24 +177,40 @@ export function protectedTokens(s: string, revision?: string) {
   const value = allowCorrections(s, revision).replace(/(?:不可否认的是|不得不说的是)[，,]/gu, "")
   return value.match(/[\r\n]|[\x60*_~\[\]|]+|[+-]?\d+(?:\.\d+)?%?|(?<![零〇一二三四五六七八九十百千万亿两])[零〇一二三四五六七八九十百千万亿两]+(?=[人天年月日时分秒岁次遍名里斤步条座艘点枚层章页把只匹辆元颗米寸尺]|刻钟)|只有|只要|除非|否则|必须|不得|禁止|不能|不可|从未|从不|不许|不准|未曾|才(?:能|可)|之前|之后|没有|没|未|并非|绝非|切勿|勿|无(?!与伦比|以言表)|不(?!禁)/gu) ?? []
 }
-export function prepareChanges(hits: Finding[], replies: {id:string;text:string;retainedLines?:number}[]): Change[] {
+export type RewriteConflict = "tokens" | "quote" | "markup"
+type Reply = { id:string; text:string; retainedLines?:number }
+
+// Only these failures are recoverable per passage. Protocol and source errors
+// must invalidate the entire operation, including any earlier successful batch.
+class ProtectionError extends Error {
+  constructor(readonly reason: RewriteConflict, message:string) { super(message) }
+}
+
+export function prepareChanges(hits: Finding[], replies: Reply[], blocked?: Map<string,RewriteConflict>): Change[] {
   const texts = new Map(replies.map(r => [r.id, r]))
   if (texts.size !== hits.length || replies.length !== hits.length || new Set(hits.map(h => h.id)).size !== hits.length) {
     throw new Error("改稿条目不完整，请重试。")
   }
-  return hits.map(h => {
+  const changes: Change[] = []
+  for (const h of hits) {
     const reply = texts.get(h.id)
     const text = reply?.text
     if (typeof text !== "string" || (text !== "" && !text.trim()) || h.label === 0 ||
         /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text)) throw new Error("改稿无法对应到原文，请重试。")
-    if (JSON.stringify(protectedTokens(h.quote, text)) !== JSON.stringify(protectedTokens(text)) || !sameMarkup(h.quote, text)) {
-      throw new Error("改稿改变了数字、限制条件或排版，已拦截。请缩小范围或调整要求后重试。")
+    const formatChanged = !sameMarkup(h.quote, text) ||
+      h.quote.replace(/[^\r\n\u0085\u2028\u2029]/gu,"") !== text.replace(/[^\r\n\u0085\u2028\u2029]/gu,"")
+    if (formatChanged || JSON.stringify(protectedTokens(h.quote, text)) !== JSON.stringify(protectedTokens(text))) {
+      const reason = formatChanged ? "markup" : "tokens"
+      if (!blocked) throw new ProtectionError(reason,"改稿改变了数字、限制条件或排版，已拦截。请缩小范围或调整要求后重试。")
+      blocked.set(h.id,reason)
+      continue
     }
     const change: Change = { ...h, text }
     if (reply?.retainedLines) change.retainedLines = reply.retainedLines
     else delete change.retainedLines
-    return change
-  })
+    changes.push(change)
+  }
+  return changes
 }
 
 const closing = new Map([["“", "”"], ["‘", "’"], ["「", "」"], ["『", "』"], ['"', '"']])
@@ -222,38 +238,116 @@ export function quotations(line: string, stack: string[]) {
   return quotes
 }
 
-export function changedText(fields: Field[], changes: Change[], kind?: Kind) {
-  const sources = new Map(fields.map(f => [f.field, f.text]))
-  const result = new Map<string, string>()
-  for (const [field, group] of byField(changes)) {
-    const original = sources.get(field)
-    if (original === undefined) throw new Error("原文字段已变化，请重新检测。")
-    const parts: string[] = []
-    const baseline: string[] = []
+function anchoredFields<T extends Finding>(fields:Field[], rows:T[]) {
+  const sources = new Map(fields.map(f=>[f.field,f]))
+  return Array.from(byField(rows), ([field,group])=>{
+    const source = sources.get(field)
+    if (!source) throw new Error("原文字段已变化，请重新检测。")
+    const original = source.text
     let cursor = 0
     for (const c of group.sort(inOrder)) {
       if (c.start < cursor || !valid(original, c.start, c.end) || original.slice(c.start, c.end) !== c.quote) {
         throw new Error("原文已变化或标记重叠，请重新检测。")
       }
-      if (kind === "chapter") baseline.push(original.slice(cursor, c.start), allowCorrections(c.quote, c.text))
-      parts.push(original.slice(cursor, c.start), c.text)
+      cursor = c.end
+    }
+    return {source,group}
+  })
+}
+
+export function changedText(fields: Field[], changes: Change[], kind?: Kind) {
+  const result = new Map<string, string>()
+  for (const {source:{field,text:original},group} of anchoredFields(fields,changes)) {
+    const parts: string[] = []
+    const baseline: string[] = []
+    const stack: string[] = []
+    let cursor = 0
+    for (const c of group) {
+      const gap = original.slice(cursor,c.start)
+      if (kind === "chapter") {
+        // Preserve who said what. Identical dialogue moved between proposals
+        // could pass a whole-chapter comparison. Carry open quotes across gaps.
+        quotations(gap,stack)
+        const spoken = quotations(c.text,[...stack])
+        if (JSON.stringify(quotations(c.quote,stack)) !== JSON.stringify(spoken)) {
+          throw new ProtectionError("quote","改稿改变了正文引语，请保留原话。")
+        }
+        baseline.push(gap, allowCorrections(c.quote, c.text))
+      }
+      parts.push(gap,c.text)
       cursor = c.end
     }
     parts.push(original.slice(cursor))
     const text = parts.join("")
     // A quote can start partway through a link or code block. Check the assembled field as well.
-    if (!sameMarkup(original, text)) throw new Error("改稿改变了原文中的链接、代码或排版，请调整改稿。")
+    if (!sameMarkup(original, text)) throw new ProtectionError("markup","改稿改变了原文中的链接、代码或排版，请调整改稿。")
     // A selection or a long paragraph may split dialogue or a number and its unit.
     if (kind === "chapter") {
       if (JSON.stringify(quotations(original, [])) !== JSON.stringify(quotations(text, []))) {
-        throw new Error("改稿改变了正文引语，请保留原话。")
+        throw new ProtectionError("quote","改稿改变了正文引语，请保留原话。")
       }
       baseline.push(original.slice(cursor))
       if (JSON.stringify(protectedTokens(baseline.join(""))) !== JSON.stringify(protectedTokens(text))) {
-        throw new Error("改稿改变了正文中的数字或限制条件，请核对标记边界。")
+        throw new ProtectionError("tokens","改稿改变了正文中的数字或限制条件，请核对标记边界。")
       }
     }
     result.set(field, text)
   }
   return Object.fromEntries(result)
+}
+
+/** Check a complete field once on the common path. On protection conflicts,
+ * isolate only the affected proposals locally, never by requesting more drafts. */
+export function reviewChanges(fields:Field[], hits:Finding[], replies:Reply[], kind:Kind,
+  previous:Change[] = [], unchecked:ReadonlySet<string> = new Set()) {
+  const blocked = new Map<string,RewriteConflict>()
+  const candidates = new Map(prepareChanges(hits,replies,blocked).map(c=>[c.id,c]))
+  const safe: Change[] = []
+  const existing = new Map(previous.map(c=>[c.id,c]))
+  const anchors = new Map<string,Finding>(existing)
+  for (const hit of hits) {
+    const old = existing.get(hit.id)
+    if (old && (hit.field!==old.field || hit.start!==old.start || hit.end!==old.end || hit.quote!==old.quote)) {
+      throw new Error("原文已变化，请重新检测。")
+    }
+    anchors.set(hit.id,hit)
+  }
+  // Check even the blocked ranges before splitting, so an overlap or a stale
+  // source cannot be hidden by discarding the conflicting replacement.
+  for (const {source,group} of anchoredFields(fields,[...anchors.values()])) {
+    let accepted = new Map<string,Change>()
+    const proposals:Change[] = []
+    for (const {id} of group) {
+      const old = existing.get(id), next = candidates.get(id)
+      if (old) accepted.set(id,old)
+      if (next) {
+        // An unchecked retry can be previewed but must not influence the
+        // combination that will actually be written back.
+        if (unchecked.has(id)) check([next],true)
+        else proposals.push(next)
+      }
+    }
+    function check(items:Change[], previewOnly = false) {
+      const trial = new Map(previewOnly ? [] : accepted)
+      for (const c of items) trial.set(c.id,c)
+      try {
+        changedText([source],[...trial.values()],kind)
+        if (!previewOnly) accepted = trial
+        safe.push(...items)
+      } catch (error) {
+        if (!(error instanceof ProtectionError)) throw error
+        if (items.length===1) {
+          blocked.set(items[0].id,error.reason)
+          return
+        }
+        // Recheck the right half with accepted left-hand changes. Individually
+        // valid neighbours can form a new protected phrase when joined.
+        const middle = Math.floor(items.length/2)
+        check(items.slice(0,middle))
+        check(items.slice(middle))
+      }
+    }
+    if (proposals.length) check(proposals)
+  }
+  return {safe,blocked}
 }

@@ -7,6 +7,7 @@ import { routes } from "../../desktop/service/routes.generated"
 import { runInsideLongTask } from "../../src/lib/long-task"
 import { ModelResponseTimeoutError } from "../../src/lib/ai/timeouts"
 import { contentHash } from "../../src/lib/services/content-commit"
+import { rewriteFlavor, rewriteFlavorRequests } from "../../src/lib/ai-flavor/llm"
 
 const field = { field: "content", label: "正文", text: "☔雨。雨。风停了。" }
 const read = { task: "read", kind: "chapter", modelId: "author-model", effort: null, fields: [field] }
@@ -166,7 +167,113 @@ test("F06/F07 改稿拒绝 ID 缺失、重复和越界，优化仅当前版本�
 
 const passage = "天快亮了，车站还没开门。小贩在铺报纸，把刚到的两份压在底下。"
 const section = passage.repeat(6) + "白汽升起来，沿玻璃往下挂。"
-const longRead = { ...read, fields: [{ ...field, text: section + "\r\n\r\n" + section }] }
+
+test("G3 短稿只给出本项保护词，章节另附逐字引语，不接受模型自报拦截", async () => {
+  const quote = "他没有5元。她说：“等等！”"
+  const target = {...item, quote, before:"他有3元。", after:"“好的。”", current:"他没有5元。她喊：“等等！”"}
+  for (const kind of ["chapter","character"]) {
+    const f = fixture({output:{items:[{id:item.id,text:quote}]}})
+    const input = {...rewrite,kind,items:[target]}
+    assert.equal((await f.send(input)).status,200)
+    const prompt = JSON.parse(f.starts[0]).messages.at(-1).content
+    const [sent] = JSON.parse(prompt.split("\n").at(-1))
+    assert.deepEqual(sent.keep,["没有","5"])
+    assert.deepEqual(sent.quotes,kind==="chapter" ? ["“等等！”"] : undefined)
+    assert.match(prompt,/keep.*不能新增/)
+    assert.equal(f.starts.length,1)
+    for (const forged of [{unchanged:true,blocked:"quote"},{text:quote,blocked:"tokens"}]) {
+      const bad = fixture({output:{items:[{id:item.id,...forged}]}})
+      assert.equal((await bad.send(input)).status,502)
+    }
+  }
+})
+
+test("G3 三批长文中间整批保护受阻，原样交付前后安全稿，不额外请求", async t => {
+  const text = "白雾落在窗上。".repeat(620)
+  const items = ["a","b","c"].map(id=>({...item,id,quote:text+"他有7元。"}))
+  const input = {...rewrite,kind:"chapter",novelId:"work",items}
+  assert.equal(rewriteFlavorRequests(items),3)
+  const issued: string[] = []
+  t.mock.method(globalThis,"fetch",async (url:string,init:RequestInit)=>{
+    assert.equal(url,"/api/novels/work/ai-flavor")
+    const body = JSON.parse(String(init.body))
+    const [{id,quote}] = body.items
+    const reply = id==="b" ? quote.replace("7","8") : quote.replace("白雾","薄雾")
+    const f = fixture({output:{items:[{id,lines:[{n:1,text:reply}]}]}})
+    const response = await f.send(body)
+    assert.equal(f.starts.length,1)
+    issued.push(id)
+    return response
+  })
+  const drafts = await rewriteFlavor(input,new AbortController().signal)
+  assert.deepEqual(issued,["a","b","c"])
+  assert.deepEqual(drafts,items.map(({id,quote})=>id==="b"
+    ? {id,unchanged:true,blocked:"tokens"}
+    : {id,text:quote.replace("白雾","薄雾")}))
+})
+
+test("G4 短稿和资料中出现非法控制字符，归一化前拒绝整批，不回显、不自动重发", async () => {
+  const items = [item,{...item,id:"b"}]
+  for (const kind of ["chapter","scene"]) {
+    for (const text of ["\u0000",item.quote+"\u0000","风\u000B停了。","风歇了。\u001F"]) {
+      const f = fixture({output:{items:[{id:"b",text:"邻项安全稿。"},{id:item.id,text}]}})
+      const response = await f.send({...rewrite,kind,items})
+      assert.equal(response.status,502)
+      assert.doesNotMatch(await response.text(),/邻项安全稿|风停了|风歇了|unchanged/)
+      assert.equal(f.starts.length,1)
+    }
+  }
+})
+
+test("F06/F07 正文短句与资料逐项实改，未改动按 id 返回，不丢失同批有效稿也不重发", async () => {
+  const other = {...item, id:"b"}
+  const changed = { id:"b", text:"风歇了。" }
+  for (const kind of ["chapter","scene"]) {
+    for (const text of [item.quote, " 风\u200B停了！", "建议保留原文。"]) {
+      const f = fixture({output:{items:[changed,{id:item.id,text}]}})
+      const result = await f.send({...rewrite,kind,items:[item,other]})
+      assert.deepEqual(await result.json(),{items:[{id:item.id,unchanged:true},changed],authRevision:8})
+      assert.equal(f.starts.length,1)
+      assert.match(f.starts[0],/每个 id.*实质改写/)
+      assert.doesNotMatch(f.starts[0],/需要保留时原样返回/)
+    }
+  }
+  for (const text of ["风歇了！",item.quote]) {
+    const f = fixture({output:{items:[{id:item.id,text}]}})
+    const result = await f.send({...rewrite,items:[{...item,current:changed.text}]})
+    assert.deepEqual(await result.json(),{items:[{id:item.id,unchanged:true}],authRevision:8})
+    assert.equal(f.starts.length,1)
+  }
+  for (const extra of [{unchanged:true},{text:changed.text,unchanged:true}]) {
+    const f = fixture({output:{items:[{id:item.id,...extra}]}})
+    assert.equal((await f.send(rewrite)).status,502)
+  }
+})
+
+test("F06/F07 长段保护恢复后只交付实改稿，继续优化不能复用当前稿", async () => {
+  const quote = section+"\n他有7元。"
+  const chapter = {...rewrite,kind:"chapter",items:[{...item,quote},{...item,id:"b"}]}
+  const changed = {id:"b",lines:[{n:3,text:"风歇了。"}]}
+  const group = {id:item.id,lines:[{n:1,text:section},{n:2,text:"他有8元。"}]}
+  const f = fixture({output:{items:[changed,group]}})
+  const response = await f.send(chapter)
+  assert.deepEqual(await response.json(),{items:[{id:item.id,unchanged:true,blocked:"tokens"},{id:"b",text:"风歇了。"}],authRevision:8})
+  assert.equal(f.starts.length,1)
+  const refined = section.replace("天快亮了","天将亮")
+  const repeat = fixture({output:{items:[{id:item.id,lines:[{n:1,text:refined}]}]}})
+  const result = await repeat.send({...chapter,items:[{...item,quote:section,current:refined}]})
+  assert.deepEqual(await result.json(),{items:[{id:item.id,unchanged:true}],authRevision:8})
+  assert.equal(repeat.starts.length,1)
+  const forged = fixture({output:{items:[changed,{...group,unchanged:true}]}})
+  assert.equal((await forged.send(chapter)).status,502)
+  const note = fixture({output:{items:[{id:item.id,lines:[{n:1,text:section},{n:2,text:"建议保留原文。"}]}]}})
+  const noteResult = await note.send({...chapter,items:[{...item,quote:section+"\n风停了。"}]})
+  assert.deepEqual(await noteResult.json(),{items:[{id:item.id,unchanged:true}],authRevision:8})
+})
+
+// Keep the legacy clause validator covered with a low-diversity two-group sample.
+const clauseSection = "天快亮了，车站还没开门。小贩在铺报纸。".repeat(9) + "白汽升起来，沿玻璃往下挂。"
+const longRead = { ...read, fields: [{ ...field, text: clauseSection + "\r\n\r\n" + clauseSection }] }
 const evidence = { id: 2, evidence: ["车站还没开门", "白汽升起来"], title: "重复收束", reason: "接连以静物结束动作", hint: "把重点放回人物" }
 
 test("D1/D2 逐组精读原样定位，按组号区分重复段，完整回执只调用一次", async () => {
@@ -177,8 +284,8 @@ test("D1/D2 逐组精读原样定位，按组号区分重复段，完整回执�
   assert.match(f.starts[0], /evidence/)
   const { issues } = await response.json()
   assert.equal(issues.length, 1)
-  assert.equal(issues[0].start, section.length + 4)
-  assert.equal(issues[0].quote, section)
+  assert.equal(issues[0].start, clauseSection.length + 4)
+  assert.equal(issues[0].quote, clauseSection)
   assert.equal(issues[0].index, undefined)
   assert.match(issues[0].reason, /车站还没开门/)
   assert.match(issues[0].reason, /白汽升起来/)
@@ -193,7 +300,7 @@ test("D2 漏组、重复、越界、片段混入、歧义、同文、反序或�
   for (const reviews of [
     [], [evidence], [{id:1},{id:1}], [{id:1},{id:3}], [{id:1},evidence,{id:3}],
     [{id:1},{id:2,title:"缺证据"}], [{id:1},{...evidence,index:90}],
-    pair(section), pair("沿玻璃", "往下挂"), pair("从上下文来"), pair("小贩在铺报纸"), pair("车站还没开门","车站还没开门"),
+    pair(clauseSection), pair("沿玻璃", "往下挂"), pair("从上下文来"), pair("小贩在铺报纸"), pair("车站还没开门","车站还没开门"),
     pair("白汽升起来","小贩在铺报纸"),pair("白汽升起来","起来，沿玻璃"),
   ]) {
     const f = fixture({output:{reviews}})
@@ -220,8 +327,10 @@ test("E1 章节成组改稿回填原换行与引语，不接受旧格式绕过�
   const result = await f.send(chapter)
   assert.equal(result.status,200)
   assert.equal(f.starts.length,1)
-  assert.equal((await result.json()).items[0].text,chapter.items[0].quote)
-  for (const bad of [output("“等我。”"),{items:[{id:item.id, text:section}]}]) {
+  assert.deepEqual((await result.json()).items,[{id:item.id,unchanged:true}])
+  const blocked = fixture({output:output("“等我。”")})
+  assert.deepEqual(await (await blocked.send(chapter)).json(),{items:[{id:item.id,unchanged:true,blocked:"quote"}],authRevision:8})
+  for (const bad of [{items:[{id:item.id, text:section}]},{items:[{...output(speech).items[0],blocked:"quote"}]}]) {
     const rejected = fixture({output: bad})
     assert.equal((await rejected.send(chapter)).status,502)
     assert.equal(rejected.starts.length,1)
@@ -235,6 +344,9 @@ test("E3 返回冲突行数，只用通过保护的行预览，模型不得自�
   const result = await f.send(chapter)
   assert.deepEqual(await result.json(),{items:[{id:item.id,text:section+"起风了。\n他有7元。",retainedLines:1}],authRevision:8})
   assert.equal(f.starts.length,1)
+  const refine = fixture({output:{items:[{id:item.id,lines}]}})
+  const next = await refine.send({...chapter,items:[{...chapter.items[0],current:section+"天晴了。\n他有7元。"}]})
+  assert.deepEqual(await next.json(),{items:[{id:item.id,unchanged:true,blocked:"tokens"}],authRevision:8})
   const bad = fixture({output:{items:[{id:item.id,lines,retainedLines:1}]}})
   assert.equal((await bad.send(chapter)).status,502)
 })
@@ -255,7 +367,7 @@ test("K3 5420 字整章精读接受乱序完整回执，末组单编号定位到
   assert.equal(empty.starts.length, 1)
   assert.equal(response.status, 200)
   assert.deepEqual(await response.json(), { issues: [], reading:{groups:23,uncertain:0}, authRevision: 8 })
-  assert.match(empty.starts[0], /targets/)
+  assert.match(empty.starts[0], /signals/)
   assert.doesNotMatch(empty.starts[0], /refRange/)
 
   const last = { id: 23, targets:[lastClause], ...observation }
@@ -348,4 +460,113 @@ test("T6 整章比对只向界面返回汇总，不把历史正文或标识交�
   assert.doesNotMatch(f.starts[0],/private-id|compareDrafts|matchedChars|仅属于历史/)
   assert.doesNotMatch(JSON.stringify(result),/仅属于历史|drafts|hash/)
   assert.ok(!f.starts[0].includes(hash))
+})
+
+test("B3 逐处精读每批发一次，末组越界不发布前组结果或泄露原文", async () => {
+  const row = {id:1,signals:[[101,"节拍","逐句跟随相同动作"],[103,"解释","动作之后补足含义"]]}
+  for (const bad of [false,true]) {
+    const last = bad ? {id:23,signals:[[2401,"节拍","勿回显"]]} : complete.at(-1)
+    const f = fixture({output:{reviews:[row,...complete.slice(1,-1),last]}})
+    const response = await f.send(fullChapter)
+    assert.equal(f.starts.length,1)
+    assert.match(f.starts[0],/signals/)
+    assert.match(f.starts[0],/必要因果/)
+    assert.match(f.starts[0],/focus/)
+    assert.match(f.starts[0],/256/)
+    assert.doesNotMatch(f.starts[0],/勿发送的作品名|novel-secret|%|朱雀/)
+    const body = await response.json()
+    if (bad) {
+      assert.equal(response.status,502)
+      assert.equal(body.issues,undefined)
+      assert.doesNotMatch(JSON.stringify(body),/勿回显|小巷灯亮了|逐句跟随/)
+    } else {
+      assert.equal(response.status,200)
+      assert.deepEqual(body.issues.map((i:{start:number})=>i.start),[0,beat.length])
+    }
+  }
+})
+
+test("B5 逐项精读仅输出有证据的原文，保留理由不外传，末组缺号不发布部分结果", async () => {
+  const line = "外头有人敲门。\n"
+  const input = {...read,fields:[{...field,text:line.repeat(100)}]}
+  for (const missing of [false,true]) {
+    const reviews = [34,33,33].map((size,i)=>({
+      id:i+1, decisions:Array.from({length:missing && i===2 ? size-1 : size}, (_,j) =>
+        [(i+1)*100+j+1,...(i===0 && j===1 ? ["节拍","每次换人说话都跟着敲门声"] : ["保留","勿回显"])])
+    }))
+    const f = fixture({output:{reviews}})
+    const response = await f.send(input)
+    assert.equal(f.starts.length,1)
+    assert.match(f.starts[0],/decisions/)
+    assert.match(f.starts[0],/focus/)
+    assert.match(f.starts[0],/平衡/)
+    assert.doesNotMatch(f.starts[0],/profileBasis|generated|attributed|保留必须指出/)
+    assert.doesNotMatch(f.starts[0],/勿发送的作品名|novel-secret|%|朱雀/)
+    const body = await response.json()
+    assert.doesNotMatch(JSON.stringify(body),/勿回显/)
+    if (missing) {
+      assert.equal(response.status,502)
+      assert.equal(body.issues,undefined)
+    } else {
+      assert.equal(response.status,200)
+      assert.equal(body.issues.length,1)
+      assert.equal(body.issues[0].start,line.length)
+      assert.equal(body.issues[0].quote,line.trim())
+      assert.equal(body.issues[0].index,undefined)
+    }
+  }
+})
+
+test("正文单项与长短混批采用同一结构编辑要求，不扩展资料或回执协议", async () => {
+  const a = {...item,quote:"他开门。回头看了一眼。",hint:"检查每次是否按相同顺序呈现线索、反应和结论"}
+  const b = {...item,id:"b",quote:section}
+  const text = "他开了门才回头看。"
+  const single = {id:a.id,text}
+  const edits = []
+  for (const [kind,items,output] of [
+    ["chapter",[a],[single]],
+    ["chapter",[a,b],[{id:a.id,lines:[{n:1,text}]},{id:b.id,lines:[{n:2,text:section}]}]],
+    ["scene",[a],[single]],
+  ] as const) {
+    const f = fixture({output:{items:output}})
+    const result = await f.send({...rewrite,kind,items})
+    assert.equal(result.status,200)
+    assert.deepEqual((await result.json()).items[0],single)
+    assert.equal(f.starts.length,1)
+    assert.equal(f.writes.length,1)
+    const prompt = JSON.parse(f.starts[0]).messages.at(-1).content
+    const [sent] = JSON.parse(prompt.split("\n").at(-1))
+    if (kind==="chapter") {
+      assert.match(prompt,/两种/)
+      assert.equal(sent.edit.focus,"编排")
+      edits.push(sent.edit)
+    } else {
+      assert.equal(sent.edit,undefined)
+      assert.doesNotMatch(prompt,/两种/)
+    }
+  }
+  assert.deepEqual(edits[0],edits[1])
+  for (const items of [[single,single],[{...single,analysis:"分析"}],[{...single,alternative:"另一个版本"}]]) {
+    const f = fixture({output:{items}})
+    assert.equal((await f.send({...rewrite,kind:"chapter",items:[a]})).status,502)
+    assert.equal(f.starts.length,1)
+  }
+})
+
+test("S5 可定位的二组中文稿一次逐项精读，只标出回执选中的重复段", async ()=>{
+  const line="🍃船刚离开码头，雨就停了。我以为天要放晴，然而云还压在远山上。屋后有棵树，外婆说那树的年纪比她大。"
+  const text=(line+"\n").repeat(8)
+  const reviews=[1,2].map(id=>({id,decisions:[1,2,3,4].map(i=>
+    [id*100+i,id===2&&i===1?"节拍":"保留","动作和特写衔接"])}))
+  const f=fixture({output:{reviews}})
+  const response=await f.send({...read,fields:[{...field,text}]})
+  assert.equal(f.starts.length,1)
+  assert.match(f.starts[0],/短稿/)
+  assert.doesNotMatch(f.starts[0],/novel-secret|勿发送的作品名|profileBasis|%|朱雀/)
+  assert.equal(response.status,200)
+  const body=await response.json()
+  assert.deepEqual(body.reading,{groups:2,uncertain:0})
+  assert.equal(body.issues.length,1)
+  assert.equal(body.issues[0].start,(line.length+1)*4)
+  assert.equal(body.issues[0].quote,line)
 })

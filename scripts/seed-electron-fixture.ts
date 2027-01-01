@@ -26,6 +26,9 @@ try {
   if (process.argv.includes("--with-model")) {
     const id = randomUUID()
     snapshot.value.models = [{ id, name: "E2E 占位模型", provider: "openai", protocol: "openai", modelId: "e2e-placeholder", endpoint: "https://example.invalid/v1", kind: "TEXT", contextWindow: 0, enabled: true, authRevision: 1, encryptedKey: "e2e-placeholder-key", keyMask: "••••", thinkingLevels: [], defaultThinking: "default" }]
+    if (process.argv.includes("--with-rewrite-model")) {
+      snapshot.value.models.push({ ...snapshot.value.models[0], id:randomUUID(), name:"E2E 改稿模型", modelId:"e2e-rewrite", authRevision:2 })
+    }
     snapshot.value.settings.agent.textModelId = id
     snapshot.value.onboarding = { version: 1, completed: true, step: "welcome", textModelId: id, imageModelId: null, receipt: null }
   }

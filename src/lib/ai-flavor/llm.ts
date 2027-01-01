@@ -2,11 +2,11 @@ import { waitWithAbort } from "../abortable-stream"
 import { count, mergeReadings, type Scoped } from "./core"
 import {
   FLAVOR_LIMITS as limits, anchorIssues, flavorRequest, itemSize, orderDrafts, readResponse, rewriteResponse,
-  type ChapterSource, type FlavorDraft, type FlavorIssue, type FlavorRequest, type ReadField, type ReadingSummary, type RewriteItem,
+  type ChapterSource, type FlavorRewriteResult, type FlavorIssue, type FlavorRequest, type ReadField, type ReadingSummary, type RewriteItem,
 } from "./llm-contract"
 
-export { FLAVOR_LIMITS } from "./llm-contract"
-export type { FlavorIssue, FlavorDraft, RewriteItem } from "./llm-contract"
+export { FLAVOR_LIMITS, isEffectiveDraft } from "./llm-contract"
+export type { FlavorIssue, FlavorDraft, FlavorRewriteResult, RewriteItem } from "./llm-contract"
 type Selection = { novelId: string; kind: string; modelId: string; effort: string | null; authRevision?: number }
 type Source = Pick<ReadField, "field" | "label" | "text">
 type Chunk = { data: ReadField; offset: number }
@@ -154,14 +154,14 @@ export async function readFlavorReport(input: Selection & { fields: readonly Sou
   return { issues, ...(reading.groups && { reading }), ...(chapterSource && { chapterSource }) }
 }
 
-export async function rewriteFlavor(input: Selection & { items: readonly RewriteItem[] }, signal: AbortSignal): Promise<FlavorDraft[]> {
+export async function rewriteFlavor(input: Selection & { items: readonly RewriteItem[] }, signal: AbortSignal): Promise<FlavorRewriteResult[]> {
   signal.throwIfAborted()
   const { items, novelId } = input
   if (!items.length || new Set(items.map(i => i.id)).size !== items.length) throw new Error("请检查勾选的原句")
   if (items.length > 1 && items.some(i => i.current !== undefined)) throw new Error("每次只能优化一处改稿")
   const plan = rewriteBatches(items).map(batch => prepare(input, { task: "rewrite", items: batch }))
   let revision = input.authRevision
-  const drafts: FlavorDraft[] = []
+  const drafts: FlavorRewriteResult[] = []
   for (const body of plan) {
     if (body.task !== "rewrite") throw new Error("改稿范围无效")
     const result = rewriteResponse.safeParse(await post(novelId, { ...body, authRevision: revision }, signal))

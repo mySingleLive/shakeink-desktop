@@ -3,7 +3,7 @@ import { z } from "zod"
 /** UTF-16 units, shared by the estimate, submitted batches, and worker validation. */
 export const FLAVOR_LIMITS = {
   batch: 8000, fields: 32, boundary: 160, items: 12, quote: 12000,
-  context: 2000, instruction: 2000, explanation: 1000,
+  context: 2000, instruction: 2000, explanation: 1000, issues: 256,
 } as const
 const required = (max: number) => z.string().max(max).refine(value => !!value.trim())
 const revision = z.int().nonnegative()
@@ -53,8 +53,13 @@ const issueSchema = z.strictObject({
   field: required(200), quote: required(FLAVOR_LIMITS.batch), title: required(120), reason: description, hint: description,
   start: z.int().nonnegative().optional(), index: z.number().min(0).max(100).optional(),
 })
-const resultSchema = z.strictObject({ id: required(200), text: draft })
-export const readOutput = z.strictObject({ issues: z.array(issueSchema).max(256) })
+// Reject malformed output before comparison can strip controls and turn a
+// bad reply into "unchanged". Keep the same TAB/LF/CR exceptions as prepareChanges.
+const resultSchema = z.strictObject({
+  id: required(200),
+  text: draft.refine(value => !/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/u.test(value)),
+})
+export const readOutput = z.strictObject({ issues: z.array(issueSchema).max(FLAVOR_LIMITS.issues) })
 export const rewriteOutput = z.strictObject({ items: z.array(resultSchema).min(1).max(FLAVOR_LIMITS.items) })
 // Counts are supplied by the service after checking every group in a batch.
 // Short passages and materials can still return a report without group metadata.
@@ -69,13 +74,18 @@ export type ChapterSource = z.infer<typeof chapterSource>
 export const readResponse = readOutput.extend({
   authRevision: revision, reading: readingSummary.optional(), chapterSource: chapterSource.optional(),
 })
-// Only the service may report protected lines. Never accept this field from the model.
-const reviewedDraft = resultSchema.extend({ retainedLines: z.int().positive().max(FLAVOR_LIMITS.quote).optional() })
+// Only the service may report protected lines or an unsuccessful rewrite.
+// Keep rewriteOutput strict so the model cannot make either claim.
+export const reviewedDraft = resultSchema.extend({ retainedLines: z.int().positive().max(FLAVOR_LIMITS.quote).optional() })
+const rewriteResult = z.union([reviewedDraft, z.strictObject({
+  id: required(200), unchanged: z.literal(true), blocked: z.enum(["tokens","quote"]).optional(),
+})])
 export const rewriteResponse = rewriteOutput.extend({
-  authRevision: revision, items: z.array(reviewedDraft).min(1).max(FLAVOR_LIMITS.items),
+  authRevision: revision, items: z.array(rewriteResult).min(1).max(FLAVOR_LIMITS.items),
 })
 export type FlavorIssue = z.infer<typeof issueSchema>
 export type FlavorDraft = z.infer<typeof reviewedDraft>
+export type FlavorRewriteResult = z.infer<typeof rewriteResult>
 
 /** A rejected quote must never turn a partial assessment into a clean report. */
 export function anchorIssues(fields: ReadField[], issues: FlavorIssue[]) {
@@ -91,10 +101,72 @@ export function anchorIssues(fields: ReadField[], issues: FlavorIssue[]) {
   })
 }
 
-export function orderDrafts(items: RewriteItem[], drafts: FlavorDraft[]) {
+// Normalize only for comparison. Preserve the draft for all protection checks.
+function wording(value: string, keepQuotes = false) {
+  return value.normalize("NFKC")
+    .replace(/[\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/gu, "")
+    // Keep punctuation used in numbers (e.g. -1.5%, 2~3) and operations.
+    // Currency and mathematical symbols remain significant by default.
+    .replace(/((?<=\d)[%‰‱]|[-~](?=\d)|(?<=\d)[.,:](?=\d)|(?<=[a-zA-Z\d])[-*/^](?=[a-zA-Z\d]))|([“”‘’「」『』"])|[\p{P}\p{So}\p{Sk}~]/gu,
+      keepQuotes ? "$1$2" : "$1")
+}
+
+// Accept up to two short editorial clauses in either order. A match only
+// disqualifies the reply if nothing but those clauses and a copied draft remain.
+function skipEditorialNotes(value: string) {
+  for (let i = 0; i < 2 && value; i++) {
+    const note = value.replace(/^(?:此处|[本该此这][段句])?(?:建议|请|可直接|可以)?/u, "")
+    const clause = /^(?:保留|保持)(?:原文|原句|原样|原稿|原有表述|当前版本)(?:即可|不变)?/u.exec(note)
+      ?? /^(?:原文|原句|原稿|原样|当前版本)(?:可以|可|建议)?(?:保留|不变|不动)(?:即可)?/u.exec(note)
+      ?? /^(?:原文|原句)?(?:无需|无须|不必|不需要|未作|未做|不作|不做)(?:修改|改动|改写|调整|优化)/u.exec(note)
+    if (!clause) break
+    value = note.slice(clause[0].length)
+  }
+  return value
+}
+
+const lineBreak = /\r\n|[\r\n\u0085\u2028\u2029]/u
+
+// A copied line with an editorial note before or after it is still a note.
+// Preserve quotation marks here so dialogue is distinct from an instruction.
+function isEditorialReply(text: string, sources: string[]) {
+  const value = wording(text)
+  if (!value) return false
+  if (!skipEditorialNotes(value)) return true
+  const quoted = wording(text, true)
+  const body = skipEditorialNotes(quoted)
+  return sources.some(source => {
+    const copy = wording(source, true)
+    return !!copy && quoted !== copy && body.startsWith(copy) && !skipEditorialNotes(body.slice(copy.length))
+  })
+}
+
+export function isEffectiveDraft(quote: string, text: string, current?: string): boolean {
+  // An explicit deletion is distinct from a blank or punctuation-only reply.
+  if (text === "") return quote !== "" && current !== ""
+  const next = wording(text)
+  const sources = [quote, current ?? ""]
+  if (!next || sources.some(source => next === wording(source)) || isEditorialReply(text,sources)) return false
+  if (!lineBreak.test(text)) return true
+  // A long draft can contain a model's instruction in just one replacement
+  // line. Do not mistake the author's own, unchanged dialogue for that reply.
+  const [original, selected] = sources.map(source => source.split(lineBreak))
+  return text.split(lineBreak).every((line, i) => {
+    const source = original[i] ?? ""
+    return wording(line) === wording(source) || !isEditorialReply(line,[source,selected[i] ?? ""])
+  })
+}
+
+/** Check the full set of IDs before publishing any result. The renderer also
+ * checks plain drafts from earlier services against the exact requested text. */
+export function orderDrafts(items: RewriteItem[], drafts: FlavorRewriteResult[]): FlavorRewriteResult[] {
   const byId = new Map(drafts.map(item => [item.id, item]))
   if (byId.size !== drafts.length || drafts.length !== items.length || items.some(i => !byId.has(i.id))) {
     throw new Error("改稿与勾选的原句未能逐一对应，请重试")
   }
-  return items.map(item => byId.get(item.id)!)
+  return items.map<FlavorRewriteResult>(({ id, quote, current }) => {
+    const draft = byId.get(id)!
+    if ("unchanged" in draft || isEffectiveDraft(quote, draft.text, current)) return draft
+    return { id, unchanged: true }
+  })
 }

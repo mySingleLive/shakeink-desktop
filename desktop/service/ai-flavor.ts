@@ -1,7 +1,7 @@
 import { classifyError } from "@/lib/ai/error-classification"
 import { generateText } from "@/lib/ai/generate"
 import { instantiateModel } from "@/lib/ai/provider"
-import { count } from "@/lib/ai-flavor/core"
+import { count, protectedTokens, quotations } from "@/lib/ai-flavor/core"
 import {
   anchorIssues, orderDrafts, readOutput, rewriteOutput, type FlavorRequest,
 } from "@/lib/ai-flavor/llm-contract"
@@ -9,7 +9,7 @@ import { ContentError } from "@/lib/content-errors"
 import { chapterReadPrompt, parseChapterRead, needsChapterGroups } from "./ai-flavor-reading"
 import { chapterContext } from "./ai-flavor-context"
 import { chapterHistory } from "./ai-flavor-history"
-import { chapterRewritePrompt, parseChapterDrafts } from "./ai-flavor-rewrite"
+import { chapterEdit, chapterEditing, chapterRewritePrompt, parseChapterDrafts } from "./ai-flavor-rewrite"
 import { localModelRecord, resolveLocalModel, resolveLocalRuntime } from "./models"
 
 function needsChapterLines(input: Extract<FlavorRequest, {task: "rewrite"}>) {
@@ -46,12 +46,19 @@ function promptFor(request: FlavorRequest, context: ChapterContext) {
     ].join("\n")
   }
   if (needsChapterLines(request)) return [...common, chapterRewritePrompt(request.items)].join("\n")
+  const items = request.items.map(item => ({
+    ...item, keep: protectedTokens(item.quote),
+    ...(request.kind === "chapter" && { quotes: quotations(item.quote, []), edit: chapterEdit(item) }),
+  }))
   return [...common,
-    "只对各 id 的 quote 定点改稿。reason 和 hint 是待核实的线索，若仅有分类标签，先在上下文中判断具体问题。只消除确有问题的表达，需要保留时原样返回 quote。",
-    "优先删去重复解释，保留具体动作和原作节奏。不得杜撰事实、细节、形容词或新情节。不得更换专名、数字、否定、必要条件、施受、因果、伏笔、Markdown 结构或链接。",
-    "如有 current，它是作者选定的当前版本。结合原始 quote 和修改目标，仅优化这一处。instruction 只用于不违反上述限制的写作偏好。",
+    ...(request.kind === "chapter" ? chapterEditing : [
+      "每个 id 都是作者勾选的改稿任务，对各自的 quote 逐项实质改写。结合上下文核实 reason 和 hint，若只有分类标签或建议不适用，就从语序、用词、句式或重复解释入手，给出可直接替换的文字。不能只改空白、标点或照抄原文，不要用保留建议代替改稿。",
+      "保留具体动作和原作节奏。不得杜撰事实、细节、形容词或新情节。不得更换专名、施受、因果、伏笔、Markdown 结构或链接。所有保护要求优先。",
+    ]),
+    "逐项核对本项的 keep，必须原样按序保留，不能新增、删除或改动数字、否定、限制词及排版符号。正文 quotes 中的引语连同引号、标点逐字保留，不增删、不移位。只在保护范围外调整表达。",
+    "如有 current，从作者选定的当前版本继续优化，仅改这一处。新稿的措辞或句式须与原文 quote 和 current 都不同。instruction 只用于不违反上述限制的写作偏好。",
     '返回 {"items":[{"id":"输入的字符串 id","text":"仅用于替换 quote 的文字"}]}，每个 id 恰好一次。保留必要空白，不重复上下文，不附加解释。只有明确需要完整删去该处时才写空字符串。',
-    JSON.stringify(request.items),
+    JSON.stringify(items),
   ].join("\n")
 }
 
@@ -65,8 +72,8 @@ function parseOutput(input: FlavorRequest, text: string, context: ChapterContext
       const issues = needsChapterGroups(input) ? parseChapterRead(input.fields, data) : anchorIssues(input.fields, readOutput.parse(data).issues)
       return { issues }
     }
-    if (needsChapterLines(input)) return { items: parseChapterDrafts(input.items, data) }
-    return { items: orderDrafts(input.items, rewriteOutput.parse(data).items) }
+    const drafts = needsChapterLines(input) ? parseChapterDrafts(input.items, data) : rewriteOutput.parse(data).items
+    return { items: orderDrafts(input.items, drafts) }
   } catch (error) {
     // Only our own validation errors are safe for display. Parser exceptions
     // may include the model's response or manuscript text.

@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, realpath, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { test } from "node:test"
-import { _electron as electron, type Page } from "playwright-core"
+import { _electron as electron, type ElectronApplication, type Page } from "playwright-core"
+import type { ZhuqueAction } from "../../desktop/shared/zhuque"
 import { defaultState, stateSchema } from "../../desktop/core/settings"
 import { VersionedStore } from "../../desktop/core/versioned-store"
 import { Workspaces } from "../../desktop/service/workspaces"
@@ -67,7 +68,25 @@ async function seed(base: string, root: string, withModel: boolean) {
   }
 }
 
-async function inspect(page: Page, source: string) {
+/** 只在隔离的主进程代替朱雀服务。配置查询不计入检测次数。 */
+async function installZhuqueResponses(app: ElectronApplication) {
+  await app.evaluate(({ ipcMain }) => {
+    const status = { gateway: "fixture.example", revision: "test-revision", state: "available" }
+    const calls: string[] = []
+    Object.assign(globalThis, { zhuqueCalls: calls })
+    ipcMain.removeHandler("desktop:zhuque")
+    ipcMain.handle("desktop:zhuque", (_event, input: ZhuqueAction) => {
+      if (input.type === "status") return { ok: true, status }
+      if (input.type !== "detect" || input.revision !== status.revision) return { ok: false, error: "请求无效" }
+      calls.push(input.text)
+      return { ok: true, status, segments: [{ start: 0, end: input.text.length, label: 2, confidence: 62 }] }
+    })
+  })
+}
+
+async function inspect(app: ElectronApplication, page: Page, source: string) {
+  const calls = () => app.evaluate(() => Reflect.get(globalThis, "zhuqueCalls") as string[])
+  const before = await calls()
   const button = page.getByRole("button", { name: "AI 味", exact: true })
   const panel = page.locator(".af-panel:visible")
   await button.waitFor()
@@ -76,8 +95,17 @@ async function inspect(page: Page, source: string) {
   assert.equal(await page.getByRole("menu").count(), 0)
   await button.click()
   await panel.getByText("AI 率待测", { exact: true }).waitFor()
-  await panel.getByRole("button", { name: "开始检测", exact: true }).click()
+  const methods = panel.getByRole("radiogroup", { name: "检测方式" })
+  const start = panel.getByRole("button", { name: "开始检测", exact: true })
+  assert.equal(await methods.getByRole("radio").count(), 2)
+  assert.ok(await methods.getByRole("radio", { name: /上下文精读/ }).isChecked())
+  assert.ok(await start.isDisabled(), "未配置检测模型时不能启动精读")
+  await methods.getByRole("radio", { name: /腾讯朱雀/ }).click()
+  await panel.getByText("fixture.example", { exact: true }).waitFor()
+  assert.deepEqual(await calls(), before, "切换检测方式不提交文字")
+  await start.click()
   await panel.locator(".af-issue").first().waitFor()
+  assert.deepEqual(await calls(), [...before, prose(source)], "只发送当前对象的可检测正文")
   const reading = await page.locator(".af-reading:visible").boundingBox()
   const report = await panel.boundingBox()
   assert.ok(reading && report && reading.height > 0 && reading.width > 0 && report.height > 0 && report.width > 0)
@@ -166,7 +194,7 @@ async function revise(page: Page, source: string, kind: string) {
 }
 
 for (const [title, withModel] of [
-  ["F01/F08 七类真实编辑器分别检测当前文字，关闭后回到原表单", false],
+  ["F01/F08 七类真实编辑器无模型时可选朱雀检测当前文字，关闭后回到原表单（朱雀响应夹具）", false],
   ["F06/F08 七类真实编辑器均能采用和撤销，伏笔维持手动保存（模型响应夹具）", true],
 ] as const) test(title, { timeout: 240000 }, async t => {
   const base = await realpath(await mkdtemp(join(tmpdir(), "shakeink-flavor-panels-")))
@@ -190,10 +218,11 @@ for (const [title, withModel] of [
     }
     const open = (name: string) => sidebar.getByRole("button", { name, exact: true }).click()
     if (withModel) await installModelResponses(page)
+    else await installZhuqueResponses(app)
     const verify = async (source: string, kind: string) => {
       // 场景离开前会先提交自动保存。等新表单真正可用，再点击同名入口。
       await checkEditor(page, prose(source))
-      await (withModel ? revise(page, source, kind) : inspect(page, source))
+      await (withModel ? revise(page, source, kind) : inspect(app, page, source))
       t.diagnostic(`${kind} 验证通过`)
     }
     await category("正文")

@@ -1,12 +1,12 @@
 "use client"
 
-import { Fragment, type ReactNode, type KeyboardEvent } from "react"
+import { Fragment, type ReactNode, type KeyboardEvent, type Ref } from "react"
 import { Crosshair, Info } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
-import { count, level, rate, type Change, type Field, type Finding, type Scoped } from "@/lib/ai-flavor/core"
+import { count, level, rate, type Field, type Finding, type RewriteConflict, type Scoped } from "@/lib/ai-flavor/core"
 import type { ChapterSource, ReadingSummary } from "@/lib/ai-flavor/llm-contract"
 
-export const methods = { local: "本机检查", llm: "上下文精读", zhuque: "腾讯朱雀" }
+export const methods = { llm: "上下文精读", zhuque: "腾讯朱雀" }
 export type Method = keyof typeof methods
 export type Report = {
   method: Method
@@ -84,14 +84,42 @@ export function Detail({hit,report,close}: {hit: Finding; report: Report; close:
   </Dialog>
 }
 
+// A temporary comparison may show an unchecked draft or an unsuccessful attempt.
+// Neither is part of the changes passed to the editor.
+export const blockedReason: Record<RewriteConflict,string> = {
+  tokens:"改动了数字或限制条件", quote:"改动了正文引语", markup:"改动了链接、代码或排版",
+}
+export type DraftPreview = Finding & { text:string|null; previewOnly?:boolean; blocked?:RewriteConflict }
 type ReadProps = {
+  paneRef: Ref<HTMLDivElement>
   fields: Field[]
   report: Report
   selected: string
   choose: (id:string)=>void
-  changes?: Change[]
+  changes?: DraftPreview[]
   detail: (hit: Finding) => void
 }
+
+function reveal(pane: HTMLDivElement | null, selector: string, align: "start" | "end") {
+  if (!pane) return
+  const mark = pane.querySelector<HTMLElement>(selector)
+  if (!mark) return
+  mark.focus({ preventScroll: true })
+  const frame = pane.getBoundingClientRect()
+  const box = mark.getBoundingClientRect()
+  // Center normal passages. For tall ones show the original first or keep the trailing badge visible.
+  const gap = (frame.height - box.height) / 2
+  pane.scrollBy({top: gap < 0 && align === "end" ? box.bottom - frame.bottom : box.top - frame.top - Math.max(0,gap)})
+}
+
+export function focusMark(pane: HTMLDivElement | null, number: number) {
+  reveal(pane,`.af-mark[data-issue="${number}"]`,"end")
+}
+
+export function focusDraft(pane: HTMLDivElement | null, id: string) {
+  reveal(pane,`.af-pair[data-draft="${CSS.escape(id)}"]`,"start")
+}
+
 function Mark({hit, number, active, detail, unmarked}: {
   hit: Finding; number?: number; active: boolean; detail: ReadProps["detail"]; unmarked?: boolean
 }) {
@@ -99,7 +127,7 @@ function Mark({hit, number, active, detail, unmarked}: {
   const chars = Array.from(hit.quote)
   const tail = chars.splice(-4).join("")
   return <span role="button" tabIndex={0} aria-haspopup="dialog" className="af-mark" data-kind={human ? "human" : "suspect"} data-active={active}
-    onKeyDown={activate} onClick={() => detail(hit)}>{chars.join("")}<span className="af-ending">{tail}
+    data-issue={number} onKeyDown={activate} onClick={() => detail(hit)}>{chars.join("")}<span className="af-ending">{tail}
     <small>{unmarked ? "未标记" : human ? "人工" : hit.label === 1 ? "AI 特征" : "疑似 AI"}{number && <b>{number}</b>}</small></span></span>
 }
 
@@ -109,7 +137,7 @@ function activate(event: KeyboardEvent<HTMLElement>) {
   event.currentTarget.click()
 }
 
-function renderField(f: Field, scope: Scoped, props: ReadProps, numbers: Map<string,number>, items: (Finding | Change)[]) {
+function renderField(f: Field, scope: Scoped, props: ReadProps, numbers: Map<string,number>, items: (Finding | DraftPreview)[]) {
   const {report, selected, changes, detail} = props
   const nodes: ReactNode[] = []
   let cursor = scope.offset
@@ -121,12 +149,10 @@ function renderField(f: Field, scope: Scoped, props: ReadProps, numbers: Map<str
       const quote = match[0]
       if (!quote.trim()) { nodes.push(quote); continue }
       const start = cursor + match.index!
-      const unmarked = report.method === "llm"
       const human: Finding = { field: f.field, start, end:start+quote.length, quote, id:"human-"+start,
-        label:0, title:unmarked ? "未标记" : "人工特征", hint:"",
-        reason:unmarked ? "本次精读没有标记这段文字。仅凭文风无法确定文字来源。" :
-          "本次检查没有在这段文字中发现需要复查的表达。未标记不代表已经确认作者身份。" }
-      nodes.push(<Mark key={human.id} hit={human} active={false} detail={detail} unmarked={unmarked}/>)
+        label:0, title:"未标记", hint:"",
+        reason:"本次精读没有标记这段文字。仅凭文风无法确定文字来源。" }
+      nodes.push(<Mark key={human.id} hit={human} active={false} detail={detail} unmarked/>)
     }
   }
   for (const item of items) {
@@ -135,7 +161,8 @@ function renderField(f: Field, scope: Scoped, props: ReadProps, numbers: Map<str
       nodes.push(<span key={item.id} className="af-pair" data-active={selected === item.id}
         data-draft={item.id} role="button" tabIndex={0} onKeyDown={activate} onClick={()=>props.choose(item.id)}>
         <span><small>原文 {numbers.get(item.id)}</small>{item.quote}</span>
-        <span><small>改稿 {numbers.get(item.id)}</small>{String(item.text) || "删除此处"}</span>
+        <span><small>改稿 {numbers.get(item.id)}{item.previewOnly && " · 未勾选"}</small>
+          {item.blocked ? blockedReason[item.blocked]+"，已拦截" : item.text === null ? "未生成有效改稿" : item.text || "删除此处"}</span>
       </span>)
     } else {
       nodes.push(<Mark key={item.id} hit={item} number={numbers.get(item.id)} active={item.id === selected} detail={detail}/>)
@@ -150,13 +177,13 @@ export function FlavorReading(props: ReadProps) {
   const {fields,report,changes} = props
   const numbers = new Map(report.hits.map((h,i) => [h.id,i+1]))
   const scopes = new Map(report.scoped.map(s => [s.field,s]))
-  const groups = new Map<string,(Finding | Change)[]>()
+  const groups = new Map<string,(Finding | DraftPreview)[]>()
   for (const h of changes ?? report.findings) {
     if (!groups.has(h.field)) groups.set(h.field,[])
     groups.get(h.field)!.push(h)
   }
   return <section className="af-reading" aria-label={changes ? "改稿对照" : "原文标注"}>
-    <div>
+    <div ref={props.paneRef}>
       {fields.map(f => {
         const scope = scopes.get(f.field)
         if (!scope) return null

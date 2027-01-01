@@ -30,7 +30,7 @@
     ]
   },
   "aiFlavor723": {
-    "requirement": "七类编辑器手动检查 AI 味，可选上下文精读、腾讯朱雀，定点改写、原文对照、单处优化、勾选采用和撤销。",
+    "requirement": "七类编辑器手动检查 AI 味，仅可选上下文精读（默认）和腾讯朱雀。点击疑似条目滚动并聚焦对应原文标注，勾选、详情独立。保留定点改写、原文对照、单处优化、勾选采用和撤销。",
     "design": "design/ai-flavor/v9/index.html",
     "decision": "docs/722-ai-flavor-detection.md",
     "verification": "docs/723-ai-flavor-tests.md",
@@ -47,17 +47,84 @@
       "src/lib/ai-flavor/llm.ts",
       "desktop/handlers/novels/[id]/ai-flavor/route.ts",
       "desktop/service/ai-flavor.ts",
+      "desktop/service/ai-flavor-rewrite.ts",
       "desktop/service/ai-flavor-context.ts",
+      "desktop/service/ai-flavor-profile.ts",
       "desktop/service/ai-flavor-history.ts",
       "src/lib/ai-flavor/llm-contract.ts",
       "desktop/service/ai-flavor-reading.ts",
       "desktop/shared/zhuque.ts",
       "desktop/main/zhuque.ts"
     ],
+    "resultNavigation": {
+      "verification": "docs/723-ai-flavor-tests.md",
+      "cases": ["F01", "F05", "F08"],
+      "tests": ["tests/electron/ai-flavor.test.ts", "tests/electron/ai-flavor-panels.test.ts"]
+    },
     "chapterReading741": {
       "verification": "docs/723-ai-flavor-tests.md",
       "cases": ["K1", "K2", "K3", "K4"],
       "tests": ["tests/unit/ai-flavor-reading.test.ts", "tests/unit/ai-flavor-llm-route.test.ts", "tests/electron/ai-flavor.test.ts", "tests/electron/ai-flavor-panels.test.ts"]
+    },
+    "shortReading754": {
+      "requirement": "对 32 篇留出原稿复测两轮，区分整篇误报、检出和实际标记覆盖率，核验原两章。",
+      "decision": "docs/754-ai-flavor-plan.md",
+      "verification": "docs/754-ai-flavor-results.md",
+      "result": "两轮误报 15/32 降至 4/32，检出 23/32 升至 30/32。原两章各轮均达标，检出参照均值比 753 低 0.74 个百分点。最终单元与集成 7836/7836，macOS Electron 20/20。",
+      "readings": "docs/754-ai-flavor-readings.csv",
+      "calls": "docs/754-ai-flavor-calls.csv",
+      "cases": ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9"],
+      "tests": ["tests/unit/ai-flavor-short.test.ts", "tests/unit/ai-flavor-context.test.ts", "tests/unit/ai-flavor-llm-route.test.ts", "tests/electron/ai-flavor.test.ts", "scripts/calibrate-flavor-context.ts"]
+    },
+    "contextPrecision753": {
+      "requirement": "减少自然叙事误报，保持对重复结构的检出。两份首章同版联合验收，禁止特定作品分支或比例补齐。",
+      "decision": "docs/753-ai-flavor-plan.md",
+      "verification": "docs/753-ai-flavor-results.md",
+      "result": "同一最终构建两轮实测分别为 0% 与 94.67%、0% 与 93.89%。单元和集成 7829/7829，最终 macOS Electron 20/20。未验 Windows。",
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6"],
+      "tests": ["tests/unit/ai-flavor-profile.test.ts", "tests/unit/ai-flavor-context.test.ts", "tests/unit/ai-flavor-llm-route.test.ts", "tests/electron/ai-flavor.test.ts", "scripts/calibrate-flavor-context.ts"]
+    },
+    "transferStudy752": {
+      "verification": "docs/752-ai-flavor-transfer.md",
+      "cases": ["P1", "P2", "P3", "P4", "P5", "P6"],
+      "tests": ["tests/unit/ai-flavor-core.test.ts", "tests/unit/ai-flavor-context.test.ts", "tests/unit/ai-flavor-llm-route.test.ts", "tests/unit/ai-flavor-rewrite.test.ts"]
+    },
+    "narrativeEditing751": {
+      "verification": "docs/751-ai-flavor-narrative-review.md",
+      "cases": ["N1", "N2", "N3", "N4", "N5", "N6"],
+      "tests": ["tests/unit/ai-flavor-rewrite.test.ts", "tests/unit/ai-flavor-llm-route.test.ts", "tests/electron/ai-flavor.test.ts"]
+    },
+    "structuralEditing750": {
+      "verification": "docs/750-ai-flavor-structural-editing.md",
+      "cases": ["S1", "S2", "S3", "S4"],
+      "tests": ["tests/unit/ai-flavor-rewrite.test.ts", "tests/unit/ai-flavor-llm-route.test.ts", "tests/unit/ai-flavor-core.test.ts", "tests/electron/ai-flavor.test.ts"]
+    },
+    "rewriteProtection747": {
+      "verification": "docs/747-ai-flavor-rewrite-protection.md",
+      "cases": ["G1", "G2", "G3", "G4"],
+      "tests": ["tests/unit/ai-flavor-core.test.ts", "tests/unit/ai-flavor-llm.test.ts", "tests/unit/ai-flavor-llm-route.test.ts", "tests/unit/ai-flavor-rewrite.test.ts", "tests/electron/ai-flavor.test.ts"]
+    },
+    "rewriteComparison746": {
+      "verification": "docs/746-ai-flavor-comparison.md",
+      "cases": ["R1", "R2", "R3", "R4"],
+      "tests": ["tests/unit/ai-flavor-llm.test.ts", "tests/unit/ai-flavor-llm-route.test.ts", "tests/unit/ai-flavor-rewrite.test.ts", "tests/electron/ai-flavor.test.ts"]
+    },
+    "contextEvidence745": {
+      "verification": "docs/745-ai-flavor-evidence.md",
+      "results": "docs/745-ai-flavor-paragraphs.csv",
+      "cases": ["Q1", "Q2", "Q3", "Q4"],
+      "tests": ["tests/unit/ai-flavor-context.test.ts", "tests/unit/ai-flavor-llm-route.test.ts", "tests/electron/ai-flavor.test.ts"]
+    },
+    "paragraphReading744": {
+      "verification": "docs/744-ai-flavor-paragraphs.md",
+      "results": "docs/744-ai-flavor-paragraphs.csv",
+      "cases": ["P1", "P2", "P3", "P4", "P5"],
+      "tests": ["tests/unit/ai-flavor-context.test.ts", "tests/unit/ai-flavor-llm-route.test.ts", "tests/electron/ai-flavor.test.ts"]
+    },
+    "contextReading743": {
+      "verification": "docs/743-ai-flavor-benchmark.md",
+      "cases": ["B1", "B2", "B3", "B4", "B5"],
+      "tests": ["tests/unit/ai-flavor-context.test.ts", "tests/unit/ai-flavor-llm-route.test.ts", "tests/electron/ai-flavor.test.ts"]
     },
     "contextReading742": {
       "verification": "docs/742-ai-flavor-context.md",

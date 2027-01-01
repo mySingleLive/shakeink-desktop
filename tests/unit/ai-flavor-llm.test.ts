@@ -4,7 +4,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { RateHeader, type Report } from "../../src/components/ai-flavor/FlavorReading"
 import { rate } from "../../src/lib/ai-flavor/core"
-import { flavorRequest, readOutput, readResponse } from "../../src/lib/ai-flavor/llm-contract"
+import { flavorRequest, isEffectiveDraft, readOutput, readResponse } from "../../src/lib/ai-flavor/llm-contract"
 import { mergeFlavorReport, readFlavor, readFlavorReport, readFlavorRequests, rewriteFlavor, rewriteFlavorRequests } from "../../src/lib/ai-flavor/llm"
 
 const base = { novelId: "fixture", modelId: "model-b", effort: "low", kind: "chapter" }
@@ -249,7 +249,7 @@ test("F03 停止后不接收迟到结果，也不启动下一批。第二批失�
   assert.equal(monitor.mock.callCount(), 3)
 })
 
-test("F06 合批改稿只发送勾选文字、问题和必要上下文，接受明确删句与原样保留，按输入次序返回", async t => {
+test("F06 合批改稿只发送勾选文字、问题和必要上下文，区分明确删句与未改动，按输入次序返回", async t => {
   const items = Array.from({ length: 13 }, (_, i) => ({ ...item, id: String(i), internal: "无关材料" }))
   const requests = t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
     assert.ok(!String(init.body).includes("无关材料"))
@@ -259,8 +259,118 @@ test("F06 合批改稿只发送勾选文字、问题和必要上下文，接受�
   })
   assert.equal(rewriteFlavorRequests(items), 2)
   assert.equal(rewriteFlavorRequests(items.slice(0, 2).map(i => ({ ...i, quote: "风".repeat(5000) }))), 2)
-  assert.deepEqual(await rewriteFlavor({ ...base, items }, signal), items.map(({ id, quote }) => ({ id, text: id === "0" ? "" : quote })))
+  assert.deepEqual(await rewriteFlavor({ ...base, items }, signal), items.map(({ id }) => id === "0" ? { id, text: "" } : { id, unchanged: true }))
   assert.equal(requests.mock.callCount(), 2)
+})
+
+test("F06/F07 原句、当前稿、排版差异、不可见字符和整句说明均不能充作新版本", () => {
+  const quote = "他拿起伞。"
+  const current = "他把伞拿起来。"
+  for (const text of [quote, current, "他把，伞拿起来！", " 他\n拿\t起 伞！", "他\u200B拿\u00AD起伞\uFE0F。",
+    "他\u200D拿起伞。\u2060", "……", "\uFEFF\u200B", "（建议保留原文。）", "保留原句", "无需修改。", "原文不变。", "此处建议保留原文。",
+    "保持原文不变。", "建议保留原句，无需改动。", "他拿起伞。\n保留原文。"]) {
+    assert.equal(isEffectiveDraft(quote, text, current), false, text)
+  }
+  assert.equal(isEffectiveDraft(quote, "", current), true)
+  assert.equal(isEffectiveDraft(quote, "", ""), false)
+  assert.equal(isEffectiveDraft(quote, "他拎起伞。", current), true)
+  assert.equal(isEffectiveDraft("她说：“建议保留原文。”", "她叩着稿纸说：“建议保留原文。”"), true)
+  assert.equal(isEffectiveDraft("她说。\n“建议保留原文。”", "她叩着稿纸说。\n“建议保留原文。”"), true)
+  assert.equal(isEffectiveDraft("她写道。\n建议保留原文。", "她提笔写道。\n建议保留原文。"), true)
+  assert.equal(isEffectiveDraft("收起那页纸。", "我建议保留原文的末段，再添一页。"), true)
+})
+
+test("F06/F07 保留与未改说明不能冒充改稿，也不能附在原句或当前稿前后充数", () => {
+  const quote = "风停了。", current = "风歇了。"
+  for (const text of [
+    "保留原文，未作修改。", "无需改写，建议保留原文。", "原文可保留。", "这句无需调整。", "原句可以保留。",
+    "风停了。建议保留原文。", "（建议保留原句）风停了！", "风歇了。原文无需修改。", "保留当前版本：风歇了。",
+    "建议保留原句：风停了。无需改动。", "保留原文。\n风停了。",
+  ]) assert.equal(isEffectiveDraft(quote,text,current),false,text)
+  for (const text of ["风停了。她说：“建议保留原文。”", "风停了。原文可保留的只有这几个字。", "建议保留原文的人走了。"]) {
+    assert.equal(isEffectiveDraft(quote,text,current),true,text)
+  }
+  assert.equal(isEffectiveDraft("她说。","她说：“原文可保留。”"),true)
+  assert.equal(isEffectiveDraft("他批注。","「无需修改。」他批注。"),true)
+})
+
+test("F06/F07 逐行识别给原文或当前稿附加的批注，其他行有改动也不能混入正文", () => {
+  const quote = "风停了。\n雨落了。", current = "风歇了。\n下雨了。"
+  for (const text of ["风停了。建议保留原文。\n雨落了。", "保留原文。风停了。\n雨点落下来。",
+    "风歇了。无需修改。\n雨落了。", "风静了。\n保留当前版本。下雨了。"]) {
+    assert.equal(isEffectiveDraft(quote,text,current),false,text)
+  }
+  assert.equal(isEffectiveDraft(quote,"风停了。\n雨点落下来。",current),true)
+  assert.equal(isEffectiveDraft("他说。\n雨落了。","他说：“建议保留原文。”\n雨落了。"),true)
+})
+
+test("F06/F07 仅增添装饰符无效，数值、符号和算式变化仍须交给保护校验", () => {
+  for (const text of ["风停了。～", "风停了。✨", "风停了～☆", "风停了。🌧️"]) {
+    assert.equal(isEffectiveDraft("风停了。",text),false,text)
+  }
+  for (const [quote,text] of [["涨了5%。","涨了5。"], ["剩1.5元。","剩15元。"], ["-3度。","3度。"],
+    ["算式为 A+B。","算式为 AB。"], ["售价为¥5。","售价为$5。"], ["2～3页。","23页。"]]) {
+    assert.equal(isEffectiveDraft(quote,text),true,text)
+  }
+})
+
+test("F06/F07 前端接收逐项未改动回执并复核旧式文本，拒绝缺项、混用及伪造保留行", async t => {
+  const other = { ...item, id:"b" }
+  const changed = { id:"b", text:"他叹了一声。", retainedLines:1 }
+  const unchanged = { id:"a", unchanged:true }
+  let reply: unknown = [changed, unchanged]
+  const calls = t.mock.method(globalThis, "fetch", async () => Response.json({authRevision:2, items:reply}))
+  const run = () => rewriteFlavor({...base,items:[item,other]},signal)
+  assert.deepEqual(await run(), [unchanged,changed])
+  for (const text of ["叹气！", "建议保留原文。"]) {
+    reply = [changed,{id:"a",text}]
+    assert.deepEqual(await run(), [unchanged,changed])
+  }
+  assert.equal(calls.mock.callCount(),3)
+  for (reply of [[unchanged],[unchanged,unchanged],[changed,{...unchanged,text:"改稿"}],
+    [changed,{...unchanged,retainedLines:1}],[changed,{id:"a",unchanged:false}]]) await assert.rejects(run())
+  reply = [{id:"a",text:"他叹了口气！"}]
+  assert.deepEqual(await rewriteFlavor({...base,items:[{...item,current:"他叹了口气。"}]},signal),[unchanged])
+})
+
+test("G4 旧服务回执拒绝非法控制字符，不得被折叠为未改动，保留制表符与正常换行", async t => {
+  const items = Array.from({length:13},(_,i)=>({...item,id:String(i)}))
+  let text = ""
+  const calls = t.mock.method(globalThis,"fetch",async (_url:string,init:RequestInit)=>{
+    const body = JSON.parse(String(init.body))
+    return Response.json({authRevision:7,items:body.items.map(({id}:{id:string})=>({id,text:id==="0"?text:"安全稿。"}))})
+  })
+  const invalid = ["\u0000",item.quote+"\u0000","改\u0008稿","改\u000B稿","改\u000C稿","改\u000E稿","改\u001F稿"]
+  for (text of invalid) await assert.rejects(rewriteFlavor({...base,items},signal),/改稿结果不完整/)
+  assert.equal(calls.mock.callCount(),invalid.length)
+  text = "叹了\t口气。\r\n窗外有雨。"
+  const lines = [{...items[0],quote:"叹\t气。\r\n雨下着。"}]
+  assert.deepEqual(await rewriteFlavor({...base,items:lines},signal),[{id:"0",text}])
+})
+
+test("G3 保护回执无法绕过授权、取消和格式校验，异常后一批不再发送", async t => {
+  const items = Array.from({length:25},(_,i)=>({...item,id:String(i),quote:"水面起了风。".repeat(20)}))
+  assert.equal(rewriteFlavorRequests(items),3)
+  for (const fail of ["revoked","cancel","format","duplicate","forged"]) {
+    const controller = new AbortController()
+    let calls = 0
+    const fetch = t.mock.method(globalThis,"fetch",async (_url:string,init:RequestInit)=>{
+      const body = JSON.parse(String(init.body))
+      const replies = body.items.map(({id}:{id:string})=>({id,unchanged:true,blocked:"tokens"}))
+      if (++calls===2) {
+        assert.equal(body.authRevision,7)
+        if (fail==="cancel") controller.abort()
+        if (fail==="format") replies[0].blocked="invalid"
+        if (fail==="duplicate") replies[0]=replies[1]
+        if (fail==="forged") replies[0].text="未授权文字"
+      }
+      return Response.json({authRevision:calls===2 && fail==="revoked" ? 8 : 7,items:replies})
+    })
+    await assert.rejects(rewriteFlavor({...base,items},controller.signal),fail==="cancel" ? {name:"AbortError"}
+      : fail==="revoked" ? /模型配置已变更/ : /不完整|对应/)
+    assert.equal(calls,2)
+    fetch.mock.restore()
+  }
 })
 
 test("F07 单条优化仅发送当前版本，显式空稿也能继续优化，不允许连同其他条目重写", async t => {

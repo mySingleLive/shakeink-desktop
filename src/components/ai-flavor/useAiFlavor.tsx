@@ -4,13 +4,13 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { Feather, Info, LoaderCircle, LockKeyhole, RotateCcw, ScanText, X } from "lucide-react"
 import { TaskModelPicker } from "@/components/chat/ModelPicker"
 import { useChatModels } from "@/components/chat/use-chat-models"
-import { changedText, count, localFindings, prepareChanges, rate, rewriteItems, scopeFields, zhuqueFindings,
+import { changedText, count, reviewChanges, rate, rewriteItems, scopeFields, zhuqueFindings,
   type Change, type Field, type Finding, type Kind, type Range } from "@/lib/ai-flavor/core"
-import { mergeFlavorReport, readFlavorReport, readFlavorRequests, rewriteFlavor, rewriteFlavorRequests } from "@/lib/ai-flavor/llm"
+import { isEffectiveDraft, mergeFlavorReport, readFlavorReport, readFlavorRequests, rewriteFlavor, rewriteFlavorRequests } from "@/lib/ai-flavor/llm"
 import { detectZhuque, zhuqueChanged, zhuqueRequest } from "@/lib/ai-flavor/zhuque"
 import { MAKERS_GATEWAY, type ActiveZhuqueGateway } from "@desktop/shared/zhuque"
-import { Detail, FlavorReading, Legend, methods, RateHeader, type Method, type Report } from "./FlavorReading"
-import { Issue, protections, Refine, Setup, type Versions } from "./FlavorControls"
+import { blockedReason, Detail, FlavorReading, focusDraft, focusMark, Legend, methods, RateHeader, type DraftPreview, type Method, type Report } from "./FlavorReading"
+import { Issue, protections, Refine, Setup, type Version } from "./FlavorControls"
 import "./ai-flavor.css"
 
 type Values = Record<string,string>
@@ -20,11 +20,12 @@ type Props = {
   getSelection?: () => Range | null
   onApply: (next: Values, expected: Values) => void | Promise<void>
 }
-type Page = "setup" | "results" | "confirm" | "compare"
+type Page = "setup" | "results" | "confirm" | "retry" | "compare"
 type Choice = { modelId:string; effort:string|null }
 type Model = Choice & { authRevision?:number; name:string }
 type Analysis = Report & { reader?:Model; gateway?:string }
-type Batch = { writer: Model; versions: Versions }
+type Draft = Change & { writer: Model }
+type Batch = Record<string,Version<Draft>>
 type Job = "检测中" | "生成改稿中" | "优化中" | "正在采用" | "正在撤销"
 const toggle = (ids:string[],id:string) => ids.includes(id) ? ids.filter(i => i!==id) : [...ids,id]
 const match = (a:Field[],b:Field[]) => a.length === b.length && a.every((f,i) =>
@@ -36,7 +37,7 @@ export function useAiFlavor({ novelId, objectId, kind, fields, disabled, sourceR
   const [scope,setScope] = useState("all")
   const [selection,setSelection] = useState<Range|null>(null)
   const captured = useRef<Range|null>(null)
-  const [method,setMethod] = useState<Method>("local")
+  const [method,setMethod] = useState<Method>("llm")
   const [reader,setReader] = useState<Choice>()
   const [writer,setWriter] = useState<Choice>()
   const [gateway,setGateway] = useState<ActiveZhuqueGateway|null>(null)
@@ -44,12 +45,18 @@ export function useAiFlavor({ novelId, objectId, kind, fields, disabled, sourceR
   const [error,setError] = useState("")
   const [report,setReport] = useState<Analysis>()
   const [selected,setSelected] = useState("")
+  const readingPane = useRef<HTMLDivElement>(null)
+  // Each explicit click requests focus again, even for the already active card.
+  const [target,setTarget] = useState<{id:string}>()
+  useLayoutEffect(() => {
+    if (target) focusDraft(readingPane.current,target.id)
+  },[target])
   const [checked,setChecked] = useState<string[]>([])
   const [detail,setDetail] = useState<Finding>()
   const [batch,setBatch] = useState<Batch>()
   const [original,setOriginal] = useState(false)
   const [accept,setAccept] = useState<string[]>([])
-  const [refine,setRefine] = useState<Change>()
+  const [refine,setRefine] = useState<Draft>()
   const [visibleCount,setVisibleCount] = useState(60)
   const [undo,setUndo] = useState<{before:Values; after:Values; snapshot:Field[]}>()
   const task = useRef<AbortController|null>(null)
@@ -74,6 +81,7 @@ export function useAiFlavor({ novelId, objectId, kind, fields, disabled, sourceR
   }
   function clearReport() {
     setPage("setup")
+    setTarget(undefined)
     setReport(undefined)
     setDetail(undefined)
     setBatch(undefined)
@@ -97,7 +105,7 @@ export function useAiFlavor({ novelId, objectId, kind, fields, disabled, sourceR
   if (stale) {
     setSnapshot({novelId,objectId,kind,fields,sourceRevision})
     if (swapped) {
-      setOpen(false); setReader(undefined); setWriter(undefined); setMethod("local")
+      setOpen(false); setReader(undefined); setWriter(undefined); setMethod("llm")
     }
     if (!applying || swapped) setJob(undefined)
     clearReport(); setError("")
@@ -141,7 +149,7 @@ export function useAiFlavor({ novelId, objectId, kind, fields, disabled, sourceR
   }
 
   function hide() {
-    setOpen(false); setDetail(undefined); setRefine(undefined)
+    setOpen(false); setDetail(undefined); setRefine(undefined); setTarget(undefined)
   }
   function show() {
     if (!report && !job) {
@@ -158,7 +166,7 @@ export function useAiFlavor({ novelId, objectId, kind, fields, disabled, sourceR
     onClick={()=>open ? hide() : show()}><ScanText size={16}/>AI 味</button>
   if (!open || disabled || stale) return {button, open:false, applying, preview:null, panel:null}
 
-  const go = (next:Page) => {setPage(next);setError("")}
+  const go = (next:Page) => {setPage(next);setTarget(undefined);setError("")}
   const allName = fields.length===1 ? fields[0].label : "全部文字"
   const ranges: {value:string;name:string;field?:Field}[] = [{value:"all",name:allName},
     ...(selection ? [{value:"selection",name:"当前选区"}] : []),
@@ -191,10 +199,10 @@ export function useAiFlavor({ novelId, objectId, kind, fields, disabled, sourceR
       const merged = mergeFlavorReport(scoped,result.issues)
       findings = merged.findings
       localIds = merged.localIds
-    } else if (method==="zhuque") {
+    } else {
       if (!gateway) throw new Error("请先配置腾讯朱雀。")
       for (const f of scoped) findings.push(...zhuqueFindings(f,await detectZhuque(f.text,gateway.revision,signal)))
-    } else findings = localFindings(scoped)
+    }
     signal.throwIfAborted()
     const hits = findings.filter(h=>h.label!==0)
     setReport({ method,scope,name:range.name,scoped,findings,hits,stats:rate(scoped,findings),
@@ -210,31 +218,67 @@ export function useAiFlavor({ novelId, objectId, kind, fields, disabled, sourceR
   const acceptedIds = new Set(accept)
   const numbers = new Map(report?.hits.map((h,i)=>[h.id,i+1]))
   const chosen = report?.hits.filter(h=>checkedIds.has(h.id)) ?? []
-  const drafts = batch ? chosen.map(h=>batch.versions[h.id]).filter(Boolean).map(v=>v.list[v.at]) : []
-  const changes = drafts.filter(c=>acceptedIds.has(c.id) && c.text!==c.quote)
-  const generate = (item?:Change,instruction="") => run(item ? "优化中" : "生成改稿中",async signal=>{
+  const drafts: Draft[] = [], changes: Change[] = [], previews: DraftPreview[] = [], missing: Finding[] = []
+  // Keep previews in document order. Temporary comparisons must never affect counts or writeback.
+  if (batch) for (const hit of chosen) {
+    const version = batch[hit.id]
+    const draft = version.list[version.at]
+    if (!draft) {
+      missing.push(hit)
+      if (target?.id === hit.id) previews.push({...hit,text:null,blocked:version.blocked})
+      continue
+    }
+    drafts.push(draft)
+    if (acceptedIds.has(hit.id)) {
+      changes.push(draft)
+      previews.push(draft)
+    } else if (target?.id === hit.id) previews.push({...draft,previewOnly:true})
+  }
+  const retrying = page==="retry"
+  const targets = retrying ? missing : chosen
+  const modelNames = new Set(drafts.map(d=>d.writer.name))
+  const generate = (item?:Draft,instruction="") => run(item ? "优化中" : "生成改稿中",async signal=>{
     setRefine(undefined)
-    const model = item ? batch?.writer : writeModel
+    const model = item ? item.writer : writeModel
     if (!report || !model || !resolveModel(model) || model.authRevision!==resolveModel(model)?.authRevision) {
       throw new Error("改稿模型不可用或配置已变化，请返回重新选择。")
     }
-    const hits = item ? [item] : chosen
+    const hits = item ? [item] : targets
     const items = rewriteItems(report.scoped,hits,item && {current:item.text,instruction})
     const result = await rewriteFlavor({novelId,kind,...model,items},signal)
     signal.throwIfAborted()
-    const pending = prepareChanges(hits,result)
-    if (kind === "chapter") changedText(fields,pending,kind)
-    if (item && batch) {
-      const list = [...batch.versions[item.id].list,pending[0]]
-      setBatch({...batch,versions:{...batch.versions,[item.id]:{list,at:list.length-1}}})
-      setSelected(item.id)
-    } else {
-      setBatch({writer:model,versions:Object.fromEntries(pending.map(c=>[c.id,{list:[c],at:0}]))})
-      setAccept(pending.map(c=>c.id))
-      setSelected(pending[0].id)
+    // rewriteFlavor checks the entire ID set and orders replies before we separate failures.
+    const ready = result.filter(r=>"text" in r).filter(r=>
+      !batch?.[r.id].list.some(v=>!isEffectiveDraft(v.quote,r.text,v.text)))
+    const readyIds = new Set(ready.map(r=>r.id))
+    const unchecked = new Set(drafts.filter(d=>!acceptedIds.has(d.id)).map(d=>d.id))
+    const {safe:pending,blocked} = reviewChanges(fields,hits.filter(h=>readyIds.has(h.id)),ready,kind,changes,unchecked)
+    for (const r of result) if ("unchanged" in r && r.blocked) blocked.set(r.id,r.blocked)
+    const conflict = item && blocked.get(item.id)
+    if (conflict) throw new Error(`本次优化${blockedReason[conflict]}，已拦截。原有版本未变。`)
+    if (item && !pending.length) throw new Error("本次优化没有生成区别于原文和已有版本的改稿，请调整要求后重试。")
+
+    // Retries append to history. Only the first usable version is selected for adoption by default.
+    const versions: Batch = batch ? {...batch} : {}
+    for (const {id} of hits) {
+      const previous = batch?.[id]
+      versions[id] = {list:previous?.list ?? [],at:previous?.at ?? 0,blocked:blocked.get(id)}
     }
+    const accepted = batch ? [...accept] : []
+    for (const draft of pending) {
+      const history = versions[draft.id].list
+      if (!history.length) accepted.push(draft.id)
+      versions[draft.id] = {list:[...history,{...draft,writer:model}],at:history.length}
+    }
+    setBatch(versions)
+    setAccept(accepted)
+    setSelected(pending[0]?.id ?? (batch ? selected : hits[0].id))
     setOriginal(false)
     go("compare")
+    if (item) setTarget({id:item.id})
+    if (batch && pending.length<hits.length) {
+      setError(`有 ${hits.length-pending.length} 处未生成有效的新版本，已有改稿和勾选状态已保留。`)
+    }
   })
   const apply = (revert:boolean) => run(revert ? "正在撤销" : "正在采用",async signal=>{
     if (revert && (!undo || !match(fields,undo.snapshot))) throw new Error("原文已变化，无法撤销。")
@@ -250,12 +294,25 @@ export function useAiFlavor({ novelId, objectId, kind, fields, disabled, sourceR
 
   const comparing = page==="compare"
   const reviewing = page==="results"
-  const short = report?.method==="local" && !report.hits.length && report.stats.total < 45
   const uncertain = report?.reading?.uncertain ?? 0
-  const unavailable = short || (uncertain > 0 && !report?.hits.length)
+  const unavailable = uncertain > 0 && !report?.hits.length
   const issues = comparing ? chosen : report?.hits ?? []
+  const selectable = comparing ? drafts : issues
   const ids = comparing ? accept : checked
-  const setIds = comparing ? setAccept : setChecked
+  const allChecked = ids.length===selectable.length
+  // A different subset or historical version can create a conflict at a boundary.
+  // Check the actual combination again before switching and once more at writeback.
+  const selectDrafts = (next:string[], versions:Batch) => {
+    try {
+      changedText(fields,next.map(id=>versions[id].list[versions[id].at]),kind)
+      setBatch(versions)
+      setAccept(next)
+      setError("")
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "这组改稿无法一起采用，请检查所选版本。")
+    }
+  }
+  const setIds = (next:string[]) => comparing && batch ? selectDrafts(next,batch) : setChecked(next)
   const cancel = () => {
     stop()
     if (job==="生成改稿中") go(batch ? "compare" : "results")
@@ -263,13 +320,13 @@ export function useAiFlavor({ novelId, objectId, kind, fields, disabled, sourceR
   }
   const resultVisible = !!report && page!=="setup"
   const close = <button type="button" className="af-x" disabled={applying} aria-label="关闭 AI 味" onClick={hide}><X size={16}/></button>
-  const headline = {setup:"检测 AI 味",results:"检测结果",confirm:"去除 AI 味",compare:"改稿对照"}[page]
+  const headline = {setup:"检测 AI 味",results:"检测结果",confirm:"去除 AI 味",retry:"重试未改项",compare:"改稿对照"}[page]
   let body:ReactNode, note:ReactNode, actions:ReactNode
   if (job) {
     body = <div role="status" className="af-wait"><LoaderCircle className="animate-spin" size={25}/>{job}…</div>
     if (!applying) actions = <button type="button" className="af-secondary flex-1" onClick={cancel}>停止</button>
   } else if (page==="setup" || !report) {
-    const ready = total > 0 && (method==="local" || (method==="llm" ? !!readModel : !!gateway))
+    const ready = total > 0 && (method==="llm" ? !!readModel : !!gateway)
     body = <>
       {undo && <div className="af-undo">已采用改稿{kind==="foreshadow" && "，记得保存"}
         <button type="button" className="af-link" onClick={()=>apply(true)}><RotateCcw size={13}/>撤销</button>
@@ -279,7 +336,6 @@ export function useAiFlavor({ novelId, objectId, kind, fields, disabled, sourceR
     </>
     const units = scoped.reduce((sum,f)=>sum+Math.ceil(Array.from(f.text).length/1000),0)
     note = !total ? "所选范围内还没有可检测的文字。" :
-      method==="local" ? "仅在本机检查，不发送文字，不消耗模型额度。" :
       method==="llm" ? readModel ? `将发送至 ${readModel.name}，预计 ${readFlavorRequests(scoped)} 次请求，可能计费。` : "请在检测模型菜单中选择或添加文本模型。" :
       !gateway ? "请先配置并启用朱雀检测。" :
       gateway.gateway === MAKERS_GATEWAY ? `仅发送所选文字，预计 ${scoped.length} 次请求，消耗 Makers 额度。仅供技术验证。` :
@@ -290,49 +346,62 @@ export function useAiFlavor({ novelId, objectId, kind, fields, disabled, sourceR
       }}>返回结果</button>}
       <button type="button" className="af-primary" disabled={!ready} onClick={detect}><ScanText size={16}/>开始检测</button>
     </>
-  } else if (page==="confirm") {
+  } else if (page==="confirm" || retrying) {
     body = <>
-      <h4>只改勾选的 {chosen.length} 处</h4>
-      {chosen.map(h=><div key={h.id} className="af-summary"><span className="af-no">{numbers.get(h.id)}</span>{h.title}</div>)}
+      <h4>{retrying ? "只重试未改的" : "只改勾选的"} {targets.length} 处</h4>
+      {targets.map(h=>{
+        const reason = batch?.[h.id].blocked
+        return <div key={h.id} className="af-summary"><span className="af-no">{numbers.get(h.id)}</span>
+          <span>{h.title}{reason && <small> · 上次{blockedReason[reason]}</small>}</span></div>
+      })}
       <p className="af-line"><LockKeyhole size={13}/>{protections[kind]}</p>
       <h4>定点改写</h4>
       <div className="af-box">{picker(false)}
-        <p>{report.method==="zhuque" && "朱雀只负责检测。"}将勾选的原文、问题、建议及范围内前后各至多 300 个字符发送给所选模型。</p>
+        {batch && drafts.length>0 && <p>已有版本和勾选状态会保留。</p>}
+        <p>{report.method==="zhuque" && "朱雀只负责检测。"}将以上条目的原文、问题、建议及范围内前后各至多 300 个字符发送给所选模型。</p>
       </div>
       <p className="af-line"><Info size={14}/>先预览差异，采用后才会更改原文。</p>
     </>
-    note = writeModel ? `将由 ${writeModel.name} 生成，预计 ${rewriteFlavorRequests(rewriteItems(report.scoped,chosen))} 次请求，可能计费。` : "请在改稿模型菜单中选择或添加文本模型。"
+    note = writeModel ? `将由 ${writeModel.name} 生成，预计 ${rewriteFlavorRequests(rewriteItems(report.scoped,targets))} 次请求，可能计费。` : "请在改稿模型菜单中选择或添加文本模型。"
     actions = <><button type="button" className="af-secondary" onClick={()=>go(batch ? "compare" : "results")}>返回</button>
-      <button type="button" className="af-primary" disabled={!writeModel || !chosen.length} onClick={()=>generate()}>生成改稿</button></>
+      <button type="button" className="af-primary" disabled={!writeModel || !targets.length} onClick={()=>generate()}>生成改稿</button></>
   } else {
     body = <>
-      {reviewing && !short && (report.model ? <p>{report.name} · 检测模型 · {report.model}</p> : <Legend report={report}/>)}
+      {reviewing && (report.model ? <p>{report.name} · 检测模型 · {report.model}</p> : <Legend report={report}/>)}
       {reviewing && !!report.localIds?.size && <p>模型命中 {report.hits.length-report.localIds.size} 处 · 本机补充 {report.localIds.size} 处</p>}
       {reviewing && uncertain > 0 && <p>精读的 {report.reading?.groups} 组中有 {uncertain} 组依据不足。</p>}
       <h4>{comparing ? <span className="af-modes" role="group" aria-label="阅读模式">
-        <button type="button" aria-pressed={original} onClick={()=>setOriginal(true)}>看原文</button>
+        <button type="button" aria-pressed={original} onClick={()=>{setTarget(undefined);setOriginal(true)}}>看原文</button>
         <button type="button" aria-pressed={!original} onClick={()=>setOriginal(false)}>看改稿</button>
       </span> : <b>待复查段落　{issues.length}</b>}
-        {issues.length>0 && <button type="button" className="af-link" onClick={()=>setIds(ids.length===issues.length ? [] : issues.map(h=>h.id))}>
-          {ids.length===issues.length ? "取消全选" : "全选"}
-          <span aria-hidden className="af-all">{ids.length===issues.length ? "✓" : ids.length ? "−" : ""}</span>
+        {selectable.length>0 && <button type="button" className="af-link" onClick={()=>{setTarget(undefined);setIds(allChecked ? [] : selectable.map(h=>h.id))}}>
+          {allChecked ? "取消全选" : "全选"}
+          <span aria-hidden className="af-all">{allChecked ? "✓" : ids.length ? "−" : ""}</span>
         </button>}
       </h4>
-      {!issues.length && <p>{short ? "文字较短，难以判断节奏。可扩大检测范围或切换到上下文精读。"
-        : unavailable ? "本次没有可定位的标记。可换用其他模型复查。"
+      {!issues.length && <p>{unavailable ? "本次没有可定位的标记。可换用其他模型复查。"
         : report.method==="llm" ? "0% 表示本次精读没有标记可疑表达。仅凭这一结果无法判断文字是否由 AI 生成。"
         : "本次检查没有发现需要复查的表达。结果仅供参考。"}</p>}
       {issues.slice(0,visibleCount).map(h=><Issue key={h.id} number={numbers.get(h.id)!} hit={h} report={report} selected={selected===h.id}
-        checked={(comparing ? acceptedIds : checkedIds).has(h.id)} choose={()=>setSelected(h.id)} detail={()=>setDetail(h)}
-        toggle={()=>setIds(toggle(ids,h.id))} version={comparing ? batch?.versions[h.id] : undefined}
-        switchTo={at=>{if (batch) setBatch({...batch,versions:{...batch.versions,[h.id]:{...batch.versions[h.id],at}}})}}
-        refine={()=>{if(batch){const v=batch.versions[h.id];setRefine(v.list[v.at])}}}/>)}
+        checked={(comparing ? acceptedIds : checkedIds).has(h.id)} detail={()=>setDetail(h)}
+        choose={()=>{
+          setSelected(h.id)
+          if (reviewing) focusMark(readingPane.current,numbers.get(h.id)!)
+          else {setOriginal(false); setTarget({id:h.id})}
+        }}
+        toggle={()=>{setTarget(undefined);setIds(toggle(ids,h.id))}} version={comparing ? batch?.[h.id] : undefined}
+        switchTo={at=>{if (batch) selectDrafts(accept,{...batch,[h.id]:{...batch[h.id],at}})}}
+        refine={()=>{if(batch){const v=batch[h.id];setRefine(v.list[v.at])}}}/>)}
       {visibleCount<issues.length && <button type="button" className="af-secondary" onClick={()=>setVisibleCount(n=>n+60)}>加载更多</button>}
     </>
     if (comparing) {
-      note = kind==="foreshadow" ? "仅更新伏笔草稿，采用后仍需点击「保存」。" : "请核对事实、口吻和前后文。只采用已勾选且有变动的版本。"
+      note = <>
+        {missing.some(h=>batch?.[h.id].blocked) && <span>已拦截 {missing.filter(h=>batch?.[h.id].blocked).length} 处改稿，可在重试前查看原因。</span>}
+        {missing.length>0 && <button type="button" className="af-link" onClick={()=>go("retry")}><RotateCcw size={13}/>仅重试未改项（{missing.length} 处）</button>}
+        {kind==="foreshadow" ? "仅更新伏笔草稿，采用后仍需点击「保存」。" : "请核对事实、口吻和前后文。只采用已勾选且有变动的版本。"}
+      </>
       actions = <><button type="button" className="af-secondary" onClick={()=>{setBatch(undefined);go("results")}}>放弃</button>
-        <button type="button" className="af-secondary" onClick={()=>go("confirm")}>{drafts.length>1?"整批重试":"重试"}</button>
+        {drafts.length>0 && <button type="button" className="af-secondary" onClick={()=>go("confirm")}>{chosen.length>1?"整批重试":"重试"}</button>}
         <button type="button" className="af-primary" disabled={!changes.length} onClick={()=>apply(false)}>采用改稿（{changes.length} 处）</button></>
     } else if (!issues.length) {
       actions = <button type="button" className="af-secondary flex-1" onClick={hide}>关闭</button>
@@ -342,7 +411,8 @@ export function useAiFlavor({ novelId, objectId, kind, fields, disabled, sourceR
         <button type="button" className="af-primary" disabled={!chosen.length} onClick={()=>go("confirm")}><Feather size={15}/>去除 AI 味（{chosen.length} 处）</button></>
     }
   }
-  const preview = resultVisible && !unavailable && <FlavorReading {...{fields,report,selected}} choose={setSelected} detail={setDetail} changes={comparing ? original ? [] : changes : undefined}/>
+  const preview = resultVisible && !unavailable && <FlavorReading paneRef={readingPane} {...{fields,report,selected}}
+    choose={id=>{setSelected(id);if (target?.id!==id) setTarget(undefined)}} detail={setDetail} changes={comparing ? original ? [] : previews : undefined}/>
   const panel = <aside className="af-panel" aria-label="AI 味面板">
     <header>
       <div className="af-line">
@@ -354,8 +424,11 @@ export function useAiFlavor({ novelId, objectId, kind, fields, disabled, sourceR
         {close}
       </div>
       {page==="setup" && <p>仅给出建议，原文保持不变。</p>}
-      {reviewing && report && (short ? <p>AI 率暂不可用</p> : <RateHeader report={report}/>)}
-      {(comparing || page==="confirm") && report && <p>{report.name} · {report.stats.total} 字{comparing && " → "+changes.reduce((n,c)=>n-count(c.quote)+count(c.text),report.stats.total)+" 字 · "+batch?.writer.name+" · 原文未改动"}</p>}
+      {reviewing && report && <RateHeader report={report}/>}
+      {(comparing || page==="confirm" || retrying) && report && <p>{report.name} · {report.stats.total} 字{comparing && <>
+        {" → "}{changes.reduce((n,c)=>n-count(c.quote)+count(c.text),report.stats.total)} 字
+        {modelNames.size>0 && " · "+(modelNames.size===1 ? drafts[0].writer.name : "多个改稿模型")} · 原文未改动
+      </>}</p>}
     </header>
     <div className="af-scroll" key={page}>{body}</div>
     <footer>
@@ -364,7 +437,7 @@ export function useAiFlavor({ novelId, objectId, kind, fields, disabled, sourceR
       <div className="af-actions">{actions}</div>
     </footer>
     {detail && report && <Detail hit={detail} report={report} close={()=>setDetail(undefined)}/>}
-    {refine && batch && <Refine item={refine} model={batch.writer.name}
+    {refine && batch && <Refine chapter={kind==="chapter"} item={refine} model={refine.writer.name}
       close={()=>setRefine(undefined)} submit={instruction=>generate(refine,instruction)}/>}
   </aside>
   return {button,open,applying,panel,preview:preview || null}
