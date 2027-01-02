@@ -1,0 +1,127 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index eac0826..fad30e1 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -1,5 +1,5 @@
+ import { estimateTokens } from "@/lib/ai/context-budget"
+-import { firstDrawBrief, builtinWritingTask, angleBrief } from "./first-draw"
++import { firstDrawBrief, copyBrief, builtinWritingTask, angleBrief } from "./first-draw"
+ import { buildChapterSections, buildNovelSections } from "@/lib/ai/context"
+ import { streamGeneration } from "@/lib/ai/generate"
+ import { prisma } from "@/lib/db"
+@@ -187,8 +187,9 @@ export async function prepareChapterGeneration(
+     : allocationText
+   let prompt = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落${beatLength}，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${lengthCheck}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
+
+-  if (brief && projection && variantHint && builtinWritingTask(basePrompt, variables)) {
+-    const edited = `【校订任务】下面是小说底稿。请写出其中最有笔记小说趣味的一篇白话短文，依原作人称和文风，由一个对这件事颇有见识的人叙事。
++  if (brief && planning && projection && variantHint && builtinWritingTask(basePrompt, variables)) {
++    const copy = copyBrief(planning, projection, options.wordRange)
++    const edited = `【校订任务】下面是小说的底稿。事都写齐了，欠的是行文。请用作者指定的人称、口吻把事情从头讲到尾。
+ 【作品资料】
+ ${variables.theme}
+ ${variables.style}
+@@ -198,7 +199,7 @@ ${variables.foreshadows}
+ 【前情】
+ ${variables.previousSummary}
+ 【底稿及书中约定】
+-${variables.chapterOutline}
++${copy.outline}
+ ${variables.feedback}
+ 【本稿写作角度】
+ ${angleBrief(variantHint, options.candidate?.variant)}
+@@ -206,9 +207,9 @@ ${angleBrief(variantHint, options.candidate?.variant)}
+ 本章目标字数约 ${effectiveWordCount} 字。${brief.instructions}
+ 按卡片原序，每拍一段，转场与视角照原定执行，保留原结尾。尊重角色弧线、既定能力、伏笔用途和披露范围。不猜来历、不添加条件或续写后事。参考作品仅借鉴作者指定维度，无名只用代称。作者要求优先。
+ ${guidance ?? ""}
+-【交稿】
+-凡是出人意料的事，尽管一笔带过，当作后文的一个前提随口带出，作者才有余力把那件事的来龙去脉说得从容。最怕重做一遍给人看。人有人的偏见，见识也有深浅，顺着视角里那个人的偏爱、外行和想当然去说，容许他想岔、说偏，甚至有一点好笑，别替他纠正。
+-有意思的原话才照录，其余都由叙述的人顺手讲了。原话既存，作者便缄口。叙事有详有略，只写书中已有的事，不给人安派新的差事。只交正文。`
++【改稿】
++每个视角的原稿都是一段连贯的事。别拆成若干小场面来扩写。请用小说里的叙述，能在从句里顺口说完的发现就让它从句中带过去，话说到后半句人已经有了新的麻烦。把篇幅给这个人独有的一点想法，他凭什么会这么想，他知道的事里哪一桩眼下派得上用场。叙述要有这个人说话的口气。
++读者会记事，凡已发生的事和说过的话，往后都当作彼此知道，除非书里有人不知情。对话各说自己的，原话自有分量，作者不在旁边作注。定稿时删去重做一遍以便证明的地方，也删去结尾的概括。只交正文。`
+     if (!runtime || estimateTokens(edited) <= safeInputBudget(runtime.contextWindow)) prompt = edited
+   }
+
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index 0a3542f..b60f7c3 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -77,3 +77,26 @@ export function angleBrief(hint: string, variant?: string) {
+     : ""
+   return focus ? hint.replace(/^(写作角度「[^」]+」：)[^\n]+/u, (_, label) => label + focus) : hint
+ }
++
++// 只用临时副本排版。每个视角都先交代知情边界，再连续呈现发生的事。
++// 标题、转场、资料、字数仍由原投影生成，段数仍按未合并的节拍计算。
++export function copyBrief(data: PlanningData, projection: Projection, range?: Range) {
++  const brief = firstDrawBrief(data, projection, range)
++  const active = new Set(projection.cards.map(c => c.id))
++  const copy = { ...data, cards: data.cards.map(c => !active.has(c.id) ? c : {
++    ...c, tellings: c.tellings.map(t => {
++      const notes = t.refs.map(r => [
++        "披露：" + r.reveal, "暂不披露（禁止写进本段正文）：" + (r.withheld.trim() || "无"),
++      ].join("\n"))
++      const manuscript = [
++        "核对用，意图及披露均在原稿中落实，不能另写一遍。", t.intent, ...notes,
++        ...(t.beats.length ? ["原稿", t.beats.map(b => b.summary).join(" "),
++          "各段侧重依次为" + t.beats.map(b => b.type).join("、")] : ["依本视角讲述意图成稿。"]),
++      ].join("\n")
++      return { ...t, beats: [], refs: [], intent: manuscript }
++    }),
++  }) }
++  const view = chapterProjection(copy, projection.chapter.id)
++  const outline = range ? firstDrawBrief(copy, view, range).outline : view.outline
++  return { ...brief, outline }
++}
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 41feff4..a92b9f1 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -166,10 +166,11 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             const expected = FRESH_VARIANTS.find(v => v.label === angle)!
+             assert.ok(!prompt.includes(expected.hint))
+             assert.doesNotMatch(prompt, /人物原有的打算/)
+-            assert.match(prompt, /一笔带过[\s\S]*偏见[\s\S]*原话/)
++            assert.match(prompt, /核对用[\s\S]*回应他的呼吸[\s\S]*原稿[\s\S]*矿洞潮湿幽深/)
++            assert.doesNotMatch(prompt, /段落节拍（按序展开/)
+             assert.doesNotMatch(prompt, /风格差异写实、写足/)
+             assert.ok(prompt.includes(["身在此地", "原先的办法", "各人嘴上"][angles.indexOf(angle)]))
+-            assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
++            assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*旧纪元传承在石壁上显形[\s\S]*压下恐惧[\s\S]*苍老的问话/)
+             assert.match(prompt, /本章字数范围：300—800 字/)
+             assert.match(prompt, /本章目标字数约 550 字/)
+             assert.doesNotMatch(prompt, /宁多勿少|每拍约250～400字/)
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 7493699..823671a 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -125,3 +125,28 @@ test("759 · 只有完整内置任务可以切换为校订，正文变量中的
+   assert.ok(!builtinWritingTask(rendered.replace("百万","千万"),vars))
+   assert.ok(!builtinWritingTask(rendered,{}))
+ })
++
++import { copyBrief } from "../../src/lib/services/first-draw"
++
++test("759 · 展开为连贯底稿，核对资料不重复投喂，保留每个视角的披露与限制", () => {
++  const {data} = setup([500, null])
++  const [card, last] = data.cards
++  card.tellings[0].beats.push({ type: "对话", summary: "已经做好决定" })
++  card.tellings.push({ ...card.tellings[0], id: "alt", narrator: "旁人", beats: [], refs: [] })
++  last.tellings[0].beats = []
++  const saved = structuredClone(data)
++  const projection = chapterProjection(data, "c")
++  const range = { min: 900, budget: 2400 }
++  const copy = copyBrief(data, projection, range)
++  const brief = firstDrawBrief(data, projection, range)
++  assert.equal(copy.instructions, brief.instructions)
++  assert.deepEqual(copy.goals, brief.goals)
++  assert.deepEqual(copy.beats, brief.beats)
++  assert.match(copy.outline, /最多1000字[\s\S]*旁观者 · 人物推测[\s\S]*已经到达[\s\S]*来意[\s\S]*保留原句（最多400字）[\s\S]*已经做好决定/)
++  assert.match(copy.outline, /动作、对话[\s\S]*旁人 · 人物推测[\s\S]*回忆 .*从前.*返回原叙述[\s\S]*最多1400字/)
++  assert.match(copy.outline, /伏笔 · 回收：兑现本章约定/)
++  assert.equal(copy.outline.split("已经做好决定").length, 2)
++  assert.equal(copy.outline.split("来意").length, 3)
++  assert.doesNotMatch(copy.outline, /段落节拍（按序展开/)
++  assert.deepEqual(data,saved)
++})

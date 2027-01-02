@@ -1,3 +1,7 @@
+import { waitWithAbort } from "@/lib/abortable-stream"
+import { getDatabaseContext } from "@desktop/service/context"
+import { usesDefaultChapterTemplate } from "./first-draw"
+import { createDrawPlan } from "./draw-material"
 import { ContentError, requireVersion } from "@/lib/content-errors"
 import { hardContentChecks } from "@/lib/content-policy"
 import { prisma } from "@/lib/db"
@@ -114,6 +118,11 @@ export async function getChapterDrawState(scope: ChapterScope): Promise<DrawChap
   }
 }
 
+// 相同操作的并发重放共用在途结果。书库关闭后不保留任务或取材记录。
+type ActiveDraw = { request: string; promise: Promise<DrawChapterOutcome> }
+const attempted = new WeakMap<object, Set<string>>()
+const activeDraws = new WeakMap<object, Map<string, ActiveDraw>>()
+
 export async function drawChapterCandidates(input: DrawChapterInput): Promise<DrawChapterOutcome> {
   requireVersion(input.expectedVersion)
   if (!input.operationId) throw new ContentError("INVALID_OPERATION", "缺少抽卡操作编号", 400)
@@ -123,6 +132,38 @@ export async function drawChapterCandidates(input: DrawChapterInput): Promise<Dr
     throw new ContentError("INVALID_INPUT", `本批字数范围须为 1 ≤ 下限 ≤ 上限 ≤ ${REDRAW_WORD_LIMIT} 的整数`, 400)
   }
   const count = Math.min(Math.max(1, Math.round(input.count ?? DRAW_DEFAULT_COUNT)), DRAW_MAX_COUNT)
+  if (input.baseOnCurrent || input.baseCandidateId) return runDraw(input, count, wordRange)
+  input.abortSignal?.throwIfAborted()
+  const { database } = getDatabaseContext()
+  const { userId, novelId, chapterId } = input.scope
+  const key = JSON.stringify([userId, novelId, chapterId, input.operationId])
+  const request = JSON.stringify([input.expectedVersion, count, wordRange, input.feedback?.trim() || ""])
+  const active = activeDraws.get(database) ?? new Map<string, ActiveDraw>()
+  const prior = active.get(key)
+  if (prior) {
+    if (prior.request !== request) throw new ContentError("OPERATION_CONFLICT", "本批抽卡正在使用不同的写作要求，请核对操作编号")
+    // 后加入者只取消自己的等待。
+    return waitWithAbort(prior.promise, input.abortSignal)
+  }
+  activeDraws.set(database, active)
+  // 只在开始取材时占用机会。成功落库后由候选记录跨会话去重。
+  const seen = attempted.get(database) ?? new Set<string>()
+  attempted.set(database, seen)
+  const markAttempt = seen.has(key) ? undefined : () => { seen.add(key) }
+  const promise = runDraw(input, count, wordRange, markAttempt)
+  active.set(key, { request, promise })
+  try {
+    const outcome = await promise
+    if (outcome.ready) seen.delete(key)
+    return outcome
+  } finally {
+    active.delete(key)
+  }
+}
+
+async function runDraw(
+  input: DrawChapterInput, count: number, wordRange: { min: number; budget: number } | null, markAttempt?: () => void,
+): Promise<DrawChapterOutcome> {
   const assessment = await assessChapterNarrative(input.scope)
   if (assessment.status !== "ready") return { ready: false, assessment, message: narrativeGateMessage(assessment) }
   await assertChapterOutlineEvidence(input.scope)
@@ -153,6 +194,13 @@ export async function drawChapterCandidates(input: DrawChapterInput): Promise<Dr
   })
   const priorRows = await prisma.contentCandidate.findMany({ where: { userId: input.scope.userId, chapterId: input.scope.chapterId, operationId: { in: variantOperationIds } } })
   const priorByOperation = new Map(priorRows.map(row => [row.operationId, row]))
+  const builtin = baseContent === null && priorRows.length < count && await usesDefaultChapterTemplate()
+  const plan = builtin && markAttempt && !priorRows.length
+    ? createDrawPlan(input.scope, variants.map((variant, i) => {
+        const round = Math.floor(i / pool.length) + 1
+        return `${variant.label}（第${round}次）`
+      }), markAttempt, input.abortSignal)
+    : undefined
   const results = await Promise.allSettled(
     variants.map(async (variant, i) => {
       // 候选份数超过角度池时循环角度：操作编号带轮次后缀避免幂等坍缩，提示语加自由度
@@ -181,6 +229,7 @@ export async function drawChapterCandidates(input: DrawChapterInput): Promise<Dr
         abortSignal: input.abortSignal,
         guidance,
         variantHint,
+        ...(baseContent === null ? { firstDraw: builtin ? { angle: variant, plan } : {} } : {}),
         candidate: { drawId: input.operationId, variant: variant.key, basedOnCandidateId: basedOn?.kind === "candidate" ? basedOn.candidateId : undefined, iteration: i },
         progressKey: `chapter-draw:${input.operationId}:${variant.key}${round > 0 ? `-${round + 1}` : ""}`,
         ...(wordRange ? { wordRange } : {}),
@@ -206,6 +255,12 @@ export async function drawChapterCandidates(input: DrawChapterInput): Promise<Dr
     else failures.push({ variant: variants[i].key, label: variants[i].label, reason: settled.reason instanceof Error ? settled.reason.message : "生成失败" })
   })
   if (!candidates.length) {
+    // 共享规划错误、取消和版本冲突须保留原来的错误类型。
+    const first = results[0]
+    if (plan && first?.status === "rejected" &&
+        (first.reason instanceof ContentError || results.every(r => r.status === "rejected" && r.reason === first.reason))) {
+      throw first.reason
+    }
     throw new ContentError("DRAW_FAILED", `本组 ${count} 份候选全部生成失败：${failures.map(f => `${f.label}（${f.reason}）`).join("；")}`, 502)
   }
   return {

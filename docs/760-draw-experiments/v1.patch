@@ -1,0 +1,205 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index b6001a9..75d29d1 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -1,4 +1,5 @@
+-import { firstDrawBrief } from "./first-draw"
++import { estimateTokens } from "@/lib/ai/context-budget"
++import { firstDrawBrief, builtinWritingTask, experienceIndex } from "./first-draw"
+ import { buildChapterSections, buildNovelSections } from "@/lib/ai/context"
+ import { streamGeneration } from "@/lib/ai/generate"
+ import { prisma } from "@/lib/db"
+@@ -157,7 +158,7 @@ export async function prepareChapterGeneration(
+     ? firstDrawBrief(planning, projection, options.wordRange) : null
+   const effectiveWordCount = brief?.target ?? Math.min(targetCeiling, Math.max(range ? Math.max(1, range.min) : MIN_WORD_COUNT,
+     Math.round(options?.wordCount ?? (projection?.allocated || DEFAULT_WORD_COUNT))))
+-  const basePrompt = await renderPrompt("chapter.generate", {
++  const variables = {
+     theme: sections.theme,
+     style: sections.style,
+     settings: [sections.settings, materialContext.section].filter(Boolean).join("\n\n"),
+@@ -170,7 +171,8 @@ export async function prepareChapterGeneration(
+     wordCount: String(effectiveWordCount),
+     // 批量首稿携带当前章纲/叙事建议；修订轮携带上一轮正文反馈。
+     feedback: options?.feedback?.trim() ?? "",
+-  })
++  }
++  const basePrompt = await renderPrompt("chapter.generate", variables)
+   const guidance = options?.guidance?.trim()
+   const variantHint = options?.variantHint?.trim()
+   const wordRequirementText = brief?.instructions ?? (range ? `① 本章正文必须写满${Math.max(1, range.min)}～${range.budget}字${overridden ? "（本批作者指定档位，仅以它为字数检查标准）" : ""}：低于${Math.max(1, range.min)}字即废稿、不许收束；目标约${effectiveWordCount}字，建议写到${Math.min(range.budget, Math.round(effectiveWordCount * 1.1))}字左右再收尾，宁多勿少；` : "")
+@@ -183,7 +185,33 @@ export async function prepareChapterGeneration(
+   const lengthCheck = brief
+     ? "交稿前按全章范围核算，偏短时补足已列节拍的经过，偏长时压缩各拍篇幅，保留全部事件和结尾"
+     : allocationText
+-  const prompt = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落${beatLength}，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${lengthCheck}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
++  let prompt = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落${beatLength}，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${lengthCheck}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
++
++  const sequence = brief && projection ? experienceIndex(projection.cards) : null
++  if (brief && sequence && variantHint && builtinWritingTask(basePrompt, variables)) {
++    const edited = `请接着作者的前文，写出书中这一章。只交小说正文，按原作称谓，无名者用代称。
++【作品】
++${variables.theme}
++${variables.style}
++${variables.settings}
++${variables.characters}
++${variables.foreshadows}
++【前文】
++${variables.previousSummary}
++【作者底本】
++${variables.chapterOutline}
++${variables.feedback}
++【本稿写作角度】
++${variantHint}
++【篇幅】
++本章目标字数约 ${effectiveWordCount} 字。${brief.instructions}
++【连续经历】
++${sequence}
++每行是人物正在经历的事，箭头只提示可承接，不能据此假定同一时空。卡、讲述、节拍须按原序，每拍一段，保留转场、角色弧线、能力和伏笔用途。只在本次讲述允许的范围内，先决条件发生后才让读者得到新事实。暂不披露的事不写，换视角不继承所知。作者指定的重复与延后优先。
++事情还在继续。请跟着当事人走，从他这会儿正经手的事写起，办到一半遇上变化，他此刻要顾的又是什么，顺着这件事写下去。过一段，这件事还在他手里，已经发生的只留下影响。写到人知道了就够了，读者自己会懂。每人有自己的说法和轻重。没有依据的任务、条件、经历一概不加，收在原作最后一件事上。
++${guidance ?? ""}`
++    if (!runtime || estimateTokens(edited) <= safeInputBudget(runtime.contextWindow)) prompt = edited
++  }
+
+   const stream = await streamGeneration({
+     userId,
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index cca8611..576f693 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -52,3 +52,40 @@ export function firstDrawBrief(data: PlanningData, projection: Projection, overr
+   const instructions = `① 本章正文限定${min}～${ceiling}字（含标点，空白不计），少于${min}字或超过${ceiling}字都不合格。目标约${target}字。按${allocation ? "卡片" : "全章"}目标安排篇幅，低于下限不许收束，不要按上限扩写。${shared}${allocation ? allocation + "。" : ""}`
+   return { outline, target, goals, beats, instructions }
+ }
++
++import { PROMPT_TEMPLATES } from "../../../prisma/seed-templates"
++import { PROMPT_VARIABLE_PATTERN } from "@/lib/prompts/variables"
++
++// 只限本次成文。对照实际渲染的整个请求，不改作者模板或库缓存。
++export function builtinWritingTask(rendered: string, vars: Record<string, string>) {
++  const template = PROMPT_TEMPLATES.find(t => t.key === "chapter.generate")
++  if (!template) return false
++  let missing = false
++  const expected = template.content.replace(PROMPT_VARIABLE_PATTERN, (_, name: string) => {
++    if (typeof vars[name] === "string" && Object.hasOwn(vars, name)) return vars[name]
++    missing = true
++    return ""
++  })
++  return !missing && expected === rendered
++}
++
++
++// 只标明哪些相邻段落可以接续，不搬运披露内容或推断知识变化。
++export function experienceIndex(cards: Projection["cards"]) {
++  let previous: Projection["cards"][number]["tellings"][number] | undefined
++  let index = ""
++  for (const [i, card] of cards.entries()) {
++    if (!card.tellings.length) return null
++    for (const [j, telling] of card.tellings.entries()) {
++      const n = telling.beats.length
++      const current = n && !card.jump && card.tellings.length === 1 ? telling : undefined
++      const follow = previous && current && previous.narrator === current.narrator
++        && previous.reliability === current.reliability
++      if (index) index += follow ? " → " : "\n"
++      index += `${i+1}卡${j+1}述${n > 1 ? "1～"+n+"拍" : n ? "1拍" : "依意图"}`
++      if (index.length > 650) return null
++      previous = current
++    }
++  }
++  return index || null
++}
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index b82e7aa..0929bc6 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -155,7 +155,9 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             const [prompt] = matching
+             assert.equal(prompt.match(/写作角度「/g)?.length, 1)
+             assert.match(prompt, /冷峻克制/)
+-            assert.match(prompt, /百万均订/)
++            assert.doesNotMatch(prompt, /百万均订/)
++            assert.match(prompt, /【连续经历】[\s\S]*1卡1述1～2拍 → 2卡1述1～2拍/)
++            assert.match(prompt, /先决[\s\S]*暂不披露/)
+             assert.match(prompt, /每拍一段/)
+             assert.match(prompt, /第1卡2段共约275字，每段平均约138字。第2卡2段共约275字，每段平均约138字/)
+             assert.doesNotMatch(prompt, /卡片明确分配|全卡参考/)
+@@ -163,7 +165,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.doesNotMatch(prompt, /两条路本来都可行|【批次取材】|【取材记录】/)
+             const expected = FRESH_VARIANTS.find(v => v.label === angle)!
+             assert.ok(prompt.includes(`写作角度「${angle}」：${expected.hint}\n`))
+-            assert.match(prompt, /风格差异写实、写足，与其他候选拉开辨识度。$/)
++            assert.match(prompt, /事情还在继续/)
+             assert.ok(prompt.includes(["环境与感官描写先行", "事件密度优先", "以对话、动作与心理为主轴"][angles.indexOf(angle)]))
+             assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
+             assert.match(prompt, /本章字数范围：300—800 字/)
+@@ -225,7 +227,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+         assert.equal(provider.prompts.length, 1)
+         assert.match(provider.prompts[0], /本章目标字数约 800 字/)
+         assert.match(provider.prompts[0], /每拍约250～400字/)
+-        assert.doesNotMatch(provider.prompts[0], /【本稿写作角度】/)
++        assert.doesNotMatch(provider.prompts[0], /【本稿写作角度】|【连续经历】/)
+       })
+
+       await t.test("CD-I05: 本地小窗口收缩仍生效（收缩后仍超限即明确报错）", async () => {
+@@ -276,6 +278,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+           assert.ok(repeats.some(prompt => prompt.includes("写作角度「沉浸氛围」")))
+           assert.ok(repeats.some(prompt => prompt.includes("写作角度「情节推进」")))
+           for (const prompt of prompts) {
++            assert.doesNotMatch(prompt, /【连续经历】/)
+             assert.match(prompt, /作者模板约定：对白用全角引号。/)
+             assert.match(prompt, /保留作者指定称谓/)
+             assert.match(prompt, /本章字数范围：900—1200 字/)
+@@ -366,6 +369,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+           assert.equal(improved.result.candidates[0].variant, "polish")
+           assert.equal(provider.prompts.length, 1)
+           const [prompt] = provider.prompts
++          assert.doesNotMatch(prompt, /【连续经历】/)
+           assert.match(prompt, /百万均订的网络小说作家/)
+           assert.match(prompt, /写作角度「忠实润色」/)
+           assert.match(prompt, /每拍约250～400字/)
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 8363d6c..1a16255 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -111,3 +111,41 @@ test("757 · 无法分卡时按全章目标，保留原档共用余量", () => {
+   const scaled = firstDrawBrief(data, projection, { min: 4800, budget: 4800 })
+   assert.doesNotMatch(scaled.instructions, /共用剩余1字/)
+ })
++
++import { builtinWritingTask } from "../../src/lib/services/first-draw"
++import { PROMPT_TEMPLATES } from "../../prisma/seed-templates"
++import { PROMPT_VARIABLE_PATTERN } from "../../src/lib/prompts/variables"
++
++test("760 · 只有完整内置任务可以切换为校订，正文变量中的模板词不解析第二次", () => {
++  const template = PROMPT_TEMPLATES.find(t => t.key==="chapter.generate")!.content
++  const vars: Record<string,string> = {}
++  const rendered = template.replace(PROMPT_VARIABLE_PATTERN, (_, key:string) => vars[key] = "不替换{{theme}}"+key)
++  assert.ok(builtinWritingTask(rendered,vars))
++  assert.ok(!builtinWritingTask(rendered+" ",vars))
++  assert.ok(!builtinWritingTask(rendered.replace("百万","千万"),vars))
++  assert.ok(!builtinWritingTask(rendered,{}))
++})
++
++import { experienceIndex } from "../../src/lib/services/first-draw"
++
++test("760 · 连续同视角仅按顺序索引，跳转、无拍和多讲述两侧分隔", () => {
++  const {data} = setup([100,100,100,100,100,100,100,100,100])
++  const cards = data.cards
++  for (const c of cards) delete c.jump
++  cards[1].tellings[0].beats.push({type:"动作", summary:"先决条件 {{theme}} 仍保留"})
++  cards[2].jump = {kind:"回忆",destination:"从前",returnContext:true}
++  cards[4].tellings[0].beats = []
++  cards[6].tellings.push({...cards[6].tellings[0],id:"other",narrator:"第二人"})
++  cards[8].tellings[0].reliability = "客观事实"
++  const projection = chapterProjection(data, "c")
++  const before = structuredClone(projection)
++  assert.equal(experienceIndex(projection.cards), [
++    "1卡1述1拍 → 2卡1述1～2拍","3卡1述1拍","4卡1述1拍","5卡1述依意图","6卡1述1拍",
++    "7卡1述1拍","7卡2述1拍","8卡1述1拍","9卡1述1拍",
++  ].join("\n"))
++  assert.deepEqual(projection, before)
++  cards[1].tellings[0].narrator = "第二人"
++  assert.doesNotMatch(experienceIndex(chapterProjection(data, "c").cards)!, /→/)
++  assert.equal(experienceIndex([]), null)
++  assert.equal(experienceIndex(Array(1000).fill(cards[0])), null)
++})

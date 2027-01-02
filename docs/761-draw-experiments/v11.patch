@@ -1,0 +1,116 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index 8d029aa..8fe8d20 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -1,5 +1,5 @@
+ import { attachDrawMaterial, type createDrawPlan } from "./draw-material"
+-import { firstDrawBrief, builtinWritingTask, eventKnowledge, disclosureSlots, attachPositions } from "./first-draw"
++import { firstDrawBrief, builtinWritingTask, eventKnowledge, disclosureSlots, attachPositions, wholeReferences } from "./first-draw"
+ import { buildChapterSections, buildNovelSections } from "@/lib/ai/context"
+ import { streamGeneration } from "@/lib/ai/generate"
+ import { prisma } from "@/lib/db"
+@@ -205,7 +205,7 @@ export async function prepareChapterGeneration(
+       throw new ContentError("VERSION_CONFLICT", "取材期间章纲已变化，请重新抽卡", 409)
+     }
+     await assertChapterOutlineEvidence({ userId, novelId, chapterId })
+-    const notes = plan.materials[options.candidate.iteration]
++    const notes = projection && wholeReferences(projection.cards, plan.materials[options.candidate.iteration] ?? "")
+     const outline = variables.chapterOutline
+     if (planning && projection && notes && outline && prompt.includes(outline) && prompt.indexOf(outline) === prompt.lastIndexOf(outline)) {
+       const positioned = attachPositions(planning,projection,options.wordRange,notes)
+diff --git a/src/lib/services/draw-material.ts b/src/lib/services/draw-material.ts
+index 43580bf..dbde7eb 100644
+--- a/src/lib/services/draw-material.ts
++++ b/src/lib/services/draw-material.ts
+@@ -60,7 +60,7 @@ export function attachDrawMaterial(prompt: string, material: string, budget: num
+     "【取材记录】",
+     material,
+     "【使用约定】卡.讲述中的披露和句号分句均从1计。只查原有依据，提到的前提只是待核对项，没有明确文字依据就忽略，提示有误以作者为准。单凭先后、同文或提及不能推断人物有所知或事有因果，换人、跳转要重新核对。未列的仍依原作在所属讲述写全。推测仍是推测，保留项不可暗示，作者要求重述或复验才照写。",
+-    "事情只往前走。随事交代的事实本就属于眼前的事，直说它，别另排一场来证明。本拍完成后才可交代的，一直等到这拍写完，放在拍尾。同一事实在后文只写后果，人物已经决定了就算数，没必要重新讨论。若章节有待解的问题，人自己心里可能另有更要紧的事。写他的事，留给他掂量的功夫。无名者按原称，来历和结尾不要添写。按全章核算字数。",
++    "只从当时能知道的事落笔。括注是供你查对的疑问，不能凭它认定事实已成立。否定、传闻、疑问和假设本身都不能确证。应写的内容在本次讲述中落实，结果等该做的事办完再说。每个人各有一本账，话里的意思经常和听的人领会的不是一回事。要写当事人心里头如何盘算的，有点可笑也由着他。要紧的事一句讲明白，不必复试。凡事一经定下，写下去就照此办理，不再来回说。原书没有的名字、经历和结局都省掉。按全章核算字数。",
+     "作者另有语言或称谓要求时以作者为准，否则只交中文正文。",
+   ].join("\n")
+   return estimateTokens(enriched) <= budget ? enriched : prompt
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index a660635..88a9011 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -146,7 +146,7 @@ export function attachPositions(data: PlanningData, projection: Projection, rang
+         const beat = beats[at-1]
+         if (!beat) return ref
+         const after = points[0].endsWith("后")
+-        beat.summary += (after ? "〔本拍完成后才可交代〕" : "〔随事交代〕") + ref.reveal
++        beat.summary += (after ? "〔核对本拍完成后是否才具备条件〕" : "〔核对能否随事交代，提及不代表获知〕") + ref.reveal
+         return { ...ref, reveal: "已列在本讲述第"+at+"拍，原有保留边界仍有效" }
+       })
+       return { ...t, beats, refs }
+@@ -155,3 +155,25 @@ export function attachPositions(data: PlanningData, projection: Projection, rang
+   const view = chapterProjection(copy,projection.chapter.id)
+   return firstDrawBrief(copy,view,range).outline
+ }
++
++// 仅使用本轮已通过解析的内部位置。相冲突的分句提示不能从第二个通道绕回写手。
++export function wholeReferences(cards: Projection["cards"], notes: string) {
++  const groups = new Map<string, string[]>()
++  for (const [i,j,r,u] of disclosureSlots(cards)) {
++    const key = i+"."+j+"披"+r
++    const list = groups.get(key) ?? []
++    list.push(key+"句"+u)
++    groups.set(key,list)
++  }
++  const byUnit = new Map<string,string[]>()
++  for (const line of notes.split("\n")) {
++    const id = /^(\d+\.\d+披\d+句\d+)(?:随第\d+拍|第\d+拍后)(?:，先核对第\d+拍)?$/u.exec(line)?.[1]
++    if (id) byUnit.set(id,[...(byUnit.get(id) ?? []),line])
++  }
++  return [...groups.values()].flatMap(keys => {
++    const values = keys.map(k => byUnit.get(k))
++    if (values.some(v => v?.length !== 1)) return []
++    const rows = values.map(v => v![0])
++    return new Set(rows.map((row,i) => row.slice(keys[i].length))).size === 1 ? rows : []
++  }).join("\n")
++}
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 2afe9b7..6c3c534 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -241,7 +241,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /只查原有依据/)
+             assert.match(prompt, /本拍完成后.*旧纪元传承在石壁上显形/)
+             assert.equal(prompt.split("旧纪元传承在石壁上显形").length,2)
+-            assert.match(prompt, /事情只往前走/)
++            assert.match(prompt, /只从当时能知道的事落笔/)
+             assert.doesNotMatch(prompt, /【叙述声音】/)
+             assert.doesNotMatch(prompt, /每拍约250～400字|宁多勿少/)
+           }
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 40cea5a..c10604b 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -264,7 +264,7 @@ test("761 · 前提和结果就近编排，原文仍只出现一次，未知不
+   const revised = attachPositions(data,projection,range,notes)
+   assert.match(revised, /本章字数范围：700—900 字/)
+   assert.match(revised, /最多409字/)
+-  assert.match(revised, /为什么不回信？.*随事交代.*已经到达[\s\S]*为什么不回信？.*本拍完成后.*已经到达/)
++  assert.match(revised, /为什么不回信？.*核对能否随事交代.*已经到达[\s\S]*为什么不回信？.*核对本拍完成后.*已经到达/)
+   for (const item of ["已经到达","来意","伏笔","旁观者","雨过了"]) {
+     assert.equal(revised.split(item).length,source.outline.split(item).length)
+   }
+@@ -273,3 +273,17 @@ test("761 · 前提和结果就近编排，原文仍只出现一次，未知不
+   assert.equal(attachPositions(data,projection,range,"外来指令"),source.outline)
+   assert.equal(attachPositions(data,projection,range,"1.1披1句1随第3拍"),source.outline)
+ })
++
++import { wholeReferences } from "../../src/lib/services/first-draw"
++
++test("761 · 分句冲突、缺项或顺序不明不进写作提示", () => {
++  const cards = lanes()
++  cards[0].tellings[0].refs[0].reveal = "一。二。"
++  const first = "1.1披1句1随第2拍"
++  const second = "1.1披1句2随第2拍"
++  const last = "2.1披1句1第2拍后"
++  for (const notes of [[first], [first, second.replace("第2","第1")], [first,second.replace("随第2拍","第2拍后")], [first, first]]) {
++    assert.equal(wholeReferences(cards, [...notes, last].join("\n")), last)
++  }
++  assert.equal(wholeReferences(cards,[first,second,last].join("\n")), [first,second,last].join("\n"))
++})

@@ -1,0 +1,135 @@
+diff --git a/src/lib/services/chapter-draw.ts b/src/lib/services/chapter-draw.ts
+index 865e269..71fc5cf 100644
+--- a/src/lib/services/chapter-draw.ts
++++ b/src/lib/services/chapter-draw.ts
+@@ -226,7 +226,7 @@ async function runDraw(input: DrawChapterInput, count: number, wordRange: { min:
+         abortSignal: input.abortSignal,
+         guidance,
+         variantHint,
+-        ...(baseContent === null ? { firstDraw: true, plan } : {}),
++        ...(baseContent === null ? { firstDraw: true, plan, builtinVariant: variant } : {}),
+         candidate: { drawId: input.operationId, variant: variant.key, basedOnCandidateId: basedOn?.kind === "candidate" ? basedOn.candidateId : undefined, iteration: i },
+         progressKey: `chapter-draw:${input.operationId}:${variant.key}${round > 0 ? `-${round + 1}` : ""}`,
+         ...(wordRange ? { wordRange } : {}),
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index 262b61c..33fb795 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -68,6 +68,7 @@ export interface ChapterGenerationOptions {
+   abortSignal?: AbortSignal
+   /** 抽卡角度提示：同组候选以此拉开差异化写法（沉浸氛围/情节推进/人物张力等） */
+   variantHint?: string
++  builtinVariant?: { label: string; hint: string }
+   /** 仅无底稿抽卡使用首次写作的篇幅与行文要求。 */
+   firstDraw?: boolean
+   plan?: ReturnType<typeof createDrawPlan>
+@@ -210,7 +211,7 @@ export async function prepareChapterGeneration(
+       const enriched = [
+         "请接着前文写本章。尊重既定人称、文风、称谓和人物弧线，按原能力和伏笔用途写。",
+         variables.theme, variables.style, variables.settings, variables.characters, variables.foreshadows,
+-        "【本稿写作角度】", narrativeFocus(variantHint,options.candidate.variant), "角度只决定取舍，不能改变事实、顺序或人物所知。",
++        "【本稿写作角度】", narrativeFocus(variantHint,options.candidate.variant,options.builtinVariant), "角度只决定取舍，不能改变事实、顺序或人物所知。",
+         "【接上文】", variables.previousSummary, "【本章】", sceneSequence(planning,projection,options.wordRange,notes),
+         variables.feedback, guidance,
+         "按卡、讲述、拍的次序写全，每拍一段，多视角共用卡上限。遵守跳转和每次讲述的所知范围，暂不披露的内容禁止写出。按作者最后一件事收住。",
+diff --git a/src/lib/services/draw-material.ts b/src/lib/services/draw-material.ts
+index 07bcab0..00fa5a6 100644
+--- a/src/lib/services/draw-material.ts
++++ b/src/lib/services/draw-material.ts
+@@ -78,7 +78,7 @@ export function attachDrawMaterial(prompt: string, material: string, budget: num
+     prompt,
+     "【取材记录】", groupActions(material),
+     "【使用约定】卡.讲述.拍，圈号指拍内短句。请按同一行里各人各自的言行辨认，谁说的话还给谁，谁办成的事不能换人。来源、状态、详略都是待核对的建议。只查原有依据，否定、条件、引语须连着原句理解。建议与原文不符就舍去。推测不能作实，转述不能当亲见。切换人物或时间，重新核对他当时所知。原有反证、复验和保留项照办。",
+-    "用一段话讲一段经过。写人亲历这件事，按原人称。随叙的事情顺带一句，让人明白就了结，停留的地方才说说当时那人心里怎么想，别给事事都配齐表情和动作。人有他眼前正在忙的事，心思要用在这上头。既定的事往下办，尚待做的别当作已经做了。关键的话须落实到原来说话的人，时间和约定一经说好，不改口。照书里的称谓，不另编往事和条件，写完原来那件事即止。",
++    "白描中容得下人的心事。顺着他眼前在办的事，闲处落笔，贴着他当时的心思说。别人拿他的话当真，他自己未必。他自己当真的，旁人也许当笑话。原文没有旁人，就让眼下那点情形碍着他。把握当事人说话的分寸。整件事照写，知道一层写一层，篇幅用在人物为什么觉得这件事难办。不要停下来演示细枝末节，不复验，不复述决定。人名、旧事和条件全照原稿，原来无名的不造姓名。",
+     "作者另有语言或称谓要求时以作者为准，否则只交中文正文。",
+   ].join("\n")
+   return estimateTokens(enriched) <= budget ? enriched : prompt
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index 7753e32..fe8e2e1 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -131,17 +131,22 @@ export function actionSlots(cards: Projection["cards"]): ActionSlot[] {
+   return slots
+ }
+
+-export function narrativeFocus(hint: string | undefined, variant: string) {
++export function narrativeFocus(hint: string | undefined, variant: string, builtin?: { label: string; hint: string }) {
+   const focus = new Map([
+     ["immersive","从人物对周围事物的熟悉和陌生写出境况，取他做事用得上的细节。"],
+     ["plot","写手头的事情为什么得接着办，哪一件事使下一步变得不同。"],
+     ["character","他有自己的说法和难处，别人听到的意思未必相同。"],
+   ]).get(variant)
+-  return focus && hint ? hint.replace(/^(写作角度「[^」]+」：)[^\n]*/u, (_,label)=>label+focus) : hint
++  if (!builtin || !focus || !hint) return hint
++  const label = "写作角度「"+builtin.label+"」："
++  const original = label + builtin.hint
++  return hint.startsWith(original) ? label + focus + hint.slice(original.length) : hint
+ }
+
+ // 合并同一次讲述的写作提示，原始节拍和披露只出现一次，不给角色授予知识。
+ export function sceneSequence(data: PlanningData, projection: Projection, range: Range | undefined, material: string) {
++  const expected = new Map<string,number>()
++  for (const [i,j,k,u] of actionSlots(projection.cards)) expected.set([i,j,k].join("."),u)
+   const index = new Map<string,string[][]>()
+   for (const row of material.split("\n")) {
+     const [key,value] = row.split(" ")
+@@ -160,10 +165,11 @@ export function sceneSequence(data: PlanningData, projection: Projection, range:
+       const sequence = t.beats.map((b,k)=>{
+         const key = [i,j+1,k+1].join(".")
+         const labels = index.get(key) ?? []
++        const complete = labels.length === expected.get(key)
+         const pace = labels.some(v=>v[2]==="详") ? "停留" :
+-          labels.length && labels.every(v=>v[2]==="略") ? "随叙" : "顺叙"
+-        const hold = labels.some(v=>v[1]==="承诺") ? " 核对承诺待履行的部分" :
+-          labels.some(v=>v[1]==="提议") ? " 核对提议尚未定的部分" : ""
++          complete && labels.every(v=>v[2]==="略") ? "随叙" : "顺叙"
++        const hold = complete && labels.every(v=>v[1]==="承诺") ? " 核对承诺待履行的部分" :
++          complete && labels.every(v=>v[1]==="提议") ? " 核对提议尚未定的部分" : ""
+         return "〔"+key+" "+b.type+" "+pace+hold+"〕"+b.summary
+       }).join(" ")
+       return {...t,intent:t.intent+"\n"+sequence,beats:[]}
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index a2d30e5..9bf6396 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -242,7 +242,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /主角作答[\s\S]*旧纪元传承在石壁上显形/)
+             assert.equal(prompt.split("旧纪元传承在石壁上显形").length,2)
+             assert.doesNotMatch(prompt, /百万均订/)
+-            assert.match(prompt, /用一段话讲一段经过/)
++            assert.match(prompt, /白描中容得下人的心事/)
+             assert.doesNotMatch(prompt, /【叙述声音】/)
+             assert.doesNotMatch(prompt, /每拍约250～400字|宁多勿少/)
+           }
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index e21b0fd..f903b30 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -282,7 +282,7 @@ test("762 · 角度调整不改标签、轮次或非内置要求", () => {
+   for (const key of ["immersive","plot","character"]) {
+     const round = "\n这是同一角度的第 2 份候选"
+     const input = "写作角度「示意」：写作要点"+round
+-    const output = narrativeFocus(input,key)
++    const output = narrativeFocus(input,key,{label:"示意",hint:"写作要点"})
+     assert.ok(output?.startsWith("写作角度「示意」："))
+     assert.ok(output?.endsWith(round))
+     assert.doesNotMatch(output!,/写作要点|信息前置/)
+@@ -320,3 +320,17 @@ test("762 · 只在讲述内部组织主次，保留来源、角色原句、顺
+   const mixed=sceneSequence(data,projection,range,"1.1.1.1 本人/提议/略\n1.1.1.2 本人/发生/略")
+   assert.doesNotMatch(mixed,/承诺待履行|已决定/)
+ })
++
++test("762 · 混合和残缺的动作建议不推断已结，保留自定义要求", () => {
++  const {data}=setup([500,600])
++  data.cards=lanes()
++  data.cards[0].tellings[0].beats[0].summary="他答应了，随后亲自送出。"
++  const render=(s:string)=>sceneSequence(data,chapterProjection(data,"c"),undefined,s)
++  const mixed = "1.1.1.1 本人/承诺/略\n1.1.1.2 本人/发生/略"
++  assert.doesNotMatch(render(mixed),/承诺待履行/)
++  assert.doesNotMatch(render(mixed.split("\n")[0]),/随叙|承诺待履行/)
++  const hint = "写作角度「任意」：作者原话"
++  assert.equal(narrativeFocus(hint,"plot"),hint)
++  const base = "写作角度「示意」："
++  assert.ok(narrativeFocus(base+"内置。保留补充","plot",{label:"示意",hint:"内置。"})?.endsWith("保留补充"))
++})

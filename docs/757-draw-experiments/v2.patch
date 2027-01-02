@@ -1,0 +1,81 @@
+diff --git a/src/lib/services/chapter-draw.ts b/src/lib/services/chapter-draw.ts
+index 07310cd..8928ace 100644
+--- a/src/lib/services/chapter-draw.ts
++++ b/src/lib/services/chapter-draw.ts
+@@ -28,6 +28,13 @@ export const FRESH_VARIANTS: DrawVariant[] = [
+   { key: "character", label: "人物张力", hint: "以对话、动作与心理为主轴推动同样的剧情，突出人物关系与立场碰撞；环境与事件经过服务于人物表现。" },
+ ]
+
++// 用同一角度检索原资料。执笔时只指定这一稿关注什么，叙述节奏交给作品本身。
++const FRESH_FOCUS: Record<string, string> = {
++  immersive: "写清身处其间的人具体要应付什么，哪些地方只有在场的人才晓得。",
++  plot: "把事情的来龙去脉说透。在几种办法里，人物实际用了哪一种，为什么偏偏是它。",
++  character: "写出人物的私心和立场，给说话做事留出各自的分寸。",
++}
++
+ /** 改进抽卡：以所选候选为底稿的三个改进方向 */
+ export const IMPROVE_VARIANTS: DrawVariant[] = [
+   { key: "polish", label: "忠实润色", hint: "保留底稿的段落结构与剧情安排，逐段修订语言、节奏与描写精度，落实作者意见。" },
+@@ -170,7 +177,8 @@ export async function drawChapterCandidates(input: DrawChapterInput): Promise<Dr
+           hardChecks: hardContentChecks(prior.checks).map(c => c.message),
+         } satisfies DrawCandidateView
+       }
+-      const variantHint = `写作角度「${variant.label}」：${variant.hint}${round > 0 ? `\n这是同一角度的第 ${round + 1} 份候选：在遵守本角度方向的前提下，换一种切入、开头或段落组织，与同角度其他候选拉开差异。` : ""}`
++      const roundHint = round > 0 ? `\n这是同一角度的第 ${round + 1} 份候选：在遵守本角度方向的前提下，换一种切入、开头或段落组织，与同角度其他候选拉开差异。` : ""
++      const variantHint = `写作角度「${variant.label}」：${variant.hint}${roundHint}`
+       const guidance = baseContent !== null
+         ? `【底稿（第 ${i + 1} 份候选以此为底）】\n${baseContent}\n\n【作者改进意见】\n${feedback?.trim() || "（作者未给具体意见：按本角度方向自行判断最需要改进之处）"}`
+         : feedback ? `作者对本章写作的要求：${feedback}` : undefined
+@@ -181,7 +189,7 @@ export async function drawChapterCandidates(input: DrawChapterInput): Promise<Dr
+         abortSignal: input.abortSignal,
+         guidance,
+         variantHint,
+-        ...(baseContent === null ? { firstDraw: true } : {}),
++        ...(baseContent === null ? { firstDrawAngle: `写作角度「${variant.label}」：${FRESH_FOCUS[variant.key]}${roundHint}` } : {}),
+         candidate: { drawId: input.operationId, variant: variant.key, basedOnCandidateId: basedOn?.kind === "candidate" ? basedOn.candidateId : undefined, iteration: i },
+         progressKey: `chapter-draw:${input.operationId}:${variant.key}${round > 0 ? `-${round + 1}` : ""}`,
+         ...(wordRange ? { wordRange } : {}),
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index c1cb0eb..d92191f 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -68,7 +68,7 @@ export interface ChapterGenerationOptions {
+   /** 抽卡角度提示：同组候选以此拉开差异化写法（沉浸氛围/情节推进/人物张力等） */
+   variantHint?: string
+   /** 仅无底稿抽卡使用首次写作的篇幅与行文要求。 */
+-  firstDraw?: boolean
++  firstDrawAngle?: string
+   /** 抽卡候选的持久化分组信息；设置后候选等作者选稿、不自动采用 */
+   candidate?: { drawId: string; variant: string; basedOnCandidateId?: string; iteration?: number }
+   /** 覆盖流式草稿进度键（抽卡时每张候选一个键，避免互相覆盖） */
+@@ -153,7 +153,7 @@ export async function prepareChapterGeneration(
+   const overridden = !!options?.wordRange
+   const range = options?.wordRange ?? (projection ? { min: projection.chapter.wordMin, budget: projection.chapter.wordBudget } : null)
+   const targetCeiling = range ? (overridden ? range.budget : Math.min(range.budget, fullyBudgeted ? projection!.allocated : range.budget)) : MAX_WORD_COUNT
+-  const brief = options.firstDraw && planning && projection?.cards.length
++  const brief = options.firstDrawAngle && planning && projection?.cards.length
+     ? firstDrawBrief(planning, projection, options.wordRange) : null
+   const effectiveWordCount = brief?.target ?? Math.min(targetCeiling, Math.max(range ? Math.max(1, range.min) : MIN_WORD_COUNT,
+     Math.round(options?.wordCount ?? (projection?.allocated || DEFAULT_WORD_COUNT))))
+@@ -180,7 +180,7 @@ export async function prepareChapterGeneration(
+       : `卡片明确分配${projection.allocated}字。${projection.cards.some(card => card.wordBudget === null) ? `其余${projection.chapter.wordBudget - projection.allocated}字供尚未设定预算的卡片分配` : "所有讲述卡均有预算，章上限的剩余额度不是新增无卡段落的许可"}`
+     : ""
+   const prompt = brief
+-    ? [basePrompt, `【本稿写作角度】\n${variantHint}`, `【叙事线写作约束 v${planningRow!.version}】\n${brief.instructions}`, guidance].filter(Boolean).join("\n\n")
++    ? [basePrompt, `【本稿写作角度】\n${options.firstDrawAngle}`, `【叙事线写作约束 v${planningRow!.version}】\n${brief.instructions}`, guidance].filter(Boolean).join("\n\n")
+     : `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落、每拍约250～400字，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${allocationText}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
+
+   const stream = await streamGeneration({
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index 4e94451..187ad4c 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -49,7 +49,7 @@ export function firstDrawBrief(data: PlanningData, projection: Projection, overr
+   const instructions = [
+     `全章写约${target}字（标点算字，空白不计），允许${min}～${ceiling}字。上限只作边界。各视角共用所在卡的篇幅。${allocation ? allocation + "。" : ""}`,
+     "按讲述卡顺序写完各拍，每拍一段，只在本视角的披露范围内讲述，不揭开暂不披露的内容，不抢写后文。纯组织父卡不另写。",
+-    "一个自然段集中讲清一件事。把同一件事的由来、当事人的话和具体经过连起来写，细节要能让人据此办事或改变原来的打算。对话嵌入各自的叙事段。用短句也要保持意思连贯，不把每个动作单独分行。",
++    "让叙述者像个真正熟悉这件事、也知道其中难处的行家，沉着地讲一段亲历。大部分笔墨用来把其中的门道交代清楚。人凭什么知道、怎么处置、要担什么干系，得经得起细想。用白描，有用的细处可以说得很细，一连串小动作和试探概括过去就好。对白连在叙述里，各人说实在话，说完就算。句子可以短，意思须一气贯通。别替人物编新来历，别替本章续结局。",
+     "承接前文，以作者指定的人称、视角和文风为先。提纲中的角色标签不可当作姓名。只交付小说正文。",
+   ].join("\n")
+   return { outline, target, goals, beats, instructions }

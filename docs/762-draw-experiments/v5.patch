@@ -1,0 +1,103 @@
+diff --git a/src/lib/services/draw-material.ts b/src/lib/services/draw-material.ts
+index edb6b98..0225f4c 100644
+--- a/src/lib/services/draw-material.ts
++++ b/src/lib/services/draw-material.ts
+@@ -57,27 +57,28 @@ function materialPrompt(source: string, directions: string[], slots: ActionSlot[
+   ].join("\n")
+ }
+
+-// 编号来自校验后的清单。这里只提醒复核，不能写成角色自己已知。
+-export function consequenceChecks(material: string) {
+-  const labels = new Map([
+-    ["提议","仍未决定，勿当作同意"],["承诺","只答应，留意是否尚未实施"],
+-    ["发生","可能已经办过，后面让影响延续"],["确认","核对说话人和接收人，所言不扩大"],
+-  ])
+-  const rows = material.split("\n").map(line => line.split(" "))
+-  return [...labels.entries()].flatMap(([state,label])=>{
+-    const ids = rows.filter(([,details])=>details?.split("/")[1]===state).map(([id])=>id)
+-    return ids.length ? [label+" "+ids.join("、")] : []
+-  }).join("\n")
++// 已验过序号，保留空位，绝不把两个讲述或人物合成同一来源。
++export function groupActions(material: string) {
++  const beats = new Map<string,string[]>()
++  for (const line of material.split("\n")) {
++    const [key,details] = line.split(" ")
++    const [i,j,b,u] = key.split(".")
++    const id = [i,j,b].join(".")
++    const badge = "①②③④⑤⑥⑦⑧⑨⑩"[Number(u)-1] ?? "("+u+")"
++    const items = beats.get(id) ?? []
++    items.push(badge+details)
++    beats.set(id,items)
++  }
++  return [...beats].map(([id,items])=>id+" "+items.join(" ")).join("\n")
+ }
+
+ export function attachDrawMaterial(prompt: string, material: string, budget: number) {
+   if (!material) return prompt
+   const enriched = [
+     prompt,
+-    "【取材记录】", material,
+-    "【使用约定】卡.讲述.拍.短句按原段标点次序。来源、状态、详略都是待核对的建议。只查原有依据，否定、条件、引语须连着原句理解。建议与原文不符就舍去。推测不能作实，转述不能当亲见。切换人物或时间，重新核对他当时所知。原有反证、复验和保留项照办。",
+-    consequenceChecks(material),
+-    "人物眼里的轻重跟旁人是两码事。照原作的人称说起他的一桩事。写他一边忙着眼下的事，一边觉得哪儿不称心，心里另有打算。不留神就把一桩大事说过去了，偏在旁人看着无关紧要的一处肯下笔。让这点意思从头牵着他，不必事事排个起承转合。已经知道的顺手一说，往下写他拿这件事怎么办。只交代原文有的依据，照旧称呼，写完规定的最后一件事就停。",
++    "【取材记录】", groupActions(material),
++    "【使用约定】卡.讲述.拍，圈号指拍内短句。请按同一行里各人各自的言行辨认，谁说的话还给谁，谁办成的事不能换人。来源、状态、详略都是待核对的建议。只查原有依据，否定、条件、引语须连着原句理解。建议与原文不符就舍去。推测不能作实，转述不能当亲见。切换人物或时间，重新核对他当时所知。原有反证、复验和保留项照办。",
++    "看当事人怎么讲。人在当时很少能从容地把事情看个明白，他只顾自己要办的事，常有些不大好意思说出来的计较。叙述贴着这点心思，以原作人称顺口讲，场面要在叙述里。一个人已经碰到的事，写他受的影响就够，免去一轮证明，不安排他再做一次。没给过的名字、条件和经历不要添，末尾不用作结。",
+     "作者另有语言或称谓要求时以作者为准，否则只交中文正文。",
+   ].join("\n")
+   return estimateTokens(enriched) <= budget ? enriched : prompt
+@@ -103,3 +104,16 @@ export function createDrawPlan(scope: ChapterScope, directions: string[], abortS
+     return { resolvedModel, budget, materials: parseDrawMaterial(result.text, result.finishReason, directions.length, slots) }
+   })
+ }
++
++// 编号来自校验后的清单。这里只提醒复核，不能写成角色自己已知。
++export function consequenceChecks(material: string) {
++  const labels = new Map([
++    ["提议","仍未决定，勿当作同意"],["承诺","只答应，留意是否尚未实施"],
++    ["发生","可能已经办过，后面让影响延续"],["确认","核对说话人和接收人，所言不扩大"],
++  ])
++  const rows = material.split("\n").map(line => line.split(" "))
++  return [...labels.entries()].flatMap(([state,label])=>{
++    const ids = rows.filter(([,details])=>details?.split("/")[1]===state).map(([id])=>id)
++    return ids.length ? [label+" "+ids.join("、")] : []
++  }).join("\n")
++}
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index b58990e..beddac4 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -92,7 +92,7 @@ function assertPlannedBatch(provider: ReturnType<typeof createFixtureProvider>,
+     assert.equal(matches.length, 1, `按角度和轮次定位第 ${i + 1} 份候选`)
+     const [draft] = matches
+     assert.doesNotMatch(draft, /^【批次取材】/)
+-    assert.match(draft, /【取材记录】[\s\S]*1\.1\.1\.1 现场\/发生\/略[\s\S]*【使用约定】/)
++    assert.match(draft, /【取材记录】[\s\S]*1\.1\.1 ①现场\/发生\/略[\s\S]*【使用约定】/)
+     assert.ok(!draft.includes(planText(plan)))
+   }
+   assert.equal(new Set(provider.chatRequests.map(r => JSON.parse(r.body).model)).size, 1)
+@@ -242,7 +242,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /主角作答[\s\S]*旧纪元传承在石壁上显形/)
+             assert.equal(prompt.split("旧纪元传承在石壁上显形").length,2)
+             assert.doesNotMatch(prompt, /百万均订/)
+-            assert.match(prompt, /人物眼里的轻重/)
++            assert.match(prompt, /看当事人怎么讲/)
+             assert.doesNotMatch(prompt, /【叙述声音】/)
+             assert.doesNotMatch(prompt, /每拍约250～400字|宁多勿少/)
+           }
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 7362914..d9ed216 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -290,3 +290,11 @@ test("762 · 角度调整不改标签、轮次或非内置要求", () => {
+     assert.equal(narrativeFocus(input,"other"),input)
+   }
+ })
++
++import { groupActions } from "../../src/lib/services/draw-material"
++
++test("762 · 聚合同拍来源，跳过未标注的空位，换讲述重新起行", () => {
++  const hints="1.1.1.1 转述/承诺/略\n1.1.1.3 现场/发生/平\n1.2.1.1 本人/发生/详\n1.2.2.1 推测/未定/平"
++  assert.equal(groupActions(hints), "1.1.1 ①转述/承诺/略 ③现场/发生/平\n1.2.1 ①本人/发生/详\n1.2.2 ①推测/未定/平")
++  assert.equal(groupActions("2.1.1.12 本人/待办/平"),"2.1.1 (12)本人/待办/平")
++})

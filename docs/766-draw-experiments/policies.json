@@ -1,0 +1,1914 @@
+{
+  "v333": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "原取材，原叙述",
+    "policy": {
+      "plan": "original"
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v334": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "按拍核对，原叙述",
+    "policy": {
+      "plan": "chain"
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v335": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "原取材，完成的效力",
+    "policy": {
+      "plan": "original",
+      "lead": "一件事有了着落，后面就从这个着落往下写。知道的人用它去办下一件事，决定了的人还须去做，做过的事得算数。原文确有变化再改。换段不让人物回到从前。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v336": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "按拍核对，完成的效力",
+    "policy": {
+      "plan": "chain",
+      "lead": "一件事有了着落，后面就从这个着落往下写。知道的人用它去办下一件事，决定了的人还须去做，做过的事得算数。原文确有变化再改。换段不让人物回到从前。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v337": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "原取材，角色和对象",
+    "policy": {
+      "plan": "original",
+      "lead": "写同一件事时记住是谁、对谁做的。人可以忘了嘴上说的，作者不能忘。事情过了一半，后面的话和动作接着这一半写。谁亲眼见着、谁只听说、谁还没听过，各有自己的下文。",
+      "after": true
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v338": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "按拍核对，角色和对象",
+    "policy": {
+      "plan": "chain",
+      "lead": "写同一件事时记住是谁、对谁做的。人可以忘了嘴上说的，作者不能忘。事情过了一半，后面的话和动作接着这一半写。谁亲眼见着、谁只听说、谁还没听过，各有自己的下文。",
+      "after": true
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v339": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "原取材，读者的记忆",
+    "policy": {
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v340": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "按拍核对，读者的记忆",
+    "policy": {
+      "plan": "chain",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v341": {
+    "writer": "k3.2-flash",
+    "build": "p4",
+    "calls": 7,
+    "note": "合看意图、经过和资料，核对同一行动",
+    "policy": {
+      "lead": "经过是作者定下的事情，意图和资料说的是这同一回。原句里确实要求做两回的事才做两回。说定的事没有新缘故就照办。",
+      "after": false,
+      "plan": "facts",
+      "form": "head"
+    },
+    "sha": "d4ded54719172124caf58da4f9c05616ba5ce10819af0788b7deafb14701b581",
+    "patch": "e8484ef3e4e293d0643f25396e8c564ffe3e89e34e359a5351a3178238881ef2"
+  },
+  "v342": {
+    "writer": "k3.2-flash",
+    "build": "p4",
+    "calls": 7,
+    "note": "合看意图、经过和资料，核对同一行动",
+    "policy": {
+      "lead": "照人物自己经历的日子讲，到了要交代一个结果的地方，先想它在前面有没有着落。有的话，这里只管用它，交代它让当事人做起别的事来有什么不一样。",
+      "after": true,
+      "plan": "facts",
+      "form": "tail"
+    },
+    "sha": "d4ded54719172124caf58da4f9c05616ba5ce10819af0788b7deafb14701b581",
+    "patch": "e8484ef3e4e293d0643f25396e8c564ffe3e89e34e359a5351a3178238881ef2"
+  },
+  "v343": {
+    "writer": "k3.2-flash",
+    "build": "p4",
+    "calls": 7,
+    "note": "合看意图、经过和资料，核对同一行动",
+    "policy": {
+      "lead": "同一件事有时在大纲里写了用意，又写了经过。用意放在当时那一回经过里见。事情已做得明白就顺着人的意思往下说。",
+      "after": false,
+      "plan": "facts",
+      "form": "notes"
+    },
+    "sha": "d4ded54719172124caf58da4f9c05616ba5ce10819af0788b7deafb14701b581",
+    "patch": "e8484ef3e4e293d0643f25396e8c564ffe3e89e34e359a5351a3178238881ef2"
+  },
+  "v344": {
+    "writer": "k3.2-flash",
+    "build": "p4",
+    "calls": 7,
+    "note": "合看意图、经过和资料，核对同一行动",
+    "policy": {
+      "lead": "写事把材料放在一起想，落笔照原来的次序。前面已经说好的事留给后面照做。说话的人无须为了帮读者回忆前情，专程再讲一遍对面都知道的事。",
+      "after": true,
+      "plan": "facts"
+    },
+    "sha": "d4ded54719172124caf58da4f9c05616ba5ce10819af0788b7deafb14701b581",
+    "patch": "e8484ef3e4e293d0643f25396e8c564ffe3e89e34e359a5351a3178238881ef2"
+  },
+  "v345": {
+    "writer": "k3.2-flash",
+    "build": "p4",
+    "calls": 7,
+    "note": "合看意图、经过和资料，核对同一行动",
+    "policy": {
+      "lead": "把讲述的用意放进原有的过程里。凡是真的动过手的事，记着动完以后人和东西各在什么地方，后面顺着那个情形说下去。",
+      "after": false,
+      "plan": "original",
+      "form": "head"
+    },
+    "sha": "d4ded54719172124caf58da4f9c05616ba5ce10819af0788b7deafb14701b581",
+    "patch": "e8484ef3e4e293d0643f25396e8c564ffe3e89e34e359a5351a3178238881ef2"
+  },
+  "v346": {
+    "writer": "k3.2-flash",
+    "build": "p4",
+    "calls": 6,
+    "note": "合看意图、经过和资料，核对同一行动",
+    "policy": {
+      "lead": "让当事人应付眼前这桩事。他一旦明白了什么，接下去的心力就花在他打算怎么过这一关。话也是他拿来办事的。",
+      "after": true,
+      "plan": "local",
+      "form": "tail"
+    },
+    "sha": "d4ded54719172124caf58da4f9c05616ba5ce10819af0788b7deafb14701b581",
+    "patch": "e8484ef3e4e293d0643f25396e8c564ffe3e89e34e359a5351a3178238881ef2"
+  },
+  "v347": {
+    "writer": "k3.2-flash",
+    "build": "p4",
+    "calls": 7,
+    "note": "合看意图、经过和资料，核对同一行动",
+    "policy": {
+      "lead": "把事情当成刚刚有人说给你听的一段经过来写。原文说到哪一步就写到哪一步。即便中间隔着几句旁的话，先前的话谁听到了、答应到了哪一步，后面也照算。",
+      "after": false,
+      "plan": "original",
+      "form": "notes"
+    },
+    "sha": "d4ded54719172124caf58da4f9c05616ba5ce10819af0788b7deafb14701b581",
+    "patch": "e8484ef3e4e293d0643f25396e8c564ffe3e89e34e359a5351a3178238881ef2"
+  },
+  "v348": {
+    "writer": "k3.2-flash",
+    "build": "p4",
+    "calls": 6,
+    "note": "合看意图、经过和资料，核对同一行动",
+    "policy": {
+      "lead": "全文从头到尾只发生作者给定的这些事。那个人已经亲自知道的，换了段也依旧明白。手里一件事刚有了着落，叙述就能随他顾到旁的事。",
+      "after": true,
+      "plan": "local"
+    },
+    "sha": "d4ded54719172124caf58da4f9c05616ba5ce10819af0788b7deafb14701b581",
+    "patch": "e8484ef3e4e293d0643f25396e8c564ffe3e89e34e359a5351a3178238881ef2"
+  },
+  "v349": {
+    "writer": "k3.2-flash",
+    "build": "p4",
+    "calls": 6,
+    "note": "从346重组已经成立的事实和不同人物的下文",
+    "policy": {
+      "lead": "让当事人应付眼前这桩事。他一旦明白了什么，接下去的心力就花在他打算怎么过这一关。话也是他拿来办事的。",
+      "after": false,
+      "plan": "local",
+      "form": "tail",
+      "method": "读者已经跟着经历过的部分，写下文时大胆省下重新交代的工夫。各人仍有自己分内该做的事，不替别人先做。"
+    },
+    "sha": "d4ded54719172124caf58da4f9c05616ba5ce10819af0788b7deafb14701b581",
+    "patch": "e8484ef3e4e293d0643f25396e8c564ffe3e89e34e359a5351a3178238881ef2"
+  },
+  "v350": {
+    "writer": "k3.2-flash",
+    "build": "p4",
+    "calls": 7,
+    "note": "从347重组已经成立的事实和不同人物的下文",
+    "policy": {
+      "lead": "把事情当成刚刚有人说给你听的一段经过来写。原文说到哪一步就写到哪一步。即便中间隔着几句旁的话，先前的话谁听到了、答应到了哪一步，后面也照算。",
+      "after": true,
+      "plan": "facts",
+      "form": "notes",
+      "method": "承接细处从简，原来的难处和说话的分寸可以慢慢写。即使是再次确认，也得保留原文的原委和得来的新东西。没有第二次就不为它另起话头。"
+    },
+    "sha": "d4ded54719172124caf58da4f9c05616ba5ce10819af0788b7deafb14701b581",
+    "patch": "e8484ef3e4e293d0643f25396e8c564ffe3e89e34e359a5351a3178238881ef2"
+  },
+  "v351": {
+    "writer": "k3.2-flash",
+    "build": "p4",
+    "calls": 7,
+    "note": "从342重组已经成立的事实和不同人物的下文",
+    "policy": {
+      "lead": "照人物自己经历的日子讲，到了要交代一个结果的地方，先想它在前面有没有着落。有的话，这里只管用它，交代它让当事人做起别的事来有什么不一样。",
+      "after": false,
+      "plan": "chain",
+      "form": "tail",
+      "method": "原有时间和地方不改。上文没变的那件事，用叙述把这一阵工夫里的起伏一并交代。需要对方知道的原话，让人当面说。"
+    },
+    "sha": "d4ded54719172124caf58da4f9c05616ba5ce10819af0788b7deafb14701b581",
+    "patch": "e8484ef3e4e293d0643f25396e8c564ffe3e89e34e359a5351a3178238881ef2"
+  },
+  "v352": {
+    "writer": "k3.2-flash",
+    "build": "p4",
+    "calls": 7,
+    "note": "从341重组已经成立的事实和不同人物的下文",
+    "policy": {
+      "lead": "经过是作者定下的事情，意图和资料说的是这同一回。原句里确实要求做两回的事才做两回。说定的事没有新缘故就照办。",
+      "after": true,
+      "plan": "original",
+      "form": "head",
+      "method": "人物的见闻留在自己的话里。前文已经办到的地方，别人来办有别人的份，新办的事跟以前是两件才分别说。"
+    },
+    "sha": "d4ded54719172124caf58da4f9c05616ba5ce10819af0788b7deafb14701b581",
+    "patch": "e8484ef3e4e293d0643f25396e8c564ffe3e89e34e359a5351a3178238881ef2"
+  },
+  "v353": {
+    "writer": "k3.2-flash",
+    "build": "p4",
+    "calls": 6,
+    "note": "从346重组已经成立的事实和不同人物的下文",
+    "policy": {
+      "lead": "让当事人应付眼前这桩事。他一旦明白了什么，接下去的心力就花在他打算怎么过这一关。话也是他拿来办事的。",
+      "after": false,
+      "plan": "local",
+      "form": "tail",
+      "method": "写到事情有个着落，问一句这个着落对下面的事有什么用。下文真用得上，读者到那儿自然知道。没有用处也不添一个例子。"
+    },
+    "sha": "d4ded54719172124caf58da4f9c05616ba5ce10819af0788b7deafb14701b581",
+    "patch": "e8484ef3e4e293d0643f25396e8c564ffe3e89e34e359a5351a3178238881ef2"
+  },
+  "v354": {
+    "writer": "k3.2-flash",
+    "build": "p4",
+    "calls": 7,
+    "note": "从347重组已经成立的事实和不同人物的下文",
+    "policy": {
+      "lead": "把事情当成刚刚有人说给你听的一段经过来写。原文说到哪一步就写到哪一步。即便中间隔着几句旁的话，先前的话谁听到了、答应到了哪一步，后面也照算。",
+      "after": true,
+      "plan": "facts",
+      "form": "notes",
+      "method": "一段文字写进几件事情不妨紧凑，人物现在顾不得想的，不替他停下来想一遍。他已经知道结果的事，照着结果继续往下办。"
+    },
+    "sha": "d4ded54719172124caf58da4f9c05616ba5ce10819af0788b7deafb14701b581",
+    "patch": "e8484ef3e4e293d0643f25396e8c564ffe3e89e34e359a5351a3178238881ef2"
+  },
+  "v355": {
+    "writer": "k3.2-flash",
+    "build": "p4",
+    "calls": 7,
+    "note": "从342重组已经成立的事实和不同人物的下文",
+    "policy": {
+      "lead": "全文从头到尾只发生作者给定的这些事。那个人已经亲自知道的，换了段也依旧明白。手里一件事刚有了着落，叙述就能随他顾到旁的事。",
+      "after": false,
+      "plan": "chain",
+      "form": "tail",
+      "method": "读者已经跟着经历过的部分，写下文时大胆省下重新交代的工夫。各人仍有自己分内该做的事，不替别人先做。"
+    },
+    "sha": "d4ded54719172124caf58da4f9c05616ba5ce10819af0788b7deafb14701b581",
+    "patch": "e8484ef3e4e293d0643f25396e8c564ffe3e89e34e359a5351a3178238881ef2"
+  },
+  "v356": {
+    "writer": "k3.2-flash",
+    "build": "p4",
+    "calls": 7,
+    "note": "从341重组已经成立的事实和不同人物的下文",
+    "policy": {
+      "lead": "经过是作者定下的事情，意图和资料说的是这同一回。原句里确实要求做两回的事才做两回。说定的事没有新缘故就照办。",
+      "after": true,
+      "plan": "original",
+      "form": "head",
+      "method": "承接细处从简，原来的难处和说话的分寸可以慢慢写。即使是再次确认，也得保留原文的原委和得来的新东西。没有第二次就不为它另起话头。"
+    },
+    "sha": "d4ded54719172124caf58da4f9c05616ba5ce10819af0788b7deafb14701b581",
+    "patch": "e8484ef3e4e293d0643f25396e8c564ffe3e89e34e359a5351a3178238881ef2"
+  },
+  "v357": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "第339版单项对照与组合，记忆、处境、边界",
+    "policy": {
+      "plan": "original",
+      "lead": "写这一段时别忘了读者一直跟到了这里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v358": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "第339版单项对照与组合，记忆、处境、边界",
+    "policy": {
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。眼下的经历里，一样东西由谁拿了去，事情由谁应了下来，那个人接下来就带着它过日子。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v359": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "第339版单项对照与组合，记忆、处境、边界",
+    "policy": {
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。原有的重复不省，原来没有的第二回不添。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v360": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "第339版单项对照与组合，记忆、处境、边界",
+    "policy": {
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": true
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v361": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "第339版单项对照与组合，记忆、处境、边界",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v362": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "第339版单项对照与组合，记忆、处境、边界",
+    "policy": {
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。写下文时照各人先前的见识、已经许过的话和已办过的事接着往前过。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v363": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "第339版单项对照与组合，记忆、处境、边界",
+    "policy": {
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。心里想的还不算开过口，开过口不见得已经动手。该做的事只在原来的时候做。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v364": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "第339版单项对照与组合，记忆、处境、边界",
+    "policy": {
+      "plan": "original",
+      "lead": "上文交代给读者的事，此刻还算数。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。前面能直接接过来的，后面就从那里往下写。要紧的次序照旧，该重做的照做。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v365": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "从357调整记忆、处境或确定程度",
+    "policy": {
+      "lead": "上文交代给读者的事，此刻还算数。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "plan": "original"
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v366": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "从361调整记忆、处境或确定程度",
+    "policy": {
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "plan": "original"
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v367": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 6,
+    "note": "从360调整记忆、处境或确定程度",
+    "policy": {
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。前面能直接接过来的，后面就从那里往下写。要紧的次序照旧，该重做的照做。",
+      "after": true,
+      "plan": "local"
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v368": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "从357调整记忆、处境或确定程度",
+    "policy": {
+      "lead": "写这一段时别忘了读者一直跟到了这里。用得上前面的事，人物自会拿来用。做完以后还留在那里的东西和人的心思，接下来都算在内。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "plan": "original"
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v369": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "从361调整记忆、处境或确定程度",
+    "policy": {
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。换段不等于再从头来。只要当时人的处境没变，许多琐碎过程一句话就可以说完。",
+      "after": false,
+      "plan": "original"
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v370": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "从360调整记忆、处境或确定程度",
+    "policy": {
+      "lead": "读者跟着人物过完这一阵工夫，前头的情形还记得。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": true,
+      "plan": "original"
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v371": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 6,
+    "note": "从357调整记忆、处境或确定程度",
+    "policy": {
+      "lead": "写这一段时别忘了读者一直跟到了这里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。人物真要确认的仍然要问。读者已经听懂的话，就留给他自己去想。",
+      "after": false,
+      "plan": "local"
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v372": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "从361调整记忆、处境或确定程度",
+    "policy": {
+      "lead": "写到哪里，人物就已经在书里活到了哪里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "plan": "original"
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v373": {
+    "writer": "k3.2-flash",
+    "build": "p7",
+    "calls": 7,
+    "note": "叙述当中记住实际所知、决定或完成，参考339",
+    "policy": {
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "pair": "只记当事人当时亲自弄清的一处，后文据此干了另一件事，两处都是原定的才标。"
+    },
+    "sha": "a79d78f79cbfb6f60ef57e0ec268fe8ad0b973f1fcf06151c64c8f9992c257a7",
+    "patch": "cbc6782db8e034ef6ffedf48db39adb81a564d046ba32b324a44d1470b4dbc92"
+  },
+  "v374": {
+    "writer": "k3.2-flash",
+    "build": "p7",
+    "calls": 6,
+    "note": "叙述当中记住实际所知、决定或完成，参考336",
+    "policy": {
+      "plan": "local",
+      "lead": "一件事有了着落，后面就从这个着落往下写。知道的人用它去办下一件事，决定了的人还须去做，做过的事得算数。原文确有变化再改。换段不让人物回到从前。",
+      "after": false,
+      "pair": "注意谁应过一件事，什么时候才动手，哪件东西已不在原处。前一处确有后文才作一对记号。"
+    },
+    "sha": "a79d78f79cbfb6f60ef57e0ec268fe8ad0b973f1fcf06151c64c8f9992c257a7",
+    "patch": "cbc6782db8e034ef6ffedf48db39adb81a564d046ba32b324a44d1470b4dbc92"
+  },
+  "v377": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 7,
+    "note": "改变每次讲述一段的约束，按原顺序保持口吻、留白和连续性",
+    "policy": {
+      "flow": "pending",
+      "plan": "original"
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v378": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 7,
+    "note": "改变每次讲述一段的约束，按原顺序保持口吻、留白和连续性",
+    "policy": {
+      "flow": "omit",
+      "plan": "original"
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v379": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 7,
+    "note": "改变每次讲述一段的约束，按原顺序保持口吻、留白和连续性",
+    "policy": {
+      "flow": "voice",
+      "plan": "original"
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v380": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 7,
+    "note": "改变每次讲述一段的约束，按原顺序保持口吻、留白和连续性",
+    "policy": {
+      "flow": "pending",
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v381": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 7,
+    "note": "改变每次讲述一段的约束，按原顺序保持口吻、留白和连续性",
+    "policy": {
+      "flow": "omit",
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v382": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 7,
+    "note": "改变每次讲述一段的约束，按原顺序保持口吻、留白和连续性",
+    "policy": {
+      "flow": "voice",
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v383": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 6,
+    "note": "改变每次讲述一段的约束，按原顺序保持口吻、留白和连续性",
+    "policy": {
+      "flow": "pending",
+      "plan": "local",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": true
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v384": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 6,
+    "note": "改变每次讲述一段的约束，按原顺序保持口吻、留白和连续性",
+    "policy": {
+      "flow": "omit",
+      "plan": "local",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": true
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v385": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 6,
+    "note": "改变每次讲述一段的约束，按原顺序保持口吻、留白和连续性",
+    "policy": {
+      "flow": "voice",
+      "plan": "local",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": true
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v386": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 7,
+    "note": "改变每次讲述一段的约束，按原顺序保持口吻、留白和连续性",
+    "policy": {
+      "flow": "pending",
+      "plan": "original",
+      "lead": "把事情当成刚刚有人说给你听的一段经过来写。原文说到哪一步就写到哪一步。即便中间隔着几句旁的话，先前的话谁听到了、答应到了哪一步，后面也照算。"
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v387": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 7,
+    "note": "改变每次讲述一段的约束，按原顺序保持口吻、留白和连续性",
+    "policy": {
+      "flow": "omit",
+      "plan": "original",
+      "lead": "把事情当成刚刚有人说给你听的一段经过来写。原文说到哪一步就写到哪一步。即便中间隔着几句旁的话，先前的话谁听到了、答应到了哪一步，后面也照算。"
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v388": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 7,
+    "note": "改变每次讲述一段的约束，按原顺序保持口吻、留白和连续性",
+    "policy": {
+      "flow": "voice",
+      "plan": "original",
+      "lead": "把事情当成刚刚有人说给你听的一段经过来写。原文说到哪一步就写到哪一步。即便中间隔着几句旁的话，先前的话谁听到了、答应到了哪一步，后面也照算。"
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v389": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 7,
+    "note": "从380核对先前的经历对当下处置的影响",
+    "policy": {
+      "flow": "pending",
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "method": "已经尽过的力气在下文省得再费，谁肯出这份力气，后面自然会有个分晓。没办过的仍须照原文办。"
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v390": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 7,
+    "note": "从386核对先前的经历对当下处置的影响",
+    "policy": {
+      "flow": "pending",
+      "plan": "original",
+      "lead": "把事情当成刚刚有人说给你听的一段经过来写。原文说到哪一步就写到哪一步。即便中间隔着几句旁的话，先前的话谁听到了、答应到了哪一步，后面也照算。",
+      "method": "人说的话有些是说给眼前人听的，有些事情眼前人跟他一样明白。已经明白的，不必特为读者教他再问一遍。"
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v391": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 7,
+    "note": "从387核对先前的经历对当下处置的影响",
+    "policy": {
+      "flow": "omit",
+      "plan": "original",
+      "lead": "把事情当成刚刚有人说给你听的一段经过来写。原文说到哪一步就写到哪一步。即便中间隔着几句旁的话，先前的话谁听到了、答应到了哪一步，后面也照算。",
+      "method": "从动念到答应，再到办事，哪个是原文里的就写哪个。话音才落，那件事已经在变，人不会停下来等你解释。"
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v392": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 6,
+    "note": "从384核对先前的经历对当下处置的影响",
+    "policy": {
+      "flow": "omit",
+      "plan": "local",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": true,
+      "method": "一个人应付眼前事的时候，刚才听过的话、许下的事、已经有的东西，都会影响他怎样处置。写这处置就够了。"
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v393": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 7,
+    "note": "从380核对先前的经历对当下处置的影响",
+    "policy": {
+      "flow": "pending",
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "method": "人有想做而没有做的事，也有动了手还不知结果的事。讲到后文都须按实情。"
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v394": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 7,
+    "note": "从386核对先前的经历对当下处置的影响",
+    "policy": {
+      "flow": "pending",
+      "plan": "original",
+      "lead": "把事情当成刚刚有人说给你听的一段经过来写。原文说到哪一步就写到哪一步。即便中间隔着几句旁的话，先前的话谁听到了、答应到了哪一步，后面也照算。",
+      "method": "话可以答在人正在办的事上，事可以接在先前的话里。只说本来就有的，原来经过里没有的动作不替人物补。"
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v395": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 7,
+    "note": "从387核对先前的经历对当下处置的影响",
+    "policy": {
+      "flow": "omit",
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。眼下的经历里，一样东西由谁拿了去，事情由谁应了下来，那个人接下来就带着它过日子。前面能直接接过来的，后面就从那里往下写。要紧的次序照旧，该重做的照做。",
+      "after": true
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v396": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 6,
+    "note": "从384核对先前的经历对当下处置的影响",
+    "policy": {
+      "flow": "omit",
+      "plan": "local",
+      "lead": "写这一段时别忘了读者一直跟到了这里。写下文时照各人先前的见识、已经许过的话和已办过的事接着往前过。换段不等于再从头来。只要当时人的处境没变，许多琐碎过程一句话就可以说完。",
+      "after": false
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v397": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 7,
+    "note": "从380核对先前的经历对当下处置的影响",
+    "policy": {
+      "flow": "pending",
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。人物真要确认的仍然要问。读者已经听懂的话，就留给他自己去想。",
+      "after": true
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v398": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 7,
+    "note": "从386核对先前的经历对当下处置的影响",
+    "policy": {
+      "flow": "pending",
+      "plan": "original",
+      "lead": "上文交代给读者的事，此刻还算数。用得上前面的事，人物自会拿来用。做完以后还留在那里的东西和人的心思，接下来都算在内。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v399": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 7,
+    "note": "从387核对先前的经历对当下处置的影响",
+    "policy": {
+      "flow": "omit",
+      "plan": "original",
+      "lead": "读者跟着人物过完这一阵工夫，前头的情形还记得。每个人是带着自己明白的事、刚才说定的话和刚做完的事来到下一段的。已是如此的情形，后来只管拿来用。原有的重复不省，原来没有的第二回不添。",
+      "after": true
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v400": {
+    "writer": "k3.2-flash",
+    "build": "p8",
+    "calls": 6,
+    "note": "从384核对先前的经历对当下处置的影响",
+    "policy": {
+      "flow": "omit",
+      "plan": "local",
+      "lead": "写到哪里，人物就已经在书里活到了哪里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。心里想的还不算开过口，开过口不见得已经动手。该做的事只在原来的时候做。",
+      "after": false
+    },
+    "sha": "7b5b7ba05c1a6779e3f8f0cd2acaca8d1cd7f4b68c4059a0b71e0d8128946f3a",
+    "patch": "c2a2131462a91705d2b516dd2e8d7c5bac27f74c732b0963fe31003257972700"
+  },
+  "v413": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第333版固定共同要求，整套替换角度",
+    "policy": {
+      "plan": "original",
+      "topic": "later"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v414": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第333版固定共同要求，整套替换角度",
+    "policy": {
+      "plan": "original",
+      "topic": "carry"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v415": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第333版固定共同要求，整套替换角度",
+    "policy": {
+      "plan": "original",
+      "topic": "tacit"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v416": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第339版固定共同要求，整套替换角度",
+    "policy": {
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "later"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v417": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第339版固定共同要求，整套替换角度",
+    "policy": {
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "carry"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v418": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第339版固定共同要求，整套替换角度",
+    "policy": {
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "tacit"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v419": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第361版固定共同要求，整套替换角度",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "later"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v420": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第361版固定共同要求，整套替换角度",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "carry"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v421": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第361版固定共同要求，整套替换角度",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "tacit"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v422": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第360版固定共同要求，整套替换角度",
+    "policy": {
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": true,
+      "topic": "later"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v423": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第360版固定共同要求，整套替换角度",
+    "policy": {
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": true,
+      "topic": "carry"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v424": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第360版固定共同要求，整套替换角度",
+    "policy": {
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": true,
+      "topic": "tacit"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v425": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "从413与第八组分段方式对照，整套角度保持一致",
+    "policy": {
+      "plan": "original",
+      "topic": "later",
+      "flow": "voice"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v426": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "从420与第八组分段方式对照，整套角度保持一致",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "carry",
+      "flow": "voice"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v427": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "从418与第八组分段方式对照，整套角度保持一致",
+    "policy": {
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "tacit",
+      "flow": "voice"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v428": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "从413与第八组分段方式对照，整套角度保持一致",
+    "policy": {
+      "plan": "original",
+      "topic": "later",
+      "flow": "pending"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v429": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "从420与第八组分段方式对照，整套角度保持一致",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "carry",
+      "flow": "pending"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v430": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "从418与第八组分段方式对照，整套角度保持一致",
+    "policy": {
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "tacit",
+      "flow": "pending"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v431": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "从413与第八组分段方式对照，整套角度保持一致",
+    "policy": {
+      "plan": "original",
+      "topic": "later",
+      "flow": "omit"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v432": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "从420与第八组分段方式对照，整套角度保持一致",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "carry",
+      "flow": "omit"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v433": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "从418与第八组分段方式对照，整套角度保持一致",
+    "policy": {
+      "plan": "original",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "tacit",
+      "flow": "omit"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v434": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 6,
+    "note": "从413与第八组分段方式对照，整套角度保持一致",
+    "policy": {
+      "plan": "local",
+      "topic": "later",
+      "flow": "pending"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v435": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 6,
+    "note": "从420与第八组分段方式对照，整套角度保持一致",
+    "policy": {
+      "plan": "local",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "carry",
+      "flow": "pending"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v436": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 6,
+    "note": "从418与第八组分段方式对照，整套角度保持一致",
+    "policy": {
+      "plan": "local",
+      "lead": "读过的上文还在读者心里。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "tacit",
+      "flow": "pending"
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v449": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从333核对讲述中的资料、原拍和意图。各拍按序，概括不另占一次。",
+    "policy": {
+      "plan": "original",
+      "box": "before"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v450": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从333核对讲述中的资料、原拍和意图。各拍按序，概括不另占一次。",
+    "policy": {
+      "plan": "original",
+      "box": "after"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v451": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从333核对讲述中的资料、原拍和意图。各拍按序，概括不另占一次。",
+    "policy": {
+      "plan": "original",
+      "box": "index"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v452": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从361核对讲述中的资料、原拍和意图。各拍按序，概括不另占一次。",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "box": "before"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v453": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从361核对讲述中的资料、原拍和意图。各拍按序，概括不另占一次。",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "box": "after"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v454": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从361核对讲述中的资料、原拍和意图。各拍按序，概括不另占一次。",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "box": "index"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v455": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从366核对讲述中的资料、原拍和意图。各拍按序，概括不另占一次。",
+    "policy": {
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "plan": "original",
+      "box": "before"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v456": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从366核对讲述中的资料、原拍和意图。各拍按序，概括不另占一次。",
+    "policy": {
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "plan": "original",
+      "box": "after"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v457": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从366核对讲述中的资料、原拍和意图。各拍按序，概括不另占一次。",
+    "policy": {
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "plan": "original",
+      "box": "index"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v458": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从420核对讲述中的资料、原拍和意图。各拍按序，概括不另占一次。",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "carry",
+      "box": "before"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v459": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从420核对讲述中的资料、原拍和意图。各拍按序，概括不另占一次。",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "carry",
+      "box": "after"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v460": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从420核对讲述中的资料、原拍和意图。各拍按序，概括不另占一次。",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "carry",
+      "box": "index"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v461": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从351核对讲述中的资料、原拍和意图。各拍按序，概括不另占一次。",
+    "policy": {
+      "lead": "照人物自己经历的日子讲，到了要交代一个结果的地方，先想它在前面有没有着落。有的话，这里只管用它，交代它让当事人做起别的事来有什么不一样。",
+      "after": false,
+      "plan": "chain",
+      "method": "原有时间和地方不改。上文没变的那件事，用叙述把这一阵工夫里的起伏一并交代。需要对方知道的原话，让人当面说。",
+      "box": "before"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v462": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从351核对讲述中的资料、原拍和意图。各拍按序，概括不另占一次。",
+    "policy": {
+      "lead": "照人物自己经历的日子讲，到了要交代一个结果的地方，先想它在前面有没有着落。有的话，这里只管用它，交代它让当事人做起别的事来有什么不一样。",
+      "after": false,
+      "plan": "chain",
+      "method": "原有时间和地方不改。上文没变的那件事，用叙述把这一阵工夫里的起伏一并交代。需要对方知道的原话，让人当面说。",
+      "box": "after"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v463": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从351核对讲述中的资料、原拍和意图。各拍按序，概括不另占一次。",
+    "policy": {
+      "lead": "照人物自己经历的日子讲，到了要交代一个结果的地方，先想它在前面有没有着落。有的话，这里只管用它，交代它让当事人做起别的事来有什么不一样。",
+      "after": false,
+      "plan": "chain",
+      "method": "原有时间和地方不改。上文没变的那件事，用叙述把这一阵工夫里的起伏一并交代。需要对方知道的原话，让人当面说。",
+      "box": "index"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v464": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从455检验读者和人物的前后所得，先前行动的去向。",
+    "policy": {
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "plan": "original",
+      "box": "before",
+      "method": "对作者来说，后面的事从一开头就知道了。人物到了那里才会晓得，晓得以后自会照着办。"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v465": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从452检验读者和人物的前后所得，先前行动的去向。",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "box": "before",
+      "method": "对作者来说，后面的事从一开头就知道了。人物到了那里才会晓得，晓得以后自会照着办。"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v466": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从459检验读者和人物的前后所得，先前行动的去向。",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "carry",
+      "box": "after",
+      "method": "对作者来说，后面的事从一开头就知道了。人物到了那里才会晓得，晓得以后自会照着办。"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v467": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从455检验读者和人物的前后所得，先前行动的去向。",
+    "policy": {
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "plan": "original",
+      "box": "before",
+      "method": "眼下的事往前走一步，人物的处境就已不同。写他怎么处置已经办好的，怎么接着办还没完的。别把结果当作新的来由再说一遍。"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v468": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从452检验读者和人物的前后所得，先前行动的去向。",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "box": "before",
+      "method": "眼下的事往前走一步，人物的处境就已不同。写他怎么处置已经办好的，怎么接着办还没完的。别把结果当作新的来由再说一遍。"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v469": {
+    "writer": "k3.2-flash",
+    "build": "p11",
+    "calls": 7,
+    "note": "从459检验读者和人物的前后所得，先前行动的去向。",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。由当事人照已经知道的事、答应过的话和动过的东西去办后头的事。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "topic": "carry",
+      "box": "after",
+      "method": "眼下的事往前走一步，人物的处境就已不同。写他怎么处置已经办好的，怎么接着办还没完的。别把结果当作新的来由再说一遍。"
+    },
+    "sha": "90258f76a7d8d87bfc00f37b9b23022174cf62195f9f5aca6f129611c946c6dc",
+    "patch": "73670ef1049546b4b0d085f817a68a2a5dc5628b81f0e1942e62cff094325b71"
+  },
+  "v470": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第366版前文记忆与第420版所在的三套角度，整套验证",
+    "policy": {
+      "topic": "later",
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v471": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第366版前文记忆与第420版所在的三套角度，整套验证",
+    "policy": {
+      "topic": "carry",
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v472": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第366版前文记忆与第420版所在的三套角度，整套验证",
+    "policy": {
+      "topic": "tacit",
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v473": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第366版前文记忆与第420版所在的三套角度，整套验证",
+    "policy": {
+      "topic": "later",
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。",
+      "after": false
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v474": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第366版前文记忆与第420版所在的三套角度，整套验证",
+    "policy": {
+      "topic": "carry",
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。",
+      "after": false
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v475": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第366版前文记忆与第420版所在的三套角度，整套验证",
+    "policy": {
+      "topic": "tacit",
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。",
+      "after": false
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v476": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第366版前文记忆与第420版所在的三套角度，整套验证",
+    "policy": {
+      "topic": "later",
+      "plan": "original",
+      "lead": "读者一直跟着，前面交代过的事他知道。各人依自己所知去做。办到哪一步就是哪一步，真有第二回才写两回。",
+      "after": true
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v477": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第366版前文记忆与第420版所在的三套角度，整套验证",
+    "policy": {
+      "topic": "carry",
+      "plan": "original",
+      "lead": "读者一直跟着，前面交代过的事他知道。各人依自己所知去做。办到哪一步就是哪一步，真有第二回才写两回。",
+      "after": true
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v478": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第366版前文记忆与第420版所在的三套角度，整套验证",
+    "policy": {
+      "topic": "tacit",
+      "plan": "original",
+      "lead": "读者一直跟着，前面交代过的事他知道。各人依自己所知去做。办到哪一步就是哪一步，真有第二回才写两回。",
+      "after": true
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v479": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第366版前文记忆与第420版所在的三套角度，整套验证",
+    "policy": {
+      "topic": "later",
+      "plan": "original",
+      "lead": "让读者从人物后来怎么做，看出他听明白多少，决定了什么，手头的事情又已经到了哪一步。只有作者知道的事，人物还得等到有来处才知道。",
+      "after": false
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v480": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第366版前文记忆与第420版所在的三套角度，整套验证",
+    "policy": {
+      "topic": "carry",
+      "plan": "original",
+      "lead": "让读者从人物后来怎么做，看出他听明白多少，决定了什么，手头的事情又已经到了哪一步。只有作者知道的事，人物还得等到有来处才知道。",
+      "after": false
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v481": {
+    "writer": "k3.2-flash",
+    "build": "p9",
+    "calls": 7,
+    "note": "第366版前文记忆与第420版所在的三套角度，整套验证",
+    "policy": {
+      "topic": "tacit",
+      "plan": "original",
+      "lead": "让读者从人物后来怎么做，看出他听明白多少，决定了什么，手头的事情又已经到了哪一步。只有作者知道的事，人物还得等到有来处才知道。",
+      "after": false
+    },
+    "sha": "e5e342925a6469a2cd58c9a6732072b12cb1c9c3515dd8e95b47d9e6ebba11f3",
+    "patch": "4760c4eecd66faf42ab3adb4905bda0c89dfa482fcfb3197dcf1d780d9d90b75"
+  },
+  "v482": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "保留181版行文，交叉核对人物、读者和后续处置",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。人去办后来的事，照他到那时候已经知道的、定下的、做完的样子写。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v483": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "保留181版行文，交叉核对人物、读者和后续处置",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。各人听明白多少，拿定什么主意，手里的事做到了哪一步，从后来怎么办看得出来。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v484": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "保留181版行文，交叉核对人物、读者和后续处置",
+    "policy": {
+      "plan": "original",
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。已经办妥的，不必专为向读者交代，再办一回。从前面的结果说起，有了转折照原来的意思写。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v485": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "保留181版行文，交叉核对人物、读者和后续处置",
+    "policy": {
+      "plan": "original",
+      "lead": "上一次提到这件事，写到了哪儿，这一次就从哪儿接下去。人去办后来的事，照他到那时候已经知道的、定下的、做完的样子写。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v486": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "保留181版行文，交叉核对人物、读者和后续处置",
+    "policy": {
+      "plan": "original",
+      "lead": "上一次提到这件事，写到了哪儿，这一次就从哪儿接下去。各人听明白多少，拿定什么主意，手里的事做到了哪一步，从后来怎么办看得出来。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v487": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "保留181版行文，交叉核对人物、读者和后续处置",
+    "policy": {
+      "plan": "original",
+      "lead": "上一次提到这件事，写到了哪儿，这一次就从哪儿接下去。已经办妥的，不必专为向读者交代，再办一回。从前面的结果说起，有了转折照原来的意思写。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v488": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "保留181版行文，交叉核对人物、读者和后续处置",
+    "policy": {
+      "plan": "original",
+      "lead": "人物跟读者不一样。谁知道，谁只听了一半，谁连这点儿也不知道，都按各自的来处。人去办后来的事，照他到那时候已经知道的、定下的、做完的样子写。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v489": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "保留181版行文，交叉核对人物、读者和后续处置",
+    "policy": {
+      "plan": "original",
+      "lead": "人物跟读者不一样。谁知道，谁只听了一半，谁连这点儿也不知道，都按各自的来处。各人听明白多少，拿定什么主意，手里的事做到了哪一步，从后来怎么办看得出来。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v490": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "保留181版行文，交叉核对人物、读者和后续处置",
+    "policy": {
+      "plan": "original",
+      "lead": "人物跟读者不一样。谁知道，谁只听了一半，谁连这点儿也不知道，都按各自的来处。已经办妥的，不必专为向读者交代，再办一回。从前面的结果说起，有了转折照原来的意思写。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v491": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "保留181版行文，交叉核对人物、读者和后续处置",
+    "policy": {
+      "plan": "original",
+      "lead": "上文说过的话，听进去的人到下文仍记得。人去办后来的事，照他到那时候已经知道的、定下的、做完的样子写。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v492": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "保留181版行文，交叉核对人物、读者和后续处置",
+    "policy": {
+      "plan": "original",
+      "lead": "上文说过的话，听进去的人到下文仍记得。各人听明白多少，拿定什么主意，手里的事做到了哪一步，从后来怎么办看得出来。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v493": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "保留181版行文，交叉核对人物、读者和后续处置",
+    "policy": {
+      "plan": "original",
+      "lead": "上文说过的话，听进去的人到下文仍记得。已经办妥的，不必专为向读者交代，再办一回。从前面的结果说起，有了转折照原来的意思写。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v494": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "核对原定下场、已做步骤和下一件事，沿用366版组织",
+    "policy": {
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "plan": "original",
+      "method": "落笔前从原定的结果回想这一遭。哪些事在这以前非办不可，在哪一次才真正办成，照原次序写。写过的事不再为交代另一个意思办一遍。"
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v495": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "核对原定下场、已做步骤和下一件事，沿用366版组织",
+    "policy": {
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "plan": "original",
+      "method": "写完一件事再往下想，谁的处境已经不同，谁还蒙在鼓里。原定结果只在该到的时候到，写到那里，先前的打算也用不着倒回去补说。"
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v496": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "核对原定下场、已做步骤和下一件事，沿用366版组织",
+    "policy": {
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "plan": "original",
+      "method": "从这段经历的下场往回想想，当事人走到那儿，一路是怎么走过来的。想清楚再照原先的次序讲，一个人先前的主意跟在他后面办的事里。"
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  },
+  "v497": {
+    "writer": "k3.2-flash",
+    "build": "p3",
+    "calls": 7,
+    "note": "核对原定下场、已做步骤和下一件事，沿用366版组织",
+    "policy": {
+      "lead": "前面那段话留在读者耳朵里，前文发生的事留在人物身上。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+      "after": false,
+      "plan": "original",
+      "method": "下文接着往前走。凡是到了下文还得用的东西，最初出现在哪里，最后落在谁手里，原文有了着落的，都从那个着落接着说。决定也一样。"
+    },
+    "sha": "41a2056c6090437b0402ae2dc9d642f4028e44eddef41f963c4f3d027a89bbd0",
+    "patch": "f43bdb19f88110b0b200ca30d0197a7ab7bd8699aa2d37f68834a01d4ff9b46e"
+  }
+}

@@ -1,0 +1,660 @@
+diff --git a/src/lib/services/chapter-draw.ts b/src/lib/services/chapter-draw.ts
+index b457feb..07310cd 100644
+--- a/src/lib/services/chapter-draw.ts
++++ b/src/lib/services/chapter-draw.ts
+@@ -181,6 +181,7 @@ export async function drawChapterCandidates(input: DrawChapterInput): Promise<Dr
+         abortSignal: input.abortSignal,
+         guidance,
+         variantHint,
++        ...(baseContent === null ? { firstDraw: true } : {}),
+         candidate: { drawId: input.operationId, variant: variant.key, basedOnCandidateId: basedOn?.kind === "candidate" ? basedOn.candidateId : undefined, iteration: i },
+         progressKey: `chapter-draw:${input.operationId}:${variant.key}${round > 0 ? `-${round + 1}` : ""}`,
+         ...(wordRange ? { wordRange } : {}),
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index ff8c4af..b6001a9 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -1,3 +1,4 @@
++import { firstDrawBrief } from "./first-draw"
+ import { buildChapterSections, buildNovelSections } from "@/lib/ai/context"
+ import { streamGeneration } from "@/lib/ai/generate"
+ import { prisma } from "@/lib/db"
+@@ -66,6 +67,8 @@ export interface ChapterGenerationOptions {
+   abortSignal?: AbortSignal
+   /** 抽卡角度提示：同组候选以此拉开差异化写法（沉浸氛围/情节推进/人物张力等） */
+   variantHint?: string
++  /** 仅无底稿抽卡使用分卡字数目标。 */
++  firstDraw?: boolean
+   /** 抽卡候选的持久化分组信息；设置后候选等作者选稿、不自动采用 */
+   candidate?: { drawId: string; variant: string; basedOnCandidateId?: string; iteration?: number }
+   /** 覆盖流式草稿进度键（抽卡时每张候选一个键，避免互相覆盖） */
+@@ -150,7 +153,9 @@ export async function prepareChapterGeneration(
+   const overridden = !!options?.wordRange
+   const range = options?.wordRange ?? (projection ? { min: projection.chapter.wordMin, budget: projection.chapter.wordBudget } : null)
+   const targetCeiling = range ? (overridden ? range.budget : Math.min(range.budget, fullyBudgeted ? projection!.allocated : range.budget)) : MAX_WORD_COUNT
+-  const effectiveWordCount = Math.min(targetCeiling, Math.max(range ? Math.max(1, range.min) : MIN_WORD_COUNT,
++  const brief = options.firstDraw && planning && projection?.cards.length
++    ? firstDrawBrief(planning, projection, options.wordRange) : null
++  const effectiveWordCount = brief?.target ?? Math.min(targetCeiling, Math.max(range ? Math.max(1, range.min) : MIN_WORD_COUNT,
+     Math.round(options?.wordCount ?? (projection?.allocated || DEFAULT_WORD_COUNT))))
+   const basePrompt = await renderPrompt("chapter.generate", {
+     theme: sections.theme,
+@@ -158,7 +163,7 @@ export async function prepareChapterGeneration(
+     settings: [sections.settings, materialContext.section].filter(Boolean).join("\n\n"),
+     characters: sections.characters,
+     foreshadows: sections.foreshadows,
+-    chapterOutline: projection?.outline ?? chapterSections.chapterOutline,
++    chapterOutline: brief?.outline ?? projection?.outline ?? chapterSections.chapterOutline,
+     // 故事板已退役：运行库模板可能仍是含 {{storyboardBeats}} 的旧版，给空值兼容渲染（模板注明未提供则忽略该节）
+     storyboardBeats: "",
+     previousSummary: chapterSections.previousSummary,
+@@ -168,13 +173,17 @@ export async function prepareChapterGeneration(
+   })
+   const guidance = options?.guidance?.trim()
+   const variantHint = options?.variantHint?.trim()
+-  const wordRequirementText = range ? `① 本章正文必须写满${Math.max(1, range.min)}～${range.budget}字${overridden ? "（本批作者指定档位，仅以它为字数检查标准）" : ""}：低于${Math.max(1, range.min)}字即废稿、不许收束；目标约${effectiveWordCount}字，建议写到${Math.min(range.budget, Math.round(effectiveWordCount * 1.1))}字左右再收尾，宁多勿少；` : ""
++  const wordRequirementText = brief?.instructions ?? (range ? `① 本章正文必须写满${Math.max(1, range.min)}～${range.budget}字${overridden ? "（本批作者指定档位，仅以它为字数检查标准）" : ""}：低于${Math.max(1, range.min)}字即废稿、不许收束；目标约${effectiveWordCount}字，建议写到${Math.min(range.budget, Math.round(effectiveWordCount * 1.1))}字左右再收尾，宁多勿少；` : "")
++  const beatLength = brief ? "，每拍一段" : "、每拍约250～400字"
+   const allocationText = projection
+     ? overridden
+       ? "各卡片按原预算比例分享本章字数（本批临时调整总档，未改卡片与卷章规划）"
+       : `卡片明确分配${projection.allocated}字。${projection.cards.some(card => card.wordBudget === null) ? `其余${projection.chapter.wordBudget - projection.allocated}字供尚未设定预算的卡片分配` : "所有讲述卡均有预算，章上限的剩余额度不是新增无卡段落的许可"}`
+     : ""
+-  const prompt = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落、每拍约250～400字，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${allocationText}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
++  const lengthCheck = brief
++    ? "交稿前按全章范围核算，偏短时补足已列节拍的经过，偏长时压缩各拍篇幅，保留全部事件和结尾"
++    : allocationText
++  const prompt = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落${beatLength}，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${lengthCheck}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
+ 
+   const stream = await streamGeneration({
+     userId,
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index e69de29..cca8611 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -0,0 +1,54 @@
++import { chapterProjection, type PlanningData } from "@/lib/planning/domain"
++
++type Projection = ReturnType<typeof chapterProjection>
++type Range = { min: number; budget: number }
++
++// 对累计份额取整再求差，所有分配数之和与总量相同。
++function apportion(total: number, weights: number[]) {
++  const sum = weights.reduce((a, b) => a + b, 0)
++  let assigned = 0, cumulative = 0
++  return weights.map(weight => {
++    cumulative += weight
++    const through = Math.round(total * cumulative / sum)
++    const share = through - assigned
++    assigned = through
++    return share
++  })
++}
++
++function batchOutline(data: PlanningData, projection: Projection, range: Range, caps: number[]) {
++  const { chapter, cards } = projection
++  const showCaps = caps.every(n => n > 0)
++  const limits = new Map(cards.map((card, i) => [card.id, showCaps ? caps[i] : null]))
++  // 复用原投影的视角、伏笔、跳转与披露。仅改变写作请求内的数字，不替换作者原话。
++  return chapterProjection({
++    ...data,
++    chapters: data.chapters.map(c => c.id === chapter.id ? { ...c, wordMin: range.min, wordBudget: range.budget } : c),
++    cards: data.cards.map(c => limits.has(c.id) ? { ...c, wordBudget: limits.get(c.id) ?? null } : c),
++  }, chapter.id).outline
++}
++
++export function firstDrawBrief(data: PlanningData, projection: Projection, override?: Range) {
++  const { chapter, cards, allocated } = projection
++  const min = Math.max(1, override?.min ?? chapter.wordMin)
++  const unassigned = cards.filter(c => c.wordBudget === null).length
++  const ceiling = override?.budget ?? (unassigned ? chapter.wordBudget : allocated)
++  // 把建议篇幅放在可用范围中间，给估算过多和过少都留出余量。
++  const target = Math.round((min + ceiling) / 2)
++  // 用相同的分母表示未分配的份额，避免调整档位前取整丢失微小份额。
++  const remainder = chapter.wordBudget - allocated
++  const weights = cards.map(card => card.wordBudget === null ? remainder : card.wordBudget * (unassigned || 1))
++  const caps = apportion(ceiling, weights)
++  const shares = apportion(target, caps)
++  const goals = shares.every((n, i) => n > 0 && n <= caps[i]) ? shares : null
++  const beats = cards.map(c => c.tellings.reduce((sum, t) => sum + t.beats.length, 0))
++  const outline = override ? batchOutline(data, projection, override, caps) : projection.outline
++  const allocation = goals?.map((n, i) => {
++    if (!beats[i]) return `第${i + 1}卡共约${n}字`
++    const perBeat = beats[i] <= n ? `，每段平均约${Math.round(n / beats[i])}字` : ""
++    return `第${i + 1}卡${beats[i]}段共约${n}字${perBeat}`
++  }).join("。")
++  const shared = !override && unassigned ? `未指定上限的卡共用剩余${remainder}字。` : ""
++  const instructions = `① 本章正文限定${min}～${ceiling}字（含标点，空白不计），少于${min}字或超过${ceiling}字都不合格。目标约${target}字。按${allocation ? "卡片" : "全章"}目标安排篇幅，低于下限不许收束，不要按上限扩写。${shared}${allocation ? allocation + "。" : ""}`
++  return { outline, target, goals, beats, instructions }
++}
+diff --git a/tests/helpers/first-draw-scenarios.ts b/tests/helpers/first-draw-scenarios.ts
+index e69de29..2b58441 100644
+--- a/tests/helpers/first-draw-scenarios.ts
++++ b/tests/helpers/first-draw-scenarios.ts
+@@ -0,0 +1,171 @@
++import { randomUUID } from "node:crypto"
++import type { Prisma } from "../../src/generated/prisma/client"
++import { prisma } from "../../src/lib/db"
++import { validatePlanning, type NarrativeTelling } from "../../src/lib/planning/domain"
++import { storyJson } from "../../src/lib/services/story-artifacts"
++import { getStoryWorkflow, updateStoryWorkflow } from "../../src/lib/services/story-workflow"
++import { countChineseWords } from "../../src/lib/text"
++
++type Scenario = {
++  title: string
++  world: string
++  style: string
++  narrator: string
++  previous?: { title: string; outline: string; content: string }
++  chapter: string
++  outline: string
++  wordMin: number
++  wordBudget: number
++  cards: {
++    title: string
++    intent: string
++    reveal: string
++    withheld?: string
++    plant?: { title: string; clue: string; truth: string }
++    beats: NarrativeTelling["beats"]
++    wordBudget: number
++  }[]
++}
++
++// 755 留出组。与开发组使用相同的资料、叙事卡、章纲评审和认可门禁。
++const scenarios: Record<"B" | "C", Scenario> = {
++  B: {
++    title: "改衣铺",
++    world: "当代县城。母亲在菜场旁租了间铺子替人改衣服，女儿在外地上班。",
++    style: "女儿第一人称，家常口吻，带一点自嘲。",
++    narrator: "女儿（我）",
++    chapter: "第一章 退租",
++    outline: "我回家帮母亲退铺，才知道她还接了活。我们商量出一个交铺的办法。",
++    wordMin: 900, wordBudget: 1600,
++    cards: [
++      {
++        title: "留到月底", wordBudget: 850,
++        intent: "我想今天就把铺子交还房东，母亲想做完手上的活。",
++        reveal: "我只请了这一天假。母亲还欠人家三条没改完的裤子。",
++        beats: [
++          { type: "事件", summary: "我约好了房东来收钥匙，进门却见母亲还在给客人量裤长。" },
++          { type: "对话", summary: "我想赶晚班车，母亲要留到月底，说三条裤子都已经收了钱。" },
++          { type: "人物", summary: "我提议把钱退给客人，母亲让我自己找找收据，算算该退多少。" },
++        ],
++      },
++      {
++        title: "收据", wordBudget: 750,
++        intent: "我翻过存根，跟母亲重新分派交铺的事。",
++        reveal: "我答应再回来一趟，母亲答应不再接新活。",
++        withheld: "旧收据的来历。",
++        plant: { title: "旧收据", clue: "存根里夹着一张写着我小名的旧收据。", truth: "当年母亲用女儿的小名替邻居寄存了一件嫁衣。" },
++        beats: [
++          { type: "事件", summary: "我在存根里看见一张写着我小名的旧收据，房东这时到了。" },
++          { type: "对话", summary: "母亲答应不再接单。我答应周末回来搬机器，跟房东改约月底交钥匙。" },
++        ],
++      },
++    ],
++  },
++  C: {
++    title: "远端值班",
++    world: "月背勘探站靠中继星与地球联系。每次过境只有一个高速信道，既可传地质数据，也能传救援车的实时画面。站内低速通话独立运行。",
++    style: "第三人称限知，跟随值班调度员许宁，叙述沉稳，技术细节准确。",
++    narrator: "许宁",
++    previous: {
++      title: "第一章 换班",
++      outline: "许宁接班时，东区勘探队报告一人摔伤。",
++      content: "交班的人还没走出调度室，东区的通话就插了进来。许宁听出是老吴。他说小贺摔了一跤，站不起来了。\n\n“车派了吗？”许宁问。\n\n没人答她。她把耳机往耳朵上按了按。",
++    },
++    chapter: "第二章 过境",
++    outline: "许宁中断地质数据回传，把高速信道让给救援车，赶在中继星离开前引车抵达伤员身边。",
++    wordMin: 1800, wordBudget: 3000,
++    cards: [
++      {
++        title: "等回话", wordBudget: 900,
++        intent: "许宁要先弄清救援车为什么还没到。",
++        reveal: "车已出发，在岔路口停下。地球上的驾驶员看不到实景。",
++        beats: [
++          { type: "对话", summary: "耳机里终于传来老吴的答复，车派了，东区一直没等到。" },
++          { type: "动作", summary: "许宁调出定位，发现救援车停在新旧两条便道的岔口。" },
++          { type: "事件", summary: "地面驾驶员发来文字请求，车载旧地图上没有新路，他需要实时画面。" },
++        ],
++      },
++      {
++        title: "停传", wordBudget: 1100,
++        intent: "许宁决定由自己承担延迟交付勘探数据的责任。",
++        reveal: "过境时间不够两边用。停传后整批数据要等下次过境重新发送。",
++        beats: [
++          { type: "分析", summary: "许宁核对剩余过境时间和地质数据的传输进度，来不及等这批发完。" },
++          { type: "对话", summary: "地质组提醒她这批数据不能断点续传，错过本班就赶不上评审。" },
++          { type: "动作", summary: "许宁在调度记录里签名，停掉数据回传，把高速信道切给救援车。" },
++        ],
++      },
++      {
++        title: "新路", wordBudget: 1000,
++        intent: "许宁协助驾驶员选路，等东区确认车已抵达。",
++        reveal: "车赶在中继星离开前到了，地质数据仍在待发队列。",
++        withheld: "小贺的诊断结果和摔伤原因。",
++        beats: [
++          { type: "对话", summary: "许宁向老吴问清新路的标志，把路口特征发给驾驶员。" },
++          { type: "事件", summary: "车从岔口转上新路，许宁跟着定位等到老吴报车已到小贺身边。" },
++          { type: "动作", summary: "中继星离开，许宁把未发完的整批数据重新排进下一班的队列。" },
++        ],
++      },
++    ],
++  },
++}
++
++export async function seedFirstDrawScenario(group: "B" | "C"): Promise<{ novelId: string; chapterId: string; expectedVersion: number }> {
++  const sample = scenarios[group]
++  const userId = "local-author"
++  const { id: novelId } = await prisma.novel.create({ data: { userId, title: sample.title } })
++  const world = await prisma.world.create({ data: { novelId, name: sample.title, description: sample.world } })
++  await prisma.setting.create({ data: { novelId, type: "STYLE", name: "文风", content: { style: sample.style } } })
++  const volume = await prisma.volume.create({ data: { novelId, index: 1, title: "第一卷", summary: sample.outline } })
++  const previous = sample.previous && await prisma.chapter.create({ data: {
++    volumeId: volume.id, index: 1, ...sample.previous, status: "WRITTEN", wordCount: countChineseWords(sample.previous.content),
++  } })
++  const chapter = await prisma.chapter.create({ data: {
++    volumeId: volume.id, index: previous ? 2 : 1, title: sample.chapter, outline: sample.outline, status: "REVIEWED",
++  } })
++
++  const events = [], cards = []
++  for (const [order, card] of sample.cards.entries()) {
++    const event = `ev${order}`
++    const materialRefs = []
++    if (card.plant) {
++      const { title, clue, truth } = card.plant
++      const { id } = await prisma.foreshadow.create({ data: { novelId, title, content: truth } })
++      materialRefs.push({ kind: "foreshadow", id, role: "plant", note: clue })
++    }
++    events.push({ id: event, line: "wl", title: card.title, fact: card.reveal, materialRefs, time: { kind: "exact", value: order / 60 } })
++    cards.push({
++      id: `card${order}`, line: "nl", order, chapter: chapter.id, title: card.title, wordBudget: card.wordBudget,
++      tellings: [{
++        id: `telling${order}`, narrator: sample.narrator, reliability: "角色有限事实", intent: card.intent, materialRefs,
++        refs: [{ line: "wl", event, reveal: card.reveal, withheld: card.withheld }], beats: card.beats,
++      }],
++    })
++  }
++  const planning = validatePlanning({
++    worlds: [{ id: "wl", name: "主线世界", worldId: world.id }],
++    lines: [{ id: "nl", name: "主叙事线", primary: true }],
++    volumes: [{ id: "vol", line: "nl", title: volume.title }],
++    chapters: (previous ? [previous, chapter] : [chapter]).map(({ id, title }, order) => ({
++      id, title, order, line: "nl", volume: "vol", wordMin: sample.wordMin, wordBudget: sample.wordBudget,
++    })),
++    events, cards,
++  })
++  await prisma.planningDocument.create({ data: { novelId, version: 1, data: planning as unknown as Prisma.InputJsonValue } })
++
++  const scope = { userId, novelId }
++  await updateStoryWorkflow(scope, {
++    expectedVersion: 0, phase: "writing", brief: sample.outline, writingMode: "chapter",
++    targetChapters: chapter.index, targetWords: sample.wordBudget,
++  })
++  const view = (await getStoryWorkflow(scope))!
++  const key = `chapter-outline:${chapter.id}`
++  const hash = view.artifacts.find(artifact => artifact.key === key)?.evidenceHash
++  if (!hash) throw new Error("夹具章纲产物必须存在")
++  const at = new Date().toISOString()
++  await prisma.storyWorkflow.update({ where: { novelId }, data: {
++    checkpoints: storyJson({ ...view.checkpoints, [key]: { hash, score: 90, passed: true, summary: "夹具章纲已评审", issues: [], dimensions: [], at, iteration: 1, reviewPolicy: "ai" } }),
++    approvals: storyJson({ ...view.approvals, [key]: { hash, at, messageId: randomUUID() } }),
++  } })
++  return { novelId, chapterId: chapter.id, expectedVersion: chapter.version }
++}
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index a7b7b70..b82e7aa 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -10,7 +10,10 @@ import { ModelService } from "../../desktop/main/model-service"
+ import { ModelGateway } from "../../desktop/core/model-authorization"
+ import { modelFailureNotice } from "../../desktop/main/model-guidance"
+ import { configureModelTransport, localModelFetch } from "../../desktop/service/models"
+-import { prisma } from "../../src/lib/db"
++import { globalPrisma, prisma } from "../../src/lib/db"
++import { invalidatePromptCache } from "../../src/lib/prompts/render"
++import { drawChapterCandidates, FRESH_VARIANTS } from "../../src/lib/services/chapter-draw"
++import { seedFirstDrawScenario } from "../helpers/first-draw-scenarios"
+ import { beginChatRequest, scopeFor } from "../../src/lib/services/chat-turn"
+ import { registerAttemptAbort } from "../../src/lib/local-chat-cancellation"
+ import { createAgentTools } from "../../src/lib/ai/tools"
+@@ -22,6 +25,7 @@ import { overrideTaskDefaults } from "../../desktop/shared/task-defaults"
+ import { seedDrawReadyChapter } from "../helpers/chapter-draw-fixture"
+ 
+ const USER = "local-author"
++const bodyText = "矿洞深处，灯火摇晃，石壁后传来敲击声。"
+ 
+ /** 夹具供应商：只替代供应商 HTTP 响应；模型服务、网关、SDK、数据库与工具链路全部真实。 */
+ function createFixtureProvider() {
+@@ -32,6 +36,12 @@ function createFixtureProvider() {
+     setShow(value: "ollama-small" | "unknown") { show = value },
+     reset() { requests.length = 0 },
+     get chatRequests() { return requests.filter(request => request.url.includes("/chat/completions")) },
++    get prompts() {
++      return this.chatRequests.map(({ body }) => {
++        const { messages } = JSON.parse(body) as { messages: { role: string; content: string }[] }
++        return messages.filter(message => message.role === "user").map(message => message.content).join("\n")
++      })
++    },
+     get probeRequests() { return requests.filter(request => request.url.includes("/api/show")) },
+     async fetch(url: string | URL | Request, init?: RequestInit) {
+       const target = String(url)
+@@ -42,7 +52,7 @@ function createFixtureProvider() {
+       }
+       const model = (JSON.parse(String(init?.body ?? "{}")) as { model?: string }).model ?? "fixture"
+       const chunks = [
+-        { id: "fixture", created: 1, model, choices: [{ index: 0, delta: { role: "assistant", content: "矿洞深处，灯火摇晃，石壁后传来敲击声。" }, finish_reason: null }] },
++        { id: "fixture", created: 1, model, choices: [{ index: 0, delta: { role: "assistant", content: bodyText }, finish_reason: null }] },
+         { id: "fixture", created: 1, model, choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 } },
+       ]
+       return new Response(chunks.map(chunk => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } })
+@@ -50,6 +60,17 @@ function createFixtureProvider() {
+   }
+ }
+ 
++async function withChapterTemplate(edit: (content: string) => string, run: () => Promise<void>) {
++  const key = "chapter.generate"
++  const template = await globalPrisma.promptTemplate.findFirstOrThrow({ where: { key, enabled: true } })
++  const setTemplate = async (content: string) => {
++    await globalPrisma.promptTemplate.update({ where: { id: template.id }, data: { content } })
++    invalidatePromptCache(key)
++  }
++  await setTemplate(edit(template.content))
++  try { await run() } finally { await setTemplate(template.content) }
++}
++
+ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配置模型", async t => {
+   const root = await mkdtemp(join(tmpdir(), "chapter-draw-model-"))
+   const works = new Workspaces(join(root, "app"), join(process.cwd(), "prisma/migrations"))
+@@ -125,6 +146,32 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+           assert.equal(audit.status, "succeeded", "工具执行审计必须成功")
+           const chapter = await prisma.chapter.findUniqueOrThrow({ where: { id: ready.chapterId }, select: { content: true } })
+           assert.equal(chapter.content, "", "抽卡不得写入正文")
++          const prompts = provider.prompts
++          assert.equal(prompts.length, 3)
++          const angles = ["沉浸氛围", "情节推进", "人物张力"]
++          for (const angle of angles) {
++            const matching = prompts.filter(prompt => prompt.includes(`写作角度「${angle}」`))
++            assert.equal(matching.length, 1)
++            const [prompt] = matching
++            assert.equal(prompt.match(/写作角度「/g)?.length, 1)
++            assert.match(prompt, /冷峻克制/)
++            assert.match(prompt, /百万均订/)
++            assert.match(prompt, /每拍一段/)
++            assert.match(prompt, /第1卡2段共约275字，每段平均约138字。第2卡2段共约275字，每段平均约138字/)
++            assert.doesNotMatch(prompt, /卡片明确分配|全卡参考/)
++            assert.match(prompt, /少于300字或超过800字/)
++            assert.doesNotMatch(prompt, /两条路本来都可行|【批次取材】|【取材记录】/)
++            const expected = FRESH_VARIANTS.find(v => v.label === angle)!
++            assert.ok(prompt.includes(`写作角度「${angle}」：${expected.hint}\n`))
++            assert.match(prompt, /风格差异写实、写足，与其他候选拉开辨识度。$/)
++            assert.ok(prompt.includes(["环境与感官描写先行", "事件密度优先", "以对话、动作与心理为主轴"][angles.indexOf(angle)]))
++            assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
++            assert.match(prompt, /本章字数范围：300—800 字/)
++            assert.match(prompt, /本章目标字数约 550 字/)
++            assert.doesNotMatch(prompt, /宁多勿少|每拍约250～400字/)
++          }
++          const stored = await prisma.contentCandidate.findMany({ where: { novelId: ready.novelId, drawId: result.drawId } })
++          assert.deepEqual(stored.map(row => row.content), [bodyText, bodyText, bodyText])
+         } finally { unregister() }
+       })
+ 
+@@ -175,6 +222,10 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+         assert.equal(probes[0]!.id, customId, "探测必须带具体模型 id")
+         assert.equal(resolves.filter(call => call.intent === "invoke").length, 1, "真实生成只解析一次")
+         assert.equal(resolves.filter(call => call.id === null).length, 0)
++        assert.equal(provider.prompts.length, 1)
++        assert.match(provider.prompts[0], /本章目标字数约 800 字/)
++        assert.match(provider.prompts[0], /每拍约250～400字/)
++        assert.doesNotMatch(provider.prompts[0], /【本稿写作角度】/)
+       })
+ 
+       await t.test("CD-I05: 本地小窗口收缩仍生效（收缩后仍超限即明确报错）", async () => {
+@@ -202,6 +253,128 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+         assert.equal(provider.chatRequests.length, 1, "正文请求恰好一次")
+         assert.deepEqual(notices, [])
+       })
++
++      await t.test("757 · 作者模板、临时档与五稿轮转，完整回放零请求，部分回放只补缺", async () => {
++        beginCase()
++        await select(presetId)
++        const { novelId, chapterId, expectedVersion } = await seedDrawReadyChapter()
++        const scope = { userId: USER, novelId, chapterId }
++        const input = {
++          scope, expectedVersion, operationId: randomUUID(), count: 5,
++          feedback: "保留作者指定称谓", wordMin: 900, wordBudget: 1200,
++        }
++        const planning = await prisma.planningDocument.findUniqueOrThrow({ where: { novelId } })
++        await withChapterTemplate(content => `作者模板约定：对白用全角引号。\n${content}`, async () => {
++          const draw = await drawChapterCandidates(input)
++          assert.ok(draw.ready)
++          const candidates = draw.result.candidates
++          assert.deepEqual(candidates.map(c => c.variant), ["immersive", "plot", "character", "immersive", "plot"])
++          const prompts = provider.prompts
++          assert.equal(prompts.length, 5)
++          const repeats = prompts.filter(prompt => prompt.includes("第 2 份候选"))
++          assert.equal(repeats.length, 2)
++          assert.ok(repeats.some(prompt => prompt.includes("写作角度「沉浸氛围」")))
++          assert.ok(repeats.some(prompt => prompt.includes("写作角度「情节推进」")))
++          for (const prompt of prompts) {
++            assert.match(prompt, /作者模板约定：对白用全角引号。/)
++            assert.match(prompt, /保留作者指定称谓/)
++            assert.match(prompt, /本章字数范围：900—1200 字/)
++            assert.match(prompt, /少于900字或超过1200字/)
++            assert.equal(prompt.match(/最多600字/g)?.length, 2)
++            assert.doesNotMatch(prompt, /300—800|最多400字/)
++          }
++          const row = await prisma.contentCandidate.findUniqueOrThrow({ where: { id: candidates[0].id } })
++          assert.deepEqual(row.wordRequirement, { kind: "range", min: 900, max: 1200 })
++          assert.equal(row.status, "needs_review")
++          provider.reset()
++          assert.deepEqual(await drawChapterCandidates(input), draw)
++          assert.equal(provider.chatRequests.length, 0)
++          await prisma.contentCandidate.delete({ where: { id: candidates[4].id } })
++          const resumed = await drawChapterCandidates(input)
++          assert.ok(resumed.ready)
++          assert.deepEqual(resumed.result.candidates.slice(0, 4), candidates.slice(0, 4))
++          assert.notEqual(resumed.result.candidates[4].id, candidates[4].id)
++          assert.equal(provider.prompts.length, 1)
++          assert.match(provider.prompts[0], /写作角度「情节推进」[\s\S]*第 2 份候选/)
++        })
++        provider.reset()
++        const shrink = await drawChapterCandidates({
++          scope, expectedVersion, operationId: randomUUID(), count: 1, wordMin: 10, wordBudget: 40,
++        })
++        assert.ok(shrink.ready)
++        assert.equal(provider.prompts.length, 1)
++        assert.match(provider.prompts[0], /本章字数范围：10—40 字/)
++        assert.equal(provider.prompts[0].match(/最多20字/g)?.length, 2)
++        assert.doesNotMatch(provider.prompts[0], /作者模板约定|300—800|最多400字/)
++        assert.deepEqual(shrink.result.candidates[0].hardChecks, [])
++        assert.deepEqual(await prisma.planningDocument.findUniqueOrThrow({ where: { novelId } }), planning)
++      })
++
++      await t.test("757 · 首章保留伏笔线索，续章保留前文和披露边界", async () => {
++        await select(presetId)
++        for (const group of ["B", "C"] as const) {
++          beginCase()
++          const { novelId, chapterId, expectedVersion } = await seedFirstDrawScenario(group)
++          const draw = await drawChapterCandidates({
++            scope: { userId: USER, novelId, chapterId }, expectedVersion, operationId: randomUUID(), count: 1,
++          })
++          assert.ok(draw.ready)
++          assert.equal(provider.prompts.length, 1)
++          const [prompt] = provider.prompts
++          if (group === "B") {
++            assert.match(prompt, /本章为开篇/)
++            assert.match(prompt, /女儿第一人称/)
++            assert.match(prompt, /写着我小名的旧收据/)
++            assert.doesNotMatch(prompt, /嫁衣/)
++          } else {
++            assert.match(prompt, /她把耳机往耳朵上按了按/)
++            assert.match(prompt, /许宁.*角色有限事实/)
++            assert.match(prompt, /暂不披露.*小贺的诊断结果和摔伤原因/)
++          }
++        }
++      })
++
++      await t.test("757 · 已取消的首稿不调用供应商，不产生可用正文", async () => {
++        beginCase()
++        await select(presetId)
++        const { novelId, chapterId, expectedVersion } = await seedDrawReadyChapter()
++        const operationId = randomUUID()
++        await assert.rejects(drawChapterCandidates({
++          scope: { userId: USER, novelId, chapterId }, expectedVersion, operationId, count: 1,
++          abortSignal: AbortSignal.abort(),
++        }), { code: "DRAW_FAILED", message: /aborted/i })
++        assert.equal(await prisma.contentCandidate.count({ where: { drawId: operationId } }), 0)
++        assert.equal(provider.chatRequests.length, 0)
++        assert.equal((await prisma.chapter.findUniqueOrThrow({ where: { id: chapterId } })).content, "")
++      })
++
++      await t.test("757 · 以候选或当前正文为底的改进抽卡沿用原约束", async () => {
++        beginCase()
++        await select(presetId)
++        const ready = await seedDrawReadyChapter({ title: "底稿改进" })
++        const scope = { userId: USER, novelId: ready.novelId, chapterId: ready.chapterId }
++        const current = "他按住了灯罩，等那声音再响。"
++        await prisma.chapter.update({ where: { id: ready.chapterId }, data: { content: current } })
++        const input = { scope, expectedVersion: ready.expectedVersion, count: 1 }
++        const draw = await drawChapterCandidates({ ...input, operationId: randomUUID() })
++        assert.ok(draw.ready)
++        const base = draw.result.candidates[0]
++        for (const choice of [{ baseCandidateId: base.id }, { baseOnCurrent: true }]) {
++          provider.reset()
++          const improved = await drawChapterCandidates({ ...input, ...choice, operationId: randomUUID(), feedback: "沿用底稿称呼" })
++          assert.ok(improved.ready)
++          assert.equal(improved.result.candidates[0].variant, "polish")
++          assert.equal(provider.prompts.length, 1)
++          const [prompt] = provider.prompts
++          assert.match(prompt, /百万均订的网络小说作家/)
++          assert.match(prompt, /写作角度「忠实润色」/)
++          assert.match(prompt, /每拍约250～400字/)
++          assert.match(prompt, /300～800字/)
++          assert.match(prompt, /【作者改进意见】\n沿用底稿称呼/)
++          assert.ok(prompt.includes("】\n" + (choice.baseOnCurrent ? current : base.excerpt) + "\n\n【作者改进意见】"))
++          assert.match(prompt, /本章目标字数约 800 字/)
++        }
++      })
+     })
+   } finally {
+     globalThis.fetch = originalFetch
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index e69de29..8363d6c 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -0,0 +1,113 @@
++import { test } from "node:test"
++import assert from "node:assert/strict"
++import { cardSchema, chapterSchema, chapterProjection, planningSchema } from "../../src/lib/planning/domain"
++import { firstDrawBrief } from "../../src/lib/services/first-draw"
++
++function setup(budgets: (number | null)[]) {
++  const chapter = chapterSchema.parse({ id: "c", order: 0, line: "n", title: "本章", wordMin: 500, wordBudget: 1200 })
++  const cards = budgets.map((wordBudget, order) => cardSchema.parse({
++    id: String(order), order, line: "n", chapter: "c", title: "片段" + order, wordBudget,
++    tellings: [{ id: "t" + order, narrator: "旁观者", reliability: "人物推测", intent: "只记录眼前发生的事",
++      beats: [{ type: "动作", summary: "保留原句（最多400字）" }],
++      refs: [{ line: "w", event: "e", reveal: "已经到达", withheld: "来意" }],
++      materialRefs: [{ kind: "foreshadow", id: "f", role: "payoff", note: "兑现本章约定" }] }],
++    jump: { kind: "回忆", destination: "从前", returnContext: true },
++  }))
++  const data = planningSchema.parse({ lines: [{ id: "n", name: "线", primary: true }], chapters: [chapter], cards })
++  return { data, projection: chapterProjection(data, "c") }
++}
++
++test("757 · 仅阅读卡分担有效目标，保留多视角、跳转和资料", () => {
++  const { data } = setup([300, 400])
++  const first = data.cards[0]
++  first.tellings.push({ ...first.tellings[0], id: "more", narrator: "第二人" })
++  data.cards.push({ ...first, id: "parent", order: 0, wordBudget: null, tellings: [{ ...first.tellings[0], id: "p" }] })
++  first.parent = "parent"
++  const projection = chapterProjection(data, "c")
++  const brief = firstDrawBrief(data, projection)
++  assert.equal(brief.target, 600)
++  assert.equal(brief.outline, projection.outline)
++  assert.equal(brief.goals?.length, 2)
++  assert.deepEqual(brief.beats, [2, 1])
++  assert.match(brief.outline, /旁观者 · 人物推测[\s\S]*第二人/)
++  assert.match(brief.outline, /回忆 .*从前.*返回原叙述/)
++  assert.match(brief.outline, /伏笔 · 回收：兑现本章约定/)
++})
++
++test("757 · 临时档重新投影且不改作者资料和原规划", () => {
++  const { data, projection } = setup([500, null, null])
++  assert.equal(firstDrawBrief(data, projection, { min: 900, budget: 1600 }).target, 1250)
++  const before = structuredClone(data)
++  for (const budget of [600, 2400]) {
++    const brief = firstDrawBrief(data, projection, { min: budget, budget })
++    assert.equal(brief.target, budget)
++    assert.deepEqual(brief.goals, [500, 350, 350].map(n => n * budget / 1200))
++    assert.ok(brief.outline.includes(budget + "—" + budget))
++    assert.doesNotMatch(brief.outline, /最多500字|上限不可超过1200/)
++    assert.match(brief.outline, /保留原句（最多400字）/)
++    assert.match(brief.outline, /已经到达[\s\S]*暂不披露.*来意/)
++  }
++  assert.deepEqual(data, before)
++})
++
++test("757 · 小额、固定额和舍入冲突，不给出矛盾的分卡参考", () => {
++  for (const budgets of [[400,400,400], [null,1199,null], [null,140,null,313,null], [300,400]]) {
++    const { data, projection } = setup(budgets)
++    for (const budget of [1,2,3,5,7,9,15,19,37,99,101,798,1201]) {
++      for (const min of [1, Math.ceil(budget / 2), budget]) {
++        const brief = firstDrawBrief(data, projection, { min, budget })
++        assert.equal(brief.target, Math.round((min + budget) / 2))
++        assert.doesNotMatch(brief.outline + brief.instructions, /最多0字|NaN|Infinity|约0字/)
++        const caps = Array.from(brief.outline.matchAll(/^## .*?最多(\d+)字/gm), m => Number(m[1]))
++        if (caps.length) assert.equal(caps.reduce((a, b) => a + b), budget)
++        assert.doesNotMatch(brief.instructions, /全卡参考/)
++        assert.ok(brief.instructions.includes(`少于${min}字或超过${budget}字`))
++        if (brief.goals) {
++          assert.equal(brief.goals.reduce((a,b) => a+b), brief.target)
++          assert.ok(brief.goals.every((n,i) => n > 0 && n <= caps[i]))
++        }
++      }
++    }
++  }
++  const { data, projection } = setup([400,400,400])
++  assert.equal(firstDrawBrief(data, projection, { min: 3, budget: 5 }).goals, null)
++  const sparse = setup([null,1199,null])
++  assert.equal(firstDrawBrief(sparse.data, sparse.projection).goals, null)
++})
++
++test("757 · 覆盖档先缩放再取整，未分配卡的微小份额不能丢失", () => {
++  const { data, projection } = setup([null, 1199, null])
++  const scaled = firstDrawBrief(data, projection, { min: 4800, budget: 4800 })
++  const caps = Array.from(scaled.outline.matchAll(/^## .*?最多(\d+)字/gm), m => Number(m[1]))
++  assert.deepEqual(caps, [2, 4796, 2])
++  assert.deepEqual(scaled.goals, caps)
++  const wide = setup([null])
++  wide.projection.chapter.wordMin = 0
++  assert.equal(firstDrawBrief(wide.data, wide.projection).target, 601)
++})
++
++test("757 · 只给有效的每段参考，作者数字保留，分卡总额限制可用上限", () => {
++  const { data, projection } = setup([300, 400])
++  projection.cards[0].tellings[0].beats = []
++  const brief = firstDrawBrief(data, projection)
++  assert.match(brief.instructions, /少于500字或超过700字/)
++  assert.match(brief.instructions, /第1卡共约257字。第2卡1段共约343字，每段平均约343字/)
++  assert.match(brief.outline, /保留原句（最多400字）/)
++  const { data: original, projection: single } = setup([null])
++  const telling = single.cards[0].tellings[0]
++  telling.beats.push({ ...telling.beats[0] })
++  const small = firstDrawBrief(original, single, { min: 1, budget: 1 })
++  assert.doesNotMatch(small.instructions, /每段平均|全卡参考/)
++  assert.match(small.instructions, /少于1字或超过1字/)
++})
++
++test("757 · 无法分卡时按全章目标，保留原档共用余量", () => {
++  const { data, projection } = setup([null, 1199, null])
++  const brief = firstDrawBrief(data, projection)
++  assert.equal(brief.goals, null)
++  assert.match(brief.instructions, /按全章目标/)
++  assert.match(brief.instructions, /未指定上限的卡共用剩余1字/)
++  assert.doesNotMatch(brief.instructions, /按卡片目标/)
++  const scaled = firstDrawBrief(data, projection, { min: 4800, budget: 4800 })
++  assert.doesNotMatch(scaled.instructions, /共用剩余1字/)
++})

@@ -1,0 +1,26 @@
+diff --git a/src/lib/services/draw-material.ts b/src/lib/services/draw-material.ts
+index bfa4d7e..c48b1d8 100644
+--- a/src/lib/services/draw-material.ts
++++ b/src/lib/services/draw-material.ts
+@@ -60,7 +60,7 @@ export function attachDrawMaterial(prompt: string, material: string, budget: num
+     "【取材记录】",
+     material,
+     "【使用约定】卡.讲述中的披露和句号分句均从1计。只查原有依据，提到的前提只是待核对项，没有明确文字依据就忽略，提示有误以作者为准。单凭先后、同文或提及不能推断人物有所知或事有因果，换人、跳转要重新核对。未列的仍依原作在所属讲述写全。推测仍是推测，保留项不可暗示，作者要求重述或复验才照写。",
+-    "给人物一桩尚未了结的事情。从开头写他怎么忙着这件事，消息就在这中间随手交代，够他决定就别再试。倘若安排在一拍之后，这一拍里的最后一件事做完了它才有资格露面。已经交代的事只留下后果，碰到选择，把篇幅给他自己的盘算，决定后不重开。用人物自己的平常话，只写原本有的事，最后一项发生完立刻结束。按全章核算字数。",
++    "成文前先消掉多出来的一轮。一项披露如果本来就是某一拍让人看见、听见或做成的事，就把两项合写。前因、行动、说明、验证不必逐样演示。若必须先完成某一拍，就连该拍末尾那件事也要等它发生。已经定下的事接下来只管照办。想象有人有点不耐烦，把一段经过告诉另一个有些了解的人，普通地方顺口略过，绕不开的一处说细。留着那人特有的计较、分寸和判断，作者要求的视角、语气、称谓不动。没名字的人保持原称，止在作者最后一个事件。按全章核算字数。",
+     "作者另有语言或称谓要求时以作者为准，否则只交中文正文。",
+   ].join("\n")
+   return estimateTokens(enriched) <= budget ? enriched : prompt
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 3198354..a8201f5 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -239,7 +239,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /只交中文正文/)
+             assert.match(prompt, /作者另有语言或称谓要求时以作者为准/)
+             assert.match(prompt, /只查原有依据/)
+-            assert.match(prompt, /给人物一桩尚未了结的事情/)
++            assert.match(prompt, /先消掉多出来的一轮/)
+             assert.doesNotMatch(prompt, /【叙述声音】/)
+             assert.doesNotMatch(prompt, /每拍约250～400字|宁多勿少/)
+           }

@@ -1,0 +1,104 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index 09ee010..df6c5db 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -1,5 +1,5 @@
+ import { estimateTokens } from "@/lib/ai/context-budget"
+-import { firstDrawBrief, builtinWritingTask, experienceIndex } from "./first-draw"
++import { firstDrawBrief, builtinWritingTask, experienceIndex, passageOutline } from "./first-draw"
+ import { buildChapterSections, buildNovelSections } from "@/lib/ai/context"
+ import { streamGeneration } from "@/lib/ai/generate"
+ import { prisma } from "@/lib/db"
+@@ -188,7 +188,7 @@ export async function prepareChapterGeneration(
+   let prompt = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落${beatLength}，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${lengthCheck}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
+
+   const sequence = brief && projection ? experienceIndex(projection.cards) : null
+-  if (brief && sequence && variantHint && builtinWritingTask(basePrompt, variables)) {
++  if (brief && sequence && planning && projection && variantHint && builtinWritingTask(basePrompt, variables)) {
+     const edited = `请接着作者的前文，写出书中这一章。只交小说正文，按原作称谓，无名者用代称。
+ 【作品】
+ ${variables.theme}
+@@ -199,7 +199,7 @@ ${variables.foreshadows}
+ 【前文】
+ ${variables.previousSummary}
+ 【作者底本】
+-${variables.chapterOutline}
++${passageOutline(planning, projection, options.wordRange)}
+ ${variables.feedback}
+ 【本稿写作角度】
+ ${variantHint}
+@@ -209,8 +209,7 @@ ${variantHint}
+ ${sequence}
+ 每行是人物正在经历的事，箭头只提示可承接，不能据此假定同一时空。卡、讲述、节拍须按原序，每拍一段，保留转场、角色弧线、能力和伏笔用途。只在本次讲述允许的范围内，先决条件发生后才让读者得到新事实。暂不披露的事不写，换视角不继承所知。作者指定的重复与延后优先。
+ 多视角共用本卡篇幅。按全章核算后再交稿，偏长压缩过程，偏短补足原有事件，保留结尾。
+-章纲是一份旧事的口述，请把它整理成作家写过的一页小说。叙述视角、口吻及人称照原书。也就是说，讲的人自己过了这一遭，知道这件事的分量。记得清的一个细处能絮絮说上半天，其余的事顺带一句。有人说过的话，记得原话就原话，其余的让讲的人带出来。事件出现的先后不变。
+-从当事人陷在一件什么事里写起，跟着他捱过这段时间。没有什么值得特意讲的心理转折，人往往一面想一面就把事情办了，哪怕惊人的发现也只说一回。他又不预先知道结果，心里挂着的事还没处理完，再出了岔子，顾得上哪头就先顾哪头。原稿没给出的差事、规矩、往事、交换条件不添。尽量用熟人的话，不照抄底本措辞。
++把下文的每次讲述当作一段没完的经历。先按人称读一遍，找出一个在情节中会变得越来越具体的实际问题。写出人们怎么碰上它，忍着它，或抽空处理它。跟着事情走，镜头和景物都交给当事人自己，他有别的事要忙，不会顾着看自己。改变情形的动作值得写，已经能从下文看出的步骤容许走笔一带而过。遇事当时不知道的，等轮到他知道时才点破一次，随即往下讲。别把人写成哲人，答话按眼前的意思说，闲处也有没说完的正经事。守住原文，差事、条件、历史不编。
+ ${guidance ?? ""}`
+     if (!runtime || estimateTokens(edited) <= safeInputBudget(runtime.contextWindow)) prompt = edited
+   }
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index 576f693..8c6ac31 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -89,3 +89,19 @@ export function experienceIndex(cards: Projection["cards"]) {
+   }
+   return index || null
+ }
++
++// 只改变给写手的排版。披露边界、转场、资料用途、卡片顺序仍由原投影生成。
++export function passageOutline(data: PlanningData, projection: Projection, range?: Range) {
++  const order = new Map(projection.cards.map((card, i) => [card.id, i+1]))
++  const copy = { ...data, cards: data.cards.map(card => {
++    const i = order.get(card.id)
++    if (!i) return card
++    return { ...card, tellings: card.tellings.map((t,j) => {
++      if (!t.beats.length) return t
++      const passage = t.beats.map((b,k) => `〔${i}·${j+1}·${k+1} ${b.type}〕${b.summary}`).join(" ")
++      return { ...t, intent: t.intent+"\n"+passage, beats: [] }
++    }) }
++  }) }
++  const view = chapterProjection(copy, projection.chapter.id)
++  return range ? firstDrawBrief(copy, view, range).outline : view.outline
++}
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 6fc882f..2a6f54d 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -165,7 +165,8 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.doesNotMatch(prompt, /两条路本来都可行|【批次取材】|【取材记录】/)
+             const expected = FRESH_VARIANTS.find(v => v.label === angle)!
+             assert.ok(prompt.includes(`写作角度「${angle}」：${expected.hint}\n`))
+-            assert.match(prompt, /多视角共用本卡篇幅[\s\S]*全章核算[\s\S]*一份旧事的口述/)
++            assert.match(prompt, /〔1·1·1 环境〕[\s\S]*〔1·1·2 事件〕[\s\S]*披露：[\s\S]*〔2·1·1 人物〕[\s\S]*〔2·1·2 对话〕/)
++            assert.match(prompt, /多视角共用本卡篇幅[\s\S]*全章核算[\s\S]*一段没完的经历/)
+             assert.ok(prompt.includes(["环境与感官描写先行", "事件密度优先", "以对话、动作与心理为主轴"][angles.indexOf(angle)]))
+             assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
+             assert.match(prompt, /本章字数范围：300—800 字/)
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 1a16255..cf3ba07 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -149,3 +149,22 @@ test("760 · 连续同视角仅按顺序索引，跳转、无拍和多讲述两
+   assert.equal(experienceIndex([]), null)
+   assert.equal(experienceIndex(Array(1000).fill(cards[0])), null)
+ })
++
++import { passageOutline } from "../../src/lib/services/first-draw"
++
++test("760 · 经历正文保留各拍原位和独立边界，披露与伏笔用途置于原有作用域", () => {
++  const { data } = setup([500,null])
++  const primary = data.cards[0].tellings[0]
++  primary.beats.push({ type:"对话", summary:"先 等一下\n再问 {{style}}" })
++  data.cards[0].tellings.push({ ...primary, id:"next", narrator:"第二人", beats:[], refs:[] })
++  const projection = chapterProjection(data, "c")
++  const before = structuredClone(data)
++  const outline = passageOutline(data, projection, { min:900, budget:2400 })
++  assert.match(outline, /900—2400[\s\S]*最多1000字[\s\S]*旁观者 · 人物推测/)
++  assert.match(outline, /〔1·1·1 动作〕保留原句（最多400字）[\s\S]*〔1·1·2 对话〕先 等一下\n再问 {{style}}[\s\S]*披露：已经到达[\s\S]*暂不披露.*来意/)
++  assert.match(outline, /第二人 · 人物推测[\s\S]*只记录眼前发生的事[\s\S]*回忆 .*从前.*返回原叙述[\s\S]*最多1400字[\s\S]*〔2·1·1 动作〕/)
++  assert.match(outline, /伏笔 · 回收：兑现本章约定/)
++  assert.equal(outline.split('来意').length, 3)
++  assert.doesNotMatch(outline, /段落节拍（按序展开/)
++  assert.deepEqual(data,before)
++})

@@ -1,0 +1,95 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index e225ba2..dd9946a 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -209,7 +209,7 @@ ${variantHint}
+ 【事件与所知】
+ ${sequence}
+ 每行是卡.讲述及拍号。披按该讲述的披露栏编号。同文仅提示之前的叙述有此内容，提及不代表知道。待定的事实要分清各自前提，在本次讲述适当处写全。按卡、讲述、拍的原序，每拍一段，共用本卡篇幅。先后不等于因果。人物只从自己当时有的来源得知，换人或跳转重新核对，推测仍是推测。保留作者指定的复验、反证和延后，暂不披露的严禁写出。遵守资料用途，保留转场，止于最后一拍。按全章核算字数。
+-沿着人物自己的事情走。每到一拍先想，他来时知道什么，哪一件刚发生的事影响到了他，他现在还得干什么。只写发生改变的地方。动作本身让人明白的，心里和嘴上就省了。写出新处境中人的打算和手里的事情。前面已见分晓的，影响一直留着，不再布置一次试验。不要替他解释，也别借机添设条件或编造来历。保留人物原有的口气，不交分析。
++读懂作者安排的前后手，先找出人物此刻还不能做的事。若一件事要等上文某个消息或动作才会发生，把未到的条件先搁在作者手里。到了那一拍才连着人的反应带出来，只有经过改变的选择值得细写。该他知道的交代过一次便算数。自然地讲他怎么往下办，容许他心里还有旁的事，按他自己的口吻，熟悉的地方随口过去。写一回漫长的处境，不另起一连串小故事。不要增加条件、角色和经历。
+ ${guidance ?? ""}`
+     if (!runtime || estimateTokens(edited) <= safeInputBudget(runtime.contextWindow)) prompt = edited
+   }
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index 06e3444..ffe5b99 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -85,18 +85,21 @@ export function eventKnowledge(cards: Projection["cards"]) {
+       priorOwner = owner
+       const id = `${i + 1}.${j + 1}`
+       const parts = [id, "先后" + t.beats.map((_, n) => n + 1).join("、")]
++      const linkable = owner && t.refs.every(ref =>
++        (ref.character === undefined || ref.character === t.character) &&
++        (ref.reliability === undefined || ref.reliability === t.reliability))
++      if (!linkable) mentions.clear()
++      const pending = new Map<string, string>()
+       for (const [k, ref] of t.refs.entries()) {
+         if (!ref.reveal.trim()) continue
+         const pos = t.beats.flatMap((b, n) => b.summary.includes(ref.reveal) ? [n + 1] : [])
+-        const canLink = owner && (ref.character === undefined || ref.character === t.character) &&
+-          (ref.reliability === undefined || ref.reliability === t.reliability)
+         const key = JSON.stringify([ref.line, ref.event, ref.reveal, ref.source, ref.withheld])
+-        const prev = canLink && mentions.get(key)
++        const prev = linkable && mentions.get(key)
+         const label = "披" + (k + 1)
+         parts.push(label + (pos.length === 1 ? "提及" + pos[0] : "待定") + (prev ? "同文" + prev : ""))
+-        if (canLink) mentions.set(key, id + label)
+-        else mentions.clear()
++        if (linkable && !pending.has(key)) pending.set(key, id + label)
+       }
++      for (const [key, value] of pending) mentions.set(key, value)
+       const line = parts.join(" ")
+       size += line.length + 1
+       if (size > 1200) return null
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 7cc8619..9d09ec5 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -157,7 +157,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /冷峻克制/)
+             assert.doesNotMatch(prompt, /百万均订/)
+             assert.match(prompt, /【事件与所知】[\s\S]*1\.1 先后1、2/)
+-            assert.match(prompt, /只写发生改变的地方/)
++            assert.match(prompt, /先找出人物此刻还不能做的事/)
+             assert.match(prompt, /每拍一段/)
+             assert.match(prompt, /第1卡2段共约275字，每段平均约138字。第2卡2段共约275字，每段平均约138字/)
+             assert.doesNotMatch(prompt, /卡片明确分配|全卡参考/)
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 013176c..35a51f3 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -169,5 +169,32 @@ test("761 · 不沿用他人的知识，不将推测当事实", () => {
+
+ test("761 · 作者模板逐字保留", () => {
+   const raw = PROMPT_TEMPLATES.find(t => t.key === "chapter.generate")!.content
+-  assert.equal(builtinWritingTask(raw+"作者补充", {}), false)
++  const vars: Record<string,string> = {}
++  const rendered = raw.replace(PROMPT_VARIABLE_PATTERN, (_, k) => (vars[k] = "$1"))
++  assert.equal(builtinWritingTask(rendered, vars), true)
++  assert.equal(builtinWritingTask(rendered+"作者补充", vars), false)
+ })
++
++test("761 · 同述重复不指向自身，空披露的冲突中断承接", () => {
++  const cards = lanes()
++  const t = cards[0].tellings[0]
++  t.refs.push(structuredClone(t.refs[0]))
++  assert.doesNotMatch(eventKnowledge(cards)!.split("\n")[0], /同文/)
++  const middle = structuredClone(cards[1])
++  middle.tellings[0].refs[0].reveal = ""
++  middle.tellings[0].refs[0].reliability = "可能不可靠"
++  cards.splice(1, 0, middle)
++  assert.doesNotMatch(eventKnowledge(cards)!, /同文/)
++})
++
++test("761 · 未投影的事件和未来真相不进入索引或篇幅分配", () => {
++  const { data } = setup([600])
++  const extra = { ...data.cards[0], id:"later", chapter:null, title:"禁止的后文" }
++  data.cards.push(extra)
++  const extended = { ...data, events: [{ fact:"未授权的资料", changes:[{ after:"未披露属性" }] }] }
++  const projection = chapterProjection(extended as unknown as typeof data, "c")
++  const brief = firstDrawBrief(extended as unknown as typeof data,projection)
++  assert.doesNotMatch(brief.outline+eventKnowledge(projection.cards), /未授权的资料|未披露属性|禁止的后文/)
++})
++
++import { PROMPT_VARIABLE_PATTERN } from "../../src/lib/prompts/variables"

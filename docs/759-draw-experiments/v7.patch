@@ -1,0 +1,71 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index 70468db..f69959c 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -1,5 +1,5 @@
+ import { estimateTokens } from "@/lib/ai/context-budget"
+-import { firstDrawBrief, builtinWritingTask } from "./first-draw"
++import { firstDrawBrief, builtinWritingTask, angleBrief } from "./first-draw"
+ import { buildChapterSections, buildNovelSections } from "@/lib/ai/context"
+ import { streamGeneration } from "@/lib/ai/generate"
+ import { prisma } from "@/lib/db"
+@@ -201,14 +201,14 @@ ${variables.previousSummary}
+ ${variables.chapterOutline}
+ ${variables.feedback}
+ 【本稿写作角度】
+-${variantHint}
++${angleBrief(variantHint, options.candidate?.variant)}
+ 【原作范围】
+ 本章目标字数约 ${effectiveWordCount} 字。${brief.instructions}
+ 按卡片原序，每拍一段，转场与视角照原定执行，保留原结尾。尊重角色弧线、既定能力、伏笔用途和披露范围。不猜来历、不添加条件或续写后事。参考作品仅借鉴作者指定维度，无名只用代称。作者要求优先。
+ ${guidance ?? ""}
+ 【校订取舍】
+-把时间压起来写。底稿里一句话讲完的发现，正文也只讲一次。保留重要的对话，其他话穿插在叙述中，谈完对方就照他的意思去办。能领会的就让读者自己领会。
+-腾出来的篇幅写些比事件本身还耐人寻味的实情。写人物的见识、办事的讲究、使他计较的一点不便。没有事实依据的往事和规矩一概不编。行文从容、直率，遇到真正紧要的地方反而惜字。像一本有些年头的白话小说，字句朴素，细处有作者自己的眼光。只交正文。`
++把这一章写成一个打算是如何被打乱的。人物原有的打算贯穿全章，原本正要做的事不能因新情况来了就凭空消失。用视角里的人最关心的利害去取舍细节。追着他的事写，不要追着他的手眼和脚步写。
++最要紧的新情况只交代一句，读者听懂了，人物也就明白了。后头马上去办他的事。无须设计验证过程。没人总想着自己此刻是什么感觉。交谈中说不拢的可以一直说不拢，说妥的彼此也就不提了。大事轻轻说过，把笔墨用在实实在在的为难处。只交正文。`
+     if (!runtime || estimateTokens(edited) <= safeInputBudget(runtime.contextWindow)) prompt = edited
+   }
+
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index 0c64a08..0a3542f 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -68,3 +68,12 @@ export function builtinWritingTask(rendered: string, vars: Record<string, string
+   })
+   return !missing && expected === rendered
+ }
++
++/** 只改变内置任务的叙述重点，检索和同角度轮次仍用原来的要求。 */
++export function angleBrief(hint: string, variant?: string) {
++  const focus = variant === "immersive" ? "沉浸氛围从身在此地才熟悉的琐碎讲究中来。给读者时间弄清日常的事在此地是如何办的。"
++    : variant === "plot" ? "情节推进靠情势的改变。原先的办法还能不能用，实际经手的人才知道，叙事紧凑。"
++    : variant === "character" ? "人物张力在各人嘴上答应的事和心里真正肯出的力气之间。让他说有自己立场的话。"
++    : ""
++  return focus ? hint.replace(/^(写作角度「[^」]+」：)[^\n]+/u, (_, label) => label + focus) : hint
++}
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 7e11e77..efaf7b2 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -164,9 +164,10 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /少于300字或超过800字/)
+             assert.doesNotMatch(prompt, /两条路本来都可行|【批次取材】|【取材记录】/)
+             const expected = FRESH_VARIANTS.find(v => v.label === angle)!
+-            assert.ok(prompt.includes(`写作角度「${angle}」：${expected.hint}\n`))
++            assert.ok(!prompt.includes(expected.hint))
++            assert.match(prompt, /人物原有的打算/)
+             assert.doesNotMatch(prompt, /风格差异写实、写足/)
+-            assert.ok(prompt.includes(["环境与感官描写先行", "事件密度优先", "以对话、动作与心理为主轴"][angles.indexOf(angle)]))
++            assert.ok(prompt.includes(["身在此地", "原先的办法", "各人嘴上"][angles.indexOf(angle)]))
+             assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
+             assert.match(prompt, /本章字数范围：300—800 字/)
+             assert.match(prompt, /本章目标字数约 550 字/)
+@@ -280,6 +281,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+           for (const prompt of prompts) {
+             assert.match(prompt, /作者模板约定：对白用全角引号。/)
+             assert.doesNotMatch(prompt, /【校订任务】/)
++            assert.ok(FRESH_VARIANTS.some(item => prompt.includes(item.hint)))
+             assert.match(prompt, /保留作者指定称谓/)
+             assert.match(prompt, /本章字数范围：900—1200 字/)
+             assert.match(prompt, /少于900字或超过1200字/)

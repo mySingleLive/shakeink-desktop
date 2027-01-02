@@ -1,0 +1,40 @@
+diff --git a/src/lib/services/draw-material.ts b/src/lib/services/draw-material.ts
+index 026e225..252c1fa 100644
+--- a/src/lib/services/draw-material.ts
++++ b/src/lib/services/draw-material.ts
+@@ -99,7 +99,7 @@ export function attachDrawMaterial(prompt: string, material: string, budget: num
+     prompt,
+     "【取材记录】", sourceGroups(material),
+     "【使用约定】卡.讲述，拍号-短句号。只查原有依据，否定、条件、引语都要按原文理解。按每个人各自的来源和力所能及写，不可混淆谁先知道、谁说、谁办，缺少依据的提示一概放下。作者的反证和复验照写。",
+-    "先把这件事当作自己的事。你正一心一意管着一件放不下的事，间或想想自己为什么偏偏要管这件事，还要应付现在横生出来的麻烦。书里的人有自己独到又不大体面的心思，在自己心里说话根本不用交代前因后果。请从这个人的嘴里把他的见闻、心思和主意穿插讲完，转回原作人称和语气。既已说过的不换个法子重说，有了下文不再重走一遍。原书里不曾有的往事、人名和条件不要编。",
++    "接住上文还没有收掉的那一点心思。写的是人在自己的日子里，接着往下过。看一个完全无关的写法例子，只取叙述的口气和详略，不用事例、词句或人称。\n“我是不肯给他保管眼镜的。有一回他搁在我这里，回头忘了，站在讲台上说，末一排那个同学，你来替我认认，头一排空了谁。我就坐在头一排，眼镜在书包里。当着一班人，我还得替他把这副眼镜找出来。”\n作者给的文风优先。换回本书的世界和人物来讲当时的事，人在其中自有一点不便、一点私心。不要比照例子另起段往事，姓名、行动和事实以本章为限，交代一次之后往下写，有了结果及时打住。",
+     "作者另有语言或称谓要求时以作者为准，否则只交中文正文。",
+   ].join("\n")
+   return estimateTokens(enriched) <= budget ? enriched : prompt
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index e7088d6..d2134fc 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -242,7 +242,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /主角作答[\s\S]*旧纪元传承在石壁上显形/)
+             assert.equal(prompt.split("旧纪元传承在石壁上显形").length,2)
+             assert.doesNotMatch(prompt, /百万均订/)
+-            assert.match(prompt, /先把这件事当作自己的事/)
++            assert.match(prompt, /接住上文还没有收掉的那一点心思/)
+             assert.doesNotMatch(prompt, /【叙述声音】/)
+             assert.doesNotMatch(prompt, /每拍约250～400字|宁多勿少/)
+           }
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 734384a..2f14fef 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -343,3 +343,9 @@ test("762 · 收起逐条说明，只列来源归属与未定项，不串视角"
+   assert.doesNotMatch(sourceGroups(notes), /详|略|发生|平/)
+   assert.doesNotMatch(attachDrawMaterial("原书",notes,10000),/①现场|转述\/承诺/)
+ })
++
++test("762 · 核对本版写作要求和预算回退", () => {
++  const result = attachDrawMaterial("原文","1.1.1.1 本人/发生/平",10000)
++  assert.match(result,/接住上文还没有收掉的那一点心思/)
++  assert.equal(attachDrawMaterial("原文","1.1.1.1 本人/发生/平",1),"原文")
++})

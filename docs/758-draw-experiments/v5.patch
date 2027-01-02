@@ -1,0 +1,97 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index b6001a9..073db11 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -1,4 +1,4 @@
+-import { firstDrawBrief } from "./first-draw"
++import { firstDrawBrief, firstDrawRoute } from "./first-draw"
+ import { buildChapterSections, buildNovelSections } from "@/lib/ai/context"
+ import { streamGeneration } from "@/lib/ai/generate"
+ import { prisma } from "@/lib/db"
+@@ -183,7 +183,9 @@ export async function prepareChapterGeneration(
+   const lengthCheck = brief
+     ? "交稿前按全章范围核算，偏短时补足已列节拍的经过，偏长时压缩各拍篇幅，保留全部事件和结尾"
+     : allocationText
+-  const prompt = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落${beatLength}，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${lengthCheck}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
++  const method = brief && projection ? `\n\n【成文前】在心里从最后一拍往前回看一遍。顺序为 ${firstDrawRoute(projection.cards)}。每到一处，想清读者要读懂它，最少还需要前面哪件事？让这件事在它第一次该出现的地方写足。读者已能从话里听出的意思，带到后文就好，不配神态、动作或解释替他确认。两件事之间一猜便知的经过可以跳过。篇幅留给视角人物格外在意而别人不会留意的那部分，写到能分辨出这个人来。段落可以停在事情当中。
++最终按原顺序写，所有原定节拍都落实。保留作者指定的文风、人称、伏笔、披露边界和字数，未命名的人用代称，不编身世与额外条件。只输出正文。` : ""
++  const prompt = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落${beatLength}，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${lengthCheck}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}${method}`
+
+   const stream = await streamGeneration({
+     userId,
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index cca8611..b3b6999 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -52,3 +52,11 @@ export function firstDrawBrief(data: PlanningData, projection: Projection, overr
+   const instructions = `① 本章正文限定${min}～${ceiling}字（含标点，空白不计），少于${min}字或超过${ceiling}字都不合格。目标约${target}字。按${allocation ? "卡片" : "全章"}目标安排篇幅，低于下限不许收束，不要按上限扩写。${shared}${allocation ? allocation + "。" : ""}`
+   return { outline, target, goals, beats, instructions }
+ }
++
++/** 仅给出回看顺序。章纲、披露和正文的时间顺序都不变。 */
++export function firstDrawRoute(cards: Projection["cards"]) {
++  return cards.flatMap((card, i) => card.tellings.flatMap((t, j) => {
++    const position = `第${i + 1}卡第${j + 1}视角`
++    return t.beats.length ? t.beats.map((_, k) => `${position}第${k + 1}拍`) : [position]
++  })).reverse().join(" ← ")
++}
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index b82e7aa..538283b 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -157,13 +157,15 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /冷峻克制/)
+             assert.match(prompt, /百万均订/)
+             assert.match(prompt, /每拍一段/)
++            assert.match(prompt, /【成文前】[\s\S]*第2卡第1视角第2拍 ← 第2卡第1视角第1拍 ← 第1卡第1视角第2拍 ← 第1卡第1视角第1拍/)
++            assert.match(prompt, /按原顺序写/)
+             assert.match(prompt, /第1卡2段共约275字，每段平均约138字。第2卡2段共约275字，每段平均约138字/)
+             assert.doesNotMatch(prompt, /卡片明确分配|全卡参考/)
+             assert.match(prompt, /少于300字或超过800字/)
+             assert.doesNotMatch(prompt, /两条路本来都可行|【批次取材】|【取材记录】/)
+             const expected = FRESH_VARIANTS.find(v => v.label === angle)!
+             assert.ok(prompt.includes(`写作角度「${angle}」：${expected.hint}\n`))
+-            assert.match(prompt, /风格差异写实、写足，与其他候选拉开辨识度。$/)
++            assert.match(prompt, /风格差异写实、写足，与其他候选拉开辨识度。/)
+             assert.ok(prompt.includes(["环境与感官描写先行", "事件密度优先", "以对话、动作与心理为主轴"][angles.indexOf(angle)]))
+             assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
+             assert.match(prompt, /本章字数范围：300—800 字/)
+@@ -225,7 +227,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+         assert.equal(provider.prompts.length, 1)
+         assert.match(provider.prompts[0], /本章目标字数约 800 字/)
+         assert.match(provider.prompts[0], /每拍约250～400字/)
+-        assert.doesNotMatch(provider.prompts[0], /【本稿写作角度】/)
++        assert.doesNotMatch(provider.prompts[0], /【本稿写作角度】|【成文前】/)
+       })
+
+       await t.test("CD-I05: 本地小窗口收缩仍生效（收缩后仍超限即明确报错）", async () => {
+@@ -368,6 +370,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+           const [prompt] = provider.prompts
+           assert.match(prompt, /百万均订的网络小说作家/)
+           assert.match(prompt, /写作角度「忠实润色」/)
++          assert.doesNotMatch(prompt, /【成文前】/)
+           assert.match(prompt, /每拍约250～400字/)
+           assert.match(prompt, /300～800字/)
+           assert.match(prompt, /【作者改进意见】\n沿用底稿称呼/)
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 8363d6c..0cff506 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -111,3 +111,17 @@ test("757 · 无法分卡时按全章目标，保留原档共用余量", () => {
+   const scaled = firstDrawBrief(data, projection, { min: 4800, budget: 4800 })
+   assert.doesNotMatch(scaled.instructions, /共用剩余1字/)
+ })
++
++import { firstDrawRoute } from "../../src/lib/services/first-draw"
++
++test("758 · 回推只引用叶卡位置，不抄录作者的保密材料，不改实际成文顺序", () => {
++  const { data } = setup([200,300,500])
++  data.cards[1].parent = data.cards[0].id
++  data.cards[1].tellings.push({ ...data.cards[1].tellings[0], id:"next", beats: [] })
++  const projection = chapterProjection(data, "c")
++  const copy = structuredClone(projection)
++  const route = firstDrawRoute(projection.cards)
++  assert.equal(route, "第2卡第1视角第1拍 ← 第1卡第2视角 ← 第1卡第1视角第1拍")
++  assert.deepEqual(projection, copy)
++  assert.equal(firstDrawRoute([]), "")
++})

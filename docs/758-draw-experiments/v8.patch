@@ -1,0 +1,87 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index 073db11..46e29f2 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -1,4 +1,4 @@
+-import { firstDrawBrief, firstDrawRoute } from "./first-draw"
++import { firstDrawBrief, firstDrawTopics } from "./first-draw"
+ import { buildChapterSections, buildNovelSections } from "@/lib/ai/context"
+ import { streamGeneration } from "@/lib/ai/generate"
+ import { prisma } from "@/lib/db"
+@@ -183,8 +183,10 @@ export async function prepareChapterGeneration(
+   const lengthCheck = brief
+     ? "交稿前按全章范围核算，偏短时补足已列节拍的经过，偏长时压缩各拍篇幅，保留全部事件和结尾"
+     : allocationText
+-  const method = brief && projection ? `\n\n【成文前】在心里从最后一拍往前回看一遍。顺序为 ${firstDrawRoute(projection.cards)}。每到一处，想清读者要读懂它，最少还需要前面哪件事？让这件事在它第一次该出现的地方写足。读者已能从话里听出的意思，带到后文就好，不配神态、动作或解释替他确认。两件事之间一猜便知的经过可以跳过。篇幅留给视角人物格外在意而别人不会留意的那部分，写到能分辨出这个人来。段落可以停在事情当中。
+-最终按原顺序写，所有原定节拍都落实。保留作者指定的文风、人称、伏笔、披露边界和字数，未命名的人用代称，不编身世与额外条件。只输出正文。` : ""
++  const method = brief && projection ? `\n\n【成文前】先看本章究竟要讲哪几件事。下表只是原章纲的讲述意图，人称、卡序、每拍内容和披露以原文为准。
++${firstDrawTopics(projection.cards)}
++按原顺序写。用汉语的话题链来组织同一次讲述。拣这件事当中最有讲究的一个小问题，接连几句都在说它，能省的主语就省，别忙着把人推回句首去做下一个动作。那件事情是怎么办的，平常人为什么会办错，在这种地方又有什么不同，写得叫读者长点见识。紧扣当事人此时所知，细处可从眼前的事讲深讲透，切忌虚构规矩、数字、身份和前史。
++整篇由一位有见解、有偏爱、熟悉这件事的叙述者在讲。用他习惯的措辞，作者的文风和视角优先。话题要写得厚，动作要惜墨如金。提纲上标着环境、人物或对话的地方也都在讲同一件事。结果能让人明白过程，就把过程轻轻放过去。章纲中每项事件和原定谈话都要发生。未取名的人用代称。只交正文。` : ""
+   const prompt = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落${beatLength}，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${lengthCheck}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}${method}`
+
+   const stream = await streamGeneration({
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index b3b6999..42b796d 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -53,10 +53,10 @@ export function firstDrawBrief(data: PlanningData, projection: Projection, overr
+   return { outline, target, goals, beats, instructions }
+ }
+
+-/** 仅给出回看顺序。章纲、披露和正文的时间顺序都不变。 */
+-export function firstDrawRoute(cards: Projection["cards"]) {
+-  return cards.flatMap((card, i) => card.tellings.flatMap((t, j) => {
+-    const position = `第${i + 1}卡第${j + 1}视角`
+-    return t.beats.length ? t.beats.map((_, k) => `${position}第${k + 1}拍`) : [position]
+-  })).reverse().join(" ← ")
++/** 让同一次讲述内的各拍围绕作者的同一意图展开，视角之间保持独立。 */
++export function firstDrawTopics(cards: Projection["cards"]) {
++  return cards.flatMap((card, i) => card.tellings.map((t, j) => {
++    const units = t.beats.length ? `（${t.beats.length}拍）` : ""
++    return `第${i + 1}卡·讲述${j + 1}${units} ${t.intent}`
++  })).join("\n")
+ }
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 538283b..b89bca4 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -157,8 +157,8 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /冷峻克制/)
+             assert.match(prompt, /百万均订/)
+             assert.match(prompt, /每拍一段/)
+-            assert.match(prompt, /【成文前】[\s\S]*第2卡第1视角第2拍 ← 第2卡第1视角第1拍 ← 第1卡第1视角第2拍 ← 第1卡第1视角第1拍/)
+-            assert.match(prompt, /按原顺序写/)
++            assert.match(prompt, /【成文前】[\s\S]*第1卡·讲述1（2拍） 写主角独自[\s\S]*第2卡·讲述1（2拍） 写传承/)
++            assert.match(prompt, /按原顺序写[\s\S]*话题链/)
+             assert.match(prompt, /第1卡2段共约275字，每段平均约138字。第2卡2段共约275字，每段平均约138字/)
+             assert.doesNotMatch(prompt, /卡片明确分配|全卡参考/)
+             assert.match(prompt, /少于300字或超过800字/)
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 0cff506..9382ae1 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -112,16 +112,17 @@ test("757 · 无法分卡时按全章目标，保留原档共用余量", () => {
+   assert.doesNotMatch(scaled.instructions, /共用剩余1字/)
+ })
+
+-import { firstDrawRoute } from "../../src/lib/services/first-draw"
++import { firstDrawTopics } from "../../src/lib/services/first-draw"
+
+-test("758 · 回推只引用叶卡位置，不抄录作者的保密材料，不改实际成文顺序", () => {
++test("758 · 按叶卡和讲述视角整理本段意图，只使用可见意图，不带入隐藏答案", () => {
+   const { data } = setup([200,300,500])
+   data.cards[1].parent = data.cards[0].id
+-  data.cards[1].tellings.push({ ...data.cards[1].tellings[0], id:"next", beats: [] })
++  data.cards[0].tellings[0].intent = "组织卡不能进入"
++  data.cards[1].tellings.push({ ...data.cards[1].tellings[0], id:"next", intent:"先听对方说", beats: [] })
+   const projection = chapterProjection(data, "c")
+   const copy = structuredClone(projection)
+-  const route = firstDrawRoute(projection.cards)
+-  assert.equal(route, "第2卡第1视角第1拍 ← 第1卡第2视角 ← 第1卡第1视角第1拍")
++  assert.equal(firstDrawTopics(projection.cards),
++    "第1卡·讲述1（1拍） 只记录眼前发生的事\n第1卡·讲述2 先听对方说\n第2卡·讲述1（1拍） 只记录眼前发生的事")
+   assert.deepEqual(projection, copy)
+-  assert.equal(firstDrawRoute([]), "")
++  assert.equal(firstDrawTopics([]), "")
+ })

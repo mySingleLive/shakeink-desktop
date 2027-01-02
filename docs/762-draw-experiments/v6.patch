@@ -1,0 +1,40 @@
+diff --git a/src/lib/services/draw-material.ts b/src/lib/services/draw-material.ts
+index 0225f4c..8846920 100644
+--- a/src/lib/services/draw-material.ts
++++ b/src/lib/services/draw-material.ts
+@@ -78,7 +78,7 @@ export function attachDrawMaterial(prompt: string, material: string, budget: num
+     prompt,
+     "【取材记录】", groupActions(material),
+     "【使用约定】卡.讲述.拍，圈号指拍内短句。请按同一行里各人各自的言行辨认，谁说的话还给谁，谁办成的事不能换人。来源、状态、详略都是待核对的建议。只查原有依据，否定、条件、引语须连着原句理解。建议与原文不符就舍去。推测不能作实，转述不能当亲见。切换人物或时间，重新核对他当时所知。原有反证、复验和保留项照办。",
+-    "看当事人怎么讲。人在当时很少能从容地把事情看个明白，他只顾自己要办的事，常有些不大好意思说出来的计较。叙述贴着这点心思，以原作人称顺口讲，场面要在叙述里。一个人已经碰到的事，写他受的影响就够，免去一轮证明，不安排他再做一次。没给过的名字、条件和经历不要添，末尾不用作结。",
++    "把已经写明的部分留在过去。没写的事得从人物此刻手头这一点事里生出来。只让他想自己的事，照平常话讲。话到嘴边他有自己的讲究，吃不吃亏，肯不肯让人知道，心里常常算错。旁边有人，别人也有自己的打算。遇到新事直接说，随原文的脾气，最要紧的一刻往往说得最省。凡是他一下就知道的，直说一句，后面就用上。不来回比量，别替人说明意思。未定的他也不知道，不加原书没有的来历和条件，原来没姓名的仍用代称。",
+     "作者另有语言或称谓要求时以作者为准，否则只交中文正文。",
+   ].join("\n")
+   return estimateTokens(enriched) <= budget ? enriched : prompt
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index beddac4..d88f262 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -242,7 +242,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /主角作答[\s\S]*旧纪元传承在石壁上显形/)
+             assert.equal(prompt.split("旧纪元传承在石壁上显形").length,2)
+             assert.doesNotMatch(prompt, /百万均订/)
+-            assert.match(prompt, /看当事人怎么讲/)
++            assert.match(prompt, /把已经写明的部分留在过去/)
+             assert.doesNotMatch(prompt, /【叙述声音】/)
+             assert.doesNotMatch(prompt, /每拍约250～400字|宁多勿少/)
+           }
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index d9ed216..cb7fbd9 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -298,3 +298,9 @@ test("762 · 聚合同拍来源，跳过未标注的空位，换讲述重新起
+   assert.equal(groupActions(hints), "1.1.1 ①转述/承诺/略 ③现场/发生/平\n1.2.1 ①本人/发生/详\n1.2.2 ①推测/未定/平")
+   assert.equal(groupActions("2.1.1.12 本人/待办/平"),"2.1.1 (12)本人/待办/平")
+ })
++
++test("762 · 核对本版写作要求和预算回退", () => {
++  const result = attachDrawMaterial("原文","1.1.1.1 本人/发生/平",10000)
++  assert.match(result,/把已经写明的部分留在过去/)
++  assert.equal(attachDrawMaterial("原文","1.1.1.1 本人/发生/平",1),"原文")
++})

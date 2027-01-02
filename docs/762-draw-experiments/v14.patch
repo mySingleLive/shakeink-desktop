@@ -1,0 +1,48 @@
+diff --git a/src/lib/services/draw-material.ts b/src/lib/services/draw-material.ts
+index 516166e..5521862 100644
+--- a/src/lib/services/draw-material.ts
++++ b/src/lib/services/draw-material.ts
+@@ -96,10 +96,11 @@ export function sourceGroups(material: string) {
+ export function attachDrawMaterial(prompt: string, material: string, budget: number) {
+   if (!material) return prompt
+   const enriched = [
+-    prompt,
+     "【取材记录】", sourceGroups(material),
+     "【使用约定】卡.讲述，拍号-短句号。只查原有依据，否定、条件、引语都要按原文理解。按每个人各自的来源和力所能及写，不可混淆谁先知道、谁说、谁办，缺少依据的提示一概放下。作者的反证和复验照写。",
+-    "把决定权还给原来的人。谁提议、谁答应、谁把事办成，这样的不同使故事有意思。叙述跟着他此时的打算走，让人知道这事落到他头上有什么麻烦，不要回顾已经讲完的发现。人的不方便有时顶要紧，有时顾不上，他自己心里是有数的。平常说话，用他在意的小地方带出这一层，读者心里明白就够。时间、承诺、称谓照原稿。先决行动发生完，才交代后果。没有另起的来历、条件和收尾。",
++    "先核对动作归属。提议、答应和履行各有主人，哪一步还只是说说就留在哪一步。原文没说的动机、来历和结果都不替人作主。",
++    "现在放下这些记录，照下面的稿子往下讲。人物惦记着什么，话里就难免偏着那一边，叙述也可沾些他的口气。让他照刚知道的事去办下一件事。读者跟得上的地方，动作和旁白留一个就够了。事有轻重，容他细想的地方才多写些，想也不及的便一气带过去。",
++    prompt,
+     "作者另有语言或称谓要求时以作者为准，否则只交中文正文。",
+   ].join("\n")
+   return estimateTokens(enriched) <= budget ? enriched : prompt
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 7b414db..0869b18 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -242,7 +242,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /主角作答[\s\S]*旧纪元传承在石壁上显形/)
+             assert.equal(prompt.split("旧纪元传承在石壁上显形").length,2)
+             assert.doesNotMatch(prompt, /百万均订/)
+-            assert.match(prompt, /把决定权还给原来的人/)
++            assert.match(prompt, /先核对动作归属/)
+             assert.doesNotMatch(prompt, /【叙述声音】/)
+             assert.doesNotMatch(prompt, /每拍约250～400字|宁多勿少/)
+           }
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 0a9d86f..a884328 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -359,3 +359,12 @@ test("762 · 不要求模型自己数短句，分析只引用同拍原文，不
+   assert.doesNotMatch(JSON.stringify(evidence),/来意|opaque|旁观者/)
+   assert.deepEqual(cards,before)
+ })
++
++test("762 · 核对依据放在前面，作者的完整上下文连续且只出现一次", () => {
++  const notes="1.1.1.1 现场/发生/略"
++  const author="作者原稿\n自定顺序、称谓、语气与字数"
++  const s=attachDrawMaterial(author,notes,10000)
++  assert.ok(s.indexOf("【使用约定】")>=0 && s.indexOf("【使用约定】")<s.indexOf("作者原稿"))
++  assert.equal(s.split(author).length,2)
++  assert.equal(attachDrawMaterial(author,notes,1), author)
++})

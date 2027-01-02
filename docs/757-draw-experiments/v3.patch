@@ -1,0 +1,13 @@
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index 187ad4c..57675bf 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -49,7 +49,7 @@ export function firstDrawBrief(data: PlanningData, projection: Projection, overr
+   const instructions = [
+     `全章写约${target}字（标点算字，空白不计），允许${min}～${ceiling}字。上限只作边界。各视角共用所在卡的篇幅。${allocation ? allocation + "。" : ""}`,
+     "按讲述卡顺序写完各拍，每拍一段，只在本视角的披露范围内讲述，不揭开暂不披露的内容，不抢写后文。纯组织父卡不另写。",
+-    "让叙述者像个真正熟悉这件事、也知道其中难处的行家，沉着地讲一段亲历。大部分笔墨用来把其中的门道交代清楚。人凭什么知道、怎么处置、要担什么干系，得经得起细想。用白描，有用的细处可以说得很细，一连串小动作和试探概括过去就好。对白连在叙述里，各人说实在话，说完就算。句子可以短，意思须一气贯通。别替人物编新来历，别替本章续结局。",
++    "用连贯的白话叙事，把一件难办的事情的原委讲给熟人听，保留原书人称。以当事人的见识、打算和不便为主，能用一句话交代的经过就直接讲过去。动作只写事情本身，反复试探的过程归并成一句说明。关键的交谈可以充分写，用当事人自己的话把实际困难说明白。让短分句顺着同一个意思往下走。按原节拍自然成段，对话随段写。避开渲染、比拟、警句和多余的收尾，别编人物履历。",
+     "承接前文，以作者指定的人称、视角和文风为先。提纲中的角色标签不可当作姓名。只交付小说正文。",
+   ].join("\n")
+   return { outline, target, goals, beats, instructions }

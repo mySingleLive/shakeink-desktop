@@ -1,0 +1,76 @@
+diff --git a/src/lib/services/draw-material.ts b/src/lib/services/draw-material.ts
+index 2383813..217a1c6 100644
+--- a/src/lib/services/draw-material.ts
++++ b/src/lib/services/draw-material.ts
+@@ -62,7 +62,7 @@ export function attachDrawMaterial(prompt: string, material: string, budget: num
+     "【取材记录】",
+     material,
+     "【使用约定】卡.讲述中的披露和句号分句均从1计。只查原有依据，提到的前提只是待核对项，没有明确文字依据就忽略，提示有误以作者为准。单凭先后、同文或提及不能推断人物有所知或事有因果，换人、跳转要重新核对。未列的仍依原作在所属讲述写全。推测仍是推测，保留项不可暗示，作者要求重述或复验才照写。",
+-    "别让一个人同时做两份工，忙自己的事还得替读者把道理演明白。要让他忙他的。人物对眼前的事自有一套算法，哪怕他算错。说出来的话他另有一番意思，听的人也有自己的计较。顺他的意思讲眼前经过，偶尔也有点闲心。一件事写到第一次成立就往下接，下一件事得等它的条件都发生，定了的事后面只看怎么办，作者要求留着的都留着。原书没给的往事、条件和名字不要编。按全章核算字数。",
++    "先把故事在心里过一遍，此时当事人有几件事已经办完了，有几件他还犯愁，哪些他压根儿不知道。办完的不翻案。犯愁的只顾眼下的麻烦，当他有了点主意，事情就顺着人的心思往前走。眼前的人都不必给读者解释自己的理由。每个人都有自己的脾气和闲心，说个平常话也能听出来。熟悉的地方带过，意外的地方也允许一笔带过，该有的过程都得写到。新发现要等相关的事发生完，只说这一回。姓名、往事、动机、条件和结果以已有为限。按全章核算字数。",
+     "作者另有语言或称谓要求时以作者为准，否则只交中文正文。",
+   ].join("\n")
+   return estimateTokens(enriched) <= budget ? enriched : prompt
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index 88a9011..4f4b5db 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -159,8 +159,10 @@ export function attachPositions(data: PlanningData, projection: Projection, rang
+ // 仅使用本轮已通过解析的内部位置。相冲突的分句提示不能从第二个通道绕回写手。
+ export function wholeReferences(cards: Projection["cards"], notes: string) {
+   const groups = new Map<string, string[]>()
+-  for (const [i,j,r,u] of disclosureSlots(cards)) {
++  const lengths = new Map<string,number>()
++  for (const [i,j,r,u,n] of disclosureSlots(cards)) {
+     const key = i+"."+j+"披"+r
++    lengths.set(key,n)
+     const list = groups.get(key) ?? []
+     list.push(key+"句"+u)
+     groups.set(key,list)
+@@ -170,10 +172,14 @@ export function wholeReferences(cards: Projection["cards"], notes: string) {
+     const id = /^(\d+\.\d+披\d+句\d+)(?:随第\d+拍|第\d+拍后)(?:，先核对第\d+拍)?$/u.exec(line)?.[1]
+     if (id) byUnit.set(id,[...(byUnit.get(id) ?? []),line])
+   }
+-  return [...groups.values()].flatMap(keys => {
++  return [...groups.entries()].flatMap(([key,keys]) => {
+     const values = keys.map(k => byUnit.get(k))
+     if (values.some(v => v?.length !== 1)) return []
+     const rows = values.map(v => v![0])
++    // 拍后结果可能还有未完成的条件。不能从模型的猜测得出提前交代的许可。
++    // 仅撤去该提示，原披露留给作者的讲述，绝不强制移到末拍。
++    const after = /第(\d+)拍后/u.exec(rows[0])
++    if (after && Number(after[1]) < lengths.get(key)!) return []
+     return new Set(rows.map((row,i) => row.slice(keys[i].length))).size === 1 ? rows : []
+   }).join("\n")
+ }
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 68ea65e..38cbea9 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -242,7 +242,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /本拍完成后.*旧纪元传承在石壁上显形/)
+             assert.equal(prompt.split("旧纪元传承在石壁上显形").length,2)
+             assert.doesNotMatch(prompt, /百万均订/)
+-            assert.match(prompt, /别让一个人同时做两份工/)
++            assert.match(prompt, /有几件事已经办完了/)
+             assert.doesNotMatch(prompt, /【叙述声音】/)
+             assert.doesNotMatch(prompt, /每拍约250～400字|宁多勿少/)
+           }
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 2d6e61a..99b43b7 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -298,3 +298,13 @@ test("761 · 封闭代码块内仍须严格验证数字行和次序", () => {
+   assert.deepEqual(parse(code+"追加"),[])
+   assert.deepEqual(parse(code.replace("1,2,0","1,2,1")),[])
+ })
++
++test("761 · 拍外结果不能仅凭推断安排到较早的拍后", () => {
++  const cards = lanes()
++  const early = "1.1披1句1第1拍后"
++  const last = "2.1披1句1第2拍后"
++  const hints = early+"\n"+last
++  assert.equal(wholeReferences(cards,hints), last)
++  assert.equal(wholeReferences(cards,early), "")
++  assert.equal(wholeReferences(cards,early.replace("第1拍后","随第1拍")), "1.1披1句1随第1拍")
++})

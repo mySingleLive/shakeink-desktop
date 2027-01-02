@@ -1,0 +1,28 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index 75d29d1..09ee010 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -208,7 +208,9 @@ ${variantHint}
+ 【连续经历】
+ ${sequence}
+ 每行是人物正在经历的事，箭头只提示可承接，不能据此假定同一时空。卡、讲述、节拍须按原序，每拍一段，保留转场、角色弧线、能力和伏笔用途。只在本次讲述允许的范围内，先决条件发生后才让读者得到新事实。暂不披露的事不写，换视角不继承所知。作者指定的重复与延后优先。
+-事情还在继续。请跟着当事人走，从他这会儿正经手的事写起，办到一半遇上变化，他此刻要顾的又是什么，顺着这件事写下去。过一段，这件事还在他手里，已经发生的只留下影响。写到人知道了就够了，读者自己会懂。每人有自己的说法和轻重。没有依据的任务、条件、经历一概不加，收在原作最后一件事上。
++多视角共用本卡篇幅。按全章核算后再交稿，偏长压缩过程，偏短补足原有事件，保留结尾。
++章纲是一份旧事的口述，请把它整理成作家写过的一页小说。叙述视角、口吻及人称照原书。也就是说，讲的人自己过了这一遭，知道这件事的分量。记得清的一个细处能絮絮说上半天，其余的事顺带一句。有人说过的话，记得原话就原话，其余的让讲的人带出来。事件出现的先后不变。
++从当事人陷在一件什么事里写起，跟着他捱过这段时间。没有什么值得特意讲的心理转折，人往往一面想一面就把事情办了，哪怕惊人的发现也只说一回。他又不预先知道结果，心里挂着的事还没处理完，再出了岔子，顾得上哪头就先顾哪头。原稿没给出的差事、规矩、往事、交换条件不添。尽量用熟人的话，不照抄底本措辞。
+ ${guidance ?? ""}`
+     if (!runtime || estimateTokens(edited) <= safeInputBudget(runtime.contextWindow)) prompt = edited
+   }
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 0929bc6..6fc882f 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -165,7 +165,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.doesNotMatch(prompt, /两条路本来都可行|【批次取材】|【取材记录】/)
+             const expected = FRESH_VARIANTS.find(v => v.label === angle)!
+             assert.ok(prompt.includes(`写作角度「${angle}」：${expected.hint}\n`))
+-            assert.match(prompt, /事情还在继续/)
++            assert.match(prompt, /多视角共用本卡篇幅[\s\S]*全章核算[\s\S]*一份旧事的口述/)
+             assert.ok(prompt.includes(["环境与感官描写先行", "事件密度优先", "以对话、动作与心理为主轴"][angles.indexOf(angle)]))
+             assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
+             assert.match(prompt, /本章字数范围：300—800 字/)

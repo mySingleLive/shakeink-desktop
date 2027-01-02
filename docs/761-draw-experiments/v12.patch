@@ -1,0 +1,85 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index 8fe8d20..2c77dc6 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -209,7 +209,15 @@ export async function prepareChapterGeneration(
+     const outline = variables.chapterOutline
+     if (planning && projection && notes && outline && prompt.includes(outline) && prompt.indexOf(outline) === prompt.lastIndexOf(outline)) {
+       const positioned = attachPositions(planning,projection,options.wordRange,notes)
+-      const enriched = prompt.replace(outline, () => positioned)
++      const enriched = [
++        "请接着前文写本章。尊重既定人称、文风、称谓和人物弧线，按原能力和伏笔用途写。",
++        variables.theme, variables.style, variables.settings, variables.characters, variables.foreshadows,
++        "【本稿写作角度】", variantHint, "把风格差异写实、写足，所有角度共用相同事实。",
++        "【接上文】", variables.previousSummary, "【本章】", positioned,
++        variables.feedback, guidance,
++        "按卡、讲述、拍的次序写全，每拍一段，多视角共用卡上限。遵守跳转和每次讲述的所知范围，暂不披露的内容禁止写出。按作者最后一件事收住。",
++        "本章目标字数约 "+effectiveWordCount+" 字。"+brief.instructions,
++      ].filter(Boolean).join("\n")
+       const result = attachDrawMaterial(enriched,notes,plan.budget)
+       if (result !== enriched) prompt = result
+     }
+diff --git a/src/lib/services/draw-material.ts b/src/lib/services/draw-material.ts
+index dbde7eb..2383813 100644
+--- a/src/lib/services/draw-material.ts
++++ b/src/lib/services/draw-material.ts
+@@ -24,6 +24,8 @@ import type { DisclosureSlot } from "./first-draw"
+
+ // 仅核验位置和局部有向边。语义仍需对照原稿，索引不授予人物知识。
+ export function parseDrawMaterial(text: string, finish: string | undefined, count: number, slots: DisclosureSlot[]): string[] {
++  const block = /^```(?:json)?\s*([\[\]\d,\s]+)\s*```$/u.exec(text.trim())
++  if (block) text = block[1]
+   if (finish !== "stop" || text.length > 12000 || !/^[\[\]\d,\s]+$/u.test(text)) return []
+   let plan: unknown
+   try { plan = JSON.parse(text) } catch { return [] }
+@@ -60,7 +62,7 @@ export function attachDrawMaterial(prompt: string, material: string, budget: num
+     "【取材记录】",
+     material,
+     "【使用约定】卡.讲述中的披露和句号分句均从1计。只查原有依据，提到的前提只是待核对项，没有明确文字依据就忽略，提示有误以作者为准。单凭先后、同文或提及不能推断人物有所知或事有因果，换人、跳转要重新核对。未列的仍依原作在所属讲述写全。推测仍是推测，保留项不可暗示，作者要求重述或复验才照写。",
+-    "只从当时能知道的事落笔。括注是供你查对的疑问，不能凭它认定事实已成立。否定、传闻、疑问和假设本身都不能确证。应写的内容在本次讲述中落实，结果等该做的事办完再说。每个人各有一本账，话里的意思经常和听的人领会的不是一回事。要写当事人心里头如何盘算的，有点可笑也由着他。要紧的事一句讲明白，不必复试。凡事一经定下，写下去就照此办理，不再来回说。原书没有的名字、经历和结局都省掉。按全章核算字数。",
++    "别让一个人同时做两份工，忙自己的事还得替读者把道理演明白。要让他忙他的。人物对眼前的事自有一套算法，哪怕他算错。说出来的话他另有一番意思，听的人也有自己的计较。顺他的意思讲眼前经过，偶尔也有点闲心。一件事写到第一次成立就往下接，下一件事得等它的条件都发生，定了的事后面只看怎么办，作者要求留着的都留着。原书没给的往事、条件和名字不要编。按全章核算字数。",
+     "作者另有语言或称谓要求时以作者为准，否则只交中文正文。",
+   ].join("\n")
+   return estimateTokens(enriched) <= budget ? enriched : prompt
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 6c3c534..68ea65e 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -210,7 +210,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+           assert.match(provider.prompts[0], /事件与所知/)
+           assert.match(provider.prompts[0], /依赖[\s\S]*披露位置表/)
+           assert.match(provider.prompts[0], /暂不披露/)
+-          for (const prompt of provider.prompts) {
++          for (const prompt of [provider.prompts[0]]) {
+             assert.match(prompt, /^你是一位百万均订的网络小说作家/m)
+             assert.match(prompt, /参考作品/)
+             assert.match(prompt, /(?:人物|角色).*弧线/)
+@@ -241,7 +241,8 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /只查原有依据/)
+             assert.match(prompt, /本拍完成后.*旧纪元传承在石壁上显形/)
+             assert.equal(prompt.split("旧纪元传承在石壁上显形").length,2)
+-            assert.match(prompt, /只从当时能知道的事落笔/)
++            assert.doesNotMatch(prompt, /百万均订/)
++            assert.match(prompt, /别让一个人同时做两份工/)
+             assert.doesNotMatch(prompt, /【叙述声音】/)
+             assert.doesNotMatch(prompt, /每拍约250～400字|宁多勿少/)
+           }
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index c10604b..2d6e61a 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -287,3 +287,14 @@ test("761 · 分句冲突、缺项或顺序不明不进写作提示", () => {
+   }
+   assert.equal(wholeReferences(cards,[first,second,last].join("\n")), [first,second,last].join("\n"))
+ })
++
++test("761 · 封闭代码块内仍须严格验证数字行和次序", () => {
++  const slots = disclosureSlots(lanes())
++  const parse = (text:string) => parseDrawMaterial(text,"stop",3,slots)
++  const plan = "[[1,1,1,1,1,2,0],[2,1,1,1,2,1,1]]"
++  const code = "```json\n"+plan+"\n```"
++  assert.equal(parse(code).length,3)
++  assert.deepEqual(parse(code), parse(plan))
++  assert.deepEqual(parse(code+"追加"),[])
++  assert.deepEqual(parse(code.replace("1,2,0","1,2,1")),[])
++})

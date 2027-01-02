@@ -1,0 +1,81 @@
+diff --git a/src/lib/services/draw-material.ts b/src/lib/services/draw-material.ts
+index 00fa5a6..026e225 100644
+--- a/src/lib/services/draw-material.ts
++++ b/src/lib/services/draw-material.ts
+@@ -72,13 +72,34 @@ export function groupActions(material: string) {
+   return [...beats].map(([id,items])=>id+" "+items.join(" ")).join("\n")
+ }
+
++// 讲述内按渠道归并。已经发生的动作只保留原文，不额外要求证明。
++export function sourceGroups(material: string) {
++  const groups = new Map<string,Map<string,string[]>>()
++  for (const row of material.split("\n")) {
++    const [key,info] = row.split(" ")
++    if (!info) continue
++    const [i,j,b,u] = key.split(".")
++    const owner = i+"."+j
++    const [source,state] = info.split("/")
++    const channels = groups.get(owner) ?? new Map<string,string[]>()
++    const labels = ["提议","承诺","待办","确认"].includes(state) ? [source,state] : [source]
++    for (const category of labels) {
++      const list = channels.get(category) ?? []
++      list.push(b+"-"+u)
++      channels.set(category,list)
++    }
++    groups.set(owner,channels)
++  }
++  return [...groups].map(([owner,channels])=>[owner,...[...channels].map(([category,ids])=>category+ids.join("、"))].join(" ")).join("\n")
++}
++
+ export function attachDrawMaterial(prompt: string, material: string, budget: number) {
+   if (!material) return prompt
+   const enriched = [
+     prompt,
+-    "【取材记录】", groupActions(material),
+-    "【使用约定】卡.讲述.拍，圈号指拍内短句。请按同一行里各人各自的言行辨认，谁说的话还给谁，谁办成的事不能换人。来源、状态、详略都是待核对的建议。只查原有依据，否定、条件、引语须连着原句理解。建议与原文不符就舍去。推测不能作实，转述不能当亲见。切换人物或时间，重新核对他当时所知。原有反证、复验和保留项照办。",
+-    "白描中容得下人的心事。顺着他眼前在办的事，闲处落笔，贴着他当时的心思说。别人拿他的话当真，他自己未必。他自己当真的，旁人也许当笑话。原文没有旁人，就让眼下那点情形碍着他。把握当事人说话的分寸。整件事照写，知道一层写一层，篇幅用在人物为什么觉得这件事难办。不要停下来演示细枝末节，不复验，不复述决定。人名、旧事和条件全照原稿，原来无名的不造姓名。",
++    "【取材记录】", sourceGroups(material),
++    "【使用约定】卡.讲述，拍号-短句号。只查原有依据，否定、条件、引语都要按原文理解。按每个人各自的来源和力所能及写，不可混淆谁先知道、谁说、谁办，缺少依据的提示一概放下。作者的反证和复验照写。",
++    "先把这件事当作自己的事。你正一心一意管着一件放不下的事，间或想想自己为什么偏偏要管这件事，还要应付现在横生出来的麻烦。书里的人有自己独到又不大体面的心思，在自己心里说话根本不用交代前因后果。请从这个人的嘴里把他的见闻、心思和主意穿插讲完，转回原作人称和语气。既已说过的不换个法子重说，有了下文不再重走一遍。原书里不曾有的往事、人名和条件不要编。",
+     "作者另有语言或称谓要求时以作者为准，否则只交中文正文。",
+   ].join("\n")
+   return estimateTokens(enriched) <= budget ? enriched : prompt
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 9bf6396..e7088d6 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -92,7 +92,7 @@ function assertPlannedBatch(provider: ReturnType<typeof createFixtureProvider>,
+     assert.equal(matches.length, 1, `按角度和轮次定位第 ${i + 1} 份候选`)
+     const [draft] = matches
+     assert.doesNotMatch(draft, /^【批次取材】/)
+-    assert.match(draft, /【取材记录】[\s\S]*1\.1\.1 ①现场\/发生\/略[\s\S]*【使用约定】/)
++    assert.match(draft, /【取材记录】[\s\S]*1\.1 现场1-1[\s\S]*【使用约定】/)
+     assert.ok(!draft.includes(planText(plan)))
+   }
+   assert.equal(new Set(provider.chatRequests.map(r => JSON.parse(r.body).model)).size, 1)
+@@ -242,7 +242,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /主角作答[\s\S]*旧纪元传承在石壁上显形/)
+             assert.equal(prompt.split("旧纪元传承在石壁上显形").length,2)
+             assert.doesNotMatch(prompt, /百万均订/)
+-            assert.match(prompt, /白描中容得下人的心事/)
++            assert.match(prompt, /先把这件事当作自己的事/)
+             assert.doesNotMatch(prompt, /【叙述声音】/)
+             assert.doesNotMatch(prompt, /每拍约250～400字|宁多勿少/)
+           }
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index f903b30..734384a 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -334,3 +334,12 @@ test("762 · 混合和残缺的动作建议不推断已结，保留自定义要
+   const base = "写作角度「示意」："
+   assert.ok(narrativeFocus(base+"内置。保留补充","plot",{label:"示意",hint:"内置。"})?.endsWith("保留补充"))
+ })
++
++import { sourceGroups } from "../../src/lib/services/draw-material"
++
++test("762 · 收起逐条说明，只列来源归属与未定项，不串视角", () => {
++  const notes="1.1.1.1 现场/发生/略\n1.1.1.2 现场/发生/略\n1.1.2.1 本人/提议/平\n2.1.1.1 转述/承诺/平"
++  assert.equal(sourceGroups(notes), "1.1 现场1-1、1-2 本人2-1 提议2-1\n2.1 转述1-1 承诺1-1")
++  assert.doesNotMatch(sourceGroups(notes), /详|略|发生|平/)
++  assert.doesNotMatch(attachDrawMaterial("原书",notes,10000),/①现场|转述\/承诺/)
++})

@@ -1,0 +1,79 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index dad5f19..0ff505d 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -1,5 +1,5 @@
+ import { estimateTokens } from "@/lib/ai/context-budget"
+-import { firstDrawBrief, builtinWritingTask, experienceIndex, passageOutline, experienceVoice } from "./first-draw"
++import { firstDrawBrief, builtinWritingTask, experienceIndex, passageOutline, experienceVoice, disclosureReview } from "./first-draw"
+ import { buildChapterSections, buildNovelSections } from "@/lib/ai/context"
+ import { streamGeneration } from "@/lib/ai/generate"
+ import { prisma } from "@/lib/db"
+@@ -202,7 +202,9 @@ ${sequence}
+ 括号依次给出卡、讲述、拍。顺着经历一路写下去，箭头只表示可以接续，不能认定同一时空。核对栏只用来检查前文对应的这次讲述，不能当作另一个情节。每拍一段，原序不变。先决条件发生后才让人得知新事实，按各自视角保留暂不披露的事。保持材料与转场原意，尊重角色弧线、能力、人称、文风和伏笔要求。人物无名用代称。不能添新条件、前史或续写后事。
+ 本章目标字数约 ${effectiveWordCount} 字。${brief.instructions}
+ 多视角共用本卡篇幅。按全章核算后再交稿，偏长压缩过程，偏短补足原有事件，保留结尾。
+-写出一个人的日子。新事来了，先前在操心的那一件不知不觉就有了变化。沿着他心里那笔账写，在他肯付出的代价和他嘴上肯认的事情之间，有一点不大光彩又十分可信的出入。别把人拔高，别叫人特地做动作去演给读者看，也不专门做试验来证明一件事。人称和口吻自然顺着原作，话都从这个人的利益里说出来，突然有这么一件事，三两句说过就算了，人物还得往下过他的日子。事到原作规定的最后一处，搁笔。
++请把主人公脑子里那本账摊开。想成他私下跟熟人讲的这一回经历，先在心里过一遍口述，写成书里原来的人称与文风。按作者规定的顺序，从头一件事就陷在里面。人惦记的是跟自己有关系的一点得失，哪怕眼前出了天大的事，原先的那点惦记也会混进他的言行里。用他自己的说法，事情走到哪里就说到哪里。一次看出来的事随口一句，用不着再表演给人看；读者听懂了的话，作者就别作注。不要补任务、经历、规矩、姓名或交换条件，角色标签不是称呼。事情说妥了就按说妥的办。
++交稿前逐处对回原稿。核对用的数字只按引用条目算，不是要求另起段落。先写完规定的行动和话，再给出以它们为前提的结果，不能提前、漏写或越过结尾。已经写清的事不能为凑字再写一遍。只交小说。
++${disclosureReview(projection.cards)}
+ 【前情】
+ ${variables.previousSummary}
+ 【写这一段经历】
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index 2563ae1..cbbd9ab 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -113,3 +113,17 @@ export function experienceVoice(hint: string, variant?: string) {
+     : ""
+   return line ? hint.replace(/^(写作角度「[^」]+」：)[^\n]+/u, (_, title) => title + line) : hint
+ }
++
++// 每个视角单独核对，按引用条目计而非按词句拆分，不给无拍号的披露增设时间。
++export function disclosureReview(cards: Projection["cards"]) {
++  let result = ""
++  for (const [i, card] of cards.entries()) {
++    for (const [j, t] of card.tellings.entries()) {
++      const hidden = t.refs.filter(r => r.withheld.trim()).length
++      result += `${i+1}卡${j+1}述` + (t.refs.length
++        ? `核实${t.refs.length}项${hidden ? "，保留"+hidden+"处未明" : ""}。` : "不新增披露。")
++      if (result.length > 400) return ""
++    }
++  }
++  return result
++}
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 122048a..a7e6f39 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -166,7 +166,8 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             const expected = FRESH_VARIANTS.find(v => v.label === angle)!
+             assert.ok(!prompt.includes(expected.hint))
+             assert.match(prompt, /〔1·1·1 环境〕[\s\S]*〔1·1·2 事件〕[\s\S]*核对本次讲述[\s\S]*披露：[\s\S]*〔2·1·1 人物〕[\s\S]*〔2·1·2 对话〕/)
+-            assert.match(prompt, /多视角共用本卡篇幅[\s\S]*全章核算[\s\S]*他肯付出的代价/)
++            assert.match(prompt, /多视角共用本卡篇幅[\s\S]*全章核算[\s\S]*一遍口述/)
++            assert.match(prompt, /1卡1述核实1项。2卡1述核实1项。/)
+             assert.ok(prompt.includes(["人在当地的处境", "事情的轻重缓急", "人各有自己的私心"][angles.indexOf(angle)]))
+             assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
+             assert.match(prompt, /本章字数范围：300—800 字/)
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 0613336..68e236f 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -188,3 +188,16 @@ test("760 · 经历先行，意图和事实随后核对，不给未标拍号的
+   assert.equal(text.split("已经到达").length,3)
+   assert.deepEqual(projection.outline,chapterProjection(data,"c").outline)
+ })
++
++import { disclosureReview } from "../../src/lib/services/first-draw"
++
++test("760 · 一次口述后只按各自讲述核验披露，不移用事实或改变节拍", () => {
++  const {data,projection}=setup([500,null])
++  const first=data.cards[0].tellings[0]
++  first.refs.push({...first.refs[0], reveal:"另一事实", withheld:""})
++  data.cards[0].tellings.push({...first,id:"other",narrator:"旁人",beats:[],refs:[]})
++  const cards=chapterProjection(data,"c").cards
++  assert.equal(disclosureReview(cards), "1卡1述核实2项，保留1处未明。1卡2述不新增披露。2卡1述核实1项，保留1处未明。")
++  assert.doesNotMatch(disclosureReview(cards),/另一事实|来意|旁人|先后/)
++  assert.equal(disclosureReview(Array(500).fill(projection.cards[0])),"")
++})

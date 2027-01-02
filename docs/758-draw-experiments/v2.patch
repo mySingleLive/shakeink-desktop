@@ -1,0 +1,26 @@
+diff --git a/src/lib/services/draw-material.ts b/src/lib/services/draw-material.ts
+index c23c811..2934dbb 100644
+--- a/src/lib/services/draw-material.ts
++++ b/src/lib/services/draw-material.ts
+@@ -39,7 +39,7 @@ function materialPrompt(source: string, directions: string[]) {
+   return [
+     "【批次取材】请为同一章写几份短篇底本。作者给中文定稿的要求引用如下。此时只试写底本。",
+     source,
+-    `共 ${directions.length} 份取材。先用一行中文概括本章已定的先后关系，不作推断。接着每份写一篇独立的英文底本，约一百三十个英语单词。地名和人名沿用原文，没有姓名只用代词。人物的生活环境、语言习惯不变。`,
++    `共 ${directions.length} 份取材。先用一行中文概括本章已定的先后关系，不作推断。接着每份写一篇独立的中文底本，约二百六十个汉字。地名和人名沿用原文，没有姓名只用代词。人物的生活环境、语言习惯不变。`,
+     "Write the scene in full, in the narrative person the author specified. Give the narrator a particular understanding of the situation. Let it affect what gets said in passing and what gets told at length. Move through the whole chapter, even if you have to cover half of it in a clause. Write what somebody would actually think or say. Keep to the given facts, viewpoint and ending. Each version should be a distinct piece of fiction, with no commentary.",
+     "只用以下标题分隔，标题后的说明换成内容。按编号写完，合计不超过三千字符。",
+     "【先后】既定事实",
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 92bbddc..05b6b9e 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -208,7 +208,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+           assert.equal(chapter.content, "", "抽卡不得写入正文")
+           const prompts = assertPlannedBatch(provider, 3)
+           assert.match(provider.prompts[0], /矿洞潮湿幽深/)
+-          assert.match(provider.prompts[0], /英文底本/)
++          assert.match(provider.prompts[0], /中文底本/)
+           for (const prompt of provider.prompts) {
+             assert.match(prompt, /^你是一位百万均订的网络小说作家/m)
+             assert.match(prompt, /参考作品/)

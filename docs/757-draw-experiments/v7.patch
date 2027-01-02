@@ -1,0 +1,62 @@
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index 187ad4c..23bd3bb 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -33,7 +33,8 @@ export function firstDrawBrief(data: PlanningData, projection: Projection, overr
+   const min = Math.max(1, override?.min ?? chapter.wordMin)
+   const unassigned = cards.filter(c => c.wordBudget === null)
+   const ceiling = override?.budget ?? (unassigned.length ? chapter.wordBudget : allocated)
+-  const target = min + Math.round((ceiling - min) * 0.42)
++  // 内部目标留出标点和估算偏差的余量，窄档保护作者下限。
++  const target = Math.max(min, Math.min(min + Math.round((ceiling - min) * 0.42), Math.round(ceiling * 2 / 3)))
+   const shared = apportion(chapter.wordBudget - allocated, unassigned.map(() => 1))
+   let next = 0
+   const weights = cards.map(card => card.wordBudget ?? shared[next++])
+@@ -49,7 +50,7 @@ export function firstDrawBrief(data: PlanningData, projection: Projection, overr
+   const instructions = [
+     `全章写约${target}字（标点算字，空白不计），允许${min}～${ceiling}字。上限只作边界。各视角共用所在卡的篇幅。${allocation ? allocation + "。" : ""}`,
+     "按讲述卡顺序写完各拍，每拍一段，只在本视角的披露范围内讲述，不揭开暂不披露的内容，不抢写后文。纯组织父卡不另写。",
+-    "让叙述者像个真正熟悉这件事、也知道其中难处的行家，沉着地讲一段亲历。大部分笔墨用来把其中的门道交代清楚。人凭什么知道、怎么处置、要担什么干系，得经得起细想。用白描，有用的细处可以说得很细，一连串小动作和试探概括过去就好。对白连在叙述里，各人说实在话，说完就算。句子可以短，意思须一气贯通。别替人物编新来历，别替本章续结局。",
++    "请用纪实小说的笔法，把这几段事实写得详实可信。完全从当事人的实际处境出发，先想明白这件事在当地究竟怎么办，各人可以凭什么作判断，再把读者需要知道的实情讲清。要有真正有用的细节和人物自己的计较。以平实的叙述为主，写人在办事时遇到的难处，少给动作特写。同一个发现如实叙述一次，不重复表演。引语在段落中，话要有实在内容，短分句连贯自然。落笔前核实：人物自己能知道什么，几种选择各能保住什么。别添加让其中一条路早已走不通的数字或规则，提议、同意和实际办完须分清。保留大纲安排的先后与完成时点，伏笔只写本次可见的线索，不猜空白。",
+     "承接前文，以作者指定的人称、视角和文风为先。提纲中的角色标签不可当作姓名。只交付小说正文。",
+   ].join("\n")
+   return { outline, target, goals, beats, instructions }
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index b3fabf1..2165ccc 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -25,7 +25,7 @@ test("757 · 仅阅读卡分担有效目标，保留多视角、跳转和资料"
+   first.parent = "parent"
+   const projection = chapterProjection(data, "c")
+   const brief = firstDrawBrief(data, projection)
+-  assert.equal(brief.target, 584)
++  assert.equal(brief.target, 500)
+   assert.equal(brief.outline, projection.outline)
+   assert.equal(brief.goals?.length, 2)
+   assert.deepEqual(brief.beats, [2, 1])
+@@ -36,6 +36,7 @@ test("757 · 仅阅读卡分担有效目标，保留多视角、跳转和资料"
+
+ test("757 · 临时档重新投影且不改作者资料和原规划", () => {
+   const { data, projection } = setup([500, null, null])
++  assert.equal(firstDrawBrief(data, projection, { min: 900, budget: 1600 }).target, 1067)
+   const before = structuredClone(data)
+   for (const budget of [600, 2400]) {
+     const brief = firstDrawBrief(data, projection, { min: budget, budget })
+@@ -55,7 +56,7 @@ test("757 · 小额、固定额和舍入冲突，不给出矛盾的分卡参考"
+     for (const budget of [1,2,3,5,7,9,15,19,37,99,101,798,1201]) {
+       for (const min of [1, Math.ceil(budget / 2), budget]) {
+         const brief = firstDrawBrief(data, projection, { min, budget })
+-        assert.equal(brief.target, Math.round(min + (budget - min) * 0.42))
++        assert.equal(brief.target, Math.max(min, Math.min(Math.round(min + (budget - min) * 0.42), Math.round(budget * 2 / 3))))
+         assert.doesNotMatch(brief.outline + brief.instructions, /最多0字|NaN|Infinity|约0字/)
+         const caps = Array.from(brief.outline.matchAll(/^## .*?最多(\d+)字/gm), m => Number(m[1]))
+         if (caps.length) assert.equal(caps.reduce((a, b) => a + b), budget)
+@@ -67,7 +68,7 @@ test("757 · 小额、固定额和舍入冲突，不给出矛盾的分卡参考"
+     }
+   }
+   const { data, projection } = setup([400,400,400])
+-  assert.equal(firstDrawBrief(data, projection, { min: 3, budget: 5 }).goals, null)
++  assert.equal(firstDrawBrief(data, projection, { min: 4, budget: 5 }).goals, null)
+   const sparse = setup([null,1199,null])
+   assert.equal(firstDrawBrief(sparse.data, sparse.projection).goals, null)
+ })

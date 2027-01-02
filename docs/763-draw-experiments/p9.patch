@@ -1,0 +1,750 @@
+diff --git a/src/lib/services/chapter-draw.ts b/src/lib/services/chapter-draw.ts
+index 07310cd..50ca820 100644
+--- a/src/lib/services/chapter-draw.ts
++++ b/src/lib/services/chapter-draw.ts
+@@ -181,7 +181,7 @@ export async function drawChapterCandidates(input: DrawChapterInput): Promise<Dr
+         abortSignal: input.abortSignal,
+         guidance,
+         variantHint,
+-        ...(baseContent === null ? { firstDraw: true } : {}),
++        ...(baseContent === null ? { firstDraw: true, builtinAngle:variant } : {}),
+         candidate: { drawId: input.operationId, variant: variant.key, basedOnCandidateId: basedOn?.kind === "candidate" ? basedOn.candidateId : undefined, iteration: i },
+         progressKey: `chapter-draw:${input.operationId}:${variant.key}${round > 0 ? `-${round + 1}` : ""}`,
+         ...(wordRange ? { wordRange } : {}),
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index b6001a9..cc51064 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -1,4 +1,4 @@
+-import { firstDrawBrief } from "./first-draw"
++import { firstDrawBrief, continuousBrief, builtinWritingTask, writingPolicy, styleTask, composeNarration, composeManuscript, spanAngle } from "./first-draw"
+ import { buildChapterSections, buildNovelSections } from "@/lib/ai/context"
+ import { streamGeneration } from "@/lib/ai/generate"
+ import { prisma } from "@/lib/db"
+@@ -68,6 +68,7 @@ export interface ChapterGenerationOptions {
+   /** 抽卡角度提示：同组候选以此拉开差异化写法（沉浸氛围/情节推进/人物张力等） */
+   variantHint?: string
+   /** 仅无底稿抽卡使用分卡字数目标。 */
++  builtinAngle?: {key:string;label:string;hint:string}
+   firstDraw?: boolean
+   /** 抽卡候选的持久化分组信息；设置后候选等作者选稿、不自动采用 */
+   candidate?: { drawId: string; variant: string; basedOnCandidateId?: string; iteration?: number }
+@@ -153,28 +154,33 @@ export async function prepareChapterGeneration(
+   const overridden = !!options?.wordRange
+   const range = options?.wordRange ?? (projection ? { min: projection.chapter.wordMin, budget: projection.chapter.wordBudget } : null)
+   const targetCeiling = range ? (overridden ? range.budget : Math.min(range.budget, fullyBudgeted ? projection!.allocated : range.budget)) : MAX_WORD_COUNT
+-  const brief = options.firstDraw && planning && projection?.cards.length
++  const initial = options.firstDraw && planning && projection?.cards.length
+     ? firstDrawBrief(planning, projection, options.wordRange) : null
+-  const effectiveWordCount = brief?.target ?? Math.min(targetCeiling, Math.max(range ? Math.max(1, range.min) : MIN_WORD_COUNT,
++  const effectiveWordCount = initial?.target ?? Math.min(targetCeiling, Math.max(range ? Math.max(1, range.min) : MIN_WORD_COUNT,
+     Math.round(options?.wordCount ?? (projection?.allocated || DEFAULT_WORD_COUNT))))
+-  const basePrompt = await renderPrompt("chapter.generate", {
++  const variables = {
+     theme: sections.theme,
+     style: sections.style,
+     settings: [sections.settings, materialContext.section].filter(Boolean).join("\n\n"),
+     characters: sections.characters,
+     foreshadows: sections.foreshadows,
+-    chapterOutline: brief?.outline ?? projection?.outline ?? chapterSections.chapterOutline,
++    chapterOutline: initial?.outline ?? projection?.outline ?? chapterSections.chapterOutline,
+     // 故事板已退役：运行库模板可能仍是含 {{storyboardBeats}} 的旧版，给空值兼容渲染（模板注明未提供则忽略该节）
+     storyboardBeats: "",
+     previousSummary: chapterSections.previousSummary,
+     wordCount: String(effectiveWordCount),
+     // 批量首稿携带当前章纲/叙事建议；修订轮携带上一轮正文反馈。
+     feedback: options?.feedback?.trim() ?? "",
+-  })
++  }
++  const rendered = await renderPrompt("chapter.generate", variables)
++  const flow = initial && planning && projection && builtinWritingTask(variables) === rendered
++    ? continuousBrief(planning, projection, options.wordRange, writingPolicy) : null
++  const brief = flow ?? initial
++  const basePrompt = flow ? builtinWritingTask({...variables,chapterOutline:flow.outline}, writingPolicy.edit) ?? rendered : rendered
+   const guidance = options?.guidance?.trim()
+   const variantHint = options?.variantHint?.trim()
+   const wordRequirementText = brief?.instructions ?? (range ? `① 本章正文必须写满${Math.max(1, range.min)}～${range.budget}字${overridden ? "（本批作者指定档位，仅以它为字数检查标准）" : ""}：低于${Math.max(1, range.min)}字即废稿、不许收束；目标约${effectiveWordCount}字，建议写到${Math.min(range.budget, Math.round(effectiveWordCount * 1.1))}字左右再收尾，宁多勿少；` : "")
+-  const beatLength = brief ? "，每拍一段" : "、每拍约250～400字"
++  const beatLength = flow && writingPolicy.layout !== "beats" ? "，每次讲述内允许跨动作连写" : brief ? "，每拍一段" : "、每拍约250～400字"
+   const allocationText = projection
+     ? overridden
+       ? "各卡片按原预算比例分享本章字数（本批临时调整总档，未改卡片与卷章规划）"
+@@ -183,8 +189,13 @@ export async function prepareChapterGeneration(
+   const lengthCheck = brief
+     ? "交稿前按全章范围核算，偏短时补足已列节拍的经过，偏长时压缩各拍篇幅，保留全部事件和结尾"
+     : allocationText
+-  const prompt = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落${beatLength}，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${lengthCheck}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
++  const ordinary = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，${flow && writingPolicy.layout !== "beats" ? "叶卡各拍原事依次写全，按语意分段" : "叶卡的段落节拍须按序逐拍落实为正文段落"}${beatLength}，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${lengthCheck}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
+
++  const prompt = flow && writingPolicy.edit ? composeManuscript(
++    basePrompt, flow.instructions, spanAngle(variantHint, options.builtinAngle, writingPolicy.angle), guidance, writingPolicy,
++  ) : flow && writingPolicy.order ? composeNarration(
++    {...variables,chapterOutline:flow.outline},flow.instructions,spanAngle(variantHint,options.builtinAngle),guidance,writingPolicy,
++  ) : flow ? ordinary + "\n" + styleTask(writingPolicy) : ordinary
+   const stream = await streamGeneration({
+     userId,
+     novelId,
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index cca8611..816985d 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -1,4 +1,4 @@
+-import { chapterProjection, type PlanningData } from "@/lib/planning/domain"
++import { chapterProjection, type NarrativeTelling, type PlanningData } from "@/lib/planning/domain"
+
+ type Projection = ReturnType<typeof chapterProjection>
+ type Range = { min: number; budget: number }
+@@ -28,7 +28,7 @@ function batchOutline(data: PlanningData, projection: Projection, range: Range,
+   }, chapter.id).outline
+ }
+
+-export function firstDrawBrief(data: PlanningData, projection: Projection, override?: Range) {
++export function firstDrawBrief(data: PlanningData, projection: Projection, override?: Range, cardQuota = false) {
+   const { chapter, cards, allocated } = projection
+   const min = Math.max(1, override?.min ?? chapter.wordMin)
+   const unassigned = cards.filter(c => c.wordBudget === null).length
+@@ -44,7 +44,7 @@ export function firstDrawBrief(data: PlanningData, projection: Projection, overr
+   const beats = cards.map(c => c.tellings.reduce((sum, t) => sum + t.beats.length, 0))
+   const outline = override ? batchOutline(data, projection, override, caps) : projection.outline
+   const allocation = goals?.map((n, i) => {
+-    if (!beats[i]) return `第${i + 1}卡共约${n}字`
++    if (cardQuota || !beats[i]) return `第${i + 1}卡共约${n}字`
+     const perBeat = beats[i] <= n ? `，每段平均约${Math.round(n / beats[i])}字` : ""
+     return `第${i + 1}卡${beats[i]}段共约${n}字${perBeat}`
+   }).join("。")
+@@ -52,3 +52,224 @@ export function firstDrawBrief(data: PlanningData, projection: Projection, overr
+   const instructions = `① 本章正文限定${min}～${ceiling}字（含标点，空白不计），少于${min}字或超过${ceiling}字都不合格。目标约${target}字。按${allocation ? "卡片" : "全章"}目标安排篇幅，低于下限不许收束，不要按上限扩写。${shared}${allocation ? allocation + "。" : ""}`
+   return { outline, target, goals, beats, instructions }
+ }
++
++import { PROMPT_TEMPLATES } from "../../../prisma/seed-templates"
++import { PROMPT_VARIABLE_PATTERN } from "@/lib/prompts/variables"
++
++// 只限本次成文。对照实际渲染的整个请求，不改作者模板或库缓存。
++export function builtinWritingTask(vars: Record<string, string>, edit?: WritingPolicy["edit"]) {
++  const template = PROMPT_TEMPLATES.find(t => t.key === "chapter.generate")
++  if (!template) return null
++  // 先调整内置模板的任务和稿件标题，再代入作者原文。保留整段原始写作要求。
++  const content = edit ? template.content
++    .replace(/^[^\n]+/, "请为作者做一次小说文字编辑，把未完成的原稿修成可直接阅读的一章。")
++    .replace("【本章大纲】", "【未完成的原稿】\n" + manuscriptNotes[edit]) : template.content
++  let missing = false
++  const expected = content.replace(PROMPT_VARIABLE_PATTERN, (_, name: string) => {
++    if (typeof vars[name] === "string" && Object.hasOwn(vars, name)) return vars[name]
++    missing = true
++    return ""
++  })
++  return missing ? null : expected
++}
++
++export type WritingPolicy = {
++  layout: "beats" | "flow" | "speech" | "plain" | "relation" | "story"
++  edit?: "" | "inline" | "margin" | "clean" | "source" | "aside"
++  angle?: "keep" | "span"
++  weight?: "text" | "beats"
++  frame?: "retell" | "edit" | "relay"
++  quota: "beat" | "card" | "pace"
++  order?: "before" | "after" | "inside"
++  matter: string
++  distance: string
++  voice: string
++  sample: string
++}
++
++export const writingPolicy: WritingPolicy = {
++  layout:"flow", quota:"card",
++  matter:"把一连串小动作共同呈现的情形写在一起。情形已经明白了，就写它怎样改变眼前要办的事。",
++  distance:"用人物在此时可以知道的事来讲。", voice:"", sample:"",
++}
++
++type Edit = Exclude<WritingPolicy["edit"], "" | undefined>
++
++const manuscriptNotes: Record<Edit, string> = {
++  source: "旁注在前，经过在后。旁注只说明本次讲述的取材边界，不能当开场。",
++  aside: "经过在前，旁注在后。旁注只说明本次讲述的取材边界，不能当续文。",
++  inline: "原稿里带序号的是同一段的原句，出处见段后校注。",
++  margin: "每段下方的旁句也是原稿的一部分，按出处放回这段里。",
++  clean: "校注在前，原稿在后。校注所指的原句附在本段末尾，多条时用序号对应。",
++}
++
++// 只在缺少标点的片段之间补句界。作者原句以及句内换行照录。
++function asSentence(text: string) {
++  return /[。！？…，；：、.!?,“”’」』\s]$/u.test(text) ? text : text + "。"
++}
++
++function manuscript(t: NarrativeTelling, edit: Edit) {
++  const role = (id?: string | null) => id ? " · 角色编号 " + id : ""
++  const header = [
++    "讲述来源：" + t.source + role(t.character),
++    t.intent,
++    "原稿笔法：" + t.beats.map(b => b.type).join("、"),
++  ]
++  const story = t.beats.map(b => asSentence(b.summary)).join("")
++  if (edit === "source" || edit === "aside") {
++    // 原数据没有披露与单拍的映射。保留每次讲述的完整原句与所知范围，不推断对应关系。
++    const limits = t.refs.map(r => {
++      const source = [r.source, r.reliability].filter(Boolean).join(" · ") + role(r.character)
++      return [
++        "来源 " + source,
++        r.reveal.trim() && "在原定时点可说 " + r.reveal,
++        r.withheld.trim() && "暂不披露 " + r.withheld,
++      ].filter(Boolean).join(" ｜ ")
++    })
++    const passage = "〔经过〕\n" + story + "\n〔经过结束〕"
++    const note = limits.length ? "〔本次旁注〕\n" + limits.join("\n") : ""
++    const blocks = edit === "source" ? [note,passage] : [passage,note]
++    return { ...t, intent: [...header,...blocks].filter(Boolean).join("\n"), beats: [], refs: [] }
++  }
++  const notes: string[] = []
++  const lines: string[] = []
++  for (const [index, r] of t.refs.entries()) {
++    const marker = "〔" + (index + 1) + "〕"
++    const source = "来源：" + r.source + (r.reliability ? " · " + r.reliability : "") + role(r.character)
++    const withheld = r.withheld.trim() ? "暂不披露（禁止写进本次讲述）：" + r.withheld : ""
++    const available = r.reveal.trim().length > 0
++    if (edit === "margin" && available) {
++      lines.push(marker + "旁句（" + source + "）" + asSentence(r.reveal))
++      if (withheld) notes.push(marker + withheld)
++    } else {
++      const label = edit === "clean" && t.refs.length === 1 ? "" : marker
++      if (available) lines.push(label + asSentence(r.reveal))
++      notes.push(label + [source, withheld].filter(Boolean).join(" · "))
++    }
++  }
++  // 披露只关联讲述，不能臆造它与某一拍的对应关系。禁写项永远留在原稿之外。
++  const draft = "〔原稿〕\n" + [story, ...lines].join(edit === "margin" ? "\n" : "")
++  const comments = notes.length ? "〔校注〕\n" + notes.join("\n") : ""
++  const blocks = edit === "clean" ? [comments, draft] : [draft, comments]
++  return { ...t, intent: [...header, ...blocks].filter(Boolean).join("\n"), beats: [], refs: [] }
++}
++
++export function tellingGoals(view: Projection, goals: number[] | null, weight: "text" | "beats") {
++  if (!goals || goals.length !== view.cards.length) return []
++  const result = view.cards.map((card,i) => apportion(goals[i],card.tellings.map(t => {
++    if (weight === "beats") return Math.max(1,t.beats.length)
++    const size = t.beats.reduce((n,b) => n + Array.from(b.summary.trim()).length,0)
++    return Math.max(1,size)
++  })))
++  return result.every(card => card.length && card.every(n => n>0)) ? result : []
++}
++
++function tellingBudget(view: Projection, goals: number[] | null, weight: "text" | "beats") {
++  const rows = tellingGoals(view, goals, weight)
++  if (!rows.length) return ""
++  const notes = rows.flatMap((parts,i) => parts.map((n,j) =>
++    "第" + (i+1) + "卡第" + (j+1) + "次讲述合计约" + n + "字"))
++  if (notes.length>48) return ""
++  return "本卡之内粗估各次讲述，不给单个动作分配字数。"+notes.join("。")+"。"
++}
++
++export function continuousBrief(data: PlanningData, projection: Projection, range: Range | undefined, policy: WritingPolicy) {
++  if (!projection.cards.length || projection.cards.some(c=>!c.tellings.length || c.tellings.some(t=>!t.beats.length))) return null
++  const brief = firstDrawBrief(data,projection,range,policy.quota !== "beat")
++  if (policy.weight) brief.instructions += tellingBudget(projection,brief.goals,policy.weight)
++  else if (policy.quota === "pace") {
++    const count=brief.beats.reduce((total,n)=>total+n,0)
++    const mean=Math.round(brief.target/count)
++    if (mean) brief.instructions+="全章共"+count+"拍，总量按一拍约"+mean+"字估算。轻重有别，连写时通算。"
++  }
++  if (!policy.edit && policy.layout === "beats") return brief
++  const ids = new Set(projection.cards.map(c=>c.id))
++  // 只重排生成请求中的排版。保留卡、讲述、披露边界和原拍次序。
++  const copy = {...data,cards:data.cards.map(card=>!ids.has(card.id) ? card : {
++    ...card,tellings:card.tellings.map(t=>{
++      if (policy.edit) return manuscript(t, policy.edit)
++      const path=t.beats.map(beat=>policy.layout === "plain" || policy.layout === "relation" || policy.layout === "story" ? beat.summary : "〔"+beat.type+"〕"+beat.summary).join(" ")
++      const caption=policy.layout === "speech" ? "讲述中接着发生的事" : "经过"
++      const scope=policy.layout === "story" && t.refs.length
++        ? "\n连在经过中写，只在前提满足时说到下面的披露。它是叙述的一部分，可按原意直接沿用一句，人物不必再将它逐项做给人看。推测仍为推测。"
++        : policy.layout === "relation" && t.refs.length ? "\n本次所知须按上文发生的顺序、各人的来源和原有条件落笔，推测仍为推测。相伴的现象直接讲清它们之间的关系。不要扩演如何证明，也别提前说结果。" : ""
++      return {...t,intent:t.intent+"\n"+caption+"："+path+scope,beats:[]}
++    }),
++  })}
++  const projected=chapterProjection(copy,projection.chapter.id)
++  return {...brief,outline: firstDrawBrief(copy,projected,range,true).outline}
++}
++
++export function styleTask(p:WritingPolicy) {
++  const example = p.sample ? "只参考下面这段独立文字的行文，不得挪用其中的内容和措辞。\n"+p.sample : ""
++  return [
++    "【行文】同一次观察可以贯穿好几个动作。作者指定的复查、变故和答复务必照写。换视角、时间或信息来源须分清，提议、答应和实际办完各有其人，不能提前当成已知。",
++    p.matter,p.distance,p.voice,example,
++    "遵照原书人称和文风，作者明示优先。只交本章正文。",
++  ].filter(Boolean).join("\n")
++}
++
++export function composeManuscript(base: string, budget: string, angle: string | undefined, guidance: string | undefined, p: WritingPolicy) {
++  if (p.edit === "source" || p.edit === "aside") {
++    return [
++      base, "【本稿写作角度】", angle,
++      "按卡、讲述和原句顺序写全经过，转场、返回和原定结尾不变。每段属于本章实际讲述卡，多视角共享本卡篇幅。旁注只管相应讲述，事件次序以原句为准。来源成立前不能用该信息，推测仍为推测。暂不披露的事不出现在本次讲述。",
++      "让人物带着已察觉的情形做事。原文要求的确认、话和动作照写。旁注中对同一件事的交代融入这一处，不另添来回。",
++      budget, "按全章范围核对字数。按卡和讲述轻重取舍，偏短补足当事人的实际遭遇，偏长压缩经过。不要遗漏或重复。",
++      styleTask(p), guidance, "作者要求优先。只给正文，不附标题或旁注。",
++    ].filter(Boolean).join("\n")
++  }
++  return [
++    base,
++    "【本稿写作角度】", angle,
++    "每次讲述里，原句放在哪里以事情的先后和该视角当时所知为准。句子在稿上的位置不表示发生的时间。各人所知各有来源，推测仍为推测，校注和暂不披露的内容不能入文。",
++    "一件事在几处都有写到，就把意思接起来。同一次观察中贯穿几个动作的情形，原稿里已有一句说到了，修好这句话就够了，无需再添动作来证明。",
++    "按卡片、讲述和原有经过的顺序把事情写全，保留各自意图、转场、返回和原定结尾。分段随文意，角度只影响详略。所有段落归属本章实际讲述卡，多视角共用本卡篇幅。",
++    budget,
++    "按全章范围核算。偏短时写足人物本来的处境，偏长时压缩经过，不省略事件，不用摘要或重复凑字。",
++    styleTask(p),
++    guidance,
++    "作者明确要求优先。只交修定的本章正文。",
++  ].filter(Boolean).join("\n")
++}
++
++export function composeNarration(v: Record<string,string>, budget: string, angle: string|undefined, guidance:string|undefined, p:WritingPolicy) {
++  const direction=styleTask(p)
++  const frames = {
++    retell:"把这桩事讲给一个懂行的熟人听。人家懂的那些不费口舌，重要的是落到这个人头上为什么跟旁人的不同。按原书人称落笔，别对听众喊话。",
++    edit:"你在给自己的小说改稿。经过和可说的事实都已经写好了，保留这些事情，改成有腔调的成篇文字。千万别把叙述里的常态再改编成一出短戏。",
++    relay:"请把几段口述整理成小说。保持原书人称。说话里的取舍和个人看法留在叙述里。让遗漏的主语还认得出是谁，不替谁下结论。",
++  }
++  const frame = p.frame && frames[p.frame]
++  return [
++    frame || "根据作者材料续写这一章小说。","作者具体要求、原文口吻和人称优先。参考案例仅借鉴指定维度，不借用案例的开头、人物、物件、内容或结构。",
++    "【类型与主题】",v.theme,"【文风】",v.style,"【设定】",v.settings,"【角色】",v.characters,
++    "按人物关系、性格、弧线与称谓写，能力的范围、次数、代价、失效状态都按原作。",
++    "【伏笔】",v.foreshadows,"原定埋入、提及、回收照办，非本章任务不处理。不擅加来历、姓名、经历或后果。",
++    "【接上文】",v.previousSummary,
++    p.order==="before"?direction:"",
++    "【本章大纲】",v.chapterOutline,
++    p.order==="inside"?direction:"",
++    "【上一轮评审反馈】",v.feedback,"【本稿写作角度】",angle,
++    "只写给定的事。按卡、讲述、拍的顺序逐一写全，段落服从文意。暂不披露的事不能写。按原转场和视角走，承接前文，止于原定终点。角度只影响详略，不能调换事件或提前揭示。",
++    "本章目标字数约 "+v.wordCount+" 字。"+budget,
++    "按全章范围核算。偏长压缩经过，偏短补人物本有的实际处境。多视角共用对应卡上限，全部事件和结尾必须保留。",
++    p.order==="after"?direction:"",
++    frame ? "作者原有的节拍都要写。一个意思可以从前一句延伸到后面好几句，别把生活写成你来我往的镜头。原文明确的关系直接叙及，别替它添加例证。": "",
++    guidance,
++    "只输出本章正文，不附标题或解释。",
++  ].filter(Boolean).join("\n")
++}
++
++type BuiltinAngle = {key:string;label:string;hint:string}
++export function spanAngle(hint?: string, builtin?: BuiltinAngle, mode: WritingPolicy["angle"] = "span") {
++  if (mode === "keep" || !builtin || !hint) return hint
++  const label="写作角度「"+builtin.label+"」："
++  const source=label+builtin.hint
++  const focus=new Map([
++    ["immersive","让人从做事的便利或难处觉出身在何处。"],
++    ["plot","前面做过的事改变了眼下的打算。只把真有变化的地方铺开。"],
++    ["character","留心人物的立场和不愿明说的心思。"],
++  ]).get(builtin.key)
++  return focus && hint.startsWith(source) ? label+focus+hint.slice(source.length) : hint
++}
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index b82e7aa..5d7016c 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -13,6 +13,7 @@ import { configureModelTransport, localModelFetch } from "../../desktop/service/
+ import { globalPrisma, prisma } from "../../src/lib/db"
+ import { invalidatePromptCache } from "../../src/lib/prompts/render"
+ import { drawChapterCandidates, FRESH_VARIANTS } from "../../src/lib/services/chapter-draw"
++import { writingPolicy } from "../../src/lib/services/first-draw"
+ import { seedFirstDrawScenario } from "../helpers/first-draw-scenarios"
+ import { beginChatRequest, scopeFor } from "../../src/lib/services/chat-turn"
+ import { registerAttemptAbort } from "../../src/lib/local-chat-cancellation"
+@@ -156,14 +157,15 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.equal(prompt.match(/写作角度「/g)?.length, 1)
+             assert.match(prompt, /冷峻克制/)
+             assert.match(prompt, /百万均订/)
+-            assert.match(prompt, /每拍一段/)
+-            assert.match(prompt, /第1卡2段共约275字，每段平均约138字。第2卡2段共约275字，每段平均约138字/)
++            assert.doesNotMatch(prompt, /每拍一段|每段平均|逐拍落实为正文段落/)
++            assert.match(prompt, /同一次观察/)
++            assert.match(prompt, /第1卡共约275字。第2卡共约275字/)
+             assert.doesNotMatch(prompt, /卡片明确分配|全卡参考/)
+             assert.match(prompt, /少于300字或超过800字/)
+             assert.doesNotMatch(prompt, /两条路本来都可行|【批次取材】|【取材记录】/)
+             const expected = FRESH_VARIANTS.find(v => v.label === angle)!
+             assert.ok(prompt.includes(`写作角度「${angle}」：${expected.hint}\n`))
+-            assert.match(prompt, /风格差异写实、写足，与其他候选拉开辨识度。$/)
++            assert.match(prompt, /风格差异写实、写足，与其他候选拉开辨识度。/)
+             assert.ok(prompt.includes(["环境与感官描写先行", "事件密度优先", "以对话、动作与心理为主轴"][angles.indexOf(angle)]))
+             assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
+             assert.match(prompt, /本章字数范围：300—800 字/)
+@@ -277,6 +279,8 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+           assert.ok(repeats.some(prompt => prompt.includes("写作角度「情节推进」")))
+           for (const prompt of prompts) {
+             assert.match(prompt, /作者模板约定：对白用全角引号。/)
++            assert.doesNotMatch(prompt,/同一次观察/)
++            assert.match(prompt,/每拍一段/)
+             assert.match(prompt, /保留作者指定称谓/)
+             assert.match(prompt, /本章字数范围：900—1200 字/)
+             assert.match(prompt, /少于900字或超过1200字/)
+@@ -334,6 +338,113 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+         }
+       })
+
++      await t.test("763 P6 · 仅内置首稿做一次文字编辑，保留内置要求、作者文字、全章预算和角度", async () => {
++        await select(presetId)
++        const original = { ...writingPolicy }
++        const matter = "沿用原稿中已经说得通的句子。"
++        const feedback = "请保留作者标明的称呼。"
++        try {
++          for (const [index, edit] of (["inline", "margin", "clean"] as const).entries()) {
++            beginCase()
++            Object.assign(writingPolicy, { edit, matter, order: index ? "after" : undefined, frame: "relay" })
++            const { novelId, chapterId, expectedVersion } = index === 0
++              ? await seedDrawReadyChapter()
++              : await seedFirstDrawScenario(index === 1 ? "B" : "C")
++            const draw = await drawChapterCandidates({
++              scope: { userId: USER, novelId, chapterId }, expectedVersion, operationId: randomUUID(), feedback,
++            })
++            assert.ok(draw.ready)
++            assert.equal(draw.result.candidates.length, 3)
++            assert.equal(provider.prompts.length, 3)
++            for (const variant of FRESH_VARIANTS) {
++              const matching = provider.prompts.filter(p => p.includes(`写作角度「${variant.label}」`))
++              assert.equal(matching.length, 1)
++              const [prompt] = matching
++              assert.match(prompt, /^.*一次小说文字编辑/)
++              assert.match(prompt, /【未完成的原稿】[\s\S]*〔原稿〕/)
++              assert.match(prompt, /写作要求：[\s\S]*依据与优先级[\s\S]*开场选择[\s\S]*能力的范围[\s\S]*输出限制/)
++              assert.match(prompt, /【本稿写作角度】/)
++              assert.match(prompt, /同一次观察/)
++              assert.match(prompt, /推测仍为推测/)
++              assert.ok(prompt.includes(matter))
++              assert.ok(prompt.includes(feedback))
++              assert.ok(prompt.includes("目标约" + [550, 1250, 2400][index] + "字"))
++              assert.ok(prompt.includes(`少于${draw.result.wordMin}字或超过${draw.result.wordBudget}字`))
++              assert.doesNotMatch(prompt, /每拍一段|逐拍落实|每拍约250～400字|宁多勿少|两条路本来都可行|【取材记录】|卡片明确分配|全卡参考|几段口述/)
++              if (!index) {
++                assert.match(prompt, /冷峻克制[\s\S]*矿洞潮湿幽深，灯火摇晃。石壁后传来规律的敲击声。[^\n]*石壁后有东西在回应他的呼吸。/)
++                assert.equal(prompt.split("石壁后有东西在回应他的呼吸。").length, 2)
++              } else if (index === 1) {
++                assert.match(prompt, /女儿第一人称/)
++                assert.match(prompt, /写着我小名的旧收据/)
++                assert.match(prompt, /暂不披露.*旧收据的来历/)
++                assert.doesNotMatch(prompt, /嫁衣/)
++              } else {
++                assert.match(prompt, /许宁 · 角色有限事实/)
++                assert.match(prompt, /她把耳机往耳朵上按了按/)
++                assert.match(prompt, /暂不披露.*小贺的诊断结果和摔伤原因/)
++              }
++            }
++          }
++          beginCase()
++          const { novelId, chapterId, expectedVersion } = await seedDrawReadyChapter()
++          await withChapterTemplate(s => "作者另订\n" + s, async () => {
++            await drawChapterCandidates({
++              scope: { userId: USER, novelId, chapterId }, expectedVersion, operationId: randomUUID(), count: 1,
++            })
++            assert.equal(provider.prompts.length, 1)
++            assert.match(provider.prompts[0], /作者另订[\s\S]*每拍一段/)
++            assert.doesNotMatch(provider.prompts[0], /文字编辑|未完成的原稿|同一次观察/)
++          })
++        } finally {
++          delete writingPolicy.edit
++          delete writingPolicy.order
++          delete writingPolicy.frame
++          Object.assign(writingPolicy, original)
++        }
++      })
++
++      await t.test("763 P9 · 真实组稿，资料隔离且每角度仅一次正文", async () => {
++        await select(presetId)
++        const original = { ...writingPolicy }
++        try {
++          for (const edit of ["source", "aside"] as const) {
++            beginCase()
++            Object.assign(writingPolicy, { edit, angle: "keep", weight: "text" })
++            const { novelId, chapterId, expectedVersion } = await seedFirstDrawScenario("B")
++            const draw = await drawChapterCandidates({
++              scope: { userId: USER, novelId, chapterId }, expectedVersion, operationId: randomUUID(),
++            })
++            assert.ok(draw.ready)
++            assert.equal(provider.prompts.length, 3)
++            for (const variant of FRESH_VARIANTS) {
++              const found = provider.prompts.filter(p => p.includes(variant.hint))
++              assert.equal(found.length, 1)
++              const [s] = found
++              assert.match(s, /〔经过〕[\s\S]*〔经过结束〕/)
++              assert.match(s, /〔本次旁注〕[\s\S]*暂不披露.*旧收据的来历/)
++              assert.match(s, /少于900字或超过1600字[\s\S]*目标约1250字[\s\S]*讲述合计/)
++              assert.doesNotMatch(s, /【批次取材】|〔原稿〕|每拍一段|每段平均/)
++            }
++          }
++          beginCase()
++          const { novelId, chapterId, expectedVersion } = await seedDrawReadyChapter()
++          await withChapterTemplate(s => "另有规定\n" + s, async () => {
++            await drawChapterCandidates({
++              scope: { userId: USER, novelId, chapterId }, expectedVersion, operationId: randomUUID(), count: 1,
++            })
++            assert.equal(provider.prompts.length, 1)
++            assert.match(provider.prompts[0], /另有规定[\s\S]*每拍一段/)
++            assert.doesNotMatch(provider.prompts[0], /同一次观察|〔本次旁注〕|讲述合计/)
++          })
++        } finally {
++          delete writingPolicy.angle
++          delete writingPolicy.weight
++          delete writingPolicy.edit
++          Object.assign(writingPolicy, original)
++        }
++      })
++
+       await t.test("757 · 已取消的首稿不调用供应商，不产生可用正文", async () => {
+         beginCase()
+         await select(presetId)
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 8363d6c..e368c63 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -3,6 +3,8 @@ import assert from "node:assert/strict"
+ import { cardSchema, chapterSchema, chapterProjection, planningSchema } from "../../src/lib/planning/domain"
+ import { firstDrawBrief } from "../../src/lib/services/first-draw"
+
++const edits = ["inline", "margin", "clean"] as const
++
+ function setup(budgets: (number | null)[]) {
+   const chapter = chapterSchema.parse({ id: "c", order: 0, line: "n", title: "本章", wordMin: 500, wordBudget: 1200 })
+   const cards = budgets.map((wordBudget, order) => cardSchema.parse({
+@@ -111,3 +113,243 @@ test("757 · 无法分卡时按全章目标，保留原档共用余量", () => {
+   const scaled = firstDrawBrief(data, projection, { min: 4800, budget: 4800 })
+   assert.doesNotMatch(scaled.instructions, /共用剩余1字/)
+ })
++
++import { continuousBrief, writingPolicy, styleTask } from "../../src/lib/services/first-draw"
++
++test("763 · 同一次讲述可连读，跳转、不同视角、原披露和明确复查均保留", () => {
++  const {data}=setup([500,null])
++  const t=data.cards[0].tellings[0]
++  t.beats.push({type:"事件",summary:"她又核了一回。"})
++  data.cards[0].tellings.push({...t,id:"parallel",narrator:"他",intent:"各有心思",beats:[{type:"动作",summary:"接过笔。"}]})
++  const copy=structuredClone(data)
++  const view=chapterProjection(data,"c")
++  const range={min:600,budget:900}
++  const plain=firstDrawBrief(data,view,range)
++  for(const layout of ["flow","speech","plain"] as const) {
++    const result=continuousBrief(data,view,range,{...writingPolicy,layout,quota:"card"})!
++    assert.equal(result.target,plain.target)
++    assert.deepEqual(result.goals,plain.goals)
++    assert.deepEqual(result.beats,plain.beats)
++    assert.match(result.outline,/最多375字[\s\S]*原句（最多400字）[\s\S]*她又核了一回。[\s\S]*暂不披露.*来意[\s\S]*他 · 人物推测[\s\S]*接过笔。[\s\S]*回忆 .*从前.*返回原叙述/)
++    assert.equal(result.outline.split("她又核了一回。").length,2)
++    assert.doesNotMatch(result.outline+result.instructions,/每拍一段|每段平均/)
++    assert.match(result.instructions,/少于600字或超过900字/)
++    assert.match(result.instructions,/第1卡共约313字。第2卡共约437字/)
++    assert.match(result.outline,/伏笔 · 回收：兑现本章约定/)
++  }
++  assert.deepEqual(data,copy)
++  t.beats=[]
++  assert.equal(continuousBrief(data,chapterProjection(data,"c"),range,writingPolicy),null)
++})
++
++test("763 · 段内与跨拍对照，作者要求始终优先", () => {
++  const {data,projection}=setup([400,400])
++  const raw=firstDrawBrief(data,projection)
++  assert.deepEqual(continuousBrief(data,projection,undefined,{...writingPolicy,layout:"beats",quota:"beat"}),raw)
++  const text=styleTask(writingPolicy)
++  assert.match(text,/同一次观察/)
++  assert.match(text,/作者指定/)
++  assert.doesNotMatch(text,/矿洞|救援|退款|深度思考|分数|AI率/)
++})
++
++import {composeNarration} from "../../src/lib/services/first-draw"
++
++test("763 · 直接讲述仍保留资料、称谓、前文、反馈、转场和作者限制",()=>{
++ const vars={theme:"作品题旨",style:"文风",settings:"设定",characters:"称谓",foreshadows:"线索",chapterOutline:"原章纲",previousSummary:"上回",feedback:"评审反馈",wordCount:"757"}
++ for(const order of ["before","after","inside"] as const){
++   const p={...writingPolicy,order}
++   const text=composeNarration(vars,"字数口径","视角甲","作者指示",p)
++   for(const v of [...Object.values(vars),"字数口径","视角甲","作者指示","参考案例","能力","非本章","同一次观察"]) assert.ok(text.includes(v),v)
++   assert.equal(text.split("原章纲").length,2)
++   assert.ok((text.indexOf("同一次观察")<text.indexOf("原章纲"))===(order==="before"))
++ }
++})
++
++test("763 · 保留全章与每卡份额，可用跨度估算，不将动作强制切段",()=>{
++ const {data,projection}=setup([400,400])
++ const b=continuousBrief(data,projection,undefined,{...writingPolicy,quota:"pace"})!
++ assert.match(b.instructions,/第1卡共约325字/)
++ assert.match(b.instructions,/共2拍/)
++ assert.doesNotMatch(b.instructions,/每段平均|每拍一段/)
++ assert.deepEqual(b.goals,[325,325])
++})
++
++import { spanAngle } from "../../src/lib/services/first-draw"
++test("763 · 口吻取舍只覆盖已知内置角度并保留轮转，附加内容不丢",()=>{
++ const builtin={key:"plot",label:"情节",hint:"默认要求"}
++ const hint="写作角度「情节」：默认要求\n原文补充"
++ const text=spanAngle(hint,builtin)
++ assert.match(text!,/^写作角度「情节」：.*\n原文补充$/)
++ assert.doesNotMatch(text!,/默认要求/)
++ assert.equal(spanAngle("作者说",builtin),"作者说")
++ assert.equal(spanAngle(hint),hint)
++})
++test("763 · 仅把披露当作本次讲述可用的依据，推测与保留项不作事实",()=>{
++ const {data,projection}=setup([400,400])
++ const policy={...writingPolicy,layout:"relation" as const,quota:"pace" as const}
++ const q=continuousBrief(data,projection,undefined,policy)!
++ assert.match(q.outline,/原句（最多400字）[\s\S]*推测仍为推测[\s\S]*披露：已经到达[\s\S]*暂不披露.*来意/)
++ assert.equal(q.outline.split("已经到达").length,3)
++ assert.equal(q.outline.split("来意").length,3)
++})
++
++test("763 · 已有经过只出现一次，复制件与作者指令分开，留足披露与预算",()=>{
++ const {data,projection}=setup([300,500])
++ const old=structuredClone(data)
++ const p={...writingPolicy,layout:"story" as const,order:"after" as const,frame:"retell" as const}
++ const b=continuousBrief(data,projection,undefined,p)!
++ assert.match(b.outline,/原句（最多400字）[\s\S]*连在经过中写[\s\S]*披露：已经到达/)
++ assert.equal(b.outline.split("原句（最多400字）").length,3)
++ assert.deepEqual(b.goals,firstDrawBrief(data,projection).goals)
++ assert.deepEqual(old,data)
++ const vars={chapterOutline:b.outline,wordCount:"650",feedback:"补充"}
++ for(const frame of ["retell","edit","relay"] as const){
++   const text=composeNarration(vars,b.instructions,"角度","偏好",{...p,frame})
++   assert.ok(text.includes("原文"))
++   assert.ok(text.includes("同一次观察"))
++   assert.ok(text.includes("作者原有"))
++   assert.ok(text.indexOf("偏好")>text.indexOf("补充"))
++   assert.ok(text.includes("第1卡共约244字"))
++ }
++})
++
++test("763 P6 · 一次讲述内原句连读，来源逐条对应，禁写项和其他视角留在原稿外", () => {
++  const { data } = setup([500, null])
++  const t = data.cards[0].tellings[0]
++  t.source = "值班记录"
++  t.character = "甲编号"
++  t.beats = [
++    { type: "动作", summary: "放下纸。"},
++    { type: "对话", summary: "“哪一班？”" },
++    { type: "事件", summary: "又去核了两遍。" },
++  ]
++  t.refs = [
++    { ...t.refs[0], source: "转述甲", character: "乙编号", reliability: "可能不可靠", reveal: "听说一直在等。", withheld: "真实来意" },
++    { ...t.refs[0], source: "亲见乙", reliability: "角色有限事实", reveal: "只见有人候着。", withheld: "来人姓名" },
++    { ...t.refs[0], source: "只供核对", reveal: "", withheld: "换班缘由" },
++  ]
++  data.cards[0].tellings.push({
++    ...t, id: "two", narrator: "另一人", source: "题记", character: null, refs: [], materialRefs: [],
++    beats: [{type: "心理", summary: "还该不该去？"}], intent: "另有打算",
++  })
++  const original = structuredClone(data)
++  const view = chapterProjection(data, "c")
++  const range = { min: 600, budget: 900 }
++  const previous = firstDrawBrief(data, view, range, true)
++  const outlines = new Set<string>()
++  for (const edit of edits) {
++    const b = continuousBrief(data, view, range, { ...writingPolicy, edit, layout: "beats" })!
++    outlines.add(b.outline)
++    assert.deepEqual({ ...b, outline: "" }, { ...previous, outline: "" })
++    assert.match(b.outline, /最多375字[\s\S]*旁观者 · 人物推测[\s\S]*只记录眼前发生的事/)
++    assert.match(b.outline, /另一人 · 人物推测[\s\S]*题记[\s\S]*还该不该去？[\s\S]*回忆 .*从前.*返回原叙述[\s\S]*最多525字/)
++    assert.match(b.outline, /伏笔 · 回收：兑现本章约定/)
++    const [first, rest] = b.outline.split("### 另一人")
++    assert.match(first, /值班记录.*甲编号/)
++    assert.match(first, /动作.*对话.*事件/)
++    assert.match(first, /转述甲.*可能不可靠.*乙编号/)
++    assert.match(first, /亲见乙.*角色有限事实/)
++    assert.match(first, /只供核对.*暂不披露.*换班缘由/)
++    assert.match(first, /暂不披露.*真实来意[\s\S]*暂不披露.*来人姓名/)
++    for (const s of [...t.beats.map(b => b.summary), ...t.refs.flatMap(r => [r.source, r.reveal, r.withheld])].filter(Boolean)) {
++      assert.equal(first.split(s).length, 2, s)
++      assert.ok(!rest.includes(s), s)
++    }
++    const body = first.split("〔原稿〕")[1]?.split("〔校注〕")[0] ?? ""
++    assert.match(body, /放下纸。“哪一班？”又去核了两遍。[^。]*听说一直在等。[^。]*只见有人候着。/)
++    assert.doesNotMatch(body, /真实来意|来人姓名|换班缘由|只供核对|暂不披露/)
++    if (edit === "margin") assert.match(body, /又去核了两遍。\n[^\n]*转述甲.*听说一直在等。/)
++    if (edit === "inline") assert.match(first, /又去核了两遍。[^\n]*听说一直在等。[^\n]*只见有人候着。[\s\S]*转述甲/)
++    if (edit === "clean") assert.match(first, /转述甲[\s\S]*来人姓名[\s\S]*〔原稿〕[\s\S]*放下纸。/)
++    assert.doesNotMatch(b.outline, /每拍一段|〔3〕。|披露：\s*\n/)
++  }
++  assert.equal(outlines.size, edits.length)
++  assert.deepEqual(data, original)
++})
++
++test("763 P6 · 单一来源保持原文，空披露不造句，空编排与 P4 相同", () => {
++  const { data } = setup([400, 400])
++  data.cards[1].tellings[0].refs[0].reveal = ""
++  const view = chapterProjection(data, "c")
++  const p = { ...writingPolicy, layout: "story" as const, order: "inside" as const, quota: "pace" as const }
++  const baseline = continuousBrief(data, view, undefined, p)!
++  assert.deepEqual(continuousBrief(data, view, undefined, { ...p, edit: "" }), baseline)
++  for (const edit of edits) {
++    const b = continuousBrief(data, view, undefined, { ...p, edit })!
++    assert.equal(b.instructions, baseline.instructions)
++    assert.equal(b.outline.split("已经到达").length, 2)
++    assert.equal(b.outline.split("来意").length, 3)
++    assert.equal(b.outline.split("〔原稿〕").length, 3)
++    assert.match(b.outline, /保留原句（最多400字）[\s\S]*已经到达/)
++    if (edit === "clean") assert.match(b.outline, /保留原句（最多400字）。已经到达/)
++    assert.doesNotMatch(b.outline, /每拍一段|已知事实|每段平均/)
++  }
++})
++
++import { composeManuscript, tellingGoals, builtinWritingTask as manuscriptTemplate } from "../../src/lib/services/first-draw"
++
++test("763 P9 · 根据原文或拍数在卡内分配，整卡合计与正式目标一致，微小份额回退", () => {
++  const { data } = setup([501, null])
++  const t = data.cards[0].tellings[0]
++  data.cards[0].tellings.push({ ...t, id: "b", narrator: "另一人",
++    beats: [{type:"心理",summary:"算了。"}, {type:"动作",summary:"走。"}] })
++  const view = chapterProjection(data,"c")
++  const { goals } = firstDrawBrief(data,view,{ min: 575, budget: 960 })
++  assert.ok(goals)
++  const sizes = tellingGoals(view,goals,"text")
++  const steps = tellingGoals(view,goals,"beats")
++  for(const x of [sizes,steps]){
++    assert.equal(x.length,2)
++    assert.deepEqual(x.map(q=>q.reduce((a,b)=>a+b,0)),goals)
++    assert.equal(x[0].length,2)
++    assert.equal(x[1].length,1)
++    assert.ok(x.flat().every(n=>Number.isSafeInteger(n)&&n>0))
++  }
++  assert.ok(sizes[0][0]>sizes[0][1] && steps[0][0]<steps[0][1])
++  assert.deepEqual(tellingGoals(view,[1,200],"text"),[])
++  assert.deepEqual(tellingGoals(view,null,"beats"),[])
++})
++
++test("763 P9 · 旁注不进入经过，同一事实的先保留后披露以原视角、时点和来源为准", () => {
++  const { data } = setup([501, null])
++  const t = data.cards[0].tellings[0]
++  t.refs=[{...t.refs[0],source:"目击",reveal:"只见封口",withheld:"其中有信",character:"甲",reliability:"角色有限事实"}]
++  t.beats=[{type:"动作",summary:"递上纸袋。"}, {type:"对话",summary:"“你收下。”"}]
++  data.cards[0].tellings.push({ ...t,id:"again",narrator:"收件人",source:"当时自述",intent:"拆封",
++    refs:[{...t.refs[0],reveal:"其中有信",withheld:"写信人",character:"乙",source:"拆后才见"}],
++    beats:[{type:"动作",summary:"封口揭开了。"}] })
++  const before=structuredClone(data)
++  const projection=chapterProjection(data,"c")
++  for (const edit of ["source","aside"] as const) {
++    const b=continuousBrief(data,projection,undefined,{...writingPolicy,edit,weight:"text"})!
++    const [one,two]=b.outline.split("### 收件人")
++    assert.match(one,/目击.*角色有限事实.*甲.*只见封口/)
++    assert.match(one,/暂不披露.*其中有信/)
++    assert.doesNotMatch(one,/拆后才见|写信人/)
++    assert.match(two,/当时自述[\s\S]*拆后才见.*乙.*其中有信/)
++    assert.match(two,/暂不披露.*写信人/)
++    assert.doesNotMatch(two,/只见封口/)
++    assert.match(one,/〔经过〕\n递上纸袋。“你收下。”\n〔经过结束〕/)
++    assert.match(two,/〔经过〕\n封口揭开了。\n〔经过结束〕/)
++    assert.equal((one.indexOf("目击")<one.indexOf("递上纸袋")),edit==="source")
++    assert.doesNotMatch(b.instructions,/每拍|每段平均/)
++    assert.match(b.instructions,/讲述合计/)
++    assert.deepEqual(b.goals,firstDrawBrief(data,projection).goals)
++  }
++  assert.deepEqual(data,before)
++})
++
++test("763 P9 · 角度可以原样保留，模板校验仍用内置原文，讲述不能越过披露时点", () => {
++  const builtin={key:"plot",label:"情节",hint:"默认要求"}
++  const hint="写作角度「情节」：默认要求\n原文补充"
++  assert.equal(spanAngle(hint,builtin,"keep"),hint)
++  assert.doesNotMatch(spanAngle(hint,builtin,"span")!,/默认要求/)
++  assert.equal(spanAngle("作者文字",builtin,"span"),"作者文字")
++  const v={theme:"原书",style:"口吻",settings:"设定",characters:"称谓",foreshadows:"伏笔",chapterOutline:"保留原文",previousSummary:"上章",feedback:"自定",wordCount:"730"}
++  assert.match(manuscriptTemplate(v)!,/【本章大纲】/)
++  for(const edit of ["source","aside"] as const) {
++    const body=composeManuscript(manuscriptTemplate(v,edit)!,"本章限定",hint,"作者优先", {...writingPolicy,edit})
++    for(const s of [...Object.values(v),"本章限定",hint,"作者优先","同一次观察","旁注","来源","暂不披露","原定结尾"])assert.ok(body.includes(s),s)
++    assert.doesNotMatch(body,/修好这句话|稿上的位置/)
++  }
++})

@@ -1,0 +1,219 @@
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -71,7 +71,7 @@
+ }
+ 
+ function tellingText(t: NarrativeTelling, address: string) {
+-  const path = t.beats.map((beat, i) => `〔${i + 1}·${beat.type}〕${beat.summary}`).join(" ")
++  const path = course(t,design.course) || t.beats.map((beat, i) => `〔${i + 1}·${beat.type}〕${beat.summary}`).join(" ")
+   const refs = t.refs.map((r, i) => {
+     const character = r.character === undefined ? t.character : r.character
+     return [
+@@ -104,7 +104,7 @@
+       }
+     }),
+   }
+-  return firstDrawBrief(copy, chapterProjection(copy, chapter.id), range)
++  return brief(firstDrawBrief(copy, chapterProjection(copy, chapter.id), range),design)
+ }
+ 
+ const focus = new Map([
+@@ -124,7 +124,7 @@
+ type WritingVariables = Record<"theme" | "style" | "settings" | "characters" | "foreshadows" |
+   "previousSummary" | "chapterOutline" | "feedback" | "wordCount", string>
+ 
+-export function composeNarration(v: WritingVariables, budget: string, angle?: string, guidance?: string) {
++function baseNarration(v: WritingVariables, budget: string, angle?: string, guidance?: string) {
+   return [
+     "你在给自己的小说改稿。经过和可说的事实都已经写好了，保留这些事情，改成有腔调的成篇文字。千万别把叙述里的常态再改编成一出短戏。",
+     "作者具体要求、原文口吻和人称优先。参考案例仅借鉴指定维度，不借用案例的开头、人物、物件、内容或结构。",
+@@ -147,3 +147,6 @@
+     "只输出本章正文，不附标题或解释。",
+   ].filter(Boolean).join("\n")
+ }
++
++import {design,brief,narrate,course} from "./narration"
++export function composeNarration(...args:Parameters<typeof baseNarration>){return narrate(baseNarration(...args),design)}
+--- a/src/lib/services/draw-material.ts
++++ b/src/lib/services/draw-material.ts
+@@ -115,6 +115,7 @@
+     const window = resolvedModel.modelRecord.contextWindow
+     const budget = resolvedModel.runtime ? safeInputBudget(window) : effectiveBudget(window)
+     const empty = { resolvedModel, budget, material: "" }
++    if (design.plan==="local")return empty
+     if (slots.every(s => s.refs.every(r => r.blankOnly))) return empty
+     const prompt = referencePrompt(slots, directions)
+     if (estimateTokens(prompt) > budget) return empty
+@@ -132,3 +133,5 @@
+     return { resolvedModel, budget, material: parseReferenceMaterial(result.text, result.finishReason, slots) }
+   })
+ }
++
++import {design} from "./narration"
+--- /dev/null
++++ b/src/lib/services/narration.ts
+@@ -0,0 +1,42 @@
++import type { NarrativeTelling } from '../planning/domain'
++export type Design = {mask:number,course?:'before'|'after',plan?:'original'|'local',lead?:string}
++type Brief = {target:number;goals:number[]|null;instructions:string}
++export const design: Design = {mask:0}
++export function brief<T extends Brief>(base:T,d:Design): T {
++ if(!(d.mask&4)||!base.goals)return base
++ let end=0
++ const progress=base.goals.map((n,i)=>{
++   end+=n
++   return '写完第'+(i+1)+'卡全章累计约'+end+'字'
++ })
++ const how='篇幅从开头接着算。'+progress.join('，')+'。这些数只供默算。按还剩的事给收尾留足篇幅。把同一做法的延续说短，最费人物心力的那一段放开写。偏短时写透当时的难处和选择，别再做一遍。'
++ return {...base,instructions:base.instructions+how}
++}
++export const rhythm='一件事往往要过几段才有着落。顺着人还没办完的事落笔，下一段接着上段已经造成的局面走，不用回头再交代。处境没变的那段时间带着走，原有的变故影响到人时再贴近写。敲定的事实就让它管着后文。'
++export const speech='有人开口时，先想他这句话要办什么事。读者能从后面事情的走向听出分量，就让这话搁在那儿。两个人可以连说几句，不必轮流插进小动作，也不用替他们翻译。原有答话、决定和实际执行各在应有的地方出现。没有交谈不添对白。'
++export function narrate(original:string,d:Design) {
++ const head=[d.lead,
++   d.mask&1?rhythm:'',
++   d.mask&2?speech:'',
++ ].filter(Boolean)
++ return head.length ? head.join('\n')+'\n'+original : original
++}
++export function course(t:NarrativeTelling,side:Design['course']) {
++ const beats=t.beats
++ if(!side||!beats.length||!t.source.trim()||beats.some(b=>!b.summary.trim())||
++    t.refs.some(r=>!r.reveal.trim()||r.source!==t.source||
++      (r.character!==undefined&&r.character!==t.character)||
++      (r.reliability!==undefined&&r.reliability!==t.reliability)))return ''
++ const speechAt:string[]=[]
++ for(let i=0;i<beats.length;i++){
++  if(beats[i].type!=='对话')continue
++  const from=i
++  while(beats[i+1]?.type==='对话')i++
++  speechAt.push(String(from+1)+(i===from?'':'～'+(i+1)))
++ }
++ const text=beats.map(b=>b.summary).join(' ')
++ const index=beats.map((b,i)=>(i+1)+'·'+b.type).join(' ')
++ const spoken=speechAt.length?'原话位置为'+speechAt.join('、')+'。相邻的原话仍各有归属和时点，前后可以接着讲同一桩事。':''
++ const note='依次是'+index+'。'+spoken+'给第'+beats.length+'拍留足篇幅，写到原来的地步。未决的仍未决，原定做完的事不能只说说。'
++ return (side==='before'?[note,text]:[text,note]).join('\n')
++}
+--- /dev/null
++++ b/tests/unit/narration765.test.ts
+@@ -0,0 +1,119 @@
++import { test } from "node:test"
++import assert from "node:assert/strict"
++import { cardSchema, chapterSchema, chapterProjection, planningSchema } from "../../src/lib/planning/domain"
++import { attachDrawMaterial, parseReferenceMaterial, referencePrompt, referenceSlots, shareDrawPlan } from "../../src/lib/services/draw-material"
++import { firstDrawBrief, continuousBrief, composeNarration, spanAngle } from "../../src/lib/services/first-draw"
++
++function setup(budgets: (number | null)[]) {
++  const chapter = chapterSchema.parse({ id: "c", order: 0, line: "n", title: "本章", wordMin: 500, wordBudget: 1200 })
++  const cards = budgets.map((wordBudget, order) => cardSchema.parse({
++    id: String(order), order, line: "n", chapter: "c", title: "片段" + order, wordBudget,
++    tellings: [{ id: "t" + order, narrator: "旁观者", reliability: "人物推测", intent: "只记录眼前发生的事",
++      beats: [{ type: "动作", summary: "保留原句（最多400字）" }],
++      refs: [{ line: "w", event: "e", reveal: "已经到达", withheld: "来意" }],
++      materialRefs: [{ kind: "foreshadow", id: "f", role: "payoff", note: "兑现本章约定" }] }],
++    jump: { kind: "回忆", destination: "从前", returnContext: true },
++  }))
++  const data = planningSchema.parse({ lines: [{ id: "n", name: "线", primary: true }], chapters: [chapter], cards })
++  return { data, projection: chapterProjection(data, "c") }
++}
++import { brief, narrate } from '../../src/lib/services/narration'
++const v={theme:'主题甲',style:'文风乙',settings:'设定丙',characters:'人物丁',foreshadows:'伏笔戊',previousSummary:'前文己',chapterOutline:'大纲庚',feedback:'反馈辛',wordCount:'850'}
++test('全关与原版完全相同，其余七组互异且保留作者内容',()=>{
++ const {data,projection}=setup([500,null,null])
++ const orig=continuousBrief(data,projection)!
++ const frozen=structuredClone(data), prompts=new Set()
++ for(let i=0;i<8;i++){
++  const option={mask:i}
++  const b=brief(orig,option)
++  const args=[{...v,chapterOutline:b.outline},b.instructions,'角度壬','要求癸'] as const
++  const t=narrate(composeNarration(...args),option)
++  if(!i) {assert.deepEqual(b,orig);assert.equal(t,composeNarration(...args))}
++  for(const s of [...Object.values(args[0]),...args.slice(1)])assert(t.includes(String(s)))
++  assert.match(t,/旁观者[\s\S]*保留原句[\s\S]*已经到达[\s\S]*暂不披露.*来意/)
++  assert.match(t,/回忆[\s\S]*从前[\s\S]*返回原叙述/)
++  if(i&1) assert.match(t,/下一段/)
++  if(i&2) assert.match(t,/没有交谈/)
++  if(i&4) assert.match(t,/累计.*850字/)
++  assert.match(t,/作者指定的复查/)
++  prompts.add(t)
++ }
++ assert.equal(prompts.size,8)
++ assert.deepEqual(data,frozen)
++})
++test('累计篇幅、临时档、极小数回退、空讲述',()=>{
++ for(const budgets of [[400,400,400],[null,1199,null],[null,123,null,126,null]]){
++  const {data,projection}=setup(budgets)
++  for(const budget of [1,3,5,20,151,478,905,4100]){
++   const min=budget===4100?3600:Math.ceil(budget/2)
++   const old=continuousBrief(data,projection,{min,budget})!
++   const next=brief(old,{mask:7})
++   assert(next.instructions.startsWith(old.instructions))
++   assert.deepEqual(next.goals,old.goals)
++   if(next.goals)assert(next.instructions.includes('累计约'+old.target+'字'))
++   else assert.equal(next.instructions,old.instructions)
++   assert.doesNotMatch(next.instructions,/约0字|Infinity|NaN/)
++  }
++  data.cards[0].tellings=[]
++  assert.equal(continuousBrief(data,chapterProjection(data,'c')),null)
++ }
++})
++import { course, design } from '../../src/lib/services/narration'
++test('原拍和末拍按原序一一对应，保留未决和既定完成，连续对话不并句',()=>{
++ const {data}=setup([600,600])
++ const t=data.cards[0].tellings[0]
++ const act=t.beats[0]
++ const say={type:'对话' as const,summary:'他只说下回再等。'}
++ const done={type:'动作' as const,summary:'后来确实取完了。'}
++ for(const mode of ['before','after'] as const){
++  t.beats=[say,say,act,say,done,say]
++  const x=course(t,mode)
++  assert.match(x,/1·对话 2·对话 3·动作 4·对话 5·动作 6·对话/)
++  assert.match(x,/原话位置为1～2、4、6/)
++  assert.match(x,/第6拍.*未决/)
++  assert(x.includes(t.beats.map(b=>b.summary).join(' ')))
++  assert.equal(x.split(say.summary).length,5)
++  assert.equal(mode==='before',x.indexOf('1·对话')<x.indexOf(say.summary))
++  t.beats=[act,done]
++  assert.doesNotMatch(course(t,mode),/原话位置/)
++  assert.match(course(t,mode),/第2拍.*做完/)
++  t.beats=[say]
++  assert.match(course(t,mode),/原话位置为1。/)
++  t.beats=[]
++  assert.equal(course(t,mode),'')
++  t.beats=[act,{...say,summary:' '}]
++  assert.equal(course(t,mode),'')
++  t.beats=[{...say,summary:'原话〔1·动作〕照写'}]
++  assert(course(t,mode).includes('原话〔1·动作〕照写'))
++  for(const [key,value] of [['source','外来'],['character','外人'],['reliability','异源'],['reveal',' ']]){
++    const copy=structuredClone(t)
++    Object.assign(copy.refs[0],{[key]:value})
++    assert.equal(course(copy,mode),'')
++  }
++ }
++})
++test('同卡单独回退，保留引用、原文、跳转、字数目标和作者角度',()=>{
++ const {data}=setup([600,600])
++ const t=data.cards[0].tellings[0]
++ const other=structuredClone(t)
++ other.id='独立';other.refs[0].source='异源'
++ data.cards[0].tellings.push(other)
++ const p=chapterProjection(data,'c')
++ const render=()=>continuousBrief(data,p,{min:700,budget:900})!
++ const before=render()
++ try{
++   design.course='before'
++   const b=render()
++   assert.deepEqual(b.goals,before.goals)
++   assert.equal(b.instructions,before.instructions)
++   const prefix='【讲述1.2】'
++   assert.equal(b.outline.split(prefix).length,2)
++   assert.equal(b.outline.split(prefix)[1].split('【讲述2.1】')[0],before.outline.split(prefix)[1].split('【讲述2.1】')[0])
++   assert.equal(b.outline.split('给第1拍').length,3)
++   assert.match(b.outline,/回忆[\s\S]*保留原句[\s\S]*已经到达[\s\S]*暂不披露.*来意/)
++   const text=composeNarration({...v,wordCount:String(b.target),chapterOutline:b.outline},b.instructions,'保留角度','保留反馈')
++   assert(text.includes('本章目标字数约 800 字。'+before.instructions))
++   assert(text.includes('保留角度')&&text.includes('保留反馈'))
++ }finally{delete design.course}
++ assert.deepEqual(render(),before)
++})

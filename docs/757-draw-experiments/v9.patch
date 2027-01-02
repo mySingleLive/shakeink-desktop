@@ -1,0 +1,121 @@
+diff --git a/src/lib/prompts/render.ts b/src/lib/prompts/render.ts
+index 1747177..fa25625 100644
+--- a/src/lib/prompts/render.ts
++++ b/src/lib/prompts/render.ts
+@@ -2,6 +2,7 @@ import { globalPrisma as prisma } from "@/lib/db"
+ import { PromptNotFoundError } from "@/lib/ai/errors"
+ import { currentPromptCache, clearPromptCache } from "./cache"
+ import { PROMPT_VARIABLE_PATTERN } from "./variables"
++import { PROMPT_TEMPLATES } from "../../../prisma/seed-templates"
+ import { localTemplateLibrary } from "@desktop/service/template-library"
+
+ /** 模板内存缓存：key -> { content, cachedAt }，TTL 60 秒 */
+@@ -35,8 +36,29 @@ export async function renderPrompt(
+   key: string,
+   vars: Record<string, string> = {}
+ ): Promise<string> {
++  return interpolate(key, await loadTemplateContent(key), vars)
++}
++
++/** 只在首次抽卡时替换未改动的内置任务说明，不覆盖库、缓存或任何自定义模板。 */
++export async function renderFirstDrawPrompt(vars: Record<string, string>) {
++  const key = "chapter.generate"
+   const content = await loadTemplateContent(key)
++  const builtin = PROMPT_TEMPLATES.find(template => template.key === key)
++  const brief = `本章目标字数约 {{wordCount}} 字。以作者指定的文风和视角叙述，接续前情，未发生的事不能预先写出。
++遵守人物弧线当前阶段及能力的范围、代价、次数和失效条件。参考作品只借鉴作者明确指定的维度，不移用人名、物件、首句或情节。
++作品：{{theme}}
++文风：{{style}}
++背景与设定：{{settings}}
++角色：{{characters}}
++伏笔：{{foreshadows}}
++只履行本章指定的埋入、提及或回收，按当下可见内容交代。
++前情：{{previousSummary}}
++本章：{{chapterOutline}}
++作者反馈：{{feedback}}`
++  return interpolate(key, content === builtin?.content ? brief : content, vars)
++}
+
++function interpolate(key: string, content: string, vars: Record<string, string>) {
+   const missing = new Set<string>()
+   const rendered = content.replace(PROMPT_VARIABLE_PATTERN, (raw, name: string) => {
+     const value = Object.hasOwn(vars, name) ? vars[name] : undefined
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index 172c266..9880ab6 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -2,7 +2,7 @@ import { firstDrawBrief } from "./first-draw"
+ import { buildChapterSections, buildNovelSections } from "@/lib/ai/context"
+ import { streamGeneration } from "@/lib/ai/generate"
+ import { prisma } from "@/lib/db"
+-import { renderPrompt } from "@/lib/prompts/render"
++import { renderFirstDrawPrompt, renderPrompt } from "@/lib/prompts/render"
+ import type { Chapter } from "@/generated/prisma/client"
+ import { ContentError, requireVersion } from "@/lib/content-errors"
+ import { commitChapterContent, ownedChapter, type ContentReceipt } from "./content-commit"
+@@ -157,7 +157,7 @@ export async function prepareChapterGeneration(
+     ? firstDrawBrief(planning, projection, options.wordRange) : null
+   const effectiveWordCount = brief?.target ?? Math.min(targetCeiling, Math.max(range ? Math.max(1, range.min) : MIN_WORD_COUNT,
+     Math.round(options?.wordCount ?? (projection?.allocated || DEFAULT_WORD_COUNT))))
+-  const basePrompt = await renderPrompt("chapter.generate", {
++  const variables = {
+     theme: sections.theme,
+     style: sections.style,
+     settings: [sections.settings, materialContext.section].filter(Boolean).join("\n\n"),
+@@ -170,7 +170,8 @@ export async function prepareChapterGeneration(
+     wordCount: String(effectiveWordCount),
+     // 批量首稿携带当前章纲/叙事建议；修订轮携带上一轮正文反馈。
+     feedback: options?.feedback?.trim() ?? "",
+-  })
++  }
++  const basePrompt = brief ? await renderFirstDrawPrompt(variables) : await renderPrompt("chapter.generate", variables)
+   const guidance = options?.guidance?.trim()
+   const variantHint = options?.variantHint?.trim()
+   const wordRequirementText = range ? `① 本章正文必须写满${Math.max(1, range.min)}～${range.budget}字${overridden ? "（本批作者指定档位，仅以它为字数检查标准）" : ""}：低于${Math.max(1, range.min)}字即废稿、不许收束；目标约${effectiveWordCount}字，建议写到${Math.min(range.budget, Math.round(effectiveWordCount * 1.1))}字左右再收尾，宁多勿少；` : ""
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index bf8152b..f5e1cbd 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -11,7 +11,7 @@ import { ModelGateway } from "../../desktop/core/model-authorization"
+ import { modelFailureNotice } from "../../desktop/main/model-guidance"
+ import { configureModelTransport, localModelFetch } from "../../desktop/service/models"
+ import { globalPrisma, prisma } from "../../src/lib/db"
+-import { invalidatePromptCache } from "../../src/lib/prompts/render"
++import { renderFirstDrawPrompt, invalidatePromptCache } from "../../src/lib/prompts/render"
+ import { drawChapterCandidates } from "../../src/lib/services/chapter-draw"
+ import { seedFirstDrawScenario } from "../helpers/first-draw-scenarios"
+ import { beginChatRequest, scopeFor } from "../../src/lib/services/chat-turn"
+@@ -155,6 +155,9 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             const [prompt] = matching
+             assert.equal(prompt.match(/写作角度「/g)?.length, 1)
+             assert.match(prompt, /^【叙述任务】/)
++            assert.match(prompt, /参考作品/)
++            assert.match(prompt, /人物弧线/)
++            assert.doesNotMatch(prompt, /百万均订/)
+             assert.match(prompt, /冷峻克制/)
+             assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
+             assert.match(prompt, /本章字数范围：300—800 字/)
+@@ -245,6 +248,23 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+         assert.deepEqual(notices, [])
+       })
+
++      await t.test("757 · 模板先判定再插值，单字符修改也保留所有原文", async () => {
++        const names = ["theme", "style", "settings", "characters", "foreshadows", "previousSummary", "chapterOutline", "feedback", "wordCount"]
++        const vars = Object.fromEntries(names.map(key => [key, "原文-" + key + "-【本章大纲】"]))
++        const builtin = await renderFirstDrawPrompt(vars)
++        for (const value of Object.values(vars)) assert.ok(builtin.includes(value))
++        assert.doesNotMatch(builtin, /百万均订/)
++        await withChapterTemplate(content => " " + content, async () => {
++          const prompt = await renderFirstDrawPrompt(vars)
++          assert.match(prompt, /^ 你是一位百万均订/)
++          for (const value of Object.values(vars)) assert.ok(prompt.includes(value))
++        })
++        await withChapterTemplate(() => "原文{{storyboardBeats}}结尾", async () => {
++          await assert.rejects(renderFirstDrawPrompt(vars), /缺少变量：storyboardBeats/)
++          assert.equal(await renderFirstDrawPrompt({ ...vars, storyboardBeats: "" }), "原文结尾")
++        })
++      })
++
+       await t.test("757 · 作者模板、临时档与五稿轮转，完整回放零请求，部分回放只补缺", async () => {
+         beginCase()
+         await select(presetId)

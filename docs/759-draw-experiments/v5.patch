@@ -1,0 +1,113 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index b6001a9..c1ca944 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -1,4 +1,5 @@
+-import { firstDrawBrief } from "./first-draw"
++import { estimateTokens } from "@/lib/ai/context-budget"
++import { firstDrawBrief, beatShares } from "./first-draw"
+ import { buildChapterSections, buildNovelSections } from "@/lib/ai/context"
+ import { streamGeneration } from "@/lib/ai/generate"
+ import { prisma } from "@/lib/db"
+@@ -183,7 +184,16 @@ export async function prepareChapterGeneration(
+   const lengthCheck = brief
+     ? "交稿前按全章范围核算，偏短时补足已列节拍的经过，偏长时压缩各拍篇幅，保留全部事件和结尾"
+     : allocationText
+-  const prompt = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落${beatLength}，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${lengthCheck}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
++  let prompt = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落${beatLength}，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${lengthCheck}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
++
++  if (brief) {
++    const allocation = beatShares(brief, options.candidate?.variant)
++      .map((card, i) => card.length > 1 ? `第${i+1}卡按拍约${card.join("、")}字。` : "").join("")
++    const directed = `${prompt}\n\n【叙述分工】字数平均值只用于核算，实际按下面的详略写。${allocation}
++短的地方只用一句交代发生的事。人物若有新发现，第一次就交代明白，写他立刻拿这个消息做什么，别再安排同一种试验。长的地方把视角人物手边那件麻烦事当成正事写，交代到让读者明白这人为什么得这么办。话能听懂，便算说完了。多出来的位置不能用来给刚才的言行作解释。人物说出来的是当下想办成的事，不用宣言。
++作者明确要求的细节、文风、顺序与视角优先。未命名人物用代词。不要虚构生平、条件、规定或额外后果。只交正文。`
++    if (allocation && (!runtime || estimateTokens(directed) <= safeInputBudget(runtime.contextWindow))) prompt = directed
++  }
+
+   const stream = await streamGeneration({
+     userId,
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index cca8611..2242bde 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -52,3 +52,13 @@ export function firstDrawBrief(data: PlanningData, projection: Projection, overr
+   const instructions = `① 本章正文限定${min}～${ceiling}字（含标点，空白不计），少于${min}字或超过${ceiling}字都不合格。目标约${target}字。按${allocation ? "卡片" : "全章"}目标安排篇幅，低于下限不许收束，不要按上限扩写。${shared}${allocation ? allocation + "。" : ""}`
+   return { outline, target, goals, beats, instructions }
+ }
++
++// 按角度改变详略，保留原卡的目标与平均值。小额预算不强制分配。
++export function beatShares(brief: Pick<ReturnType<typeof firstDrawBrief>, "beats" | "goals">, variant?: string) {
++  return brief.goals?.map((target, i) => {
++    const n = brief.beats[i]
++    if (!n || target < n + 2) return []
++    const focus = variant === "immersive" ? 0 : variant === "character" ? n - 1 : Math.floor(n / 2)
++    return apportion(target, Array.from({ length: n }, (_, j) => j === focus ? 3 : 1))
++  }) ?? []
++}
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index b82e7aa..80c8a0e 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -157,13 +157,17 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /冷峻克制/)
+             assert.match(prompt, /百万均订/)
+             assert.match(prompt, /每拍一段/)
++            assert.match(prompt, /【叙述分工】[\s\S]*详略/)
++            if (angle === "沉浸氛围") assert.match(prompt, /第1卡按拍约206、69字/)
++            if (angle === "人物张力") assert.match(prompt, /第2卡按拍约69、206字/)
++            assert.match(prompt, /作者明确要求[\s\S]*只交正文/)
+             assert.match(prompt, /第1卡2段共约275字，每段平均约138字。第2卡2段共约275字，每段平均约138字/)
+             assert.doesNotMatch(prompt, /卡片明确分配|全卡参考/)
+             assert.match(prompt, /少于300字或超过800字/)
+             assert.doesNotMatch(prompt, /两条路本来都可行|【批次取材】|【取材记录】/)
+             const expected = FRESH_VARIANTS.find(v => v.label === angle)!
+             assert.ok(prompt.includes(`写作角度「${angle}」：${expected.hint}\n`))
+-            assert.match(prompt, /风格差异写实、写足，与其他候选拉开辨识度。$/)
++            assert.match(prompt, /风格差异写实、写足，与其他候选拉开辨识度。/)
+             assert.ok(prompt.includes(["环境与感官描写先行", "事件密度优先", "以对话、动作与心理为主轴"][angles.indexOf(angle)]))
+             assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
+             assert.match(prompt, /本章字数范围：300—800 字/)
+@@ -225,7 +229,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+         assert.equal(provider.prompts.length, 1)
+         assert.match(provider.prompts[0], /本章目标字数约 800 字/)
+         assert.match(provider.prompts[0], /每拍约250～400字/)
+-        assert.doesNotMatch(provider.prompts[0], /【本稿写作角度】/)
++        assert.doesNotMatch(provider.prompts[0], /【本稿写作角度】|【叙述分工】/)
+       })
+
+       await t.test("CD-I05: 本地小窗口收缩仍生效（收缩后仍超限即明确报错）", async () => {
+@@ -368,6 +372,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+           const [prompt] = provider.prompts
+           assert.match(prompt, /百万均订的网络小说作家/)
+           assert.match(prompt, /写作角度「忠实润色」/)
++          assert.doesNotMatch(prompt, /【叙述分工】/)
+           assert.match(prompt, /每拍约250～400字/)
+           assert.match(prompt, /300～800字/)
+           assert.match(prompt, /【作者改进意见】\n沿用底稿称呼/)
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 8363d6c..0d0ac50 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -111,3 +111,21 @@ test("757 · 无法分卡时按全章目标，保留原档共用余量", () => {
+   const scaled = firstDrawBrief(data, projection, { min: 4800, budget: 4800 })
+   assert.doesNotMatch(scaled.instructions, /共用剩余1字/)
+ })
++
++import { beatShares } from "../../src/lib/services/first-draw"
++
++test("759 · 不同角度按章内相对位置取舍，每卡份额守恒，绝不改第23版目标", () => {
++  const input = { goals: [275,275,329,55], beats: [2,2,3,1] }
++  const copy = structuredClone(input)
++  const parts = ["immersive","plot","character"].map(key=>beatShares(input,key))
++  assert.deepEqual(parts[0][0],[206,69])
++  assert.deepEqual(parts[2][1],[69,206])
++  assert.deepEqual(parts[1][2],[66,197,66])
++  for (const matrix of parts) {
++    assert.deepEqual(matrix.map(card=>card.reduce((a,b)=>a+b,0)), input.goals)
++    assert.ok(matrix.flat().every(n=>n>0))
++  }
++  assert.deepEqual(input,copy)
++  assert.deepEqual(beatShares({beats:[2],goals:null},"plot"),[])
++  assert.deepEqual(beatShares({beats:[3,0],goals:[3,70]},"plot"),[[],[]])
++})

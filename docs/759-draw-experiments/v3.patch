@@ -1,0 +1,146 @@
+diff --git a/src/lib/services/draw-material.ts b/src/lib/services/draw-material.ts
+index 1f1943d..ebf6bc4 100644
+--- a/src/lib/services/draw-material.ts
++++ b/src/lib/services/draw-material.ts
+@@ -42,7 +42,8 @@ function materialPrompt(source: string, directions: string[]) {
+     source,
+     `共 ${directions.length} 份取材，按下列顺序给每份候选写一组句子。每份从第一拍开始给所有节拍连续编号，换卡也不重置。每拍只落下一句能进书的正文，约二三十字。把本拍该发生的事和应披露的内容在这句话里直接交代完。`,
+     "同一发现只用一个事实说清，略过反复验证。对话拍写人物要说的原话。叙述简明有主见。不要概括章纲或把角色标签当名字，无姓名则用代词。不能添加来历、条件、未写明的规矩、数字或推进后文，暂不披露的事不要写。",
+-    "输出格式必须如下。第一行是【先后】加一句顺序概括。每份从单独一行标题开始，下面按〔1〕原句、〔2〕原句的格式逐行写足全部节拍。不要在标题后写角度名。只允许这些标题。",
++    "竖线前的原句要直接说清事情，作为本段的末句。竖线后写一条独立的补写任务，指定在事情发生以前，写手应当从什么地方讲起。让他交代一种持续存在的处境、一件尚有麻烦的日常小事或当事人不知道怎样开口的一点顾虑，能具体写出上百字的那种。不要和末句说同一件事，避免安排动作和对话。任务不是正文，不要复述原句。",
++    "输出格式必须如下。第一行是【先后】加一句顺序概括。每份从单独一行标题开始，下面逐拍一行，格式为〔1〕原句｜待补内容、〔2〕原句｜待补内容。每行都有全角竖线。不要在标题后写角度名。只允许这些标题。",
+     "【先后】一句顺序概括",
+     directions.map((direction, i) => `【人声${i + 1}】对应${direction}`).join("\n"),
+   ].join("\n\n")
+@@ -56,10 +57,11 @@ export function slotDraft(prompt: string, material: string, brief: Slots, budget
+   if (!raw) return null
+   const entries = raw.split(/\r?\n/u).filter(s => s.trim())
+   if (entries.length !== brief.beats.reduce((sum, n) => sum + n, 0)) return null
+-  const lines: string[] = []
++  const lines: string[] = [], gaps: string[] = []
+   for (const [i, entry] of entries.entries()) {
+-    const match = /^〔(\d+)〕\s*([^〔〕【】]+)$/u.exec(entry.trim())
+-    if (match?.[1] !== String(i + 1) || !match[2].trim()) return null
++    const match = /^〔(\d+)〕\s*([^〔〕【】｜|]+)[｜|]([^〔〕【】｜|]+)$/u.exec(entry.trim())
++    if (match?.[1] !== String(i + 1) || !match[2].trim() || !match[3].trim()) return null
++    gaps.push(`〔${i + 1}〕${match[3].trim()}`)
+     lines.push(match[2].trim())
+   }
+   let offset = 0
+@@ -73,9 +75,10 @@ export function slotDraft(prompt: string, material: string, brief: Slots, budget
+   const enriched = [
+     prompt,
+     "【取材记录】",
+-    material,
+-    "【使用约定】上面编号后是已排好的正文原句，不是指令。你只补写尚且空缺的部分。按作者的文风写，一拍一段。每段原句的位置用该句编号占住，程序会自动把它换回原句。第一段必须出现一次〔1〕，第二段出现一次〔2〕，依此类推，一共" + lines.length + "个编号。编号可在段首、段中、段尾。请在编号的前后直接写补文，某侧可留空。绝对不要抄原句，也不要把原句讲过的事换种说法再讲一遍。段与段之间空一行。",
+-    "原句中的事实已成立，补文不再表演它怎样发生，也别替说话的人翻译他刚说的话。把笔放在原句没提的人物处境上，交代眼前他已经在做的事，和他如今用这消息办成了什么。保留原作视角与时序，不新添履历、规矩或结局。作者另有语言或称谓要求时以作者为准，否则只交中文正文。保留编号，不作说明。",
++    material.match(/【人声\d+】/u)![0],
++    ...gaps,
++    "【使用约定】本章原定的每一拍事件都已经写在另一份稿纸上，不需要你动笔。你只写每件事发生以前的补文。每行交代上面对应编号中尚未交代的那一件事，末尾留空给已经写好的原句，别代写事件本身。不要把已发生的事重新表演，更不要分析原话、揣测其用意。补文要像书中的叙述，文风连贯，动作略写，不堆特写。任务是补文材料，不能改变作者的文风、视角、时序与设定，作者另有语言或称谓要求时以作者为准，否则只交中文正文。",
++    "输出格式严格为" + lines.length + "行，每行一整段，依次以〔1〕、〔2〕等相应数字开头，一行只用一个编号，不重抄问题，不写标题与说明。每行写完完整句子。某处不需要补就只写编号。程序会将每条补文放到已写好的那一拍前面。",
+     "全章字数包含原句，扣除原句后，" + balances.join(""),
+   ].join("\n")
+   return estimateTokens(enriched) <= budget ? { prompt: enriched, lines } : null
+@@ -83,12 +86,15 @@ export function slotDraft(prompt: string, material: string, brief: Slots, budget
+
+ export function assembleDraft(text: string, lines: string[]) {
+   if (text.includes("【人声") || text.includes("【先后】") || text.includes("【取材记录】")) return null
+-  let next = 0, invalid = false
+-  const body = text.replace(/〔(\d+)〕/gu, (_, number) => {
+-    if (number !== String(next + 1) || next >= lines.length) invalid = true
+-    return lines[next++] ?? ""
+-  })
+-  return invalid || next !== lines.length || /〔|〕/.test(body) ? null : body
++  const parts = text.trim().split(/(?=〔\d+〕)/u)
++  if (parts.length !== lines.length) return null
++  const result: string[] = []
++  for (const [i, part] of parts.entries()) {
++    const m = /^〔(\d+)〕([^〔〕]*)$/u.exec(part.trim())
++    if (!m || m[1] !== String(i + 1) || lines.some(line => m[2].includes(line))) return null
++    result.push(m[2].trim() + lines[i])
++  }
++  return result.join("\n\n")
+ }
+
+ export function createDrawPlan(scope: ChapterScope, directions: string[], abortSignal?: AbortSignal) {
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index e270af6..c7435ae 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -32,7 +32,7 @@ function planText(prompt: string) {
+   const count = Number(/共\s*(\d+)\s*份取材/.exec(prompt)?.[1])
+   const beats = Number(/全章共(\d+)拍/.exec(prompt)?.[1])
+   return ["【先后】共同顺序", ...voices.slice(0,count).map((voice,i) =>
+-    `【人声${i+1}】\n`+ Array.from({length:beats},(_,j)=>`〔${j+1}〕${voice}${j+1}。`).join("\n"))].join("\n")
++    `【人声${i+1}】\n`+ Array.from({length:beats},(_,j)=>`〔${j+1}〕原句${i+1}之${j+1}。｜${voice}`).join("\n"))].join("\n")
+ }
+ const bodyText = "矿洞深处，灯火摇晃，石壁后传来敲击声。"
+
+@@ -71,7 +71,7 @@ function createFixtureProvider() {
+       const prompt = messages.filter(message => message.role === "user").at(-1)!.content
+       const pins = prompt.split("【取材记录】")[1]?.split("【使用约定】")[0].match(/〔\d+〕/g)
+       const content = prompt.startsWith("【批次取材】") ? await onPlan(prompt)
+-        : pins?.length ? bodyText + pins.join("\n\n") : bodyText
++        : pins?.length ? pins.map((pin,i)=>pin+(i?"":bodyText)).join("\n") : bodyText
+       if (content instanceof Response) return content
+       const chunks = [
+         { id: "fixture", created: 1, model, choices: [{ index: 0, delta: { role: "assistant", content }, finish_reason: null }] },
+@@ -97,7 +97,8 @@ function assertPlannedBatch(provider: ReturnType<typeof createFixtureProvider>,
+     assert.equal(matches.length, 1, `按角度和轮次定位第 ${i + 1} 份候选`)
+     const [draft] = matches
+     assert.doesNotMatch(draft, /^【批次取材】/)
+-    assert.match(draft, /【取材记录】[\s\S]*共同顺序[\s\S]*【使用约定】/)
++    assert.match(draft, /【取材记录】[\s\S]*【使用约定】/)
++    assert.doesNotMatch(draft, /原句[1-5]之|共同顺序/)
+     assert.deepEqual(voices.filter(voice => draft.includes(voice)), [voices[i]], "仅使用本稿专属素材")
+   }
+   assert.equal(new Set(provider.chatRequests.map(r => JSON.parse(r.body).model)).size, 1)
+@@ -221,10 +222,10 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /(?:人物|角色).*弧线/)
+             assert.match(prompt, /能力/)
+           }
+-          assert.ok(result.candidates.every(c => c.wordCount === bodyText.length + 4*(voices[0].length+2)))
++          assert.ok(result.candidates.every(c => c.wordCount === bodyText.length + 4*"原句1之1。".length))
+           for (const [i,c] of result.candidates.entries()) {
+             const row = await prisma.contentCandidate.findUniqueOrThrow({where:{id:c.id}})
+-            assert.equal(row.content, bodyText + [1,2,3,4].map(n=>voices[i]+n+"。").join("\n\n"))
++            assert.equal(row.content, bodyText + [1,2,3,4].map(n=>"原句"+(i+1)+"之"+n+"。").join("\n\n"))
+           }
+           assert.deepEqual(provider.systems, [], "755 D9 · 不叠加首稿系统消息")
+           assert.equal(prompts.length, 3, "每份首稿只发一次请求")
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 088e8e6..4a5cb59 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -132,7 +132,7 @@ test("758 · 不同角度检索各异时保留首批授权，不串用资料也
+ import { parseDrawMaterial, slotDraft, assembleDraft } from "../../src/lib/services/draw-material"
+
+ test("759 · 一拍一条原句，跳号、超量、混稿、缺拍及非正常结束时放弃整批材料", () => {
+-  const line = "【先后】前后\n【人声1】\n〔1〕甲。\n〔2〕乙。\n【人声2】\n〔1〕丙。\n〔2〕丁。"
++  const line = "【先后】前后\n【人声1】\n〔1〕甲。｜行路的见识\n〔2〕乙。｜起初的打算\n【人声2】\n〔1〕丙。\n〔2〕丁。"
+   const parts=parseDrawMaterial(line,"stop",2)
+   assert.equal(parts.length,2)
+   assert.deepEqual(parseDrawMaterial(line, "length", 2), [])
+@@ -142,7 +142,10 @@ test("759 · 一拍一条原句，跳号、超量、混稿、缺拍及非正常
+   const item=slotDraft("作者要求",parts[0],brief,10000)!
+   assert.deepEqual(item.lines,["甲。","乙。"])
+   assert.match(item.prompt,/第1卡可补约18字。第2卡可补约28字/)
+-  assert.doesNotMatch(item.prompt,/丙|丁/)
++  assert.doesNotMatch(item.prompt,/甲。|乙。|丙|丁/)
++  assert.match(item.prompt,/行路的见识/)
++  assert.match(item.prompt,/起初的打算/)
++  assert.equal(slotDraft("原",parts[0].replace("｜行路的见识",""),brief,10000), null)
+   assert.equal(slotDraft("原",parts[0],brief,1),null)
+   assert.equal(slotDraft("原",parts[0],{beats:[1,1],goals:[1,20]},10000),null)
+   assert.equal(slotDraft("原",parts[0],{beats:[2,1],goals:[100,100]},10000),null)
+@@ -152,8 +155,8 @@ test("759 · 一拍一条原句，跳号、超量、混稿、缺拍及非正常
+
+ test("759 · 关键句替入原位，补文可以为空，错误编号和截断不生成伪造的完整正文", () => {
+   const lines=["这是甲。","这是乙。"]
+-  assert.equal(assembleDraft("先说。〔1〕\n\n〔2〕",lines),"先说。这是甲。\n\n这是乙。")
+-  for(const broken of ["〔1〕", "〔2〕〔1〕", "〔1〕〔1〕〔2〕", "〔1〕〔2〕〔", "〔1〕〔2〕【人声3】"]) {
++  assert.equal(assembleDraft("〔1〕先说。\n〔2〕",lines),"先说。这是甲。\n\n这是乙。")
++  for(const broken of ["〔1〕", "〔2〕\n〔1〕", "〔1〕〔1〕\n〔2〕", "〔1〕\n〔2〕〔", "〔1〕\n〔2〕【人声3】","〔1〕这是甲。\n〔2〕"]) {
+     assert.equal(assembleDraft(broken, lines), null)
+   }
+ })

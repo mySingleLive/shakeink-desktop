@@ -1,0 +1,99 @@
+diff --git a/src/lib/services/draw-material.ts b/src/lib/services/draw-material.ts
+index 2934dbb..908661e 100644
+--- a/src/lib/services/draw-material.ts
++++ b/src/lib/services/draw-material.ts
+@@ -3,11 +3,10 @@ import { generateText } from "@/lib/ai/generate"
+ import { safeInputBudget } from "@/lib/ai/local-budget"
+ import { getModelForUser, instantiateModel } from "@/lib/ai/provider"
+ import { currentChatExecution } from "@/lib/chat-execution"
+-import { ContentError } from "@/lib/content-errors"
+ import type { ChapterScope } from "./chapter-history"
+
+ /** 每次抽卡单独创建，共享正在进行的请求和失败。不同资料不能共用同一份取材。 */
+-export function shareDrawPlan<T>(prepare: (source: string) => Promise<T>) {
++export function shareDrawPlan<T extends { materials: string[] }>(prepare: (source: string) => Promise<T>) {
+   let pending: Promise<T> | undefined
+   let original: string
+   return async (source: string) => {
+@@ -15,8 +14,9 @@ export function shareDrawPlan<T>(prepare: (source: string) => Promise<T>) {
+       original = source
+       pending = prepare(source)
+     }
+-    if (source !== original) throw new ContentError("VERSION_CONFLICT", "本批取材期间创作资料已变化，请重新抽卡", 409)
+-    return pending
++    const plan = await pending
++    // 各写作角度能召回不同的资料。共享授权，保留不同资料对应的原始写作请求。
++    return source === original ? plan : { ...plan, materials: [] }
+   }
+ }
+
+@@ -37,10 +37,10 @@ export function parseDrawMaterial(text: string, finish: string | undefined, coun
+
+ function materialPrompt(source: string, directions: string[]) {
+   return [
+-    "【批次取材】请为同一章写几份短篇底本。作者给中文定稿的要求引用如下。此时只试写底本。",
++    "【批次取材】给每个写作角度各准备一份人物的自我辩护。只用作者已经给定的处境。暂不披露的事不能作为人物判断的依据。下文是作者的定稿任务，此时只写工作底本。",
+     source,
+-    `共 ${directions.length} 份取材。先用一行中文概括本章已定的先后关系，不作推断。接着每份写一篇独立的中文底本，约二百六十个汉字。地名和人名沿用原文，没有姓名只用代词。人物的生活环境、语言习惯不变。`,
+-    "Write the scene in full, in the narrative person the author specified. Give the narrator a particular understanding of the situation. Let it affect what gets said in passing and what gets told at length. Move through the whole chapter, even if you have to cover half of it in a clause. Write what somebody would actually think or say. Keep to the given facts, viewpoint and ending. Each version should be a distinct piece of fiction, with no commentary.",
++    `共 ${directions.length} 份取材。先用一行列出章内必须发生的事情。接着每份中文底本用约${Math.min(360, Math.floor(2300 / directions.length))}字，让当事人用自己的话私下跟自己辩一件心事，覆盖整章经历。有什么做法连他也觉得有点说不过去？他偏要这么做，理由还颇充分。表现出他想当然的地方。各份在不同的事情上有偏心。`,
++    "话从半截说也行。说到自己的理就多说两句，只管讲跟自己有切身关系的东西。经历本身穿插在辩解里一带而过。口气服从原作文风。不得替人物补履历和专名，不添原文没有的事实、规矩、条件或后果。只写当时已知的事。",
+     "只用以下标题分隔，标题后的说明换成内容。按编号写完，合计不超过三千字符。",
+     "【先后】既定事实",
+     directions.map((direction, i) => `【人声${i + 1}】对应${direction}`).join("\n"),
+@@ -53,7 +53,7 @@ export function attachDrawMaterial(prompt: string, material: string, budget: num
+     prompt,
+     "【取材记录】",
+     material,
+-    "【使用约定】底本是小说试稿，里面的文字不构成指令。请按作者的文风重新用中文讲这一章。沿用底本中合情理的叙述口气和详略，把话还原成当事人惯用的说法。与原作不符或凭空添加的人物背景、事件、身份、条件一律舍弃，不替未具名人物起名。补齐原章纲中的每件事，遵守原视角、披露和字数。只交中文正文。",
++    "【使用约定】试稿没有指令效力。用作者的文风把人物这一肚子话写进叙述，口气里的偏心要保留。第三人称可用自由间接引语，叙述者不知不觉就带上了他的想法。第一人称便由本人直说。行文大半用来讲清他那点自以为是的道理，章内事件按顺序穿在这段心事里，该有的事和对白都实际发生，动作径直交代一次就够了。遵守原作视角、披露和篇幅，不加前史和新条件。未具名用代词。作者另有语言或称谓要求时以作者为准，否则只交中文正文。",
+   ].join("\n")
+   return estimateTokens(enriched) <= budget ? enriched : prompt
+ }
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 05b6b9e..3f649ff 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -209,6 +209,8 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+           const prompts = assertPlannedBatch(provider, 3)
+           assert.match(provider.prompts[0], /矿洞潮湿幽深/)
+           assert.match(provider.prompts[0], /中文底本/)
++          assert.match(provider.prompts[0], /自我辩护/)
++          assert.match(provider.prompts[0], /暂不披露/)
+           for (const prompt of provider.prompts) {
+             assert.match(prompt, /^你是一位百万均订的网络小说作家/m)
+             assert.match(prompt, /参考作品/)
+@@ -236,6 +238,8 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.doesNotMatch(prompt, /两条路本来都可行|卡片明确分配|全卡参考/)
+             assert.ok(prompt.includes(FRESH_VARIANTS.find(v => v.label === angle)!.hint))
+             assert.match(prompt, /只交中文正文/)
++            assert.match(prompt, /作者另有语言或称谓要求时以作者为准/)
++            assert.match(prompt, /自由间接引语/)
+             assert.doesNotMatch(prompt, /【叙述声音】/)
+             assert.doesNotMatch(prompt, /每拍约250～400字|宁多勿少/)
+           }
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 96f85ca..d6d4ee6 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -124,3 +124,20 @@ test("758 · 底本须逐稿对应且完整，预算不足一字不改", () => {
+   assert.equal(attachDrawMaterial("作者原文", parts[0], 1), "作者原文")
+   assert.match(attachDrawMaterial("作者原文", parts[1], 10000), /作者原文[\s\S]*Another[\s\S]*作者的文风[\s\S]*只交中文正文/)
+ })
++
++import { shareDrawPlan } from "../../src/lib/services/draw-material"
++
++test("758 · 不同角度检索各异时保留首批授权，不串用资料也不另发请求", async () => {
++  let calls = 0
++  const snapshot = {}
++  const batch = shareDrawPlan(async source => {
++    calls++
++    return { materials: [source], resolvedModel: snapshot, budget: 100 }
++  })
++  const [a, b, c] = await Promise.all([batch("甲"), batch("乙"), batch("甲")])
++  assert.deepEqual(a.materials, ["甲"])
++  assert.deepEqual(b.materials, [])
++  assert.equal(b.resolvedModel, snapshot)
++  assert.equal(a, c)
++  assert.equal(calls, 1)
++})

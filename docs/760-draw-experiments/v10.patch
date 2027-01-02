@@ -1,0 +1,26 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index e38ccb3..96ea5fb 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -209,7 +209,7 @@ ${experienceVoice(variantHint, options.candidate?.variant)}
+ ${sequence}
+ 每行是人物正在经历的事，箭头只提示可承接，不能据此假定同一时空。卡、讲述、节拍须按原序，每拍一段，保留转场、角色弧线、能力和伏笔用途。只在本次讲述允许的范围内，先决条件发生后才让读者得到新事实。暂不披露的事不写，换视角不继承所知。作者指定的重复与延后优先。
+ 多视角共用本卡篇幅。按全章核算后再交稿，偏长压缩过程，偏短补足原有事件，保留结尾。
+-叙述的单位是整件事。写一篇有点旧派味道的白话小说。用作者的文风和人称。人物碰到什么事，便照他的为人、当时的处境去处置。这些处置里最要紧的意思常在一句不起眼的实话里。叙述者既知道事情前后，就用平常话把不寻常的事夹在日常经过里说出来。对枝节肯下功夫，对关节处惜字如金。跳过试来试去的过程，不替人物说明他正扮演什么样的人，不替他说两遍。话须落地，不给原作添新条件。
++按原作写出平实准确的一段经历，像中文非虚构故事里跟随一个当事人的章节，事就是那些事，一直往下说。讲明这件事平常是怎么回事，这一回有什么不同，身在其中的人受了什么影响。多用叙述，常态与偶发的事在同一段里说，重点在过程本身，别代替他表态。尽量不编排具体动作，留住原话里的言外之意，不做铺垫、象征、扣题或总结。文风与细节按原作，不造新事实。
+ ${guidance ?? ""}`
+     if (!runtime || estimateTokens(edited) <= safeInputBudget(runtime.contextWindow)) prompt = edited
+   }
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index c02f052..6f635ba 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -166,7 +166,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             const expected = FRESH_VARIANTS.find(v => v.label === angle)!
+             assert.ok(!prompt.includes(expected.hint))
+             assert.match(prompt, /〔1·1·1 环境〕[\s\S]*〔1·1·2 事件〕[\s\S]*披露：[\s\S]*〔2·1·1 人物〕[\s\S]*〔2·1·2 对话〕/)
+-            assert.match(prompt, /多视角共用本卡篇幅[\s\S]*全章核算[\s\S]*叙述的单位是整件事/)
++            assert.match(prompt, /多视角共用本卡篇幅[\s\S]*全章核算[\s\S]*平实准确的一段经历/)
+             assert.ok(prompt.includes(["人在当地的处境", "事情的轻重缓急", "人各有自己的私心"][angles.indexOf(angle)]))
+             assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
+             assert.match(prompt, /本章字数范围：300—800 字/)

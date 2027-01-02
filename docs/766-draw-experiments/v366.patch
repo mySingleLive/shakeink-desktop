@@ -1,0 +1,10 @@
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -126,6 +126,7 @@
+ 
+ export function composeNarration(v: WritingVariables, budget: string, angle?: string, guidance?: string) {
+   return [
++    "前面那段话留在读者耳朵里，前文发生的事留在人物身上。让人从后面怎么办，知道他先前究竟听明白了什么，拿定了什么主意，哪件事情已经做得了。没写过的决定不算决定，办到哪一步就是哪一步。该再查才查，只有一次的事只过一回。",
+     "你在给自己的小说改稿。经过和可说的事实都已经写好了，保留这些事情，改成有腔调的成篇文字。千万别把叙述里的常态再改编成一出短戏。",
+     "作者具体要求、原文口吻和人称优先。参考案例仅借鉴指定维度，不借用案例的开头、人物、物件、内容或结构。",
+     "【类型与主题】", v.theme, "【文风】", v.style, "【设定】", v.settings, "【角色】", v.characters,

@@ -1,5 +1,165 @@
 {
   "sourceRepository": "mySingleLive/xuanxiang.ink",
+  "moonshotChapterDraw764": {
+    "requirement": "使用综合效果最好的版本作为内置模板首次正文抽卡写法，保留字数优化，不改 AI 味检测，不按章节或题材特化。",
+    "decision": "docs/764-first-draw.md",
+    "tests": [
+      "tests/unit/first-draw.test.ts",
+      "tests/integration/chapter-draw-model-resolution.test.ts",
+      "docs/763-draw-experiments/verify.py"
+    ],
+    "verification": "docs/764-first-draw.md",
+    "baseline": "docs/764-v23-base.patch",
+    "readings": "docs/763-draw-readings.csv",
+    "batches": "docs/763-draw-experiments/batches.csv",
+    "status": "采用第 763 轮第 181 版。按同一写手和组别的相同提示只计首次，在 29 版完整首检中综合排名第一。历史字数 9/9 合规，同时通过 3/9，平均 AI 率 49.08%，逐稿均低于 30% 的目标未达成。接入回放九份写作提示匹配，237 项专项通过，全量首轮 13 项失败均已分组复测通过。"
+  },
+  "moonshotChapterDraw763": {
+    "requirement": "使同一次观察中的叙述自然跨越多个动作，保留情节顺序和披露边界。以 Moonshot 原版为基线，保留第 23 版字数优化，新增最多 1600 次调用，同版九稿均须首检低于 30% 且字数合规。只优化通用生成算法，禁止改检测和按章节或题材特化。",
+    "decision": "docs/763-draw-research.md",
+    "tests": [
+      "docs/763-draw-tests.md",
+      "docs/763-draw-experiments/verify.py"
+    ],
+    "verification": "docs/763-draw-results.md",
+    "baseline": "docs/756-model-readings.csv",
+    "readings": "docs/763-draw-readings.csv",
+    "requests": "docs/763-draw-requests.csv",
+    "review": "docs/763-draw-review.csv",
+    "experiments": "docs/763-draw-experiments/README.md",
+    "status": "未达标。共 1,598 次请求、192 版、32 版完成三组抽卡，其中 31 版拿到全部首检。第 111 版九稿均值 37.28%，4/9 同时通过。无一版短章三稿全部通过。保留正式第 23 版字数优化，实验未合入。",
+    "materials": "docs/763-draw-experiments/materials.csv",
+    "batches": "docs/763-draw-experiments/batches.csv"
+  },
+  "moonshotChapterDraw762": {
+    "requirement": "先测人物知识来源与事件完成覆盖，再优化首次正文生成。以 Moonshot 原版为基线，保留第 23 版字数优化。新增上限 160 次，同版三组每稿首检低于 30% 且字数合规。禁止修改检测和按章节或题材特化。",
+    "decision": "docs/762-draw-research.md",
+    "tests": [
+      "docs/762-draw-tests.md",
+      "docs/762-draw-experiments/verify.py"
+    ],
+    "verification": "docs/762-draw-results.md",
+    "baseline": "docs/756-model-readings.csv",
+    "readings": "docs/762-draw-readings.csv",
+    "requests": "docs/762-draw-requests.csv",
+    "overlap": "docs/762-draw-overlap.csv",
+    "review": "docs/762-draw-coverage.csv",
+    "experiments": "docs/762-draw-experiments/README.md",
+    "status": "未达标。先复核 18 份历史稿，后试 14 版，160 次请求得到 69 份首稿。第 14 版九稿首检均值 52.71%，7 稿字数合规，3 稿同时通过。保留正式字数优化，实验未合入。",
+    "positions": "docs/762-draw-experiments/positions.csv",
+    "coverage": "docs/762-draw-coverage.md",
+    "structure": "docs/762-draw-experiments/structure.csv"
+  },
+  "moonshotChapterDraw761": {
+    "requirement": "保留正式字数优化，以 Moonshot 原版为基线，按事件依赖和人物所知生成首次正文。降低重复验证、过度解释与提前披露，三组每稿均须首检低于 30% 且字数合规。新增上限 160 次，禁止修改检测和按题材或章节分流。",
+    "decision": "docs/761-draw-research.md",
+    "tests": [
+      "docs/761-draw-tests.md",
+      "docs/761-draw-experiments/verify.py"
+    ],
+    "verification": "docs/761-draw-results.md",
+    "baseline": "docs/756-model-readings.csv",
+    "readings": "docs/761-draw-readings.csv",
+    "requests": "docs/761-draw-requests.csv",
+    "overlap": "docs/761-draw-overlap.csv",
+    "review": "docs/761-draw-review.md",
+    "experiments": "docs/761-draw-experiments/README.md",
+    "status": "未达标。15 版共 160 次请求。第 15 版九稿首检均值 60.79%，7 稿字数合规，仅 1 稿同时过线且有情节遗漏。保留原正式第 23 版字数优化，隔离实验未合入。",
+    "positions": "docs/761-draw-experiments/positions.csv"
+  },
+  "moonshotChapterDraw760": {
+    "requirement": "保留已合入的字数优化，以 Moonshot 原版为基线，按人物持续经历组织正文，保留顺序与披露边界。新增额度 160 次，同版九稿逐一首检低于 30% 且字数合规。不改检测，不按章节或题材分流。",
+    "decision": "docs/760-draw-research.md",
+    "tests": [
+      "docs/760-draw-tests.md",
+      "docs/760-draw-experiments/verify.py"
+    ],
+    "verification": "docs/760-draw-results.md",
+    "baseline": "docs/756-model-readings.csv",
+    "readings": "docs/760-draw-readings.csv",
+    "requests": "docs/760-draw-requests.csv",
+    "overlap": "docs/760-draw-overlap.csv",
+    "review": "docs/760-draw-review.md",
+    "experiments": "docs/760-draw-experiments/README.md",
+    "status": "未达标。18 版隔离实验累计 160 次，第 18 版字数 9/9 合规，首检和顺序未全部通过。保留原正式第 23 版字数优化，实验未合入。"
+  },
+  "moonshotChapterDraw759": {
+    "requirement": "保留第 23 版字数优化，以 Moonshot 原版为主对照，改善发现复演和过度解释。同版首次抽卡九稿逐一低于 30% 且字数合规。新增上限 80 次，不改检测，不做章节或题材特例。",
+    "decision": "docs/759-draw-research.md",
+    "tests": [
+      "docs/759-draw-tests.md",
+      "docs/759-draw-experiments/verify.py"
+    ],
+    "verification": "docs/759-draw-results.md",
+    "baseline": "docs/756-model-readings.csv",
+    "readings": "docs/759-draw-readings.csv",
+    "requests": "docs/759-draw-requests.csv",
+    "review": "docs/759-draw-review.md",
+    "experiments": "docs/759-draw-experiments/README.md",
+    "status": "未达标。新增 80 次已用完。9 版隔离实验均未通过短章筛查，未合入实验变体，保留 757 第 23 版字数优化。"
+  },
+  "moonshotChapterDraw758": {
+    "requirement": "保留第 23 版字数分配，以 Moonshot 原版为主对照，短中长章同版每稿首检均须低于 30%。不改检测和作品资料。",
+    "decision": "docs/758-draw-research.md",
+    "tests": [
+      "docs/758-draw-tests.md",
+      "docs/758-draw-experiments/verify.py"
+    ],
+    "verification": "docs/758-draw-results.md",
+    "baseline": "docs/758-draw-spans.csv",
+    "readings": "docs/758-draw-readings.csv",
+    "experiments": "docs/758-draw-experiments/README.md",
+    "status": "未达标。8 版独立试验均未通过短章，未合入新生成变体，继续保留 757 第 23 版字数优化。"
+  },
+  "moonshotChapterDraw757": {
+    "requirement": "以 Moonshot 原版为基线，只调整首次正文抽卡。逐份首检须低于 30%，同时符合原章或批次字数范围。",
+    "decision": "docs/757-draw-research.md",
+    "verification": "docs/757-draw-results.md",
+    "baseline": "docs/757-draw-baseline.csv",
+    "readings": "docs/757-draw-readings.csv",
+    "status": "首检未达标。经作者确认，仅合入第 23 版字数优化。两模型 15/18 份字数合规，仍有 1 份超出、2 份不足。",
+    "implementation": [
+      "src/lib/services/chapter-draw.ts",
+      "src/lib/services/chapter.ts",
+      "src/lib/services/first-draw.ts"
+    ],
+    "experiments": "docs/757-draw-experiments/README.md",
+    "tests": [
+      "docs/757-draw-tests.md",
+      "docs/757-draw-experiments/verify.py",
+      "tests/helpers/first-draw-scenarios.ts",
+      "tests/unit/first-draw.test.ts",
+      "tests/integration/chapter-draw-model-resolution.test.ts"
+    ]
+  },
+  "twoStageChapterDraw756": {
+    "requirement": "首次正文抽卡每批最多增加一次规划，保留通用性和原检测，逐稿首检低于 30%。",
+    "decision": "docs/756-draw-plan.md",
+    "verification": "docs/756-draw-results.md",
+    "readings": "docs/756-draw-readings.csv",
+    "modelComparison": "docs/756-model-readings.csv",
+    "status": "未达标，保留可复验的两阶段补丁，未增加正式抽卡费用",
+    "cases": ["1", "2", "3", "4", "5", "6", "7", "8"],
+    "experiments": [
+      "docs/756-draw-experiments/v11.patch",
+      "docs/756-draw-experiments/v14.patch",
+      "docs/756-draw-experiments/v15.patch"
+    ],
+    "tests": ["docs/756-draw-tests.md", "docs/756-draw-experiments/verify.py"]
+  },
+  "firstChapterDraw755": {
+    "requirement": "仅改进无底稿的正文抽卡，保留作者约定和叙事顺序，按每份完整原稿首次检测低于 30% 验收。",
+    "decision": "docs/755-chapter-draw-research.md",
+    "verification": "docs/755-chapter-draw-results.md",
+    "readings": "docs/755-chapter-draw-readings.csv",
+    "status": "未达标，实验实现及测试保留在补丁中，未启用",
+    "cases": ["D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9"],
+    "experiments": [
+      "docs/755-chapter-draw-experiments/v22.patch",
+      "docs/755-chapter-draw-experiments/v25.patch"
+    ],
+    "tests": ["docs/755-chapter-draw-tests.md"]
+  },
   "modelAccess740": {
     "requirement": "文本供应商分别配置普通 API 与套餐接入，保留独立凭据、型号与授权。",
     "decision": "docs/740-model-access.md",

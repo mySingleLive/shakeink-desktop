@@ -1,0 +1,99 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index 6b3c336..caf9dae 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -1,5 +1,5 @@
+ import { attachDrawMaterial, type createDrawPlan } from "./draw-material"
+-import { firstDrawBrief, builtinWritingTask, eventKnowledge, actionSlots } from "./first-draw"
++import { firstDrawBrief, builtinWritingTask, eventKnowledge, actionSlots, narrativeFocus } from "./first-draw"
+ import { buildChapterSections, buildNovelSections } from "@/lib/ai/context"
+ import { streamGeneration } from "@/lib/ai/generate"
+ import { prisma } from "@/lib/db"
+@@ -210,7 +210,7 @@ export async function prepareChapterGeneration(
+       const enriched = [
+         "请接着前文写本章。尊重既定人称、文风、称谓和人物弧线，按原能力和伏笔用途写。",
+         variables.theme, variables.style, variables.settings, variables.characters, variables.foreshadows,
+-        "【本稿写作角度】", variantHint, "把风格差异写实、写足，所有角度共用相同事实。",
++        "【本稿写作角度】", narrativeFocus(variantHint,options.candidate.variant), "角度只决定取舍，不能改变事实、顺序或人物所知。",
+         "【接上文】", variables.previousSummary, "【本章】", variables.chapterOutline,
+         variables.feedback, guidance,
+         "按卡、讲述、拍的次序写全，每拍一段，多视角共用卡上限。遵守跳转和每次讲述的所知范围，暂不披露的内容禁止写出。按作者最后一件事收住。",
+diff --git a/src/lib/services/draw-material.ts b/src/lib/services/draw-material.ts
+index 37f3ed4..edb6b98 100644
+--- a/src/lib/services/draw-material.ts
++++ b/src/lib/services/draw-material.ts
+@@ -77,7 +77,7 @@ export function attachDrawMaterial(prompt: string, material: string, budget: num
+     "【取材记录】", material,
+     "【使用约定】卡.讲述.拍.短句按原段标点次序。来源、状态、详略都是待核对的建议。只查原有依据，否定、条件、引语须连着原句理解。建议与原文不符就舍去。推测不能作实，转述不能当亲见。切换人物或时间，重新核对他当时所知。原有反证、复验和保留项照办。",
+     consequenceChecks(material),
+-    "用人物在意的事来决定详略。只写当事人碰到一件事究竟怎么办，经历已经让人懂了的，别再摆出一套动作供读者检验。落在某人头上的麻烦可以说上几句。到了真正决定的时候只消顺手一笔。让叙述有自己的偏心，别样样写足。对事情起了什么作用，写到下一步自然见得着。事情来之前他不知道，过了他不重做。作者指定的经过和最后一件事都须落实，不添新任务或往事，无名者用代称。",
++    "人物眼里的轻重跟旁人是两码事。照原作的人称说起他的一桩事。写他一边忙着眼下的事，一边觉得哪儿不称心，心里另有打算。不留神就把一桩大事说过去了，偏在旁人看着无关紧要的一处肯下笔。让这点意思从头牵着他，不必事事排个起承转合。已经知道的顺手一说，往下写他拿这件事怎么办。只交代原文有的依据，照旧称呼，写完规定的最后一件事就停。",
+     "作者另有语言或称谓要求时以作者为准，否则只交中文正文。",
+   ].join("\n")
+   return estimateTokens(enriched) <= budget ? enriched : prompt
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index 17e753e..c97c71f 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -130,3 +130,12 @@ export function actionSlots(cards: Projection["cards"]): ActionSlot[] {
+   }
+   return slots
+ }
++
++export function narrativeFocus(hint: string | undefined, variant: string) {
++  const focus = new Map([
++    ["immersive","从人物对周围事物的熟悉和陌生写出境况，取他做事用得上的细节。"],
++    ["plot","写手头的事情为什么得接着办，哪一件事使下一步变得不同。"],
++    ["character","他有自己的说法和难处，别人听到的意思未必相同。"],
++  ]).get(variant)
++  return focus && hint ? hint.replace(/^(写作角度「[^」]+」：)[^\n]*/u, (_,label)=>label+focus) : hint
++}
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index a1e8111..b58990e 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -231,18 +231,18 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /暂不披露/)
+             assert.match(prompt, /第1卡2段共约275字/)
+             assert.match(prompt, /本章目标字数约 550 字/)
+-            assert.match(prompt, /风格差异写实、写足/)
++            assert.match(prompt, /角度只决定取舍/)
+             assert.match(prompt, /少于300字或超过800字/)
+             assert.match(prompt, /每拍一段/)
+             assert.doesNotMatch(prompt, /两条路本来都可行|卡片明确分配|全卡参考/)
+-            assert.ok(prompt.includes(FRESH_VARIANTS.find(v => v.label === angle)!.hint))
++            assert.ok(prompt.includes(["熟悉和陌生","手头的事情","他有自己的说法"][["沉浸氛围", "情节推进", "人物张力"].indexOf(angle)]))
+             assert.match(prompt, /只交中文正文/)
+             assert.match(prompt, /作者另有语言或称谓要求时以作者为准/)
+             assert.match(prompt, /只查原有依据/)
+             assert.match(prompt, /主角作答[\s\S]*旧纪元传承在石壁上显形/)
+             assert.equal(prompt.split("旧纪元传承在石壁上显形").length,2)
+             assert.doesNotMatch(prompt, /百万均订/)
+-            assert.match(prompt, /用人物在意的事来决定详略/)
++            assert.match(prompt, /人物眼里的轻重/)
+             assert.doesNotMatch(prompt, /【叙述声音】/)
+             assert.doesNotMatch(prompt, /每拍约250～400字|宁多勿少/)
+           }
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index dcb467c..7362914 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -275,3 +275,18 @@ test("762 · 对已经说定、尚未实施和仅有来源的事分开核对", (
+   assert.doesNotMatch(check, /1\.1\.2\.1/)
+   assert.equal(consequenceChecks(""), "")
+ })
++
++import { narrativeFocus } from "../../src/lib/services/first-draw"
++
++test("762 · 角度调整不改标签、轮次或非内置要求", () => {
++  for (const key of ["immersive","plot","character"]) {
++    const round = "\n这是同一角度的第 2 份候选"
++    const input = "写作角度「示意」：写作要点"+round
++    const output = narrativeFocus(input,key)
++    assert.ok(output?.startsWith("写作角度「示意」："))
++    assert.ok(output?.endsWith(round))
++    assert.doesNotMatch(output!,/写作要点|信息前置/)
++    assert.equal(narrativeFocus("作者自己的要求",key),"作者自己的要求")
++    assert.equal(narrativeFocus(input,"other"),input)
++  }
++})

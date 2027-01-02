@@ -1,0 +1,26 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index df6c5db..cc88cc8 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -209,7 +209,7 @@ ${variantHint}
+ ${sequence}
+ 每行是人物正在经历的事，箭头只提示可承接，不能据此假定同一时空。卡、讲述、节拍须按原序，每拍一段，保留转场、角色弧线、能力和伏笔用途。只在本次讲述允许的范围内，先决条件发生后才让读者得到新事实。暂不披露的事不写，换视角不继承所知。作者指定的重复与延后优先。
+ 多视角共用本卡篇幅。按全章核算后再交稿，偏长压缩过程，偏短补足原有事件，保留结尾。
+-把下文的每次讲述当作一段没完的经历。先按人称读一遍，找出一个在情节中会变得越来越具体的实际问题。写出人们怎么碰上它，忍着它，或抽空处理它。跟着事情走，镜头和景物都交给当事人自己，他有别的事要忙，不会顾着看自己。改变情形的动作值得写，已经能从下文看出的步骤容许走笔一带而过。遇事当时不知道的，等轮到他知道时才点破一次，随即往下讲。别把人写成哲人，答话按眼前的意思说，闲处也有没说完的正经事。守住原文，差事、条件、历史不编。
++把每一段经历写成以概述为主的场景。沿着一个人正在遇上的这件事，大跨度地叙述，哪怕只过了很短的时间，也有其间一直存在的情形。那情形给他惹了什么不便，他心里有一套什么算法，用贴近人物的白话把这里面的曲折说透，当下那几个动作嵌进叙述里，别放慢。事实来一次就是一次。不做表演，没有一问一答要求的事让叙述带过去。原话只保留原作必要的对话，照这个人平素的性情说。不要给事件编原因、设条件、加新人物。不要写成提要，直接从书里的生活讲起。
+ ${guidance ?? ""}`
+     if (!runtime || estimateTokens(edited) <= safeInputBudget(runtime.contextWindow)) prompt = edited
+   }
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 2a6f54d..d539f09 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -166,7 +166,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             const expected = FRESH_VARIANTS.find(v => v.label === angle)!
+             assert.ok(prompt.includes(`写作角度「${angle}」：${expected.hint}\n`))
+             assert.match(prompt, /〔1·1·1 环境〕[\s\S]*〔1·1·2 事件〕[\s\S]*披露：[\s\S]*〔2·1·1 人物〕[\s\S]*〔2·1·2 对话〕/)
+-            assert.match(prompt, /多视角共用本卡篇幅[\s\S]*全章核算[\s\S]*一段没完的经历/)
++            assert.match(prompt, /多视角共用本卡篇幅[\s\S]*全章核算[\s\S]*以概述为主的场景/)
+             assert.ok(prompt.includes(["环境与感官描写先行", "事件密度优先", "以对话、动作与心理为主轴"][angles.indexOf(angle)]))
+             assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
+             assert.match(prompt, /本章字数范围：300—800 字/)

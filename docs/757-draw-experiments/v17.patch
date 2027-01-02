@@ -1,0 +1,128 @@
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index 4e94451..e60ddfd 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -5,7 +5,7 @@ type Range = { min: number; budget: number }
+
+ // 对累计份额取整再求差，所有分配数之和与总量相同。
+ function apportion(total: number, weights: number[]) {
+-  const sum = weights.reduce((a,b) => a + b, 0)
++  const sum = weights.reduce((a, b) => a + b, 0)
+   let assigned = 0, cumulative = 0
+   return weights.map(weight => {
+     cumulative += weight
+@@ -24,27 +24,29 @@ function batchOutline(data: PlanningData, projection: Projection, range: Range,
+   return chapterProjection({
+     ...data,
+     chapters: data.chapters.map(c => c.id === chapter.id ? { ...c, wordMin: range.min, wordBudget: range.budget } : c),
+-    cards: data.cards.map(c => limits.has(c.id) ? { ...c, wordBudget: limits.get(c.id)! } : c),
++    cards: data.cards.map(c => limits.has(c.id) ? { ...c, wordBudget: limits.get(c.id) ?? null } : c),
+   }, chapter.id).outline
+ }
+
+ export function firstDrawBrief(data: PlanningData, projection: Projection, override?: Range) {
+   const { chapter, cards, allocated } = projection
+   const min = Math.max(1, override?.min ?? chapter.wordMin)
+-  const unassigned = cards.filter(c => c.wordBudget === null)
+-  const ceiling = override?.budget ?? (unassigned.length ? chapter.wordBudget : allocated)
+-  const target = min + Math.round((ceiling - min) * 0.42)
+-  const shared = apportion(chapter.wordBudget - allocated, unassigned.map(() => 1))
+-  let next = 0
+-  const weights = cards.map(card => card.wordBudget ?? shared[next++])
+-  const caps = override ? apportion(ceiling, weights) : weights
+-  const shares = apportion(target, weights)
++  const unassigned = cards.filter(c => c.wordBudget === null).length
++  const ceiling = override?.budget ?? (unassigned ? chapter.wordBudget : allocated)
++  // 给标点和估算误差留出空间。档位较窄时以作者下限为准。
++  const target = Math.max(min, Math.round(ceiling * 2 / 3))
++  // 用相同的分母表示未分配的份额，避免调整档位前取整丢失微小份额。
++  const remainder = chapter.wordBudget - allocated
++  const weights = cards.map(card => card.wordBudget === null ? remainder : card.wordBudget * (unassigned || 1))
++  const caps = apportion(ceiling, weights)
++  const shares = apportion(target, caps)
+   const goals = shares.every((n, i) => n > 0 && n <= caps[i]) ? shares : null
+-  const beats = cards.map(c => c.tellings.reduce((sum,t) => sum + t.beats.length, 0))
++  const beats = cards.map(c => c.tellings.reduce((sum, t) => sum + t.beats.length, 0))
+   const outline = override ? batchOutline(data, projection, override, caps) : projection.outline
+-  const allocation = goals?.map((n,i) => {
+-    const perBeat = beats[i] > 0 && beats[i] <= n ? `，每段平均约${Math.round(n / beats[i])}字` : ""
+-    return `第${i+1}卡${beats[i]}段共约${n}字${perBeat}`
++  const allocation = goals?.map((n, i) => {
++    if (!beats[i]) return `第${i + 1}卡共约${n}字`
++    const perBeat = beats[i] <= n ? `，每段平均约${Math.round(n / beats[i])}字` : ""
++    return `第${i + 1}卡${beats[i]}段共约${n}字${perBeat}`
+   }).join("。")
+   const instructions = [
+     `全章写约${target}字（标点算字，空白不计），允许${min}～${ceiling}字。上限只作边界。各视角共用所在卡的篇幅。${allocation ? allocation + "。" : ""}`,
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index a9025eb..35359bf 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -155,9 +155,16 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             const [prompt] = matching
+             assert.equal(prompt.match(/写作角度「/g)?.length, 1)
+             assert.match(prompt, /冷峻克制/)
++            assert.match(prompt, /百万均订/)
++            assert.match(prompt, /每拍一段/)
++            assert.match(prompt, /第1卡2段共约267字/)
++            assert.match(prompt, /一个自然段集中讲清一件事/)
++            assert.match(prompt, /暂不披露/)
++
++            assert.ok(prompt.includes(["环境与感官描写先行", "事件密度优先", "以对话、动作与心理为主轴"][angles.indexOf(angle)]))
+             assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
+             assert.match(prompt, /本章字数范围：300—800 字/)
+-            assert.match(prompt, /本章目标字数约 510 字/)
++            assert.match(prompt, /本章目标字数约 533 字/)
+             assert.doesNotMatch(prompt, /宁多勿少|每拍约250～400字/)
+           }
+           const stored = await prisma.contentCandidate.findMany({ where: { novelId: ready.novelId, drawId: result.drawId } })
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index b3fabf1..b839024 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -25,7 +25,7 @@ test("757 · 仅阅读卡分担有效目标，保留多视角、跳转和资料"
+   first.parent = "parent"
+   const projection = chapterProjection(data, "c")
+   const brief = firstDrawBrief(data, projection)
+-  assert.equal(brief.target, 584)
++  assert.equal(brief.target, 500)
+   assert.equal(brief.outline, projection.outline)
+   assert.equal(brief.goals?.length, 2)
+   assert.deepEqual(brief.beats, [2, 1])
+@@ -36,6 +36,7 @@ test("757 · 仅阅读卡分担有效目标，保留多视角、跳转和资料"
+
+ test("757 · 临时档重新投影且不改作者资料和原规划", () => {
+   const { data, projection } = setup([500, null, null])
++  assert.equal(firstDrawBrief(data, projection, { min: 900, budget: 1600 }).target, 1067)
+   const before = structuredClone(data)
+   for (const budget of [600, 2400]) {
+     const brief = firstDrawBrief(data, projection, { min: budget, budget })
+@@ -55,7 +56,7 @@ test("757 · 小额、固定额和舍入冲突，不给出矛盾的分卡参考"
+     for (const budget of [1,2,3,5,7,9,15,19,37,99,101,798,1201]) {
+       for (const min of [1, Math.ceil(budget / 2), budget]) {
+         const brief = firstDrawBrief(data, projection, { min, budget })
+-        assert.equal(brief.target, Math.round(min + (budget - min) * 0.42))
++        assert.equal(brief.target, Math.max(min, Math.round(budget * 2 / 3)))
+         assert.doesNotMatch(brief.outline + brief.instructions, /最多0字|NaN|Infinity|约0字/)
+         const caps = Array.from(brief.outline.matchAll(/^## .*?最多(\d+)字/gm), m => Number(m[1]))
+         if (caps.length) assert.equal(caps.reduce((a, b) => a + b), budget)
+@@ -67,7 +68,18 @@ test("757 · 小额、固定额和舍入冲突，不给出矛盾的分卡参考"
+     }
+   }
+   const { data, projection } = setup([400,400,400])
+-  assert.equal(firstDrawBrief(data, projection, { min: 3, budget: 5 }).goals, null)
++  assert.equal(firstDrawBrief(data, projection, { min: 4, budget: 5 }).goals, null)
+   const sparse = setup([null,1199,null])
+   assert.equal(firstDrawBrief(sparse.data, sparse.projection).goals, null)
+ })
++
++test("757 · 覆盖档先缩放再取整，未分配卡的微小份额不能丢失", () => {
++  const { data, projection } = setup([null, 1199, null])
++  const scaled = firstDrawBrief(data, projection, { min: 4800, budget: 4800 })
++  const caps = Array.from(scaled.outline.matchAll(/^## .*?最多(\d+)字/gm), m => Number(m[1]))
++  assert.deepEqual(caps, [2, 4796, 2])
++  assert.deepEqual(scaled.goals, caps)
++  const wide = setup([null])
++  wide.projection.chapter.wordMin = 0
++  assert.equal(firstDrawBrief(wide.data, wide.projection).target, 800)
++})

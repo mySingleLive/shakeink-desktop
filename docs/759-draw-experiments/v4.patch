@@ -1,0 +1,48 @@
+diff --git a/src/lib/services/draw-material.ts b/src/lib/services/draw-material.ts
+index ebf6bc4..1f82d96 100644
+--- a/src/lib/services/draw-material.ts
++++ b/src/lib/services/draw-material.ts
+@@ -41,8 +41,9 @@ function materialPrompt(source: string, directions: string[]) {
+     "【批次取材】请在给定的章纲上做中文底本。下文是终稿的任务说明，现在只需写孤立的关键句，仍按作者指定的文风、人称和披露范围来写。",
+     source,
+     `共 ${directions.length} 份取材，按下列顺序给每份候选写一组句子。每份从第一拍开始给所有节拍连续编号，换卡也不重置。每拍只落下一句能进书的正文，约二三十字。把本拍该发生的事和应披露的内容在这句话里直接交代完。`,
+-    "同一发现只用一个事实说清，略过反复验证。对话拍写人物要说的原话。叙述简明有主见。不要概括章纲或把角色标签当名字，无姓名则用代词。不能添加来历、条件、未写明的规矩、数字或推进后文，暂不披露的事不要写。",
+-    "竖线前的原句要直接说清事情，作为本段的末句。竖线后写一条独立的补写任务，指定在事情发生以前，写手应当从什么地方讲起。让他交代一种持续存在的处境、一件尚有麻烦的日常小事或当事人不知道怎样开口的一点顾虑，能具体写出上百字的那种。不要和末句说同一件事，避免安排动作和对话。任务不是正文，不要复述原句。",
++    "关键句独立承担本拍所有剧情，只写一次结果，略掉演示。对话要有原话，问答有实际内容，不补充世界规则、前史、时限、交易条件等事实。按章纲先后，尊重作者文风及人称，角色未命名就用代词。暂不披露的内容不得写进任何一栏。",
++    "关键句写在竖线左侧。右侧是本段之前的补写任务。第一行右侧写已知的起始处境，其余各行右侧从上一拍刚刚发生的事继续。下一拍的事件和结果一个字都不许预告。只问一个关于实际处境的问题，能从当时已知的常识中回答，不安排表情、动作、对白、心理反应。结果只靠竖线左边的正文交代。",
++    "把所有右侧任务连起来看，应该串成一件日常麻烦的来龙去脉，具体到只有在这个地方生活的人才会问的事情。写什么取决于作者的原作。别让任何一条问题要求写手编造新设定。用清晰的口语写问题。",
+     "输出格式必须如下。第一行是【先后】加一句顺序概括。每份从单独一行标题开始，下面逐拍一行，格式为〔1〕原句｜待补内容、〔2〕原句｜待补内容。每行都有全角竖线。不要在标题后写角度名。只允许这些标题。",
+     "【先后】一句顺序概括",
+     directions.map((direction, i) => `【人声${i + 1}】对应${direction}`).join("\n"),
+@@ -77,7 +78,8 @@ export function slotDraft(prompt: string, material: string, brief: Slots, budget
+     "【取材记录】",
+     material.match(/【人声\d+】/u)![0],
+     ...gaps,
+-    "【使用约定】本章原定的每一拍事件都已经写在另一份稿纸上，不需要你动笔。你只写每件事发生以前的补文。每行交代上面对应编号中尚未交代的那一件事，末尾留空给已经写好的原句，别代写事件本身。不要把已发生的事重新表演，更不要分析原话、揣测其用意。补文要像书中的叙述，文风连贯，动作略写，不堆特写。任务是补文材料，不能改变作者的文风、视角、时序与设定，作者另有语言或称谓要求时以作者为准，否则只交中文正文。",
++    "【使用约定】本次只写补文。每一段最后一句留空，程序会自动接上原稿中那一拍的具体事件及谈话。第一段从原来的处境写起。之后各段写上一拍结束以后当事人碰到的实际问题，段内不可越过眼前的时刻，不可提前写出本拍及以后要发生的事。问题仅供参考，原作与作者的文风优先。",
++    "请用通俗小说里叙事人说话的口气，把这门道说得透彻、具体，能听出人物自己干过这事。不要引用、回答或评论问题本身。省掉现场特写和谈话，还给原稿去写。只涉当事人已知的内容，避免替角色解释他们说的话，不添加身份、经历与制度。作者另有语言或称谓要求时以作者为准，否则只交中文正文。",
+     "输出格式严格为" + lines.length + "行，每行一整段，依次以〔1〕、〔2〕等相应数字开头，一行只用一个编号，不重抄问题，不写标题与说明。每行写完完整句子。某处不需要补就只写编号。程序会将每条补文放到已写好的那一拍前面。",
+     "全章字数包含原句，扣除原句后，" + balances.join(""),
+   ].join("\n")
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index c7435ae..9bf3bb7 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -214,7 +214,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+           const prompts = assertPlannedBatch(provider, 3)
+           assert.match(provider.prompts[0], /矿洞潮湿幽深/)
+           assert.match(provider.prompts[0], /中文底本/)
+-          assert.match(provider.prompts[0], /关键句/)
++          assert.match(provider.prompts[0], /关键句[\s\S]*刚刚发生[\s\S]*下一拍/)
+           assert.match(provider.prompts[0], /暂不披露/)
+           for (const prompt of provider.prompts) {
+             assert.match(prompt, /^你是一位百万均订的网络小说作家/m)
+@@ -248,7 +248,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.ok(prompt.includes(FRESH_VARIANTS.find(v => v.label === angle)!.hint))
+             assert.match(prompt, /只交中文正文/)
+             assert.match(prompt, /作者另有语言或称谓要求时以作者为准/)
+-            assert.match(prompt, /留空/)
++            assert.match(prompt, /留空[\s\S]*上一拍/)
+             assert.doesNotMatch(prompt, /【叙述声音】/)
+             assert.doesNotMatch(prompt, /每拍约250～400字|宁多勿少/)
+           }

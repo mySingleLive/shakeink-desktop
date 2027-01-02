@@ -1,0 +1,26 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index dd9946a..fb5086a 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -209,7 +209,7 @@ ${variantHint}
+ 【事件与所知】
+ ${sequence}
+ 每行是卡.讲述及拍号。披按该讲述的披露栏编号。同文仅提示之前的叙述有此内容，提及不代表知道。待定的事实要分清各自前提，在本次讲述适当处写全。按卡、讲述、拍的原序，每拍一段，共用本卡篇幅。先后不等于因果。人物只从自己当时有的来源得知，换人或跳转重新核对，推测仍是推测。保留作者指定的复验、反证和延后，暂不披露的严禁写出。遵守资料用途，保留转场，止于最后一拍。按全章核算字数。
+-读懂作者安排的前后手，先找出人物此刻还不能做的事。若一件事要等上文某个消息或动作才会发生，把未到的条件先搁在作者手里。到了那一拍才连着人的反应带出来，只有经过改变的选择值得细写。该他知道的交代过一次便算数。自然地讲他怎么往下办，容许他心里还有旁的事，按他自己的口吻，熟悉的地方随口过去。写一回漫长的处境，不另起一连串小故事。不要增加条件、角色和经历。
++人物只能凭已经知道的事拿主意，决定了便照此往下办。先把整段经历看作一件事，按人家的原话原意来写，别惦记这一拍该做什么戏。该说的只说一次，随事明白的，直说这回发现即可，除非作者安排，不另外编出验证过程。一个人怎么个想头，自己不大留意，偏偏小事上就带出来了。给他这样的闲心，事情给他的麻烦也就随后见了分晓。前面都发生了，才有后面的事。最后一件结果等它前面该做的全部做完，写到那儿停笔，不写将来，不加别的条件。
+ ${guidance ?? ""}`
+     if (!runtime || estimateTokens(edited) <= safeInputBudget(runtime.contextWindow)) prompt = edited
+   }
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 9d09ec5..20d9e1d 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -157,7 +157,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /冷峻克制/)
+             assert.doesNotMatch(prompt, /百万均订/)
+             assert.match(prompt, /【事件与所知】[\s\S]*1\.1 先后1、2/)
+-            assert.match(prompt, /先找出人物此刻还不能做的事/)
++            assert.match(prompt, /人物只能凭已经知道的事拿主意/)
+             assert.match(prompt, /每拍一段/)
+             assert.match(prompt, /第1卡2段共约275字，每段平均约138字。第2卡2段共约275字，每段平均约138字/)
+             assert.doesNotMatch(prompt, /卡片明确分配|全卡参考/)

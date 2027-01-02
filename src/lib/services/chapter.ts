@@ -1,5 +1,8 @@
+import { composeNarration, continuousBrief, firstDrawBrief, matchesDefaultChapterPrompt, spanAngle } from "./first-draw"
+import { attachDrawMaterial, referenceSlots, type createDrawPlan } from "./draw-material"
+import type { DrawVariant } from "./chapter-draw"
 import { buildChapterSections, buildNovelSections } from "@/lib/ai/context"
-import { streamGeneration } from "@/lib/ai/generate"
+import { assertOneShotPromptFits, streamGeneration } from "@/lib/ai/generate"
 import { prisma } from "@/lib/db"
 import { renderPrompt } from "@/lib/prompts/render"
 import type { Chapter } from "@/generated/prisma/client"
@@ -66,6 +69,8 @@ export interface ChapterGenerationOptions {
   abortSignal?: AbortSignal
   /** 抽卡角度提示：同组候选以此拉开差异化写法（沉浸氛围/情节推进/人物张力等） */
   variantHint?: string
+  /** 仅无底稿抽卡使用分卡字数目标。 */
+  firstDraw?: { angle?: DrawVariant; plan?: ReturnType<typeof createDrawPlan> }
   /** 抽卡候选的持久化分组信息；设置后候选等作者选稿、不自动采用 */
   candidate?: { drawId: string; variant: string; basedOnCandidateId?: string; iteration?: number }
   /** 覆盖流式草稿进度键（抽卡时每张候选一个键，避免互相覆盖） */
@@ -150,33 +155,73 @@ export async function prepareChapterGeneration(
   const overridden = !!options?.wordRange
   const range = options?.wordRange ?? (projection ? { min: projection.chapter.wordMin, budget: projection.chapter.wordBudget } : null)
   const targetCeiling = range ? (overridden ? range.budget : Math.min(range.budget, fullyBudgeted ? projection!.allocated : range.budget)) : MAX_WORD_COUNT
-  const effectiveWordCount = Math.min(targetCeiling, Math.max(range ? Math.max(1, range.min) : MIN_WORD_COUNT,
+  const brief = options.firstDraw && planning && projection?.cards.length
+    ? firstDrawBrief(planning, projection, options.wordRange) : null
+  const effectiveWordCount = brief?.target ?? Math.min(targetCeiling, Math.max(range ? Math.max(1, range.min) : MIN_WORD_COUNT,
     Math.round(options?.wordCount ?? (projection?.allocated || DEFAULT_WORD_COUNT))))
-  const basePrompt = await renderPrompt("chapter.generate", {
+  const variables = {
     theme: sections.theme,
     style: sections.style,
     settings: [sections.settings, materialContext.section].filter(Boolean).join("\n\n"),
     characters: sections.characters,
     foreshadows: sections.foreshadows,
-    chapterOutline: projection?.outline ?? chapterSections.chapterOutline,
+    chapterOutline: brief?.outline ?? projection?.outline ?? chapterSections.chapterOutline,
     // 故事板已退役：运行库模板可能仍是含 {{storyboardBeats}} 的旧版，给空值兼容渲染（模板注明未提供则忽略该节）
     storyboardBeats: "",
     previousSummary: chapterSections.previousSummary,
     wordCount: String(effectiveWordCount),
     // 批量首稿携带当前章纲/叙事建议；修订轮携带上一轮正文反馈。
     feedback: options?.feedback?.trim() ?? "",
-  })
+  }
+  const basePrompt = await renderPrompt("chapter.generate", variables)
   const guidance = options?.guidance?.trim()
   const variantHint = options?.variantHint?.trim()
-  const wordRequirementText = range ? `① 本章正文必须写满${Math.max(1, range.min)}～${range.budget}字${overridden ? "（本批作者指定档位，仅以它为字数检查标准）" : ""}：低于${Math.max(1, range.min)}字即废稿、不许收束；目标约${effectiveWordCount}字，建议写到${Math.min(range.budget, Math.round(effectiveWordCount * 1.1))}字左右再收尾，宁多勿少；` : ""
-  const allocationText = projection
-    ? overridden
-      ? "各卡片按原预算比例分享本章字数（本批临时调整总档，未改卡片与卷章规划）"
-      : `卡片明确分配${projection.allocated}字。${projection.cards.some(card => card.wordBudget === null) ? `其余${projection.chapter.wordBudget - projection.allocated}字供尚未设定预算的卡片分配` : "所有讲述卡均有预算，章上限的剩余额度不是新增无卡段落的许可"}`
-    : ""
-  const prompt = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落、每拍约250～400字，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${allocationText}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
+  const firstDraw = options.firstDraw
+  const flow = firstDraw?.angle && planning && projection && matchesDefaultChapterPrompt(variables, basePrompt)
+    ? continuousBrief(planning, projection, options.wordRange) : null
+  let prompt: string
+  let resolvedModel
+  if (flow && firstDraw && projection && planningRow) {
+    prompt = composeNarration(
+      { ...variables, chapterOutline: flow.outline }, flow.instructions, spanAngle(variantHint, firstDraw.angle), guidance,
+    )
+    if (firstDraw.plan) {
+      if (runtime) assertOneShotPromptFits(prompt, runtime.contextWindow, true)
+      // 上下文用于比较各稿召回资料。取材请求只发送讲述、原拍与可披露的引用。
+      const context = JSON.stringify([variables, guidance, planningRow.version])
+      const plan = await firstDraw.plan(context, referenceSlots(projection.cards))
+      options.abortSignal?.throwIfAborted()
+      currentChatExecution()?.signal?.throwIfAborted()
+      const [latest, latestPlanning] = await Promise.all([
+        ownedChapter(prisma, userId, novelId, chapterId),
+        prisma.planningDocument.findUnique({ where: { novelId }, select: { version: true } }),
+      ])
+      assertChapterGenerationReady(latest, options.expectedVersion)
+      if (latestPlanning?.version !== planningRow.version) {
+        throw new ContentError("VERSION_CONFLICT", "取材期间章纲已变化，请重新抽卡", 409)
+      }
+      await assertChapterOutlineEvidence({ userId, novelId, chapterId })
+      prompt = attachDrawMaterial(prompt, plan.material, plan.budget)
+      resolvedModel = plan.resolvedModel
+      options.abortSignal?.throwIfAborted()
+      currentChatExecution()?.signal?.throwIfAborted()
+    }
+  } else {
+    const wordRequirementText = brief?.instructions ?? (range ? `① 本章正文必须写满${Math.max(1, range.min)}～${range.budget}字${overridden ? "（本批作者指定档位，仅以它为字数检查标准）" : ""}：低于${Math.max(1, range.min)}字即废稿、不许收束；目标约${effectiveWordCount}字，建议写到${Math.min(range.budget, Math.round(effectiveWordCount * 1.1))}字左右再收尾，宁多勿少；` : "")
+    const beatLength = brief ? "，每拍一段" : "、每拍约250～400字"
+    const allocationText = projection
+      ? overridden
+        ? "各卡片按原预算比例分享本章字数（本批临时调整总档，未改卡片与卷章规划）"
+        : `卡片明确分配${projection.allocated}字。${projection.cards.some(card => card.wordBudget === null) ? `其余${projection.chapter.wordBudget - projection.allocated}字供尚未设定预算的卡片分配` : "所有讲述卡均有预算，章上限的剩余额度不是新增无卡段落的许可"}`
+      : ""
+    const lengthCheck = brief
+      ? "交稿前按全章范围核算，偏短时补足已列节拍的经过，偏长时压缩各拍篇幅，保留全部事件和结尾"
+      : allocationText
+    prompt = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落${beatLength}，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${lengthCheck}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
+  }
 
   const stream = await streamGeneration({
+    resolvedModel,
     userId,
     novelId,
     action: "chapter.generate",

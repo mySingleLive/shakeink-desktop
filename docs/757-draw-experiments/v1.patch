@@ -1,0 +1,217 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index b6001a9..c1cb0eb 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -67,7 +67,7 @@ export interface ChapterGenerationOptions {
+   abortSignal?: AbortSignal
+   /** 抽卡角度提示：同组候选以此拉开差异化写法（沉浸氛围/情节推进/人物张力等） */
+   variantHint?: string
+-  /** 仅无底稿抽卡使用分卡字数目标。 */
++  /** 仅无底稿抽卡使用首次写作的篇幅与行文要求。 */
+   firstDraw?: boolean
+   /** 抽卡候选的持久化分组信息；设置后候选等作者选稿、不自动采用 */
+   candidate?: { drawId: string; variant: string; basedOnCandidateId?: string; iteration?: number }
+@@ -173,17 +173,15 @@ export async function prepareChapterGeneration(
+   })
+   const guidance = options?.guidance?.trim()
+   const variantHint = options?.variantHint?.trim()
+-  const wordRequirementText = brief?.instructions ?? (range ? `① 本章正文必须写满${Math.max(1, range.min)}～${range.budget}字${overridden ? "（本批作者指定档位，仅以它为字数检查标准）" : ""}：低于${Math.max(1, range.min)}字即废稿、不许收束；目标约${effectiveWordCount}字，建议写到${Math.min(range.budget, Math.round(effectiveWordCount * 1.1))}字左右再收尾，宁多勿少；` : "")
+-  const beatLength = brief ? "，每拍一段" : "、每拍约250～400字"
++  const wordRequirementText = range ? `① 本章正文必须写满${Math.max(1, range.min)}～${range.budget}字${overridden ? "（本批作者指定档位，仅以它为字数检查标准）" : ""}：低于${Math.max(1, range.min)}字即废稿、不许收束；目标约${effectiveWordCount}字，建议写到${Math.min(range.budget, Math.round(effectiveWordCount * 1.1))}字左右再收尾，宁多勿少；` : ""
+   const allocationText = projection
+     ? overridden
+       ? "各卡片按原预算比例分享本章字数（本批临时调整总档，未改卡片与卷章规划）"
+       : `卡片明确分配${projection.allocated}字。${projection.cards.some(card => card.wordBudget === null) ? `其余${projection.chapter.wordBudget - projection.allocated}字供尚未设定预算的卡片分配` : "所有讲述卡均有预算，章上限的剩余额度不是新增无卡段落的许可"}`
+     : ""
+-  const lengthCheck = brief
+-    ? "交稿前按全章范围核算，偏短时补足已列节拍的经过，偏长时压缩各拍篇幅，保留全部事件和结尾"
+-    : allocationText
+-  const prompt = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落${beatLength}，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${lengthCheck}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
++  const prompt = brief
++    ? [basePrompt, `【本稿写作角度】\n${variantHint}`, `【叙事线写作约束 v${planningRow!.version}】\n${brief.instructions}`, guidance].filter(Boolean).join("\n\n")
++    : `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落、每拍约250～400字，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${allocationText}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
+
+   const stream = await streamGeneration({
+     userId,
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index cca8611..4e94451 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -5,7 +5,7 @@ type Range = { min: number; budget: number }
+
+ // 对累计份额取整再求差，所有分配数之和与总量相同。
+ function apportion(total: number, weights: number[]) {
+-  const sum = weights.reduce((a, b) => a + b, 0)
++  const sum = weights.reduce((a,b) => a + b, 0)
+   let assigned = 0, cumulative = 0
+   return weights.map(weight => {
+     cumulative += weight
+@@ -24,31 +24,33 @@ function batchOutline(data: PlanningData, projection: Projection, range: Range,
+   return chapterProjection({
+     ...data,
+     chapters: data.chapters.map(c => c.id === chapter.id ? { ...c, wordMin: range.min, wordBudget: range.budget } : c),
+-    cards: data.cards.map(c => limits.has(c.id) ? { ...c, wordBudget: limits.get(c.id) ?? null } : c),
++    cards: data.cards.map(c => limits.has(c.id) ? { ...c, wordBudget: limits.get(c.id)! } : c),
+   }, chapter.id).outline
+ }
+
+ export function firstDrawBrief(data: PlanningData, projection: Projection, override?: Range) {
+   const { chapter, cards, allocated } = projection
+   const min = Math.max(1, override?.min ?? chapter.wordMin)
+-  const unassigned = cards.filter(c => c.wordBudget === null).length
+-  const ceiling = override?.budget ?? (unassigned ? chapter.wordBudget : allocated)
+-  // 把建议篇幅放在可用范围中间，给估算过多和过少都留出余量。
+-  const target = Math.round((min + ceiling) / 2)
+-  // 用相同的分母表示未分配的份额，避免调整档位前取整丢失微小份额。
+-  const remainder = chapter.wordBudget - allocated
+-  const weights = cards.map(card => card.wordBudget === null ? remainder : card.wordBudget * (unassigned || 1))
+-  const caps = apportion(ceiling, weights)
+-  const shares = apportion(target, caps)
++  const unassigned = cards.filter(c => c.wordBudget === null)
++  const ceiling = override?.budget ?? (unassigned.length ? chapter.wordBudget : allocated)
++  const target = min + Math.round((ceiling - min) * 0.42)
++  const shared = apportion(chapter.wordBudget - allocated, unassigned.map(() => 1))
++  let next = 0
++  const weights = cards.map(card => card.wordBudget ?? shared[next++])
++  const caps = override ? apportion(ceiling, weights) : weights
++  const shares = apportion(target, weights)
+   const goals = shares.every((n, i) => n > 0 && n <= caps[i]) ? shares : null
+-  const beats = cards.map(c => c.tellings.reduce((sum, t) => sum + t.beats.length, 0))
++  const beats = cards.map(c => c.tellings.reduce((sum,t) => sum + t.beats.length, 0))
+   const outline = override ? batchOutline(data, projection, override, caps) : projection.outline
+-  const allocation = goals?.map((n, i) => {
+-    if (!beats[i]) return `第${i + 1}卡共约${n}字`
+-    const perBeat = beats[i] <= n ? `，每段平均约${Math.round(n / beats[i])}字` : ""
+-    return `第${i + 1}卡${beats[i]}段共约${n}字${perBeat}`
++  const allocation = goals?.map((n,i) => {
++    const perBeat = beats[i] > 0 && beats[i] <= n ? `，每段平均约${Math.round(n / beats[i])}字` : ""
++    return `第${i+1}卡${beats[i]}段共约${n}字${perBeat}`
+   }).join("。")
+-  const shared = !override && unassigned ? `未指定上限的卡共用剩余${remainder}字。` : ""
+-  const instructions = `① 本章正文限定${min}～${ceiling}字（含标点，空白不计），少于${min}字或超过${ceiling}字都不合格。目标约${target}字。按${allocation ? "卡片" : "全章"}目标安排篇幅，低于下限不许收束，不要按上限扩写。${shared}${allocation ? allocation + "。" : ""}`
++  const instructions = [
++    `全章写约${target}字（标点算字，空白不计），允许${min}～${ceiling}字。上限只作边界。各视角共用所在卡的篇幅。${allocation ? allocation + "。" : ""}`,
++    "按讲述卡顺序写完各拍，每拍一段，只在本视角的披露范围内讲述，不揭开暂不披露的内容，不抢写后文。纯组织父卡不另写。",
++    "一个自然段集中讲清一件事。把同一件事的由来、当事人的话和具体经过连起来写，细节要能让人据此办事或改变原来的打算。对话嵌入各自的叙事段。用短句也要保持意思连贯，不把每个动作单独分行。",
++    "承接前文，以作者指定的人称、视角和文风为先。提纲中的角色标签不可当作姓名。只交付小说正文。",
++  ].join("\n")
+   return { outline, target, goals, beats, instructions }
+ }
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index b82e7aa..a9025eb 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -12,7 +12,7 @@ import { modelFailureNotice } from "../../desktop/main/model-guidance"
+ import { configureModelTransport, localModelFetch } from "../../desktop/service/models"
+ import { globalPrisma, prisma } from "../../src/lib/db"
+ import { invalidatePromptCache } from "../../src/lib/prompts/render"
+-import { drawChapterCandidates, FRESH_VARIANTS } from "../../src/lib/services/chapter-draw"
++import { drawChapterCandidates } from "../../src/lib/services/chapter-draw"
+ import { seedFirstDrawScenario } from "../helpers/first-draw-scenarios"
+ import { beginChatRequest, scopeFor } from "../../src/lib/services/chat-turn"
+ import { registerAttemptAbort } from "../../src/lib/local-chat-cancellation"
+@@ -155,19 +155,9 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             const [prompt] = matching
+             assert.equal(prompt.match(/写作角度「/g)?.length, 1)
+             assert.match(prompt, /冷峻克制/)
+-            assert.match(prompt, /百万均订/)
+-            assert.match(prompt, /每拍一段/)
+-            assert.match(prompt, /第1卡2段共约275字，每段平均约138字。第2卡2段共约275字，每段平均约138字/)
+-            assert.doesNotMatch(prompt, /卡片明确分配|全卡参考/)
+-            assert.match(prompt, /少于300字或超过800字/)
+-            assert.doesNotMatch(prompt, /两条路本来都可行|【批次取材】|【取材记录】/)
+-            const expected = FRESH_VARIANTS.find(v => v.label === angle)!
+-            assert.ok(prompt.includes(`写作角度「${angle}」：${expected.hint}\n`))
+-            assert.match(prompt, /风格差异写实、写足，与其他候选拉开辨识度。$/)
+-            assert.ok(prompt.includes(["环境与感官描写先行", "事件密度优先", "以对话、动作与心理为主轴"][angles.indexOf(angle)]))
+             assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
+             assert.match(prompt, /本章字数范围：300—800 字/)
+-            assert.match(prompt, /本章目标字数约 550 字/)
++            assert.match(prompt, /本章目标字数约 510 字/)
+             assert.doesNotMatch(prompt, /宁多勿少|每拍约250～400字/)
+           }
+           const stored = await prisma.contentCandidate.findMany({ where: { novelId: ready.novelId, drawId: result.drawId } })
+@@ -279,7 +269,6 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /作者模板约定：对白用全角引号。/)
+             assert.match(prompt, /保留作者指定称谓/)
+             assert.match(prompt, /本章字数范围：900—1200 字/)
+-            assert.match(prompt, /少于900字或超过1200字/)
+             assert.equal(prompt.match(/最多600字/g)?.length, 2)
+             assert.doesNotMatch(prompt, /300—800|最多400字/)
+           }
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 8363d6c..b3fabf1 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -25,7 +25,7 @@ test("757 · 仅阅读卡分担有效目标，保留多视角、跳转和资料"
+   first.parent = "parent"
+   const projection = chapterProjection(data, "c")
+   const brief = firstDrawBrief(data, projection)
+-  assert.equal(brief.target, 600)
++  assert.equal(brief.target, 584)
+   assert.equal(brief.outline, projection.outline)
+   assert.equal(brief.goals?.length, 2)
+   assert.deepEqual(brief.beats, [2, 1])
+@@ -36,7 +36,6 @@ test("757 · 仅阅读卡分担有效目标，保留多视角、跳转和资料"
+
+ test("757 · 临时档重新投影且不改作者资料和原规划", () => {
+   const { data, projection } = setup([500, null, null])
+-  assert.equal(firstDrawBrief(data, projection, { min: 900, budget: 1600 }).target, 1250)
+   const before = structuredClone(data)
+   for (const budget of [600, 2400]) {
+     const brief = firstDrawBrief(data, projection, { min: budget, budget })
+@@ -56,12 +55,10 @@ test("757 · 小额、固定额和舍入冲突，不给出矛盾的分卡参考"
+     for (const budget of [1,2,3,5,7,9,15,19,37,99,101,798,1201]) {
+       for (const min of [1, Math.ceil(budget / 2), budget]) {
+         const brief = firstDrawBrief(data, projection, { min, budget })
+-        assert.equal(brief.target, Math.round((min + budget) / 2))
++        assert.equal(brief.target, Math.round(min + (budget - min) * 0.42))
+         assert.doesNotMatch(brief.outline + brief.instructions, /最多0字|NaN|Infinity|约0字/)
+         const caps = Array.from(brief.outline.matchAll(/^## .*?最多(\d+)字/gm), m => Number(m[1]))
+         if (caps.length) assert.equal(caps.reduce((a, b) => a + b), budget)
+-        assert.doesNotMatch(brief.instructions, /全卡参考/)
+-        assert.ok(brief.instructions.includes(`少于${min}字或超过${budget}字`))
+         if (brief.goals) {
+           assert.equal(brief.goals.reduce((a,b) => a+b), brief.target)
+           assert.ok(brief.goals.every((n,i) => n > 0 && n <= caps[i]))
+@@ -74,40 +71,3 @@ test("757 · 小额、固定额和舍入冲突，不给出矛盾的分卡参考"
+   const sparse = setup([null,1199,null])
+   assert.equal(firstDrawBrief(sparse.data, sparse.projection).goals, null)
+ })
+-
+-test("757 · 覆盖档先缩放再取整，未分配卡的微小份额不能丢失", () => {
+-  const { data, projection } = setup([null, 1199, null])
+-  const scaled = firstDrawBrief(data, projection, { min: 4800, budget: 4800 })
+-  const caps = Array.from(scaled.outline.matchAll(/^## .*?最多(\d+)字/gm), m => Number(m[1]))
+-  assert.deepEqual(caps, [2, 4796, 2])
+-  assert.deepEqual(scaled.goals, caps)
+-  const wide = setup([null])
+-  wide.projection.chapter.wordMin = 0
+-  assert.equal(firstDrawBrief(wide.data, wide.projection).target, 601)
+-})
+-
+-test("757 · 只给有效的每段参考，作者数字保留，分卡总额限制可用上限", () => {
+-  const { data, projection } = setup([300, 400])
+-  projection.cards[0].tellings[0].beats = []
+-  const brief = firstDrawBrief(data, projection)
+-  assert.match(brief.instructions, /少于500字或超过700字/)
+-  assert.match(brief.instructions, /第1卡共约257字。第2卡1段共约343字，每段平均约343字/)
+-  assert.match(brief.outline, /保留原句（最多400字）/)
+-  const { data: original, projection: single } = setup([null])
+-  const telling = single.cards[0].tellings[0]
+-  telling.beats.push({ ...telling.beats[0] })
+-  const small = firstDrawBrief(original, single, { min: 1, budget: 1 })
+-  assert.doesNotMatch(small.instructions, /每段平均|全卡参考/)
+-  assert.match(small.instructions, /少于1字或超过1字/)
+-})
+-
+-test("757 · 无法分卡时按全章目标，保留原档共用余量", () => {
+-  const { data, projection } = setup([null, 1199, null])
+-  const brief = firstDrawBrief(data, projection)
+-  assert.equal(brief.goals, null)
+-  assert.match(brief.instructions, /按全章目标/)
+-  assert.match(brief.instructions, /未指定上限的卡共用剩余1字/)
+-  assert.doesNotMatch(brief.instructions, /按卡片目标/)
+-  const scaled = firstDrawBrief(data, projection, { min: 4800, budget: 4800 })
+-  assert.doesNotMatch(scaled.instructions, /共用剩余1字/)
+-})

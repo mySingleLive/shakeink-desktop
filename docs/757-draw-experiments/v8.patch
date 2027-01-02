@@ -1,0 +1,25 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index d92191f..172c266 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -180,7 +180,7 @@ export async function prepareChapterGeneration(
+       : `卡片明确分配${projection.allocated}字。${projection.cards.some(card => card.wordBudget === null) ? `其余${projection.chapter.wordBudget - projection.allocated}字供尚未设定预算的卡片分配` : "所有讲述卡均有预算，章上限的剩余额度不是新增无卡段落的许可"}`
+     : ""
+   const prompt = brief
+-    ? [basePrompt, `【本稿写作角度】\n${options.firstDrawAngle}`, `【叙事线写作约束 v${planningRow!.version}】\n${brief.instructions}`, guidance].filter(Boolean).join("\n\n")
++    ? ["【叙述任务】把下面的章纲当作一桩已经发生的事，写成当事人会认可的小说原文。叙述者熟悉内情，能把其中的曲折一口气讲得明白。把过程说给没在场的人听，交代清事情的实际情况和缘故。不另编履历。保持原来的人称与叙述时态，尊重各视角在当下的知情范围。", basePrompt, `【本稿写作角度】\n${options.firstDrawAngle}`, `【叙事线写作约束 v${planningRow!.version}】\n${brief.instructions}`, guidance].filter(Boolean).join("\n\n")
+     : `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落、每拍约250～400字，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${allocationText}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
+
+   const stream = await streamGeneration({
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index a9025eb..bf8152b 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -154,6 +154,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.equal(matching.length, 1)
+             const [prompt] = matching
+             assert.equal(prompt.match(/写作角度「/g)?.length, 1)
++            assert.match(prompt, /^【叙述任务】/)
+             assert.match(prompt, /冷峻克制/)
+             assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
+             assert.match(prompt, /本章字数范围：300—800 字/)

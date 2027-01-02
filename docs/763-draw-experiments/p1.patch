@@ -1,0 +1,222 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index b6001a9..28d7f24 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -1,4 +1,4 @@
+-import { firstDrawBrief } from "./first-draw"
++import { firstDrawBrief, continuousBrief, builtinWritingTask, writingPolicy, styleTask } from "./first-draw"
+ import { buildChapterSections, buildNovelSections } from "@/lib/ai/context"
+ import { streamGeneration } from "@/lib/ai/generate"
+ import { prisma } from "@/lib/db"
+@@ -153,28 +153,33 @@ export async function prepareChapterGeneration(
+   const overridden = !!options?.wordRange
+   const range = options?.wordRange ?? (projection ? { min: projection.chapter.wordMin, budget: projection.chapter.wordBudget } : null)
+   const targetCeiling = range ? (overridden ? range.budget : Math.min(range.budget, fullyBudgeted ? projection!.allocated : range.budget)) : MAX_WORD_COUNT
+-  const brief = options.firstDraw && planning && projection?.cards.length
++  const initial = options.firstDraw && planning && projection?.cards.length
+     ? firstDrawBrief(planning, projection, options.wordRange) : null
+-  const effectiveWordCount = brief?.target ?? Math.min(targetCeiling, Math.max(range ? Math.max(1, range.min) : MIN_WORD_COUNT,
++  const effectiveWordCount = initial?.target ?? Math.min(targetCeiling, Math.max(range ? Math.max(1, range.min) : MIN_WORD_COUNT,
+     Math.round(options?.wordCount ?? (projection?.allocated || DEFAULT_WORD_COUNT))))
+-  const basePrompt = await renderPrompt("chapter.generate", {
++  const variables = {
+     theme: sections.theme,
+     style: sections.style,
+     settings: [sections.settings, materialContext.section].filter(Boolean).join("\n\n"),
+     characters: sections.characters,
+     foreshadows: sections.foreshadows,
+-    chapterOutline: brief?.outline ?? projection?.outline ?? chapterSections.chapterOutline,
++    chapterOutline: initial?.outline ?? projection?.outline ?? chapterSections.chapterOutline,
+     // 故事板已退役：运行库模板可能仍是含 {{storyboardBeats}} 的旧版，给空值兼容渲染（模板注明未提供则忽略该节）
+     storyboardBeats: "",
+     previousSummary: chapterSections.previousSummary,
+     wordCount: String(effectiveWordCount),
+     // 批量首稿携带当前章纲/叙事建议；修订轮携带上一轮正文反馈。
+     feedback: options?.feedback?.trim() ?? "",
+-  })
++  }
++  const rendered = await renderPrompt("chapter.generate", variables)
++  const flow = initial && planning && projection && builtinWritingTask(variables) === rendered
++    ? continuousBrief(planning, projection, options.wordRange, writingPolicy) : null
++  const brief = flow ?? initial
++  const basePrompt = flow ? builtinWritingTask({...variables,chapterOutline:flow.outline}) ?? rendered : rendered
+   const guidance = options?.guidance?.trim()
+   const variantHint = options?.variantHint?.trim()
+   const wordRequirementText = brief?.instructions ?? (range ? `① 本章正文必须写满${Math.max(1, range.min)}～${range.budget}字${overridden ? "（本批作者指定档位，仅以它为字数检查标准）" : ""}：低于${Math.max(1, range.min)}字即废稿、不许收束；目标约${effectiveWordCount}字，建议写到${Math.min(range.budget, Math.round(effectiveWordCount * 1.1))}字左右再收尾，宁多勿少；` : "")
+-  const beatLength = brief ? "，每拍一段" : "、每拍约250～400字"
++  const beatLength = flow && writingPolicy.layout !== "beats" ? "，每次讲述内允许跨动作连写" : brief ? "，每拍一段" : "、每拍约250～400字"
+   const allocationText = projection
+     ? overridden
+       ? "各卡片按原预算比例分享本章字数（本批临时调整总档，未改卡片与卷章规划）"
+@@ -183,8 +188,9 @@ export async function prepareChapterGeneration(
+   const lengthCheck = brief
+     ? "交稿前按全章范围核算，偏短时补足已列节拍的经过，偏长时压缩各拍篇幅，保留全部事件和结尾"
+     : allocationText
+-  const prompt = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落${beatLength}，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${lengthCheck}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
++  const ordinary = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，${flow && writingPolicy.layout !== "beats" ? "叶卡各拍原事依次写全，按语意分段" : "叶卡的段落节拍须按序逐拍落实为正文段落"}${beatLength}，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${lengthCheck}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
+
++  const prompt = flow ? ordinary + "\n" + styleTask(writingPolicy) : ordinary
+   const stream = await streamGeneration({
+     userId,
+     novelId,
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index cca8611..7a7d5f4 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -28,7 +28,7 @@ function batchOutline(data: PlanningData, projection: Projection, range: Range,
+   }, chapter.id).outline
+ }
+
+-export function firstDrawBrief(data: PlanningData, projection: Projection, override?: Range) {
++export function firstDrawBrief(data: PlanningData, projection: Projection, override?: Range, cardQuota = false) {
+   const { chapter, cards, allocated } = projection
+   const min = Math.max(1, override?.min ?? chapter.wordMin)
+   const unassigned = cards.filter(c => c.wordBudget === null).length
+@@ -44,7 +44,7 @@ export function firstDrawBrief(data: PlanningData, projection: Projection, overr
+   const beats = cards.map(c => c.tellings.reduce((sum, t) => sum + t.beats.length, 0))
+   const outline = override ? batchOutline(data, projection, override, caps) : projection.outline
+   const allocation = goals?.map((n, i) => {
+-    if (!beats[i]) return `第${i + 1}卡共约${n}字`
++    if (cardQuota || !beats[i]) return `第${i + 1}卡共约${n}字`
+     const perBeat = beats[i] <= n ? `，每段平均约${Math.round(n / beats[i])}字` : ""
+     return `第${i + 1}卡${beats[i]}段共约${n}字${perBeat}`
+   }).join("。")
+@@ -52,3 +52,60 @@ export function firstDrawBrief(data: PlanningData, projection: Projection, overr
+   const instructions = `① 本章正文限定${min}～${ceiling}字（含标点，空白不计），少于${min}字或超过${ceiling}字都不合格。目标约${target}字。按${allocation ? "卡片" : "全章"}目标安排篇幅，低于下限不许收束，不要按上限扩写。${shared}${allocation ? allocation + "。" : ""}`
+   return { outline, target, goals, beats, instructions }
+ }
++
++import { PROMPT_TEMPLATES } from "../../../prisma/seed-templates"
++import { PROMPT_VARIABLE_PATTERN } from "@/lib/prompts/variables"
++
++// 只限本次成文。对照实际渲染的整个请求，不改作者模板或库缓存。
++export function builtinWritingTask(vars: Record<string, string>) {
++  const template = PROMPT_TEMPLATES.find(t => t.key === "chapter.generate")
++  if (!template) return null
++  let missing = false
++  const expected = template.content.replace(PROMPT_VARIABLE_PATTERN, (_, name: string) => {
++    if (typeof vars[name] === "string" && Object.hasOwn(vars, name)) return vars[name]
++    missing = true
++    return ""
++  })
++  return missing ? null : expected
++}
++
++export type WritingPolicy = {
++  layout: "beats" | "flow" | "speech" | "plain"
++  quota: "beat" | "card"
++  matter: string
++  distance: string
++  voice: string
++  sample: string
++}
++
++export const writingPolicy: WritingPolicy = {
++  layout:"flow", quota:"card",
++  matter:"把一连串小动作共同呈现的情形写在一起。情形已经明白了，就写它怎样改变眼前要办的事。",
++  distance:"用人物在此时可以知道的事来讲。", voice:"", sample:"",
++}
++
++export function continuousBrief(data: PlanningData, projection: Projection, range: Range | undefined, policy: WritingPolicy) {
++  if (!projection.cards.length || projection.cards.some(c=>!c.tellings.length || c.tellings.some(t=>!t.beats.length))) return null
++  const brief = firstDrawBrief(data,projection,range,policy.quota === "card")
++  if (policy.layout === "beats") return brief
++  const ids = new Set(projection.cards.map(c=>c.id))
++  // 只重排生成请求中的排版。保留卡、讲述、披露边界和原拍次序。
++  const copy = {...data,cards:data.cards.map(card=>!ids.has(card.id) ? card : {
++    ...card,tellings:card.tellings.map(t=>{
++      const path=t.beats.map(beat=>policy.layout === "plain" ? beat.summary : "〔"+beat.type+"〕"+beat.summary).join(" ")
++      const caption=policy.layout === "speech" ? "讲述中接着发生的事" : "经过"
++      return {...t,intent:t.intent+"\n"+caption+"："+path,beats:[]}
++    }),
++  })}
++  const projected=chapterProjection(copy,projection.chapter.id)
++  return {...brief,outline: firstDrawBrief(copy,projected,range,true).outline}
++}
++
++export function styleTask(p:WritingPolicy) {
++  const example = p.sample ? "只参考下面这段独立文字的行文，不得挪用其中的内容和措辞。\n"+p.sample : ""
++  return [
++    "【行文】同一次观察可以贯穿好几个动作。作者指定的复查、变故和答复务必照写。换视角、时间或信息来源须分清，提议、答应和实际办完各有其人，不能提前当成已知。",
++    p.matter,p.distance,p.voice,example,
++    "遵照原书人称和文风，作者明示优先。只交本章正文。",
++  ].filter(Boolean).join("\n")
++}
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index b82e7aa..6c78b0c 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -156,14 +156,15 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.equal(prompt.match(/写作角度「/g)?.length, 1)
+             assert.match(prompt, /冷峻克制/)
+             assert.match(prompt, /百万均订/)
+-            assert.match(prompt, /每拍一段/)
+-            assert.match(prompt, /第1卡2段共约275字，每段平均约138字。第2卡2段共约275字，每段平均约138字/)
++            assert.doesNotMatch(prompt, /每拍一段|每段平均|逐拍落实为正文段落/)
++            assert.match(prompt, /同一次观察/)
++            assert.match(prompt, /第1卡共约275字。第2卡共约275字/)
+             assert.doesNotMatch(prompt, /卡片明确分配|全卡参考/)
+             assert.match(prompt, /少于300字或超过800字/)
+             assert.doesNotMatch(prompt, /两条路本来都可行|【批次取材】|【取材记录】/)
+             const expected = FRESH_VARIANTS.find(v => v.label === angle)!
+             assert.ok(prompt.includes(`写作角度「${angle}」：${expected.hint}\n`))
+-            assert.match(prompt, /风格差异写实、写足，与其他候选拉开辨识度。$/)
++            assert.match(prompt, /风格差异写实、写足，与其他候选拉开辨识度。/)
+             assert.ok(prompt.includes(["环境与感官描写先行", "事件密度优先", "以对话、动作与心理为主轴"][angles.indexOf(angle)]))
+             assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
+             assert.match(prompt, /本章字数范围：300—800 字/)
+@@ -277,6 +278,8 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+           assert.ok(repeats.some(prompt => prompt.includes("写作角度「情节推进」")))
+           for (const prompt of prompts) {
+             assert.match(prompt, /作者模板约定：对白用全角引号。/)
++            assert.doesNotMatch(prompt,/同一次观察/)
++            assert.match(prompt,/每拍一段/)
+             assert.match(prompt, /保留作者指定称谓/)
+             assert.match(prompt, /本章字数范围：900—1200 字/)
+             assert.match(prompt, /少于900字或超过1200字/)
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 8363d6c..e27bd7a 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -111,3 +111,41 @@ test("757 · 无法分卡时按全章目标，保留原档共用余量", () => {
+   const scaled = firstDrawBrief(data, projection, { min: 4800, budget: 4800 })
+   assert.doesNotMatch(scaled.instructions, /共用剩余1字/)
+ })
++
++import { continuousBrief, writingPolicy, styleTask } from "../../src/lib/services/first-draw"
++
++test("763 · 同一次讲述可连读，跳转、不同视角、原披露和明确复查均保留", () => {
++  const {data}=setup([500,null])
++  const t=data.cards[0].tellings[0]
++  t.beats.push({type:"事件",summary:"她又核了一回。"})
++  data.cards[0].tellings.push({...t,id:"parallel",narrator:"他",intent:"各有心思",beats:[{type:"动作",summary:"接过笔。"}]})
++  const copy=structuredClone(data)
++  const view=chapterProjection(data,"c")
++  const range={min:600,budget:900}
++  const plain=firstDrawBrief(data,view,range)
++  for(const layout of ["flow","speech","plain"] as const) {
++    const result=continuousBrief(data,view,range,{...writingPolicy,layout,quota:"card"})!
++    assert.equal(result.target,plain.target)
++    assert.deepEqual(result.goals,plain.goals)
++    assert.deepEqual(result.beats,plain.beats)
++    assert.match(result.outline,/最多375字[\s\S]*原句（最多400字）[\s\S]*她又核了一回。[\s\S]*暂不披露.*来意[\s\S]*他 · 人物推测[\s\S]*接过笔。[\s\S]*回忆 .*从前.*返回原叙述/)
++    assert.equal(result.outline.split("她又核了一回。").length,2)
++    assert.doesNotMatch(result.outline+result.instructions,/每拍一段|每段平均/)
++    assert.match(result.instructions,/少于600字或超过900字/)
++    assert.match(result.instructions,/第1卡共约313字。第2卡共约437字/)
++    assert.match(result.outline,/伏笔 · 回收：兑现本章约定/)
++  }
++  assert.deepEqual(data,copy)
++  t.beats=[]
++  assert.equal(continuousBrief(data,chapterProjection(data,"c"),range,writingPolicy),null)
++})
++
++test("763 · 段内与跨拍对照，作者要求始终优先", () => {
++  const {data,projection}=setup([400,400])
++  const raw=firstDrawBrief(data,projection)
++  assert.deepEqual(continuousBrief(data,projection,undefined,{...writingPolicy,layout:"beats",quota:"beat"}),raw)
++  const text=styleTask(writingPolicy)
++  assert.match(text,/同一次观察/)
++  assert.match(text,/作者指定/)
++  assert.doesNotMatch(text,/矿洞|救援|退款|深度思考|分数|AI率/)
++})

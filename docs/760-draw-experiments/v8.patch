@@ -1,0 +1,82 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index df6c5db..e38ccb3 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -1,5 +1,5 @@
+ import { estimateTokens } from "@/lib/ai/context-budget"
+-import { firstDrawBrief, builtinWritingTask, experienceIndex, passageOutline } from "./first-draw"
++import { firstDrawBrief, builtinWritingTask, experienceIndex, passageOutline, experienceVoice } from "./first-draw"
+ import { buildChapterSections, buildNovelSections } from "@/lib/ai/context"
+ import { streamGeneration } from "@/lib/ai/generate"
+ import { prisma } from "@/lib/db"
+@@ -202,14 +202,14 @@ ${variables.previousSummary}
+ ${passageOutline(planning, projection, options.wordRange)}
+ ${variables.feedback}
+ 【本稿写作角度】
+-${variantHint}
++${experienceVoice(variantHint, options.candidate?.variant)}
+ 【篇幅】
+ 本章目标字数约 ${effectiveWordCount} 字。${brief.instructions}
+ 【连续经历】
+ ${sequence}
+ 每行是人物正在经历的事，箭头只提示可承接，不能据此假定同一时空。卡、讲述、节拍须按原序，每拍一段，保留转场、角色弧线、能力和伏笔用途。只在本次讲述允许的范围内，先决条件发生后才让读者得到新事实。暂不披露的事不写，换视角不继承所知。作者指定的重复与延后优先。
+ 多视角共用本卡篇幅。按全章核算后再交稿，偏长压缩过程，偏短补足原有事件，保留结尾。
+-把下文的每次讲述当作一段没完的经历。先按人称读一遍，找出一个在情节中会变得越来越具体的实际问题。写出人们怎么碰上它，忍着它，或抽空处理它。跟着事情走，镜头和景物都交给当事人自己，他有别的事要忙，不会顾着看自己。改变情形的动作值得写，已经能从下文看出的步骤容许走笔一带而过。遇事当时不知道的，等轮到他知道时才点破一次，随即往下讲。别把人写成哲人，答话按眼前的意思说，闲处也有没说完的正经事。守住原文，差事、条件、历史不编。
++叙述的单位是整件事。写一篇有点旧派味道的白话小说。用作者的文风和人称。人物碰到什么事，便照他的为人、当时的处境去处置。这些处置里最要紧的意思常在一句不起眼的实话里。叙述者既知道事情前后，就用平常话把不寻常的事夹在日常经过里说出来。对枝节肯下功夫，对关节处惜字如金。跳过试来试去的过程，不替人物说明他正扮演什么样的人，不替他说两遍。话须落地，不给原作添新条件。
+ ${guidance ?? ""}`
+     if (!runtime || estimateTokens(edited) <= safeInputBudget(runtime.contextWindow)) prompt = edited
+   }
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index 8c6ac31..4f0aec0 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -105,3 +105,11 @@ export function passageOutline(data: PlanningData, projection: Projection, range
+   const view = chapterProjection(copy, projection.chapter.id)
+   return range ? firstDrawBrief(copy, view, range).outline : view.outline
+ }
++
++export function experienceVoice(hint: string, variant?: string) {
++  const line = variant === "immersive" ? "从人在当地的处境讲，一件平常事在此地有特殊的不方便。"
++    : variant === "plot" ? "从事情的轻重缓急讲，眼下顾得上哪一件就先办哪一件。"
++    : variant === "character" ? "人各有自己的私心，话里的分寸取决于对谁说。"
++    : ""
++  return line ? hint.replace(/^(写作角度「[^」]+」：)[^\n]+/u, (_, title) => title + line) : hint
++}
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 2a6f54d..c02f052 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -164,10 +164,10 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /少于300字或超过800字/)
+             assert.doesNotMatch(prompt, /两条路本来都可行|【批次取材】|【取材记录】/)
+             const expected = FRESH_VARIANTS.find(v => v.label === angle)!
+-            assert.ok(prompt.includes(`写作角度「${angle}」：${expected.hint}\n`))
++            assert.ok(!prompt.includes(expected.hint))
+             assert.match(prompt, /〔1·1·1 环境〕[\s\S]*〔1·1·2 事件〕[\s\S]*披露：[\s\S]*〔2·1·1 人物〕[\s\S]*〔2·1·2 对话〕/)
+-            assert.match(prompt, /多视角共用本卡篇幅[\s\S]*全章核算[\s\S]*一段没完的经历/)
+-            assert.ok(prompt.includes(["环境与感官描写先行", "事件密度优先", "以对话、动作与心理为主轴"][angles.indexOf(angle)]))
++            assert.match(prompt, /多视角共用本卡篇幅[\s\S]*全章核算[\s\S]*叙述的单位是整件事/)
++            assert.ok(prompt.includes(["人在当地的处境", "事情的轻重缓急", "人各有自己的私心"][angles.indexOf(angle)]))
+             assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
+             assert.match(prompt, /本章字数范围：300—800 字/)
+             assert.match(prompt, /本章目标字数约 550 字/)
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index cf3ba07..3fb7d42 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -168,3 +168,15 @@ test("760 · 经历正文保留各拍原位和独立边界，披露与伏笔用
+   assert.doesNotMatch(outline, /段落节拍（按序展开/)
+   assert.deepEqual(data,before)
+ })
++
++import { experienceVoice } from "../../src/lib/services/first-draw"
++
++test("760 · 只换给内置首次写手的切入点，保留后续轮次和原文补充", () => {
++  const suffix="\n第 2 份候选。保留作者指定称谓。"
++  const hint="写作角度「情节推进」：原来的第一行"+suffix
++  assert.equal(experienceVoice(hint,"polish"),hint)
++  assert.equal(experienceVoice("自订"+suffix,"character"),"自订"+suffix)
++  const changed=experienceVoice(hint,"plot")
++  assert.ok(changed.endsWith(suffix))
++  assert.match(changed,/写作角度「情节推进」：.*事情的轻重缓急/)
++})

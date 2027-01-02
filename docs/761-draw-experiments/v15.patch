@@ -1,0 +1,118 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index 2c77dc6..e4b8240 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -1,5 +1,5 @@
+ import { attachDrawMaterial, type createDrawPlan } from "./draw-material"
+-import { firstDrawBrief, builtinWritingTask, eventKnowledge, disclosureSlots, attachPositions, wholeReferences } from "./first-draw"
++import { firstDrawBrief, builtinWritingTask, eventKnowledge, disclosureSlots, attachPositions, wholeReferences, handoff } from "./first-draw"
+ import { buildChapterSections, buildNovelSections } from "@/lib/ai/context"
+ import { streamGeneration } from "@/lib/ai/generate"
+ import { prisma } from "@/lib/db"
+@@ -214,7 +214,7 @@ export async function prepareChapterGeneration(
+         variables.theme, variables.style, variables.settings, variables.characters, variables.foreshadows,
+         "【本稿写作角度】", variantHint, "把风格差异写实、写足，所有角度共用相同事实。",
+         "【接上文】", variables.previousSummary, "【本章】", positioned,
+-        variables.feedback, guidance,
++        ...handoff(projection.cards,notes), variables.feedback, guidance,
+         "按卡、讲述、拍的次序写全，每拍一段，多视角共用卡上限。遵守跳转和每次讲述的所知范围，暂不披露的内容禁止写出。按作者最后一件事收住。",
+         "本章目标字数约 "+effectiveWordCount+" 字。"+brief.instructions,
+       ].filter(Boolean).join("\n")
+diff --git a/src/lib/services/draw-material.ts b/src/lib/services/draw-material.ts
+index 217a1c6..12c59a5 100644
+--- a/src/lib/services/draw-material.ts
++++ b/src/lib/services/draw-material.ts
+@@ -62,7 +62,7 @@ export function attachDrawMaterial(prompt: string, material: string, budget: num
+     "【取材记录】",
+     material,
+     "【使用约定】卡.讲述中的披露和句号分句均从1计。只查原有依据，提到的前提只是待核对项，没有明确文字依据就忽略，提示有误以作者为准。单凭先后、同文或提及不能推断人物有所知或事有因果，换人、跳转要重新核对。未列的仍依原作在所属讲述写全。推测仍是推测，保留项不可暗示，作者要求重述或复验才照写。",
+-    "先把故事在心里过一遍，此时当事人有几件事已经办完了，有几件他还犯愁，哪些他压根儿不知道。办完的不翻案。犯愁的只顾眼下的麻烦，当他有了点主意，事情就顺着人的心思往前走。眼前的人都不必给读者解释自己的理由。每个人都有自己的脾气和闲心，说个平常话也能听出来。熟悉的地方带过，意外的地方也允许一笔带过，该有的过程都得写到。新发现要等相关的事发生完，只说这一回。姓名、往事、动机、条件和结果以已有为限。按全章核算字数。",
++    "人每回只管手上那件事。先顺着他的处境，把他自己的打算写活，一点闲念也有他的脾气。遇事他先顾什么，有什么不大肯说出来的计较，照他自己的口气讲。只用现成的事，不补身世和条件。不要惦记着介绍这个人，没名字就用代词。能从眼下的事情直接知道的，顺口说清一遍，留出篇幅给他接着做的事。以前说定的照办，不重开交涉。后果等相关行动和话都完了再落下来，写到原书最后一件事就停，不点题。按全章核算字数。",
+     "作者另有语言或称谓要求时以作者为准，否则只交中文正文。",
+   ].join("\n")
+   return estimateTokens(enriched) <= budget ? enriched : prompt
+diff --git a/src/lib/services/first-draw.ts b/src/lib/services/first-draw.ts
+index 4f4b5db..d8e0169 100644
+--- a/src/lib/services/first-draw.ts
++++ b/src/lib/services/first-draw.ts
+@@ -178,8 +178,31 @@ export function wholeReferences(cards: Projection["cards"], notes: string) {
+     const rows = values.map(v => v![0])
+     // 拍后结果可能还有未完成的条件。不能从模型的猜测得出提前交代的许可。
+     // 仅撤去该提示，原披露留给作者的讲述，绝不强制移到末拍。
++    // 在更早的拍旁展示原话，需要整拍与整条披露唯一相等。片段命中可能只是转述或假设。
++    const during = /随第(\d+)拍/u.exec(rows[0])
++    if (during && Number(during[1]) < lengths.get(key)!) {
++      const [,i,j,r] = /^(\d+)\.(\d+)披(\d+)$/u.exec(key)!
++      const t = cards[Number(i)-1].tellings[Number(j)-1]
++      const phrase = t.refs[Number(r)-1].reveal.trim()
++      const match = t.beats.flatMap((beat,b) => beat.summary.trim() === phrase ? [b+1] : [])
++      if (match.length !== 1 || match[0] !== Number(during[1])) return []
++    }
+     const after = /第(\d+)拍后/u.exec(rows[0])
+     if (after && Number(after[1]) < lengths.get(key)!) return []
+     return new Set(rows.map((row,i) => row.slice(keys[i].length))).size === 1 ? rows : []
+   }).join("\n")
+ }
++
++// 就近提醒作者检查上一拍是否已经交代。读者看过与人物知道分开判断。
++export function handoff(cards: Projection["cards"], notes: string) {
++  const reminders = new Set<string>()
++  for (const line of wholeReferences(cards,notes).split("\n")) {
++    const m = /^(\d+)\.(\d+)披(\d+)句\d+随第(\d+)拍/u.exec(line)
++    if (!m) continue
++    const [,i,j,r,k] = m
++    const n = cards[Number(i)-1].tellings[Number(j)-1].beats.length
++    const next = Number(k)+1
++    if (next <= n) reminders.add(i+"."+j+"第"+next+"拍接续前拍，核对披"+r+"是否已叙")
++  }
++  return [...reminders]
++}
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 38cbea9..850ef87 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -242,7 +242,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /本拍完成后.*旧纪元传承在石壁上显形/)
+             assert.equal(prompt.split("旧纪元传承在石壁上显形").length,2)
+             assert.doesNotMatch(prompt, /百万均订/)
+-            assert.match(prompt, /有几件事已经办完了/)
++            assert.match(prompt, /每回只管手上那件事/)
+             assert.doesNotMatch(prompt, /【叙述声音】/)
+             assert.doesNotMatch(prompt, /每拍约250～400字|宁多勿少/)
+           }
+diff --git a/tests/unit/first-draw.test.ts b/tests/unit/first-draw.test.ts
+index 99b43b7..38ce853 100644
+--- a/tests/unit/first-draw.test.ts
++++ b/tests/unit/first-draw.test.ts
+@@ -306,5 +306,30 @@ test("761 · 拍外结果不能仅凭推断安排到较早的拍后", () => {
+   const hints = early+"\n"+last
+   assert.equal(wholeReferences(cards,hints), last)
+   assert.equal(wholeReferences(cards,early), "")
+-  assert.equal(wholeReferences(cards,early.replace("第1拍后","随第1拍")), "1.1披1句1随第1拍")
++  const tentative = early.replace("第1拍后","随第1拍")
++  assert.equal(wholeReferences(cards,tentative),"")
++  const t = cards[0].tellings[0]
++  t.beats[0].summary = "如果"+t.refs[0].reveal+"就回信"
++  assert.equal(wholeReferences(cards,tentative),"")
++  t.beats[0].summary = t.refs[0].reveal
++  assert.equal(wholeReferences(cards,tentative), tentative)
++  t.beats[1].summary = t.beats[0].summary
++  assert.equal(wholeReferences(cards,tentative),"")
++})
++
++import { handoff } from "../../src/lib/services/first-draw"
++
++test("761 · 到下一拍只提示检查已叙影响，不推定知道或抄录前文", () => {
++  const { data } = setup([600,600])
++  data.cards = lanes()
++  const projection = chapterProjection(data,"c")
++  projection.cards[0].tellings[0].beats[0].summary = projection.cards[0].tellings[0].refs[0].reveal
++  const notes = "1.1披1句1随第1拍\n2.1披1句1第2拍后"
++  const before = structuredClone(projection)
++  const flow = handoff(projection.cards,notes)
++  assert.deepEqual(flow,["1.1第2拍接续前拍，核对披1是否已叙"])
++  assert.deepEqual(handoff(projection.cards,""),[])
++  assert.deepEqual(handoff(projection.cards,"1.1披1句1第1拍后"),[])
++  assert.deepEqual(handoff(projection.cards,"1.1披1句1随第2拍"),[])
++  assert.deepEqual(projection,before)
+ })

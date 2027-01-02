@@ -1,0 +1,40 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index f69959c..eac0826 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -188,7 +188,7 @@ export async function prepareChapterGeneration(
+   let prompt = `${basePrompt}${projection ? `\n\n【叙事线写作约束 v${planningRow!.version}】${wordRequirementText}② 严格按卡片列出顺序展开，不调序、不遗漏，覆盖每张卡片的讲述意图，叶卡的段落节拍须按序逐拍落实为正文段落${beatLength}，全部节拍写完后回查总字数达标再停笔；③ 每段只写该卡对应视角明确披露的内容，「暂不披露」仅用于保持一致性、禁止提前揭晓；④ 不得把后续章节卡片的内容提前写完。${lengthCheck}。每个正文段落（包括过渡、环境与对话）都须归属本章实际讲述卡；纯组织父卡不额外生成正文。多视角共享对应卡片预算；不能用摘要或重复凑字数。` : ""}${variantHint ? `\n\n【本稿写作角度】\n${variantHint}\n这是同章多份候选稿之一：在严守章纲与披露纪律的前提下，把这个角度的风格差异写实、写足，与其他候选拉开辨识度。` : ""}${guidance ? `\n\n【补充要求】\n${guidance}` : ""}`
+
+   if (brief && projection && variantHint && builtinWritingTask(basePrompt, variables)) {
+-    const edited = `【校订任务】这是一份过于简单的小说底稿。整章的事情已经写完，现在给杂志编一个叙事紧凑的节本。以原作的文风和叙事人称为先，话要从熟悉这件事的人嘴里出来。
++    const edited = `【校订任务】下面是小说底稿。请写出其中最有笔记小说趣味的一篇白话短文，依原作人称和文风，由一个对这件事颇有见识的人叙事。
+ 【作品资料】
+ ${variables.theme}
+ ${variables.style}
+@@ -206,9 +206,9 @@ ${angleBrief(variantHint, options.candidate?.variant)}
+ 本章目标字数约 ${effectiveWordCount} 字。${brief.instructions}
+ 按卡片原序，每拍一段，转场与视角照原定执行，保留原结尾。尊重角色弧线、既定能力、伏笔用途和披露范围。不猜来历、不添加条件或续写后事。参考作品仅借鉴作者指定维度，无名只用代称。作者要求优先。
+ ${guidance ?? ""}
+-【校订取舍】
+-把这一章写成一个打算是如何被打乱的。人物原有的打算贯穿全章，原本正要做的事不能因新情况来了就凭空消失。用视角里的人最关心的利害去取舍细节。追着他的事写，不要追着他的手眼和脚步写。
+-最要紧的新情况只交代一句，读者听懂了，人物也就明白了。后头马上去办他的事。无须设计验证过程。没人总想着自己此刻是什么感觉。交谈中说不拢的可以一直说不拢，说妥的彼此也就不提了。大事轻轻说过，把笔墨用在实实在在的为难处。只交正文。`
++【交稿】
++凡是出人意料的事，尽管一笔带过，当作后文的一个前提随口带出，作者才有余力把那件事的来龙去脉说得从容。最怕重做一遍给人看。人有人的偏见，见识也有深浅，顺着视角里那个人的偏爱、外行和想当然去说，容许他想岔、说偏，甚至有一点好笑，别替他纠正。
++有意思的原话才照录，其余都由叙述的人顺手讲了。原话既存，作者便缄口。叙事有详有略，只写书中已有的事，不给人安派新的差事。只交正文。`
+     if (!runtime || estimateTokens(edited) <= safeInputBudget(runtime.contextWindow)) prompt = edited
+   }
+
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index efaf7b2..41feff4 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -165,7 +165,8 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.doesNotMatch(prompt, /两条路本来都可行|【批次取材】|【取材记录】/)
+             const expected = FRESH_VARIANTS.find(v => v.label === angle)!
+             assert.ok(!prompt.includes(expected.hint))
+-            assert.match(prompt, /人物原有的打算/)
++            assert.doesNotMatch(prompt, /人物原有的打算/)
++            assert.match(prompt, /一笔带过[\s\S]*偏见[\s\S]*原话/)
+             assert.doesNotMatch(prompt, /风格差异写实、写足/)
+             assert.ok(prompt.includes(["身在此地", "原先的办法", "各人嘴上"][angles.indexOf(angle)]))
+             assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)

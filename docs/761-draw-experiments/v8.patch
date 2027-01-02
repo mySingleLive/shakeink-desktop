@@ -1,0 +1,26 @@
+diff --git a/src/lib/services/draw-material.ts b/src/lib/services/draw-material.ts
+index bfa4d7e..ba9459e 100644
+--- a/src/lib/services/draw-material.ts
++++ b/src/lib/services/draw-material.ts
+@@ -60,7 +60,7 @@ export function attachDrawMaterial(prompt: string, material: string, budget: num
+     "【取材记录】",
+     material,
+     "【使用约定】卡.讲述中的披露和句号分句均从1计。只查原有依据，提到的前提只是待核对项，没有明确文字依据就忽略，提示有误以作者为准。单凭先后、同文或提及不能推断人物有所知或事有因果，换人、跳转要重新核对。未列的仍依原作在所属讲述写全。推测仍是推测，保留项不可暗示，作者要求重述或复验才照写。",
+-    "给人物一桩尚未了结的事情。从开头写他怎么忙着这件事，消息就在这中间随手交代，够他决定就别再试。倘若安排在一拍之后，这一拍里的最后一件事做完了它才有资格露面。已经交代的事只留下后果，碰到选择，把篇幅给他自己的盘算，决定后不重开。用人物自己的平常话，只写原本有的事，最后一项发生完立刻结束。按全章核算字数。",
++    "前提有时候藏在人的习惯里。读一小段无关示例，只看叙述的松紧和所知怎样改变人的打算。\n“他原先还嫌那张凳子矮。大人们一走，凳子就归他用了，他才晓得擦那么大的两扇窗，矮有矮的好处，蹲在窗台上擦不着的下半截，坐在这里正合适。至于上头，反正从街上也看不见。”\n示例中的人物、事情、口气和句式都不照搬。就用书里现成的事，照作者文风，让当事人有自己很具体的一点私心，既知道了就省掉证明的场面，讲后面他因此怎么办。没到时候的事实别暗示，说定的事不再分说，照书里的结束处收住。无名者用代称，不交提纲。按全章核算字数。",
+     "作者另有语言或称谓要求时以作者为准，否则只交中文正文。",
+   ].join("\n")
+   return estimateTokens(enriched) <= budget ? enriched : prompt
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 3198354..646e8c3 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -239,7 +239,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /只交中文正文/)
+             assert.match(prompt, /作者另有语言或称谓要求时以作者为准/)
+             assert.match(prompt, /只查原有依据/)
+-            assert.match(prompt, /给人物一桩尚未了结的事情/)
++            assert.match(prompt, /前提有时候藏在人的习惯里/)
+             assert.doesNotMatch(prompt, /【叙述声音】/)
+             assert.doesNotMatch(prompt, /每拍约250～400字|宁多勿少/)
+           }

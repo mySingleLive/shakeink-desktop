@@ -1,0 +1,26 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index dad5f19..ef8db37 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -202,7 +202,7 @@ ${sequence}
+ 括号依次给出卡、讲述、拍。顺着经历一路写下去，箭头只表示可以接续，不能认定同一时空。核对栏只用来检查前文对应的这次讲述，不能当作另一个情节。每拍一段，原序不变。先决条件发生后才让人得知新事实，按各自视角保留暂不披露的事。保持材料与转场原意，尊重角色弧线、能力、人称、文风和伏笔要求。人物无名用代称。不能添新条件、前史或续写后事。
+ 本章目标字数约 ${effectiveWordCount} 字。${brief.instructions}
+ 多视角共用本卡篇幅。按全章核算后再交稿，偏长压缩过程，偏短补足原有事件，保留结尾。
+-写出一个人的日子。新事来了，先前在操心的那一件不知不觉就有了变化。沿着他心里那笔账写，在他肯付出的代价和他嘴上肯认的事情之间，有一点不大光彩又十分可信的出入。别把人拔高，别叫人特地做动作去演给读者看，也不专门做试验来证明一件事。人称和口吻自然顺着原作，话都从这个人的利益里说出来，突然有这么一件事，三两句说过就算了，人物还得往下过他的日子。事到原作规定的最后一处，搁笔。
++写一段纯粹的生活。请把这一章里真正的利害落到一件具体的麻烦上，写出人在局中看到的局促，和旁人不大会留心的那点不方便。所写每件事都从同一处境里出来，经过尽量简说，举重若轻。说话是说给书里的人听的，难免岔开、没听准，只管各自办事，别替读者梳理。读者得知一个消息时，人已经在想它会妨碍自己的哪件正事。把下一个动作和心里想的事写在一起。按原作语言，不造比喻，不把日子写成寓言。当事人知道多少说多少。
+ 【前情】
+ ${variables.previousSummary}
+ 【写这一段经历】
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 122048a..2682c5f 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -166,7 +166,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             const expected = FRESH_VARIANTS.find(v => v.label === angle)!
+             assert.ok(!prompt.includes(expected.hint))
+             assert.match(prompt, /〔1·1·1 环境〕[\s\S]*〔1·1·2 事件〕[\s\S]*核对本次讲述[\s\S]*披露：[\s\S]*〔2·1·1 人物〕[\s\S]*〔2·1·2 对话〕/)
+-            assert.match(prompt, /多视角共用本卡篇幅[\s\S]*全章核算[\s\S]*他肯付出的代价/)
++            assert.match(prompt, /多视角共用本卡篇幅[\s\S]*全章核算[\s\S]*落到一件具体的麻烦上/)
+             assert.ok(prompt.includes(["人在当地的处境", "事情的轻重缓急", "人各有自己的私心"][angles.indexOf(angle)]))
+             assert.match(prompt, /矿洞潮湿幽深[\s\S]*规律的敲击声[\s\S]*压下恐惧[\s\S]*苍老的问话[\s\S]*旧纪元传承在石壁上显形/)
+             assert.match(prompt, /本章字数范围：300—800 字/)

@@ -1,0 +1,26 @@
+diff --git a/src/lib/services/chapter.ts b/src/lib/services/chapter.ts
+index dd9946a..2a59165 100644
+--- a/src/lib/services/chapter.ts
++++ b/src/lib/services/chapter.ts
+@@ -209,7 +209,7 @@ ${variantHint}
+ 【事件与所知】
+ ${sequence}
+ 每行是卡.讲述及拍号。披按该讲述的披露栏编号。同文仅提示之前的叙述有此内容，提及不代表知道。待定的事实要分清各自前提，在本次讲述适当处写全。按卡、讲述、拍的原序，每拍一段，共用本卡篇幅。先后不等于因果。人物只从自己当时有的来源得知，换人或跳转重新核对，推测仍是推测。保留作者指定的复验、反证和延后，暂不披露的严禁写出。遵守资料用途，保留转场，止于最后一拍。按全章核算字数。
+-读懂作者安排的前后手，先找出人物此刻还不能做的事。若一件事要等上文某个消息或动作才会发生，把未到的条件先搁在作者手里。到了那一拍才连着人的反应带出来，只有经过改变的选择值得细写。该他知道的交代过一次便算数。自然地讲他怎么往下办，容许他心里还有旁的事，按他自己的口吻，熟悉的地方随口过去。写一回漫长的处境，不另起一连串小故事。不要增加条件、角色和经历。
++一章里先找出一个人已经在忙的事情，先让这件事占住他的心思。读者和他一样只能从眼前、听说或亲历里知道新情况。何时才有来源，就何时让他意识到。除非书里另有交代，一件事只占用一次注意力。他一旦知道，接着叙述的只能是他忙的那件事后来怎样了，原有的打算还有没有用。让他自己盘算，也有无心的闲话，凡是让他反复试试或说给旁人听才成立的地方，改用一句平常叙述顺带交代。作者已有的事件都得真的发生，不补身世和规则。
+ ${guidance ?? ""}`
+     if (!runtime || estimateTokens(edited) <= safeInputBudget(runtime.contextWindow)) prompt = edited
+   }
+diff --git a/tests/integration/chapter-draw-model-resolution.test.ts b/tests/integration/chapter-draw-model-resolution.test.ts
+index 9d09ec5..67b203e 100644
+--- a/tests/integration/chapter-draw-model-resolution.test.ts
++++ b/tests/integration/chapter-draw-model-resolution.test.ts
+@@ -157,7 +157,7 @@ test("CD-I01..I06: 正文抽卡/正文生成的模型探测不得要求再次配
+             assert.match(prompt, /冷峻克制/)
+             assert.doesNotMatch(prompt, /百万均订/)
+             assert.match(prompt, /【事件与所知】[\s\S]*1\.1 先后1、2/)
+-            assert.match(prompt, /先找出人物此刻还不能做的事/)
++            assert.match(prompt, /一个人已经在忙的事情/)
+             assert.match(prompt, /每拍一段/)
+             assert.match(prompt, /第1卡2段共约275字，每段平均约138字。第2卡2段共约275字，每段平均约138字/)
+             assert.doesNotMatch(prompt, /卡片明确分配|全卡参考/)
